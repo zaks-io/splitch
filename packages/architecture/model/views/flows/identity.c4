@@ -53,7 +53,7 @@ views "5 Flows / Identity" {
     splitch.control-panel.sign-in -> splitch.kv.session-store "Create the scoped session"
     human <- splitch.control-panel.public-door "Session cookie and redirect"
     opt "User signs out" {
-      human -> splitch.control-panel.public-door "GET /auth/logout"
+      human -> splitch.control-panel.public-door "POST /auth/logout with the session cookie"
       splitch.control-panel.sign-in -> splitch.kv.session-store "Clear the session"
       splitch.control-panel.sign-in -> workos "Build the WorkOS logout redirect"
     }
@@ -105,37 +105,18 @@ views "5 Flows / Identity" {
     splitch.mcp-server.transport -> splitch.mcp-server.tool-dispatch "Validate the tool call and bind its context"
     splitch.mcp-server.tool-dispatch -> splitch.control-plane-api.mcp-door "fetch() with operation-bound signed delegation"
     splitch.control-plane-api.mcp-door -> splitch.control-plane-api.authorization "Verify delegation and current actor scope"
-    splitch.control-plane-api.authorization -> splitch.control-plane-api.mcp-delegation-replay "POST /claim for the delegation id"
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.mcp-delegation-replay "POST /claim for the delegation id" {
+      notes """
+        The claim schedules an alarm that expires it. Only Control Plane claims delegations; Evaluation and Analysis still export the class until a migration removes it.
+      """
+    }
     splitch.mcp-server.tool-dispatch <- splitch.control-plane-api.mcp-door "Operation response"
     agent <- splitch.mcp-server.public-door "MCP tool result"
   }
 
-  dynamic view flow-replay-claim-expiry {
-    title "MCP delegation claim expiry"
-    order 5
-    description """
-      Cloudflare runs the alarm handler on replay objects that have outstanding claims. Control Plane uses the guard for new delegations, while Evaluation and Analysis retain their exported classes and the same expiry handler for any previously scheduled alarm.
-    """
-    link ../../../../../docs/spec/control-plane/auth-doors.md "MCP delegation"
-
-    splitch.control-plane-api.authorization -> splitch.control-plane-api.mcp-delegation-replay "POST /claim inserts a claim and schedules expiry"
-    opt "A legacy deployment left an alarm scheduled" {
-      splitch.mcp-server.transport -> splitch.evaluation-api.mcp-delegation-replay "Legacy signed MCP calls left expiry alarms" {
-        notes """
-          Evaluation retains the class, so alarm() can expire any remaining claims from its former MCP entrypoint.
-        """
-      }
-      splitch.mcp-server.transport -> splitch.analysis-api.mcp-delegation-replay "Legacy signed MCP calls left expiry alarms" {
-        notes """
-          Analysis retains the same alarm handler. Live MCP calls instead go through Control Plane.
-        """
-      }
-    }
-  }
-
   dynamic view flow-personal-access-token-rotation {
     title "Personal Access Token rotation"
-    order 6
+    order 5
     description """
       A CLI login session can request rotation, and the Control Plane requires step-up proof where policy calls for it. The rotation checkpoints invalidation of the old hash and activation of the candidate before returning the new secret.
     """
@@ -157,26 +138,23 @@ views "5 Flows / Identity" {
 
   dynamic view flow-workos-session-revocation {
     title "WorkOS session revocation"
-    order 7
+    order 6
     description """
-      The Auth API verifies a security event and claims its receipt before recording revocation. Replayed notifications can reuse the receipt without extending the revoked session's authority.
+      The Auth API verifies a security event and records its receipt once, then acknowledges it. Invalidating credentials from the event is paused with Door A, so no session changes today.
     """
     link ../../../../../docs/spec/control-plane/auth-doors.md "Session revocation"
 
     workos -> splitch.auth-api.public-door "POST /agent/event/notify"
     splitch.auth-api.public-door -> splitch.auth-api.revocation "Process the security event token"
     splitch.auth-api.revocation -> workos "Verify against WorkOS signing keys"
-    splitch.auth-api.revocation -> splitch.kv.jti-cache "Claim the security event receipt"
-    opt "New security event" {
-      splitch.auth-api.revocation -> splitch.kv.session-store "Record the session revocation"
-    }
+    splitch.auth-api.revocation -> splitch.kv.jti-cache "Record the security event receipt once"
     workos <- splitch.auth-api.public-door "Notification acknowledged"
   }
 
   dynamic view flow-marketing-discovery {
     variant sequence
     title "Product and agent documentation delivery"
-    order 8
+    order 7
     description """
       The Marketing Worker checks for an agent skill route and negotiates Markdown before delegating to TanStack Start. The deployed homepage uses the static assets binding.
     """

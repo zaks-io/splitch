@@ -147,7 +147,7 @@ model {
     }
 
     rate-limiter = rateLimiter "Evaluation rate limiter" {
-      description "3000 requests per 10 seconds per key."
+      description "A 3000-token budget per key every 10 seconds. Each request debits 300 divided by the credential's rate limit, so the default 100 rps debits 3 tokens and admits 1000 requests per window."
       metadata {
         binding "EVALUATION_RATE_LIMITER"
       }
@@ -236,9 +236,8 @@ model {
   splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "claims the ticket once"
   splitch.evaluation-api.event-delegation -> splitch.evaluation-api.credential-auth "authorizes the key"
   splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.assignment "records holdover"
-  splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "first-touch write"
   splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-outbox "retries holdover writes"
-  splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory "registers Entity outboxes"
+  splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory "submits first-touch writes after the App identity check"
   splitch.evaluation-api.entity-privacy -> splitch.evaluation-api.assignment-store-writer "deletes an Entity's assignments"
   splitch.evaluation-api.entity-privacy -> splitch.evaluation-api.holdover-write-outbox "drops pending writes"
   splitch.evaluation-api.app-identity-reset -> splitch.evaluation-api.holdover-write-app-inventory "fences writers"
@@ -266,8 +265,8 @@ model {
       binding "ASSIGNMENTS_KV"
     }
   }
-  splitch.evaluation-api.assignment-store-writer -[writes]-> splitch.kv.assignments "first-touch assignments"
-  splitch.evaluation-api.holdover-write-outbox -[writes]-> splitch.kv.assignments "retried holdover writes"
+  splitch.evaluation-api.assignment-store-writer -[writes]-> splitch.kv.assignments "first-touch and retried holdover assignments"
+  splitch.evaluation-api.holdover-write-outbox -[reads]-> splitch.kv.assignments "checks App write suppression"
   splitch.evaluation-api.app-identity-reset -[writes]-> splitch.kv.assignments "deletes the App's assignments"
 
   // Other Workers

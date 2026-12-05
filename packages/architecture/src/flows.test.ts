@@ -33,6 +33,12 @@ describe("5 Flows model coverage", () => {
     ]);
   });
 
+  it("does not require a step for an element retained only until its removal migration", () => {
+    const fqn = "splitch.example.replay";
+    const elements = [{ fqn, kind: "durableObject", metadata: {}, tags: ["retained"] }];
+    expect(flowProblems({ ...empty, elements })).toEqual([]);
+  });
+
   it("requires a route module step even when its public door participates", () => {
     const door = "splitch.control-plane-api.public-door";
     const fqn = `${door}.routes-flags`;

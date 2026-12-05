@@ -42,6 +42,8 @@ function accessTargets(model: ModelSnapshot): Set<string> {
 
 function requiredCoverage(element: ModelElement, tinybird: Set<string>): string[] {
   const { fqn, kind, metadata } = element;
+  // A retained element is kept only until its removal migration ships; no runtime path reaches it.
+  if (element.tags?.includes("retained")) return [];
   const categories: string[] = [];
   if (isWorker(element)) categories.push("Worker");
   if (metadata.cron !== undefined) categories.push("cron element");

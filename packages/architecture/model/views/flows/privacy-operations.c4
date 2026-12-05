@@ -104,8 +104,8 @@ views "5 Flows / Privacy and operations" {
     """
     link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "App identity lifecycle"
 
-    splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.app-identity-reset "Start or resume the reset"
-    splitch.control-plane-api.app-identity-reset -> splitch.control-plane-api.config-store-writer "Fence the App and persist reset progress"
+    splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.config-store-writer "Start or resume the reset"
+    splitch.control-plane-api.config-store-writer -> splitch.control-plane-api.app-identity-reset "Fence the App, persist reset progress, and run each stage"
     splitch.control-plane-api.app-identity-reset -> splitch.d1.experiments.runs "End live Runs for the App"
     splitch.control-plane-api.app-identity-reset -> splitch.control-plane-api.credential-cache-writer "Revoke Environment credentials"
     splitch.control-plane-api.app-identity-reset -> splitch.kv.config-store "Delete serving keys for retired identity"
@@ -233,7 +233,7 @@ views "5 Flows / Privacy and operations" {
     link ../../../../../docs/spec/control-plane/d1-and-tinybird-data-access.md "Audit reads"
 
     splitch.cli.results -> splitch.control-plane-api.public-door.routes-app-audit "GET /apps/:appId/audit"
-    splitch.control-plane-api.public-door.routes-app-audit -> splitch.control-plane-api.authorization "Check App read access"
+    splitch.control-plane-api.public-door.routes-app-audit -> splitch.control-plane-api.authorization "Require App owner or admin"
     splitch.control-plane-api.authorization -> splitch.control-plane-api.analysis-requests "app_audit_list"
     splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door "GET /apps/:appId/audit through ANALYSIS_API"
     splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-audit "Read the App audit page"

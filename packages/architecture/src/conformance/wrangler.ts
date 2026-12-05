@@ -65,26 +65,44 @@ const MODELED_KEYS = new Set([
 ]);
 
 /**
- * Keys a named environment does not inherit from the top level. The installed wrangler schema marks
- * them, so this follows the pinned wrangler version rather than a copied list.
+ * Keys a named environment does not inherit from the top level. The pinned wrangler's
+ * `EnvironmentNonInheritable` type lists them, so this follows its version rather than a copied list.
+ * The JSON schema can't be used: `durable_objects` is a bare `$ref` there with no inheritance note.
  * https://developers.cloudflare.com/workers/wrangler/configuration/#non-inheritable-keys
  */
-function nonInheritableKeys(): Set<string> {
-  const schemaPath = join(dirname(require.resolve("wrangler/package.json")), "config-schema.json");
-  const schema = JSON.parse(readFileSync(schemaPath, "utf8")) as {
-    definitions?: { RawEnvironment?: { properties?: Record<string, { description?: string }> } };
-  };
-  const properties = schema.definitions?.RawEnvironment?.properties;
-  if (properties === undefined) throw new Error(`${schemaPath} has no RawEnvironment properties`);
-  return new Set(
-    Object.entries(properties)
-      .filter(([, property]) => property.description?.includes("not automatically inherited"))
-      .map(([key]) => key),
+export function nonInheritableKeys(): Set<string> {
+  const typesPath = join(
+    dirname(require.resolve("wrangler/package.json")),
+    "wrangler-dist/cli.d.ts",
   );
+  const source = ts.createSourceFile(
+    typesPath,
+    readFileSync(typesPath, "utf8"),
+    ts.ScriptTarget.ESNext,
+  );
+  const declaration = source.statements.find(
+    (statement): statement is ts.InterfaceDeclaration =>
+      ts.isInterfaceDeclaration(statement) && statement.name.text === "EnvironmentNonInheritable",
+  );
+  if (declaration === undefined) {
+    throw new Error(`${typesPath} no longer declares EnvironmentNonInheritable`);
+  }
+  const keys = declaration.members
+    .filter(ts.isPropertySignature)
+    .flatMap((member) => (ts.isIdentifier(member.name) ? [member.name.text] : []));
+  if (!keys.includes("durable_objects")) {
+    throw new Error(`${typesPath} EnvironmentNonInheritable is missing durable_objects`);
+  }
+  return new Set(keys);
+}
+
+/** Wrangler deploys an environment without its own name as "<name>-<environment>". */
+function inheritedName(raw: Json, env: Json): Json {
+  return "name" in env || typeof raw.name !== "string" ? {} : { name: `${raw.name}-production` };
 }
 
 /** The configuration wrangler deploys for `--env production`. */
-function productionConfig(raw: Json, nonInheritable: ReadonlySet<string>): Json {
+export function productionConfig(raw: Json, nonInheritable: ReadonlySet<string>): Json {
   const env = (raw.env as Record<string, Json> | undefined)?.production;
   if (env === undefined)
     throw new Error(`wrangler config ${String(raw.name)} has no production env`);
@@ -93,7 +111,7 @@ function productionConfig(raw: Json, nonInheritable: ReadonlySet<string>): Json 
     const value = key in env ? env[key] : nonInheritable.has(key) ? undefined : raw[key];
     if (value !== undefined) effective[key] = value;
   }
-  return effective;
+  return { ...effective, ...inheritedName(raw, env) };
 }
 
 function list(value: unknown, what: string): Json[] {

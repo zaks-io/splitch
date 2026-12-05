@@ -120,7 +120,7 @@ views "5 Flows / Configuration / Integrations" {
         splitch.evaluation-api -> splitch.control-plane-api.evaluation-door "resetCompromisedAppIdentity()" {
           navigateTo flow-app-identity-reset
         }
-        splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.app-identity-reset "Start or resume the reset"
+        splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.config-store-writer "Start or resume the reset"
       }
     }
   }

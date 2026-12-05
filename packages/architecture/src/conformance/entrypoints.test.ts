@@ -48,7 +48,11 @@ const modules: Record<string, string> = {
   `,
   "aliased-base.ts": `
     import { WorkerEntrypoint as Base } from "cloudflare:workers";
-    class Shared extends Base {}
+    class Shared extends Base {
+      async report() {}
+      async balance() {}
+      private async audit() {}
+    }
     export class Ledger extends Shared {
       async balance() {}
     }
@@ -111,11 +115,11 @@ describe("Worker code entrypoints", () => {
     expect(read("default-class.ts")).toEqual([{ name: "default", methods: ["stats"] }]);
   });
 
-  it("follows a renamed base import and an intermediate base class", () => {
+  it("follows a renamed base import and lists methods an intermediate base class declares", () => {
     expect(read("aliased-base.ts")).toEqual([
       { name: "default", methods: [] },
       { name: "Direct", methods: ["ping"] },
-      { name: "Ledger", methods: ["balance"] },
+      { name: "Ledger", methods: ["balance", "report"] },
     ]);
   });
 });

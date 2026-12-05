@@ -10,7 +10,7 @@ import {
 } from "./tinybird-access-targets";
 
 const targetName = /^[a-z_]\w*$/;
-const endpoint = /\/v0\b|\bdatasources\//;
+const endpoint = /\/v0\b|\/pipes\/|\bdatasources\//;
 const pipeMethods = new Map<string, AccessKind>([
   ["readPipe", "reads"],
   ["runCopyPipe", "calls"],
@@ -178,9 +178,22 @@ function pipeKind(suffix: string, node: ts.Node): AccessKind {
   throw sourceError(node, `unclassified Tinybird pipe operation ${suffix}`);
 }
 
+/** A path split across `+` can't be read as a whole, so each fragment alone would go unseen. */
+function isConcatenated(node: ts.Node): boolean {
+  let child = node;
+  while (ts.isParenthesizedExpression(child.parent)) child = child.parent;
+  return (
+    ts.isBinaryExpression(child.parent) &&
+    child.parent.operatorToken.kind === ts.SyntaxKind.PlusToken
+  );
+}
+
 function operation(node: ts.Node, program: Program): Operation | undefined {
   if (ts.isCallExpression(node)) return transportOperation(node);
   if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
+    if (isConcatenated(node) && endpoint.test(template(node))) {
+      throw sourceError(node, "Tinybird API path built with +; write it as one template literal");
+    }
     return pathOperation(node, program);
   }
   return undefined;

@@ -20,7 +20,7 @@ views "5 Flows / Configuration" {
         splitch.control-plane-api.flags -> splitch.control-plane-api.approvals "Create an Approval Request" {
           navigateTo flow-approval-review
         }
-        splitch.control-panel.flags <- splitch.control-plane-api.panel-door "202 Approval Request"
+        splitch.control-panel.flags <- splitch.control-plane-api.panel-door "409 APPROVAL_REVIEW_REQUIRED with the pending Approval Request"
       }
       else "Direct change allowed" {
         splitch.control-plane-api.flags -> splitch.control-plane-api.config-store-writer "writeFlagConfig()"
@@ -52,7 +52,7 @@ views "5 Flows / Configuration" {
         splitch.control-plane-api.flags -> splitch.control-plane-api.approvals "Record a Promotion Approval Request" {
           navigateTo flow-approval-review
         }
-        splitch.cli.flags <- splitch.control-plane-api.public-door.routes-flags "202 Approval Request"
+        splitch.cli.flags <- splitch.control-plane-api.public-door.routes-flags "409 APPROVAL_REVIEW_REQUIRED with the pending Approval Request"
       }
       else "Target Policy allows Promotion" {
         splitch.control-plane-api.flags -> splitch.control-plane-api.config-store-writer "promoteFlagConfig() on target writer"

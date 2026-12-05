@@ -127,6 +127,10 @@ export const tinybirdViewsGenerator: Generator = {
       `    include splitch.analysis-api.* -> ${parent}.*`,
       `    include splitch.control-plane-api.* -> ${parent}.*`,
       `    include splitch.event-ingest-api.* -> ${parent}.*`,
+      // Deletion jobs write the workspace itself, naming their datasources in metadata.
+      `    include splitch.analysis-api.* -> ${parent}`,
+      `    include splitch.control-plane-api.* -> ${parent}`,
+      `    include splitch.event-ingest-api.* -> ${parent}`,
       "    exclude * -> * where kind is feeds",
       "    autoLayout LeftRight",
       "  }",

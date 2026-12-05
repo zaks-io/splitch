@@ -28,14 +28,18 @@ const HIDDEN = new Set([
   ts.SyntaxKind.StaticKeyword,
 ]);
 
-/** Public RPC methods. `fetch` is the HTTP surface, so it is not listed as a method. */
-function rpcMethods(node: ts.ClassLikeDeclaration): string[] {
-  return node.members
-    .filter(ts.isMethodDeclaration)
-    .filter((member) => !ts.getModifiers(member)?.some((modifier) => HIDDEN.has(modifier.kind)))
-    .flatMap((member) => (ts.isIdentifier(member.name) ? [member.name.text] : []))
-    .filter((name) => name !== "fetch")
-    .sort();
+/**
+ * Public RPC methods across the class chain, since RPC reaches methods a base class declares.
+ * `fetch` is the HTTP surface, so it is not listed as a method.
+ */
+function rpcMethods(chain: readonly ts.ClassLikeDeclaration[]): string[] {
+  const names = chain.flatMap((node) =>
+    node.members
+      .filter(ts.isMethodDeclaration)
+      .filter((member) => !ts.getModifiers(member)?.some((modifier) => HIDDEN.has(modifier.kind)))
+      .flatMap((member) => (ts.isIdentifier(member.name) ? [member.name.text] : [])),
+  );
+  return [...new Set(names)].filter((name) => name !== "fetch").sort();
 }
 
 function isRuntimeBaseImport(declaration: ts.Declaration): boolean {
@@ -60,24 +64,27 @@ function aliasChain(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol[] {
 /**
  * Follows the `extends` clause through renamed imports and intermediate base classes, so
  * `class Reports extends Base` counts when `Base` is `WorkerEntrypoint` under another name.
+ * Returns the classes from `node` down to the one extending `WorkerEntrypoint`, or undefined.
  */
-function extendsWorkerEntrypoint(
+function entrypointChain(
   checker: ts.TypeChecker,
   node: ts.ClassLikeDeclaration,
   seen = new Set<ts.ClassLikeDeclaration>(),
-): boolean {
-  if (seen.has(node)) return false;
+): ts.ClassLikeDeclaration[] | undefined {
+  if (seen.has(node)) return undefined;
   seen.add(node);
   const base = node.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)
     ?.types[0]?.expression;
   const symbol = base === undefined ? undefined : checker.getSymbolAtLocation(base);
-  if (symbol === undefined) return false;
+  if (symbol === undefined) return undefined;
   const aliases = aliasChain(checker, symbol);
-  if (aliases.some((alias) => alias.declarations?.some(isRuntimeBaseImport))) return true;
+  if (aliases.some((alias) => alias.declarations?.some(isRuntimeBaseImport))) return [node];
   const resolved = aliases.length > 0 ? checker.getAliasedSymbol(symbol) : symbol;
-  return (resolved.declarations ?? [])
-    .filter(ts.isClassLike)
-    .some((declaration) => extendsWorkerEntrypoint(checker, declaration, seen));
+  for (const declaration of (resolved.declarations ?? []).filter(ts.isClassLike)) {
+    const rest = entrypointChain(checker, declaration, seen);
+    if (rest !== undefined) return [node, ...rest];
+  }
+  return undefined;
 }
 
 /** `export type` or `import type` anywhere along the chain removes the runtime export. */
@@ -117,10 +124,11 @@ function exportEntrypoint(
   if (isTypeOnly(checker, symbol)) return [];
   const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
   const declarations = target.declarations ?? [];
-  const entrypoint = declarations
+  const chain = declarations
     .filter(ts.isClassLike)
-    .find((declaration) => extendsWorkerEntrypoint(checker, declaration));
-  if (entrypoint !== undefined) return [{ name: symbol.name, methods: rpcMethods(entrypoint) }];
+    .map((declaration) => entrypointChain(checker, declaration))
+    .find((found) => found !== undefined);
+  if (chain !== undefined) return [{ name: symbol.name, methods: rpcMethods(chain) }];
   // Any other default export, such as a wrapped handler object, is the fetch handler.
   if (symbol.name === "default") return [{ name: "default", methods: [] }];
   if (declarations.length === 0) {

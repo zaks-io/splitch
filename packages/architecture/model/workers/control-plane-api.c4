@@ -115,7 +115,7 @@ model {
     }
 
     app-identity-reset = component "App identity reset" {
-      description "Fences compromised App identity versions and coordinates their purge across the owner Workers before reopening traffic."
+      description "Runs inside the Config Store writer: fences compromised App identity versions and coordinates their purge across the owner Workers before reopening traffic."
       link ../../../../apps/control-plane-api/src/app-identity-reset-runtime.ts "Source"
     }
 
@@ -231,7 +231,6 @@ model {
   splitch.control-plane-api.mcp-door -> splitch.control-plane-api.authorization "authorizes signed MCP operations"
   splitch.control-plane-api.panel-door -> splitch.control-plane-api.authorization "authorizes signed Control Panel operations"
   splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.installations "loads integration configuration"
-  splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.app-identity-reset "resets a compromised App identity"
   splitch.control-plane-api.authorization -[rpc]-> splitch.control-plane-api.actor-rate-limiter "limits Personal Access Token traffic" {
     metadata { binding "CONTROL_PLANE_ACTOR_RATE_LIMITER" }
   }
@@ -281,9 +280,10 @@ model {
   splitch.control-plane-api.privacy-jobs-consumer -[rpc]-> splitch.control-plane-api.config-store-writer "records deletion suppression" {
     metadata { binding "CONFIG_STORE_WRITER" }
   }
-  splitch.control-plane-api.app-identity-reset -[rpc]-> splitch.control-plane-api.config-store-writer "fences and rotates App identity" {
+  splitch.control-plane-api.evaluation-door -[rpc]-> splitch.control-plane-api.config-store-writer "resets a compromised App identity" {
     metadata { binding "CONFIG_STORE_WRITER" }
   }
+  splitch.control-plane-api.config-store-writer -> splitch.control-plane-api.app-identity-reset "runs the reset stages under the App's fence"
   splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.audit "forwards audit events"
   splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.organization-apps "tears down temporary Environments"
   splitch.control-plane-api.scheduled-jobs -[rpc]-> splitch.control-plane-api.integration-delivery "wakes due Environment deliveries" {

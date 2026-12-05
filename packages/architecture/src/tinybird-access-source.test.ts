@@ -29,10 +29,19 @@ describe("Tinybird access source", () => {
   it.each([
     `const V0 = "/v0"; new URL(\`\${V0}/unclassified\`, apiUrl);`,
     `new URL(\`\${apiBase}/datasources/raw_events/replace\`, apiUrl);`,
-    'new URL("/v0/datasources/" + datasource + "/delete", apiUrl);',
   ])("rejects unsupported Tinybird URL shapes (%s)", (code) => {
     expect(() => scan(new Map([["unsupported.ts", code]]), () => true)).toThrow(
       "unsupported.ts:1: unclassified Tinybird API path",
+    );
+  });
+
+  it.each([
+    'new URL("/v0/datasources/" + datasource + "/delete", apiUrl);',
+    'new URL("/v0" + "/pipes/unmodeled_pipe.json", apiUrl);',
+    'new URL(base + ("/pipes/unmodeled_pipe.json"), apiUrl);',
+  ])("rejects a Tinybird path built with + (%s)", (code) => {
+    expect(() => scan(new Map([["composed.ts", code]]), () => true)).toThrow(
+      "composed.ts:1: Tinybird API path built with +",
     );
   });
 
@@ -155,6 +164,18 @@ describe("Tinybird access targets", () => {
     expect(scan(new Map([["pipes.ts", code]]), () => true).map(({ name }) => name)).toEqual([
       "annotated_pipe",
       "generic_pipe",
+    ]);
+  });
+
+  it("scopes a direct pipe call to its enclosing callable", () => {
+    const code = `
+      export async function load() { return tinybird.readPipe("scoped_pipe"); }
+      tinybird.readPipe("top_level_pipe");
+    `;
+    const accesses = scan(new Map([["entry.ts", code]]), () => true);
+    expect(accesses.map(({ name, caller }) => ({ name, caller }))).toEqual([
+      { name: "scoped_pipe", caller: "load" },
+      { name: "top_level_pipe", caller: undefined },
     ]);
   });
 

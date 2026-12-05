@@ -26,7 +26,7 @@ model {
     }
 
     session-store = kvNamespace "Session Store" {
-      description "Session validity, access-token revocations, device refresh sessions, and security-event receipts."
+      description "Session validity, access-token revocations, device refresh sessions, and member profiles."
       metadata {
         binding "SESSION_STORE"
       }
@@ -46,7 +46,7 @@ model {
     }
 
     jti-cache = kvNamespace "JTI cache" {
-      description "Replay guard for assertion token ids, with a TTL."
+      description "Replay guards with a TTL: assertion token ids and WorkOS security-event receipts."
       metadata {
         binding "JTI_CACHE"
       }

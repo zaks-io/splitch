@@ -16,7 +16,9 @@ Tinybird), data flows, and user journeys, with C4 views over it. Two rules keep 
 - **Checked where code is not enough.** A conformance test reads each Worker's effective production
   wrangler config and its exported `WorkerEntrypoint` classes, then fails CI when a binding, Durable
   Object, queue producer or consumer, cron, custom domain, entrypoint, or RPC method is missing from
-  the model, points at the wrong element, or is modeled but no longer deployed.
+  the model, points at the wrong element, or is modeled but no longer deployed. KV namespaces are
+  the one exception to "wrong element": the model names them by binding, so the test only checks
+  that every Worker binding one name uses the same namespace id, not which id that is.
 
 Hand-written semantics (what a component does, how a flow moves, what a journey means) stay in the
 DSL, reviewed like code. The diagrams are browsed with `pnpm --filter @splitch/architecture dev`, and
@@ -37,5 +39,6 @@ CI uploads the built site as the `architecture-site` artifact.
   `@splitch/architecture#test` until the model draws it. The failure names the element to add.
 - The `dev` script strips AI provider keys from the LikeC4 server's environment, because LikeC4
   otherwise installs an AI SDK and spends tokens when it finds one.
-- Relative links in the model are checked, but `--affected` runs the test only when a workspace
-  package changes. A docs-only rename that breaks a model link surfaces in the nightly verify.
+- Relative links in the model are checked. `--affected` selects the package only when a workspace
+  package changes, so CI also runs the architecture test after the affected verify. Its inputs
+  include `docs/**`, so a docs-only rename that breaks a model link fails the pull request.

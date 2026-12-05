@@ -16,6 +16,8 @@ export interface ModelElement {
   fqn: string;
   kind: string;
   metadata: Metadata;
+  /** Fixtures that don't exercise tags may leave this out. */
+  tags?: readonly string[];
 }
 
 export interface ModelRelationship {
@@ -93,7 +95,12 @@ export async function loadModel(directory = architectureDir): Promise<ModelSnaps
   };
   const elements = [...model.elements()].map((element) => {
     collect(element.id, element.links);
-    return { fqn: element.id, kind: element.kind, metadata: element.getMetadata() as Metadata };
+    return {
+      fqn: element.id,
+      kind: element.kind,
+      metadata: element.getMetadata() as Metadata,
+      tags: [...element.tags],
+    };
   });
   const relationships = [...model.relationships()].map((relationship) => {
     const label = `${relationship.source.id} -> ${relationship.target.id}`;

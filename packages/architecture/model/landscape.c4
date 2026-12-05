@@ -72,7 +72,8 @@ model {
         technology "@splitch/convex"
         description """
           Evaluates locally from a pulled configuration snapshot, keeps holdover assignments, and
-          delivers Exposures and Metric Events transactionally.
+          enqueues Exposures in the caller's Convex transaction. Metric Events skip the component
+          and go from @splitch/sdk to the Event Ingest API.
         """
         link ../../convex/src/component/schema.ts "Component schema"
         link ../../../docs/adr/0049-convex-local-evaluation-uses-nudge-pull-sync-and-transactional-exposure-delivery.md "ADR-0049"

@@ -49,7 +49,7 @@ model {
     }
 
     revocation = component "Session revocation" {
-      description "Revokes sessions and applies verified WorkOS security events once."
+      description "Revokes access tokens and device refresh sessions, and records verified WorkOS security events once. Invalidating credentials from those events is paused."
       link ../../../../apps/auth-api/src/security-event-route.ts "Source"
       link ../../../../apps/auth-api/src/revocation.ts "Revocation store"
     }
@@ -84,7 +84,7 @@ model {
   splitch.auth-api.registration -[calls]-> workos "creates a provisional User"
   splitch.auth-api.registration -[calls]-> turnstile "verifies the anonymous identity challenge"
   splitch.auth-api.claims -[calls]-> workos "requests and verifies proof of ownership"
-  splitch.auth-api.claims -[reads]-> splitch.kv.session-store "checks active sessions for consent" {
+  splitch.auth-api.claims -[writes]-> splitch.kv.session-store "remembers the claiming member's profile" {
     metadata { binding "SESSION_STORE" }
   }
   splitch.auth-api.idjag-verifier -[writes]-> splitch.kv.jti-cache "claims assertion ids when verification runs" {

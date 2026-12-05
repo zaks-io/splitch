@@ -77,7 +77,10 @@ export function pipeInputs(source: Source, resources: ReadonlySet<string>): stri
     .replace(/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|''|[^'])*'|{%[\s\S]*?%}/g, " ");
   if (!sql.trim()) throw new Error(`${source.path}: missing SQL block`);
 
-  const ctes = new Set([...sql.matchAll(/\bWITH\s+(\w+)\s+AS\s*\(/gi)].map((match) => match[1]));
+  // Every name in a WITH list, so `WITH a AS (…), b AS (…)` declares both.
+  const ctes = new Set(
+    [...sql.matchAll(/(?:\bWITH|,)\s*(\w+)\s+AS\s*\(/gi)].map((match) => match[1]),
+  );
   const inputs = new Set<string>();
   const sources = /\bARRAY\s+JOIN\b|\b(?:FROM|JOIN)\s+[`"]?(\w+)[`"]?(?!\w|\s*\()/gi;
   for (const [, name] of sql.matchAll(sources)) {

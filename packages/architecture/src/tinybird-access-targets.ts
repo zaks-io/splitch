@@ -149,7 +149,12 @@ export function traceTargets(
     throw sourceError(site, `cannot resolve Tinybird ${description}`);
   }
 
-  // A literal or union at a pipe transport call identifies the consumer directly.
-  const atCall = direct && resolveNames(targets, checker) !== undefined;
-  return trace(atCall ? undefined : enclosingFunction(site), targets, { path: origin }, new Set());
+  // A literal or union at a pipe transport call identifies the consumer directly. Its enclosing
+  // callable still scopes the attribution, so a component linked as `file.ts#load` owns it.
+  const enclosing = enclosingFunction(site);
+  if (direct && resolveNames(targets, checker) !== undefined) {
+    const caller = enclosing && callableName(enclosing)?.getText();
+    return trace(undefined, targets, { path: origin, caller }, new Set());
+  }
+  return trace(enclosing, targets, { path: origin }, new Set());
 }

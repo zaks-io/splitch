@@ -19,7 +19,7 @@ views "5 Flows / Experiments" {
         splitch.control-plane-api.experiments -> splitch.control-plane-api.approvals "Create the Run Start Approval Request" {
           navigateTo flow-approval-review
         }
-        splitch.cli.experiments <- splitch.control-plane-api.public-door.routes-experiments "202 Approval Request"
+        splitch.cli.experiments <- splitch.control-plane-api.public-door.routes-experiments "409 APPROVAL_REVIEW_REQUIRED with the pending Approval Request"
       }
       else "Start allowed" {
         splitch.control-plane-api.experiments -> splitch.d1.experiments.runs "Commit the immutable running Run"
