@@ -1,0 +1,140 @@
+views "6 Journeys / Experimenter" {
+
+  dynamic view journey-reusable-segment {
+    title "Define a Segment and use it in a Targeting Rule"
+    order 20
+    variant sequence
+    link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.segments.tsx "Segments screen"
+    link ../../../../../packages/contracts/src/routes/routes-segments.ts "Segment operations"
+
+    human -> splitch.control-panel.measurement "opens Segments for the App" {
+      notes """
+        The `$orgSlug.$appSlug.$env.segments` route lists reusable App-level Segments under the selected Environment.
+      """
+    }
+    splitch.control-panel.measurement -> splitch.control-plane-api.measurement "reads the App's Segments"
+    alt {
+      when "Working in the Control Panel" {
+        human -> splitch.control-panel.measurement "sets the Segment predicates and saves"
+        splitch.control-panel.measurement -> splitch.control-plane-api.measurement "creates or updates the Segment"
+      }
+      else "Working from a terminal" {
+        human -> splitch.cli.measurement "finds, inspects, or edits the Segment" {
+          notes """
+            Use `segments list` and `segments get` to inspect it. Use `segments create` or `segments update` to save the predicates. Use `segments delete` when retiring a Segment that is no longer referenced.
+          """
+        }
+        splitch.cli.measurement -> splitch.control-plane-api.public-door "runs the requested Segment operation"
+      }
+    }
+    human -> splitch.control-panel.flags "references the Segment in a Targeting Rule for the chosen Environment"
+    splitch.control-panel.flags -> splitch.control-plane-api.flags "submits the Flag Configuration change"
+  }
+
+  dynamic view journey-cli-measurement-maintenance {
+    title "Maintain Event Definitions and Metrics from a terminal"
+    order 30
+    variant sequence
+    link ../../../../../packages/contracts/src/routes/routes-event-definitions.ts "Event Definition and Version operations"
+    link ../../../../../packages/contracts/src/routes/routes-experiments.ts "Metric operations"
+
+    human -> splitch.cli.measurement "finds the Event Definition and checks its versions" {
+      notes """
+        Use `event-definitions list` and `event-definitions get` to find the Definition. Use `event-definition-versions list` or `event-definition-versions get` to inspect the immutable schema.
+      """
+    }
+    splitch.cli.measurement -> splitch.control-plane-api.public-door "reads the Definition and version history"
+    opt "The Definition or schema needs a change" {
+      human -> splitch.cli.measurement "edits the Definition or registers a new schema" {
+        notes """
+          Use `event-definitions update` for metadata or `event-definition-versions create` for a schema change.
+        """
+      }
+      splitch.cli.measurement -> splitch.control-plane-api.public-door "applies the metadata change or creates the new version"
+    }
+    human -> splitch.cli.measurement "uses splitch metrics list and splitch metrics get to inspect the App's Metrics"
+    alt {
+      when "The event needs to be measured in a Run" {
+        human -> splitch.cli.measurement "uses splitch metrics create or splitch metrics update to set the aggregation"
+      }
+      else "An unused Metric can be retired" {
+        human -> splitch.cli.measurement "runs splitch metrics delete"
+      }
+    }
+    splitch.cli.measurement -> splitch.control-plane-api.public-door "applies the Metric change"
+  }
+
+  dynamic view journey-compare-run-setup {
+    title "Compare the latest Run Setup with a historical Run"
+    order 55
+    link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.experiments.$experimentId.setup.tsx "Latest Run Setup"
+    link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId.setup.tsx "Pinned Run Setup"
+
+    human -> splitch.control-panel.experiments "opens Setup for the latest Run" {
+      notes """
+        The `$orgSlug.$appSlug.$env.experiments.$experimentId.setup` route shows the latest Run's Setup.
+      """
+    }
+    splitch.control-panel.experiments -> splitch.control-plane-api.experiments "loads Experiment details and Run history"
+    human <- splitch.control-panel.experiments "reads the Run's allocation and commitments"
+    human -> splitch.control-panel.experiments "selects a prior Run in history and opens its Setup" {
+      notes """
+        The `$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId.setup` route reads the selected historical Run.
+      """
+    }
+    human <- splitch.control-panel.experiments "compares the two Runs' frozen settings"
+  }
+
+  dynamic view journey-cli-run-lifecycle {
+    title "Plan, inspect, and finish an Experiment Run from a terminal"
+    order 65
+    variant sequence
+    link ../../../../../packages/contracts/src/routes/routes-experiments.ts "Experiment and Run operations"
+    link ../../../../../packages/contracts/src/routes/routes-analysis.ts "Result selectors"
+
+    human -> splitch.cli.experiments "plans the Experiment and saves the draft" {
+      notes """
+        Use `experiment plan` for planning and `experiments create` to save a new draft. Use `experiments list`, `experiments get`, and `experiments update` to find and revise an existing draft.
+      """
+    }
+    splitch.cli.experiments -> splitch.control-plane-api.public-door "plans or updates the Experiment"
+    alt {
+      when "The Experiment will run" {
+        human -> splitch.cli.experiments "runs splitch experiments start with the Run commitments and any required Review"
+        splitch.cli.experiments -> splitch.control-plane-api.public-door "starts the Run subject to the Environment Policy"
+        human -> splitch.cli.experiments "finds the selected Run with splitch runs list and splitch runs get"
+        human -> splitch.cli.results "reads the selected Run's results" {
+          notes """
+            Use `experiment-results get` with query selectors or `experiment-results post` with a JSON selection. Check readiness and blockers before concluding.
+          """
+        }
+        splitch.cli.results -> splitch.control-plane-api.public-door "requests Run results"
+        alt {
+          when "Record a winner and decision evidence" {
+            human -> splitch.cli.experiments "runs splitch runs conclude"
+          }
+          else "Stop without recording a Conclusion" {
+            human -> splitch.cli.experiments "runs splitch runs end"
+          }
+        }
+        splitch.cli.experiments -> splitch.control-plane-api.public-door "submits the Run lifecycle change"
+      }
+      else "The Experiment will be discarded" {
+        human -> splitch.cli.experiments "runs splitch experiments delete for the draft"
+        splitch.cli.experiments -> splitch.control-plane-api.public-door "archives the Experiment and retains any historical Runs"
+      }
+    }
+  }
+
+  dynamic view journey-retry-conclusion-promotion {
+    title "Request a fresh Promotion for an existing Conclusion"
+    order 80
+    link ../../../../../packages/contracts/src/routes/routes-experiment-conclusions.ts "Conclusion Promotion requests"
+
+    human -> splitch.cli.approvals "uses splitch approval-requests get to find the Conclusion linked to the stale Promotion"
+    splitch.cli.approvals -> splitch.control-plane-api.public-door "loads the Approval Request and its linked Conclusion identifier"
+    human -> splitch.cli.approvals "runs splitch conclusion-promotion-requests create for the existing Conclusion"
+    splitch.cli.approvals -> splitch.control-plane-api.public-door "requests a fresh winner Promotion against the current target Configuration"
+    human <- splitch.cli.approvals "checks whether the Promotion applied or has a pending Approval Request"
+  }
+}

@@ -2,10 +2,15 @@ views "6 Journeys / Administrator" {
 
   dynamic view journey-organization-membership {
     title "Add an Organization member and change their role"
+    order 10
     link ../../../../../apps/control-panel/src/routes/$orgSlug.members.tsx "Organization Members"
     link ../../../../../apps/control-panel/src/components/organizations/add-org-member-form.tsx "Add member form"
 
-    human -> splitch.control-panel.organizations "opens Members as an Organization owner"
+    human -> splitch.control-panel.organizations "opens Members as an Organization owner" {
+      notes """
+        Open `/$orgSlug/members` using the `$orgSlug.members` route.
+      """
+    }
     human -> splitch.control-panel.organizations "chooses Add member, enters the existing splitch User ID, and selects a role"
     splitch.control-panel.organizations -> splitch.control-plane-api.organization-apps "adds the User to the Organization"
     human <- splitch.control-panel.organizations "sees the new member in the list"
@@ -16,10 +21,15 @@ views "6 Journeys / Administrator" {
 
   dynamic view journey-replace-api-key {
     title "Replace or revoke an API Key"
+    order 50
     link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.settings.environment.tsx "Environment Settings"
     link ../../../../../apps/control-panel/src/components/credentials/api-keys-card.tsx "API Keys card"
 
-    human -> splitch.control-panel.settings "opens API Keys in the affected Environment and identifies the old key"
+    human -> splitch.control-panel.settings "opens API Keys in the affected Environment and identifies the old key" {
+      notes """
+        The Settings layout `$orgSlug.$appSlug.$env.settings` wraps `$orgSlug.$appSlug.$env.settings.environment`, which lists the Environment's API Keys.
+      """
+    }
     human -> splitch.control-panel.settings "creates a replacement with the required scopes"
     splitch.control-panel.settings -> splitch.control-plane-api.credentials "issues the replacement API Key"
     human <- splitch.control-panel.settings "copies the once-shown secret to the customer server's secret manager"
@@ -34,6 +44,7 @@ views "6 Journeys / Administrator" {
 
   dynamic view journey-entity-privacy {
     title "Export or delete an Entity's data"
+    order 90
     description "An App owner or admin uses the Control Plane HTTP API with privacy permission."
     link ../../../../../docs/spec/control-plane/endpoints-privacy-data.md#entity-requests "Entity privacy API"
     link ../../../../../apps/control-plane-api/src/entity-privacy-handlers.ts "Entity request handlers"
@@ -47,22 +58,32 @@ views "6 Journeys / Administrator" {
 
   dynamic view journey-delete-app {
     title "Delete an App"
+    order 40
     link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.settings.index.tsx "App Settings"
     link ../../../../../apps/control-panel/src/components/apps/app-delete-ceremony.tsx "App deletion form"
 
-    human -> splitch.control-panel.settings "opens App Settings as the App owner"
+    human -> splitch.control-panel.settings "opens App Settings as the App owner" {
+      notes """
+        The App tab of Settings uses `$orgSlug.$appSlug.$env.settings.index`.
+      """
+    }
     human <- splitch.control-panel.settings "reads deletion consequences and blockers, including running Experiments"
     human -> splitch.control-panel.settings "types the App key and confirms deletion once blockers have cleared"
     splitch.control-panel.settings -> splitch.control-plane-api.organization-apps "requests App removal"
-    human <- splitch.control-panel.settings "sees the outcome and returns to the Organization when removal completes"
+    human <- splitch.control-panel.settings "sees the outcome and returns to the Control Panel root when removal completes"
   }
 
   dynamic view journey-usage-and-audit {
     title "Read Evaluation usage and the App audit log"
+    order 80
     link ../../../../../apps/control-panel/src/routes/$orgSlug.billing.tsx "Organization Billing & Usage"
     link ../../../../../apps/cli/src/command-registry.ts "App audit command"
 
-    human -> splitch.control-panel.organizations "opens the Organization's Billing & Usage page"
+    human -> splitch.control-panel.organizations "opens the Organization's Billing & Usage page" {
+      notes """
+        Open `/$orgSlug/billing` using the `$orgSlug.billing` route.
+      """
+    }
     splitch.control-panel.organizations -> splitch.control-plane-api.analysis-requests "requests Organization Evaluation usage"
     human <- splitch.control-panel.organizations "sees the current period's consumption and its breakdown"
     human -> splitch.cli.results "runs splitch app-audit list for the App"

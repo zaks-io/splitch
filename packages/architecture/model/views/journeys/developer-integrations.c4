@@ -1,0 +1,35 @@
+views "6 Journeys / Developer" {
+
+  dynamic view journey-maintain-environment-integration {
+    title "Diagnose or remove an Environment integration"
+    order 85
+    variant sequence
+    link ../../../../../apps/cli/src/cloudflare.ts "Cloudflare status and removal commands"
+    link ../../../../../packages/contracts/src/routes/routes-integration-delivery.ts "Configuration delivery retry"
+
+    developer -> splitch.cli.integrations "checks installation health in the active Environment" {
+      notes """
+        Use `cloudflare-installations list` or `convex-installations list`. For a local Cloudflare setup, `cloudflare status` reads the installation recorded for the application.
+      """
+    }
+    splitch.cli.integrations -> splitch.control-plane-api.public-door "lists Cloudflare or Convex installation health for the Environment"
+    opt "The repository has a Cloudflare installation" {
+      splitch.cli.integrations -> splitch.evaluation-api.public-door "reads the recorded Cloudflare installation status with the API Key"
+    }
+    alt {
+      when "Retry delivery of Environment Configuration" {
+        developer -> splitch.cli.integrations "runs splitch integration-deliveries create for the installation"
+        splitch.cli.integrations -> splitch.control-plane-api.public-door "requests another delivery of the current Environment Configuration"
+      }
+      when "Remove the Cloudflare integration from the local project" {
+        developer -> splitch.cli.integrations "runs splitch cloudflare remove"
+        splitch.cli.integrations -> splitch.evaluation-api.public-door "revokes the installation with the API Key"
+        developer <- splitch.cli.integrations "sees the result after the CLI removes the generated service binding"
+      }
+      else "Revoke an Environment installation from management" {
+        developer -> splitch.cli.integrations "runs splitch cloudflare-installations revoke or splitch convex-installations revoke"
+        splitch.cli.integrations -> splitch.control-plane-api.public-door "revokes the selected installation"
+      }
+    }
+  }
+}

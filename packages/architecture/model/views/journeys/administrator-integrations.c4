@@ -1,0 +1,32 @@
+views "6 Journeys / Administrator" {
+
+  dynamic view journey-sentry-maintenance {
+    title "Inspect or change the Organization's Sentry installation"
+    order 70
+    variant sequence
+    link ../../../../../packages/contracts/src/routes/routes-sentry.ts "Sentry installation operations"
+
+    human -> splitch.cli.integrations "finds the Organization's installation and checks delivery health" {
+      notes """
+        Use `sentry-installations list` and `sentry-installations get` to inspect delivery without reading secrets.
+      """
+    }
+    splitch.cli.integrations -> splitch.control-plane-api.public-door "requests the Sentry installation projection"
+    alt {
+      when "Connect a Sentry Organization" {
+        human -> splitch.cli.integrations "runs splitch sentry-installations create with the Generic provider webhook URL"
+        splitch.cli.integrations -> splitch.control-plane-api.public-door "registers the Organization installation and returns the signing secret once"
+        human -> sentry "configures the Generic provider with the returned secret"
+      }
+      when "Replace the signing secret" {
+        human -> splitch.cli.integrations "runs splitch sentry-secret-rotations create"
+        splitch.cli.integrations -> splitch.control-plane-api.public-door "rotates the signing secret"
+        human -> sentry "updates the Generic provider with the replacement secret"
+      }
+      else "Stop delivering Flag changes" {
+        human -> splitch.cli.integrations "runs splitch sentry-installations delete"
+        splitch.cli.integrations -> splitch.control-plane-api.public-door "disconnects the installation"
+      }
+    }
+  }
+}

@@ -22,4 +22,19 @@ model {
 
   splitch -> sentry "errors and traces"
   splitch -> axiom "traces and logs"
+
+  developer -> splitch.control-panel "configures Apps, Environments, and SDK credentials"
+  human -> splitch.control-plane-api.public-door "submits and checks Entity privacy requests"
+  human -> customer.server.server-sdk "deploys replacement API Keys and checks evaluation"
+  agent -> splitch.control-panel.shell "checks crawler policy"
+  agent -> splitch.control-plane-api.public-door "retrieves the OpenAPI document"
+  end-user -> customer.cloudflare "uses the feature backed by local Flag evaluation"
+  end-user -> customer.convex.convex-component "uses the feature backed by local Flag evaluation"
+
+  splitch.control-panel.flags -[calls]-> splitch.evaluation-api.public-door "verifies the Flag using the Environment Client Key"
+  splitch.cli.integrations -[calls]-> splitch.evaluation-api.public-door "registers, inspects, and revokes Cloudflare installations with the API Key"
+  splitch.cli.integrations -> customer.cloudflare "deploys the customer-owned integration Worker with Wrangler"
+  splitch.control-panel.shell -[rpc]-> splitch.control-plane-api.panel-door "creates an Organization through a signed Panel call" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
 }

@@ -1,0 +1,44 @@
+views "6 Journeys / End user" {
+
+  dynamic view journey-browser-exposure {
+    title "Encounter a browser Variant in a live Experiment Run"
+    order 10
+    variant sequence
+    link ../../../../../docs/spec/sdk/browser-client.md "Browser client"
+    link ../../../../sdk/src/browser/transport.ts "Browser SDK transport"
+
+    end-user -> customer.browser.browser-sdk "opens a page using their Evaluation Context"
+    alt {
+      when "The page includes Precomputed Evaluations" {
+        end-user <- customer.browser.browser-sdk "gets the server-rendered experience using the hydrated evaluations"
+      }
+      else "The browser has to fetch evaluations" {
+        customer.browser.browser-sdk -> splitch.evaluation-api.public-door "requests evaluate-all for the Evaluation Context"
+        customer.browser.browser-sdk <- splitch.evaluation-api.public-door "receives Resolution Details and any Exposure Tickets"
+      }
+    }
+    end-user -> customer.browser.browser-sdk "encounters the feature and reads the Variant"
+    opt "The first local read has an Exposure Ticket" {
+      customer.browser.browser-sdk -> splitch.evaluation-api.public-door "redeems the Exposure Ticket for the live Run"
+    }
+    end-user <- customer.browser.browser-sdk "sees the feature for the resolved Variant"
+  }
+
+  dynamic view journey-server-metric-event {
+    title "Perform a measured action in a server-backed feature"
+    order 20
+    link ../../../../sdk/README.md "Server SDK"
+    link ../../../../../docs/spec/quickstart.md "First Exposure"
+
+    end-user -> customer.server.server-sdk "opens the feature participating in a live Experiment Run"
+    customer.server.server-sdk -> splitch.evaluation-api.public-door "evaluates the Flag with the Entity's Targeting Key" {
+      navigateTo flow-server-evaluate
+    }
+    customer.server.server-sdk <- splitch.evaluation-api.public-door "receives the Variant and Resolution Details"
+    end-user <- customer.server.server-sdk "gets the experience for the resolved Variant"
+    opt "The end user performs the measured action" {
+      end-user -> customer.server.server-sdk "completes the action"
+      customer.server.server-sdk -> splitch.evaluation-api.public-door "sends a Metric Event using the same Targeting Key"
+    }
+  }
+}

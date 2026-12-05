@@ -2,6 +2,7 @@ views "6 Journeys / Experimenter" {
 
   dynamic view journey-event-definition-and-metric {
     title "Define a Metric Event and its Metric"
+    order 10
     link ../../../../../apps/cli/src/command-registry.ts "CLI commands"
     link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.metrics.tsx "Metrics screen"
 
@@ -10,32 +11,54 @@ views "6 Journeys / Experimenter" {
     human -> splitch.cli.measurement "runs splitch event-definition-versions create with the event schema"
     splitch.cli.measurement -> splitch.control-plane-api.measurement "publishes the immutable Event Definition Version"
     human <- splitch.cli.measurement "gets the accepted Event Definition Version"
-    human -> splitch.control-panel.measurement "opens Metrics and enters the Event Definition under Event name and chooses an aggregation"
+    human -> splitch.control-panel.measurement "opens Metrics and enters the Event Definition under Event name and chooses an aggregation" {
+      notes """
+        The `$orgSlug.$appSlug.$env.metrics` route edits App-level Metrics.
+      """
+    }
     splitch.control-panel.measurement -> splitch.control-plane-api.measurement "creates the Metric"
     human <- splitch.control-panel.measurement "sees the Metric available to Experiment drafts"
   }
 
   dynamic view journey-start-run {
     title "Design an Experiment and Start a Run"
+    order 40
     link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.experiments.new.tsx "New Experiment"
     link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.experiments_.$experimentId.draft.tsx "Draft editor"
 
-    human -> splitch.control-panel.experiments "chooses New Experiment in the target Environment"
+    human -> splitch.control-panel.experiments "chooses New Experiment in the target Environment" {
+      notes """
+        The `$orgSlug.$appSlug.$env.experiments` layout wraps the list at `$orgSlug.$appSlug.$env.experiments.index` and the creation form at `$orgSlug.$appSlug.$env.experiments.new`.
+      """
+    }
     human -> splitch.control-panel.experiments "chooses the Flag, Control Variant, allocation, and eligibility"
     human -> splitch.control-panel.experiments "selects Metrics, reviews Run commitments, and saves the draft"
     splitch.control-panel.experiments -> splitch.control-plane-api.experiments "saves the Experiment draft"
-    human <- splitch.control-panel.experiments "sees the saved draft and Start action"
+    human <- splitch.control-panel.experiments "sees the saved draft and Start action" {
+      notes """
+        The persisted draft editor is `$orgSlug.$appSlug.$env.experiments_.$experimentId.draft`.
+      """
+    }
     human -> splitch.control-panel.experiments "starts the Run and confirms if the Environment Policy requires it"
     splitch.control-panel.experiments -> splitch.control-plane-api.experiments "starts the Experiment Run with frozen commitments"
-    human <- splitch.control-panel.experiments "sees the live Run and its Results tab"
+    human <- splitch.control-panel.experiments "sees the live Run and its Results tab" {
+      notes """
+        The `$orgSlug.$appSlug.$env.experiments.$experimentId` layout loads the Experiment. Its `$orgSlug.$appSlug.$env.experiments.$experimentId.index` route chooses the landing tab based on lifecycle. Results uses `$orgSlug.$appSlug.$env.experiments.$experimentId.results`.
+      """
+    }
   }
 
   dynamic view journey-monitor-run {
     title "Watch Run results and SRM"
+    order 50
     link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId.results.tsx "Pinned Run Results"
     link ../../../../../docs/spec/stats/srm-and-health.md "Sample Ratio Mismatch and health"
 
-    human -> splitch.control-panel.experiments "opens Results for the selected Run"
+    human -> splitch.control-panel.experiments "opens Results for the selected Run" {
+      notes """
+        Run history links to the `$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId` layout. Its adaptive `$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId.index` and explicit `$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId.results` routes keep the selected Run pinned.
+      """
+    }
     splitch.control-panel.experiments -> splitch.control-plane-api.analysis-requests "requests Experiment Run results"
     human <- splitch.control-panel.experiments "sees Exposure counts, Metric results, guardrails, and decision readiness"
     human -> splitch.control-panel.experiments "opens Sample Ratio Mismatch diagnostics"
@@ -45,6 +68,7 @@ views "6 Journeys / Experimenter" {
 
   dynamic view journey-conclude-and-promote {
     title "Conclude an Experiment Run and Promote its winner"
+    order 60
     link ../../../../../apps/control-panel/src/components/experiments/experiment-conclusion-form.tsx "Conclusion form"
     link ../../../../../docs/spec/frontend/screen-inventory.md#results-view--rigor-enforced-at-the-decision-not-at-the-number "Results and decision"
 
@@ -57,6 +81,7 @@ views "6 Journeys / Experimenter" {
 
   dynamic view journey-review-approval-request {
     title "Review an Approval Request"
+    order 70
     description "The confirm Policy lets the proposer review their own request."
     link ../../../../../packages/contracts/src/routes/routes-approvals.ts "Approval Request operations"
     link ../../../../../docs/spec/frontend/screen-inventory.md#built-for-confirm-now-grows-into-second-person-approval "Approval Policy"

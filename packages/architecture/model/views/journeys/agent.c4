@@ -2,11 +2,12 @@ views "6 Journeys / Agent" {
 
   dynamic view journey-mcp-oauth {
     title "Connect to remote MCP with OAuth"
+    order 20
     link ../../../../../docs/spec/control-plane/mcp-and-cli-surfaces.md#oauth-prm--authmd-discovery-chain "MCP OAuth handshake"
     link ../../../../../apps/mcp-server/src/mcp-authentication.ts "MCP authentication"
 
-    agent -> splitch.mcp-server.public-door "connects to the remote MCP endpoint without a token"
-    agent <- splitch.mcp-server.public-door "receives the OAuth challenge and discovers the protected resource and AuthKit issuer"
+    agent -> splitch.mcp-server.transport "connects to the remote MCP endpoint without a token"
+    agent <- splitch.mcp-server.transport "receives the OAuth challenge and discovers the protected resource and AuthKit issuer"
     agent -> workos "discovers OAuth metadata and uses a Client ID Metadata Document or dynamic client registration"
     agent -> workos "starts authorization for the exact MCP resource with S256 PKCE"
     human -> workos "signs in and consents"
@@ -18,6 +19,7 @@ views "6 Journeys / Agent" {
 
   dynamic view journey-agent-flag-rollout {
     title "Create and roll out a Flag over MCP"
+    order 60
     link ../../../../../apps/mcp-server/src/tool-registry.ts "MCP tool registry"
     link ../../../../../docs/spec/quickstart.md "Quickstart"
 
@@ -34,6 +36,7 @@ views "6 Journeys / Agent" {
 
   dynamic view journey-agent-experiment {
     title "Run an Experiment over MCP"
+    order 80
     description "Start with an eligible Flag and defined Metrics. The customer product supplies Exposures and Metric Events."
     link ../../../../../apps/mcp-server/src/tool-registry.ts "MCP tool registry"
     link ../../../../../docs/spec/control-plane/mcp-and-cli-surfaces.md "MCP operations"
