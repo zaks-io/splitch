@@ -1,0 +1,23 @@
+views "7 Deployment" {
+
+  deployment view deployment-local {
+    title "Local"
+    description "The top-level Wrangler configuration. D1, KV, R2, Queues, and Durable Objects run in local emulation."
+    include local.cloudflare.workers.*, local.cloudflare.storage.*, local.cloudflare.queues.*
+    include local.customer-side.*, local.managed.*
+  }
+
+  deployment view deployment-shared-preview {
+    title "Shared preview"
+    description "The shared-preview Wrangler target, with preview Worker scripts and backing resources."
+    include shared-preview.cloudflare.workers.*, shared-preview.cloudflare.storage.*, shared-preview.cloudflare.queues.*
+    include shared-preview.customer-side.*, shared-preview.managed.*
+  }
+
+  deployment view deployment-production {
+    title "Production"
+    description "The production Wrangler target, with custom domains and production backing resources. Other Workers reach Analysis through its service binding."
+    include production.cloudflare.workers.*, production.cloudflare.storage.*, production.cloudflare.queues.*
+    include production.customer-side.*, production.managed.*
+  }
+}

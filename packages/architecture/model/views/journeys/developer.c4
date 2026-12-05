@@ -1,28 +1,158 @@
-// Developer journeys: integrating splitch into the customer's product.
-
 views "6 Journeys / Developer" {
 
   dynamic view journey-first-evaluation {
     title "Evaluate a first Flag from a server"
-    description '''
-      The quickstart path after a Flag exists in the dev Environment: get the API Key, install the
-      SDK, and evaluate. See [[view:flow-server-evaluate]] for what happens inside splitch.
-    '''
+    description "Start with an enabled Flag in the dev Environment and a server that can hold an API Key."
     link ../../../../../docs/spec/quickstart.md "Quickstart"
     link ../../../../sdk/README.md "SDK README"
 
-    developer -> splitch.marketing "reads the quickstart"
-    developer -> splitch.cli "splitch api-keys create"
-    splitch.cli -> splitch.control-plane-api.public-door "api_keys_create"
-    splitch.control-plane-api.public-door -> splitch.d1 "stores the key hash"
-    splitch.control-plane-api.public-door -> splitch.control-plane-api.credential-cache-writer "caches validity"
-    splitch.control-plane-api.credential-cache-writer -> splitch.kv.credential-store "writes the cache entry"
-    developer <- splitch.cli "API Key, shown once"
-    developer -> customer.server.server-sdk "installs @splitch/sdk with the API Key"
-    end-user -> customer.server.server-sdk "a request reaches code that calls evaluate(flagKey, context)"
+    developer -> splitch.marketing.docs "reads the server SDK guide"
+    developer -> splitch.cli.credentials "runs splitch api-keys create with the evaluate scope and an output file"
+    splitch.cli.credentials -> splitch.control-plane-api.credentials "provisions the Environment's API Key"
+    developer <- splitch.cli.credentials "receives key metadata and saves the secret from the output file"
+    developer -> customer.server.server-sdk "installs @splitch/sdk and loads the API Key from server secrets"
+    end-user -> customer.server.server-sdk "uses the feature that calls evaluate with a Targeting Key"
     customer.server.server-sdk -> splitch.evaluation-api.public-door "POST /api/sdk/evaluate" {
       navigateTo flow-server-evaluate
     }
-    customer.server.server-sdk <- splitch.evaluation-api.public-door "Resolution Details"
+    customer.server.server-sdk <- splitch.evaluation-api.public-door "receives the value and Resolution Details"
+  }
+
+  dynamic view journey-first-app {
+    title "Sign up and create a first App"
+    link ../../../../../apps/control-panel/src/routes/index.tsx "Organization chooser"
+    link ../../../../../docs/spec/quickstart.md "Quickstart"
+
+    developer -> splitch.marketing.site "opens the splitch site and chooses to get started"
+    developer -> splitch.control-panel.sign-in "signs in through WorkOS AuthKit"
+    developer <- splitch.control-panel.shell "lands in the Organization chooser"
+    developer -> splitch.control-panel.shell "creates an Organization"
+    splitch.control-panel.shell -> splitch.control-plane-api.organization-apps "creates the Organization with the caller as owner"
+    developer -> splitch.control-panel.organizations "opens Organization Home and creates an App"
+    splitch.control-panel.organizations -> splitch.control-plane-api.organization-apps "creates the App with dev and prod Environments and their Client Keys"
+    developer <- splitch.control-panel.organizations "sees the App and its two Environments"
+    developer -> splitch.control-panel.apps "opens the dev Environment Overview"
+  }
+
+  dynamic view journey-cli-login {
+    title "Sign in to the CLI"
+    link ../../../../../apps/cli/src/auth.ts "CLI device session"
+    link ../../../../../docs/spec/control-plane/mcp-and-cli-surfaces.md "CLI and MCP authentication"
+
+    developer -> splitch.cli.login "runs splitch login"
+    splitch.cli.login -> splitch.auth-api.device-login "requests a device code"
+    developer <- splitch.cli.login "gets the verification URL and user code"
+    developer -> workos "opens the verification URL, signs in, and approves the device"
+    splitch.cli.login -> splitch.auth-api.device-login "polls for device approval"
+    developer <- splitch.cli.login "gets confirmation that the session is stored"
+    developer -> splitch.cli.context "runs splitch context to inspect the signed-in identity"
+  }
+
+  dynamic view journey-browser-client-key {
+    title "Evaluate in the browser with a Client Key"
+    link ../../../../../docs/spec/sdk/browser-client.md "Browser client"
+    link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.settings.environment.tsx "Environment Settings"
+
+    developer -> splitch.control-panel.settings "opens the Environment's Client Key card and sets allowed origins"
+    splitch.control-panel.settings -> splitch.control-plane-api.credentials "reads the Client Key and updates its allowed origins"
+    developer <- splitch.control-panel.settings "copies the Client Key material"
+    developer -> customer.browser.browser-sdk "configures createSplitchBrowserClient with the Client Key and Evaluation Context"
+    end-user -> customer.browser.browser-sdk "opens the page that uses the Flag"
+    customer.browser.browser-sdk -> splitch.evaluation-api.public-door "requests Precomputed Evaluations with evaluate-all"
+    customer.browser.browser-sdk <- splitch.evaluation-api.public-door "receives Resolution Details for the active Evaluation Context"
+    end-user <- customer.browser.browser-sdk "sees the feature for the resolved Variant"
+    customer.browser.browser-sdk -> splitch.evaluation-api.public-door "redeems an Exposure Ticket on first Flag read when a live Run supplies one"
+  }
+
+  dynamic view journey-cloudflare-installation {
+    title "Set up Flag evaluation in a customer Worker"
+    link ../../../../cloudflare/README.md "Cloudflare integration setup"
+    link ../../../../../apps/cli/src/cloudflare.ts "CLI implementation"
+
+    developer -> splitch.cli.credentials "creates a scoped API Key and loads it into SPLITCH_API_KEY"
+    splitch.cli.credentials -> splitch.control-plane-api.credentials "provisions the API Key for the chosen Environment"
+    developer -> splitch.cli.integrations "runs splitch cloudflare setup with the application Wrangler config"
+    splitch.cli.integrations -> customer.cloudflare "deploys the integration Worker with Wrangler"
+    splitch.cli.integrations -> splitch.evaluation-api.public-door "registers the Worker for the API Key's Environment"
+    developer <- splitch.cli.integrations "sees the first applied configuration and the new SPLITCH binding"
+    developer -> customer.cloudflare "calls env.SPLITCH.evaluate and deploys the application Worker"
+    end-user -> customer.cloudflare "uses the feature backed by local Flag evaluation"
+    end-user <- customer.cloudflare "sees the feature for the resolved Variant"
+  }
+
+  dynamic view journey-convex-installation {
+    title "Install the Convex Component"
+    link ../../../../convex/README.md "Convex setup"
+
+    developer -> splitch.cli.credentials "creates an evaluate-scoped API Key for the Environment"
+    splitch.cli.credentials -> splitch.control-plane-api.credentials "provisions the API Key"
+    developer -> customer.convex.convex-component "mounts @splitch/convex and sets SPLITCH_API_KEY as a Convex environment variable"
+    developer -> customer.convex.convex-component "calls flags.install from an Action"
+    customer.convex.convex-component -> splitch.evaluation-api.public-door "registers the installation and HTTPS callback"
+    developer <- customer.convex.convex-component "checks installation status and initial configuration sync"
+    developer -> customer.convex.convex-component "calls flags.evaluate from a Query or Mutation"
+    end-user <- customer.convex.convex-component "sees the feature for the resolved Variant"
+  }
+
+  dynamic view journey-sentry-change-tracking {
+    title "Connect Sentry Flag change tracking"
+    link ../../../../../docs/spec/sdk/sentry-integration.md "Sentry integration"
+    link ../../../../../apps/control-panel/src/routes/$orgSlug.integrations.tsx "Organization integrations"
+
+    developer -> sentry "opens Add New Provider, selects Generic, and copies the webhook URL"
+    developer -> splitch.control-panel.organizations "pastes the URL under Integrations and chooses Connect Sentry"
+    splitch.control-panel.organizations -> splitch.control-plane-api.installations "registers an Organization-wide installation"
+    developer <- splitch.control-panel.organizations "copies the signing secret shown once"
+    developer -> sentry "pastes the signing secret and saves the provider"
+    developer -> splitch.control-panel.flags "makes a Flag change in the connected Organization"
+    splitch.control-panel.flags -> splitch.control-plane-api.flags "submits the Flag change"
+    developer <- sentry "sees the change in the Sentry feature flag log"
+  }
+
+  dynamic view journey-targeted-flag {
+    title "Create a Flag and add Targeting Rules"
+    link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.flags.index.tsx "Environment Flag list"
+    link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.flags.$flagKey.tsx "Flag detail"
+
+    developer -> splitch.control-panel.flags "opens the dev Flag list and creates a Flag with its Variants and Default Variant"
+    splitch.control-panel.flags -> splitch.control-plane-api.flags "creates the App-level Flag definition"
+    developer <- splitch.control-panel.flags "sees the new Flag's disabled dev Configuration"
+    developer -> splitch.control-panel.flags "adds an ordered Targeting Rule, selects its Variant, and enables the Flag"
+    splitch.control-panel.flags -> splitch.control-plane-api.flags "updates the dev Flag Configuration"
+    developer -> splitch.cli.flags "runs splitch flags test-eval with a matching Targeting Key and attributes"
+    splitch.cli.flags -> splitch.control-plane-api.test-evaluation "requests a dry-run evaluation"
+    developer <- splitch.cli.flags "sees the resolved Variant and reason"
+  }
+
+  dynamic view journey-promote-flag {
+    title "Promote a Flag Configuration with an Approval"
+    link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.flags.$flagKey_.promote.tsx "Promotion screen"
+    link ../../../../../docs/spec/frontend/screen-inventory.md#promotion--the-policy-gated-approval-workflow "Promotion and Policy"
+
+    developer -> splitch.control-panel.approvals "opens Promote from dev on the prod Flag"
+    splitch.control-panel.approvals -> splitch.control-plane-api.flags "loads source and target Flag Configurations"
+    developer <- splitch.control-panel.approvals "sees the diff and the target Environment's Policy"
+    developer -> splitch.control-panel.approvals "selects the fields and submits the Promotion"
+    splitch.control-panel.approvals -> splitch.control-plane-api.approvals "proposes a Promotion under the target's confirm Policy"
+    developer <- splitch.control-panel.approvals "sees the pending Approval Request"
+    developer -> splitch.control-panel.approvals "confirms the proposed change"
+    splitch.control-panel.approvals -> splitch.control-plane-api.approvals "submits approve_and_apply"
+    developer <- splitch.control-panel.approvals "sees the applied Promotion and the updated prod Configuration"
+  }
+
+  dynamic view journey-temporary-environment {
+    title "Create a Temporary Environment for a preview"
+    link ../../../../../docs/spec/quickstart.md "Temporary Environment example"
+    link ../../../../../docs/spec/control-plane/mcp-and-cli-surfaces.md "CLI and MCP operations"
+
+    developer -> splitch.cli.organization-apps "runs splitch envs create --key pr-123 --temporary --from dev"
+    splitch.cli.organization-apps -> splitch.control-plane-api.organization-apps "requests a Temporary Environment copied from dev"
+    developer <- splitch.cli.organization-apps "sees the source and expiry"
+    developer -> splitch.cli.credentials "gets the preview Environment's Client Key"
+    splitch.cli.credentials -> splitch.control-plane-api.credentials "looks up the Temporary Environment credential"
+    developer -> customer.browser.browser-sdk "configures the preview build with that Client Key"
+    developer -> splitch.control-panel.apps "checks the preview Environment in the Temporary group"
+    developer -> splitch.cli.organization-apps "runs splitch envs sync after a source change, or splitch envs delete when done"
+    splitch.cli.organization-apps -> splitch.control-plane-api.organization-apps "Syncs or deletes the Temporary Environment"
   }
 }

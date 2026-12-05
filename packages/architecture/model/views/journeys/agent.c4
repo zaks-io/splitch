@@ -1,0 +1,56 @@
+views "6 Journeys / Agent" {
+
+  dynamic view journey-mcp-oauth {
+    title "Connect to remote MCP with OAuth"
+    link ../../../../../docs/spec/control-plane/mcp-and-cli-surfaces.md#oauth-prm--authmd-discovery-chain "MCP OAuth handshake"
+    link ../../../../../apps/mcp-server/src/mcp-authentication.ts "MCP authentication"
+
+    agent -> splitch.mcp-server.public-door "connects to the remote MCP endpoint without a token"
+    agent <- splitch.mcp-server.public-door "receives the OAuth challenge and discovers the protected resource and AuthKit issuer"
+    agent -> workos "discovers OAuth metadata and uses a Client ID Metadata Document or dynamic client registration"
+    agent -> workos "starts authorization for the exact MCP resource with S256 PKCE"
+    human -> workos "signs in and consents"
+    agent -> workos "exchanges the authorization code with the PKCE verifier"
+    agent <- workos "receives an access token for the MCP resource"
+    agent -> splitch.mcp-server.transport "initializes MCP with the bearer and requests tools/list"
+    agent <- splitch.mcp-server.transport "receives the session and typed tool schemas"
+  }
+
+  dynamic view journey-agent-flag-rollout {
+    title "Create and roll out a Flag over MCP"
+    link ../../../../../apps/mcp-server/src/tool-registry.ts "MCP tool registry"
+    link ../../../../../docs/spec/quickstart.md "Quickstart"
+
+    agent -> splitch.mcp-server.context "calls context_use for the App and dev Environment"
+    agent -> splitch.mcp-server.flags "calls flags_create with the Variant values and Default Variant"
+    splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door "creates the Flag"
+    agent <- splitch.mcp-server.flags "gets the new Flag definition"
+    agent -> splitch.mcp-server.flags "calls flag_config_update to enable the Flag and set a Percentage Rollout"
+    splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door "updates the Environment's Flag Configuration"
+    agent -> splitch.mcp-server.flags "calls flags_test_eval for a representative Evaluation Context"
+    splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door "requests a non-exposing dry run"
+    agent <- splitch.mcp-server.flags "checks the Variant and Resolution reason before widening the rollout"
+  }
+
+  dynamic view journey-agent-experiment {
+    title "Run an Experiment over MCP"
+    description "Start with an eligible Flag and defined Metrics. The customer product supplies Exposures and Metric Events."
+    link ../../../../../apps/mcp-server/src/tool-registry.ts "MCP tool registry"
+    link ../../../../../docs/spec/control-plane/mcp-and-cli-surfaces.md "MCP operations"
+
+    agent -> splitch.mcp-server.context "calls context_use for the App and Environment"
+    agent -> splitch.mcp-server.experiments "calls experiment_plan, then experiments_create with allocation and Metrics"
+    splitch.mcp-server.experiments -> splitch.control-plane-api.mcp-door "plans and saves the Experiment draft"
+    agent -> splitch.mcp-server.experiments "calls experiments_start with the planned target and any required Review"
+    splitch.mcp-server.experiments -> splitch.control-plane-api.mcp-door "starts the Run"
+    end-user -> customer.server.server-sdk "encounters the Variant and performs the measured action"
+    customer.server.server-sdk -> splitch.evaluation-api.public-door "evaluates the Flag and sends the Metric Event"
+    agent -> splitch.mcp-server.results "calls experiment_results_get and inspects SRM, guardrails, and decision readiness"
+    splitch.mcp-server.results -> splitch.control-plane-api.mcp-door "requests the Run results"
+    agent <- splitch.mcp-server.results "reads the decision evidence"
+    agent -> splitch.mcp-server.experiments "calls runs_conclude with the winner, result evidence, and target Flag Configuration"
+    splitch.mcp-server.experiments -> splitch.control-plane-api.mcp-door "records the Conclusion and requests winner Promotion"
+    agent <- splitch.mcp-server.experiments "reads the Conclusion and Promotion outcome"
+    agent -> splitch.mcp-server.approvals "reviews any pending Approval Request or replaces a stale Promotion Request"
+  }
+}

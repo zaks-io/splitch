@@ -16,6 +16,9 @@ pnpm --filter @splitch/architecture build # static site in dist/, served from an
 CI uploads the static site as the `architecture-site` artifact on runs that build it. Unzip it and
 serve the folder with any static server; browsers will not run it from `file://`.
 
+The Deployment views show each Wrangler target, its Cloudflare runtime and stores, and the customer
+and external services it connects to. Worker instances inherit their logical bindings.
+
 The `dev` script removes AI provider keys from the LikeC4 server's environment. With a key present,
 LikeC4 installs an AI SDK into this package and enables a chat that spends tokens. If a layout looks
 stale after an edit, restart the server.
@@ -24,12 +27,15 @@ stale after an edit, restart the server.
 
 | Path                        | Holds                                                                      |
 | --------------------------- | -------------------------------------------------------------------------- |
-| `model/specification.c4`    | Element kinds, relationship kinds, and tags. The only vocabulary file.     |
+| `model/specification.c4`    | Element, deployment node, and relationship kinds, plus tags.               |
 | `model/landscape.c4`        | People, customer-owned software, and external services.                    |
 | `model/splitch.c4`          | The `splitch` system and its containers: Workers, the CLI, and stores.     |
 | `model/clients.c4`          | How people, the CLI, and customer software reach splitch.                  |
 | `model/workers/<worker>.c4` | One Worker's entrypoints, components, Durable Objects, and bindings.       |
 | `model/data/`               | Store contents. `*.gen.c4` files are generated; the rest are hand-written. |
+| `model/deployment/`         | Worker, store, customer, and managed service instances by Wrangler target. |
+| `model/views/journeys/`     | Developer, Experimenter, Agent, and Administrator journeys.                |
+| `model/views/deployment.c4` | Local, shared preview, and production deployment diagrams.                 |
 | `model/views/`              | Views only, foldered by number in reading order.                           |
 | `src/generators/`           | Generators for `*.gen.c4` files.                                           |
 | `src/conformance/`          | The check against wrangler config and Worker entrypoints.                  |
@@ -58,6 +64,8 @@ stale after an edit, restart the server.
 - a Worker's production binding, Durable Object, queue producer or consumer, dead-letter queue, cron,
   custom domain, entrypoint, or RPC method is missing from the model or lands on the wrong element;
 - the model names a binding, queue, KV namespace, or Worker that production no longer has;
+- a Wrangler target has no instance of its Worker in the corresponding deployment environment,
+  or a modeled Worker instance has no matching Wrangler target;
 - a generated file is stale (run `pnpm --filter @splitch/architecture generate` and commit);
 - a relative link points at a missing file;
 - a hand-written file uses reserved language from CONTEXT.md.

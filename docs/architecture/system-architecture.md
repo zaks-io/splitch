@@ -51,6 +51,8 @@ flowchart LR
 
 ## Worker boundaries
 
+The [Workers view](../../packages/architecture/model/views/context.c4) maps the trust boundaries and the clients that call them.
+
 | Worker                   | Trust boundary               | Owns                                                                                                                                                                                                                                 | Must not own                                                               |
 | ------------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
 | Control Plane API Worker | Authenticated management API | Privacy jobs/exports, integration delivery, Organization, App, Environment, Flag definition, Flag Configuration, Promotion, Experiment, Run, Event Definition, Metric, Segment, Client Key, API Key, generated OpenAPI               | MCP transport, public SDK evaluate, event ingest, Tinybird result reads    |
@@ -58,11 +60,13 @@ flowchart LR
 | Evaluation Worker        | Data-plane resolution        | Public Client Key evaluate, API-Key-only peek (ADR-0034), control-plane dry-run test-eval, OFREP, Precomputed Evaluations, Exposure Ticket redemption, Provider reads, Assignment Store reads/writes, Exposure creation              | Config mutation, Tinybird result reads, Metric/statistical calculation     |
 | Event Ingest Worker      | Append-only intake           | Evaluation usage, Exposure, Activation, and Metric Event validation; planned Web Event intake; Event Definition version stamping; per-scope Admission Gate DOs; queueing; sharded Durable Object dedup and outbox; Tinybird delivery | Variant resolution, Run lifecycle, results calculation, control-plane CRUD |
 | Analysis Worker          | Results read model           | Tinybird proxy reads, Web Analytics, SRM, Metric and statistical result contracts, `app_id` and `environment_id` injection from auth/path context                                                                                    | SDK evaluate, event ingest, config mutation                                |
-| Auth API Worker          | Identity and token surface   | OAuth metadata, ID-JAG/device/anonymous doors, token issuance, token revocation, provisional create handoff                                                                                                                          | Post-create Organization/App management, SDK credentials, analytics        |
+| Auth API Worker          | Identity and token surface   | OAuth metadata, device and anonymous doors, token issuance, token revocation, provisional create handoff. ID-JAG is paused.                                                                                                          | Post-create Organization/App management, SDK credentials, analytics        |
 | Control Panel Worker     | Authenticated UI             | SSR routes, KV sessions, D1 membership/navigation reads, TanStack Query cache, live-update socket lifecycle                                                                                                                          | Management invariants, direct Worker code imports                          |
 | Marketing Worker         | Public UI                    | Static/prerendered marketing surface, shared design system usage                                                                                                                                                                     | Authenticated App data, control-plane SDK transport, Worker bindings       |
 
 ## Checked-in runtime bindings
+
+See the [deployment views](../../packages/architecture/model/views/deployment.c4) for Worker instances, stores, and custom domains by target.
 
 All eight `apps/*/wrangler.jsonc` files define local, shared-preview, and production targets.
 Binding names below are stable across those targets; resource IDs and remote script names vary.
@@ -90,9 +94,26 @@ it is an external HTTP service, not a Wrangler storage binding.
 and 08:00 UTC daily crons. Analysis declares an hourly cron locally and in production, with no
 shared-preview cron. The other Workers have no cron triggers.
 
+### Named service binding entrypoints
+
+The [component views](../../packages/architecture/model/views/components.c4) show where each
+binding enters its destination Worker.
+
+| Calling Worker    | Destination Worker | Entrypoint                     | RPC methods besides `fetch`                                                                                                                                                                             |
+| ----------------- | ------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MCP               | Control Plane API  | `McpEntrypoint`                |                                                                                                                                                                                                         |
+| Control Panel     | Control Plane API  | `SignedControlPanelEntrypoint` |                                                                                                                                                                                                         |
+| Evaluation        | Control Plane API  | `EvaluationEntrypoint`         | `loadConvexExposureVerificationConfigs`, `loadConvexExposureVerificationConfig`, `loadCloudflareExposureVerificationConfigs`, `loadCloudflareExposureVerificationConfig`, `resetCompromisedAppIdentity` |
+| Evaluation        | Event Ingest       | `EvaluationEntrypoint`         |                                                                                                                                                                                                         |
+| Control Plane API | Analysis           | `ControlPlaneEntrypoint`       | `purgeAppIdentityAnalytics`                                                                                                                                                                             |
+| Control Plane API | Evaluation         | `ControlPlaneEntrypoint`       | `purgeAppIdentityAssignments`, `purgeAppIdentityRetryClaims`, `completeAppIdentityReset`                                                                                                                |
+| Control Plane API | Event Ingest       | `ControlPlaneEntrypoint`       | `purgeAppIdentityDelivery`, `completeAppIdentityReset`, `adoptMetricEventClaimRetention`                                                                                                                |
+
 ## Runtime flows
 
 ### Evaluation flow
+
+The [server evaluation view](../../packages/architecture/model/views/flows/data-plane.c4) traces a single evaluation through Resolution Details.
 
 1. SDK calls the Evaluation Worker with a Client Key or API Key scoped to one Environment.
 2. Evaluation Worker validates the credential, reads Provider config from KV, and reads holdover state
@@ -104,6 +125,8 @@ shared-preview cron. The other Workers have no cron triggers.
    its Exposure Ticket. The Workers communicate over bindings, not imports.
 
 ### Event and analysis flow
+
+The [Tinybird lineage views](../../packages/architecture/model/views/data/tinybird.gen.c4) show how the logs feed analysis.
 
 1. SDK `POST /api/sdk/events` and `POST /api/sdk/activations` enter the Evaluation Worker, which
    authorizes their data-plane key and delegates to Event Ingest. Event Ingest mounts these routes
@@ -131,6 +154,8 @@ Metric Event paths. Web Event intake remains pending.
 
 ### Control-plane flow
 
+The [Control Plane component views](../../packages/architecture/model/views/components.c4) map the management entrypoints and components.
+
 1. Human CLI calls `@splitch/sdk/control-plane`; Control Panel Worker and MCP Worker call the private
    authoring package `@splitch/control-plane-sdk` directly.
 2. CLI uses the public bearer door. Panel server functions use `SignedControlPanelEntrypoint`;
@@ -141,6 +166,8 @@ Metric Event paths. Web Event intake remains pending.
    delivery uses a separate `IntegrationDeliveryDurableObject` per Environment (ADR-0061).
 
 ### Agent flow
+
+The [Agent journeys](../../packages/architecture/model/views/journeys/agent.c4) trace what an agent does over MCP.
 
 1. Agent connects to MCP Worker.
 2. MCP Worker performs the auth.md/OAuth PRM handshake and derives tools from Zod route schemas.

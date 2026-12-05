@@ -26,12 +26,12 @@ must not move data between stores without a new ADR.
 | Activation, Metric, and Web serving states                                                                        | Tinybird AggregatingMergeTree targets         | `minMerge`/`argMinMerge` after tenant/time pruning; no physical-log request-time scans                                   |
 | Exposure SRM/activation rollups                                                                                   | Tinybird replace-mode Copy Pipe targets       | Ordered after successful snapshot; never append from raw retries or snapshot replacement                                 |
 | Audit log (who/what/when)                                                                                         | Tinybird datasource                           | Append-only, unbounded; wrong shape for D1                                                                               |
-| Ops telemetry (request rates, error counts)                                                                       | Analytics Engine                              | Sampled/lossy by design — fine for non-critical ops metrics                                                              |
+| Ops telemetry (request rates, error counts)                                                                       | Workers Observability, Axiom, Sentry          | Axiom receives request and error logs. Axiom and Sentry receive traces. Sentry captures server faults.                   |
 
 ## Critical exclusions
 
-- **Analytics Engine is never used for Exposure or experiment data.** It is sampled (lossy by design),
-  short-retention, and its query surface cannot run first-touch dedup math on complete data.
+- **Workers Observability is for operations.** Tinybird holds the Exposure facts and deduped inputs
+  used to compute Experiment results.
 - **Exposure rollups are never materialized views over raw or replace-mode snapshot sources.** A
   materialized view fires per inserted block and does not retract prior target state when its source
   is replaced. Ordered replace-mode Copy Pipes rebuild rollups from each successful deduped snapshot.
@@ -59,10 +59,9 @@ D1 holds bounded mutable records only.
 
 ## Usage counters
 
-Authoritative high-frequency usage counters for billing metering live in an exact Durable Object
-counter and are written to D1 only as periodic rollups. Analytics Engine may mirror usage for
-reporting and forecasting, but it is sampled/lossy and must not be authoritative for quota, debt,
-credit burn, or enforcement. The billing contract is pinned in ADR-0033.
+The Analysis Worker reads Evaluation usage from Tinybird for the Organization usage report.
+The billing contract in ADR-0033 calls for an exact Durable Object counter and periodic D1 rollups
+for quota, debt, credit burn, and enforcement.
 
 ## Sources
 

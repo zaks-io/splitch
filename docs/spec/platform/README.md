@@ -10,7 +10,7 @@ versus fail-loud operator repair.**
 
 | File                                                                 | One-line purpose                                                                                                          |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| [storage-map.md](./storage-map.md)                                   | Canonical table: what data lives in KV, D1, DO, Tinybird, Analytics Engine, and why                                       |
+| [storage-map.md](./storage-map.md)                                   | Where platform data lives and where Workers Observability sends operational telemetry                                     |
 | [privacy-data-lifecycle.md](./privacy-data-lifecycle.md)             | Privacy roles, export/delete lifecycle, Entity tombstones, retention, redaction                                           |
 | [config-store.md](./config-store.md)                                 | Draft/live config, `liveRunId`, no separate-copy property, config write failure contract                                  |
 | [assignment-store-substrate.md](./assignment-store-substrate.md)     | KV-read / DO-write split for holdover sticky experience; consistency window and failure semantics                         |

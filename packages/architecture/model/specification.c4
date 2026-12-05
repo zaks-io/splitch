@@ -269,4 +269,18 @@ specification {
   tag hot-path
   tag dead-letter
   tag generated
+
+  deploymentNode wranglerTarget {
+    notation "Wrangler target"
+    style { color slate }
+  }
+
+  deploymentNode cloudflareAccount {
+    notation "Cloudflare runtime boundary"
+    style { color blue }
+  }
+
+  deploymentNode deploymentGroup {
+    style { color muted }
+  }
 }
