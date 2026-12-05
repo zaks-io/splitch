@@ -112,7 +112,8 @@ jobs:
           fi
 
       # Verify builds the LikeC4 architecture site whenever the model or a Worker it is
-      # checked against changes. Unzip it and serve the folder with any static server.
+      # checked against changes. Unzip it and serve the folder with any static server; source links
+      # are repo-relative and open only from a checkout.
       - name: Upload architecture site
         if: hashFiles('packages/architecture/dist/index.html') != ''
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

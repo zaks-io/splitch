@@ -1,9 +1,15 @@
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { cell, counted, generatedHeader, identifier, markdown, quoted } from "../c4";
-import { architectureDir } from "../workspace";
 import type { Generator } from "./generator";
 
+const require = createRequire(import.meta.url);
+// Resolved through the workspace devDependency, so `turbo --affected` reruns this package when it changes.
+const schemaPath = join(
+  dirname(require.resolve("@splitch/convex/package.json")),
+  "src/component/schema.ts",
+);
 const source = "packages/convex/src/component/schema.ts";
 export const convexParent = "customer.convex.convex-component";
 
@@ -53,7 +59,7 @@ function fieldSignature([name, { fieldType, optional }]: [string, Fields[string]
 
 export async function convexTables(): Promise<ConvexTable[]> {
   const { default: schema }: { default: { export(): string } } = await import(
-    pathToFileURL(join(architectureDir, "../..", source)).href
+    pathToFileURL(schemaPath).href
   );
   // Use the schema payload consumed by the installed Convex framework.
   const { tables }: { tables: ConvexTable[] } = JSON.parse(schema.export());

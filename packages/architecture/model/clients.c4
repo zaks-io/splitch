@@ -19,8 +19,7 @@ model {
   customer.server.server-sdk -[calls]-> splitch.evaluation-api.public-door.routes-data-plane "evaluate, evaluate-all, track, activate"
   customer.server.server-sdk -[calls]-> splitch.evaluation-api.public-door.routes-ofrep "OpenFeature provider evaluation over OFREP"
   customer.browser.browser-sdk -[calls]-> splitch.evaluation-api.public-door.routes-data-plane "evaluate-all, Exposure Ticket redemption"
-  customer.convex.convex-component -[calls]-> splitch.control-plane-api.public-door "pulls the configuration snapshot"
-  customer.convex.convex-component -[calls]-> splitch.evaluation-api.public-door.routes-convex "delivers Exposures"
+  customer.convex.convex-component -[calls]-> splitch.evaluation-api.public-door.routes-convex "pulls the configuration snapshot and delivers Exposures"
   customer.cloudflare -[calls]-> splitch.evaluation-api.public-door.routes-cloudflare "delivers Exposures"
 
   splitch -> sentry "errors and traces"

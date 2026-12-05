@@ -80,8 +80,9 @@ model {
 
     analysis-api = worker "Analysis Worker" {
       description """
-        The results read model. The only Worker that reads Tinybird for people and agents; it
-        injects App and Environment scope from the delegated identity. No public route.
+        The results read model. It serves the Tinybird reads behind results, usage, Exposure status,
+        and the audit log, injecting App and Environment scope from the delegated identity. The
+        Control Plane still reads archived Approval Requests from Tinybird itself. No public route.
       """
       metadata {
         script "splitch-analysis-api"

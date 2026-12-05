@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ModelLink } from "./model";
 import { architectureDir, repoPath } from "./workspace";
@@ -17,6 +17,29 @@ export function brokenLinks(links: readonly ModelLink[]): string[] {
     return existsSync(path)
       ? []
       : [`${link.owner}: link ${link.url} points at missing ${repoPath(path)}`];
+  });
+}
+
+/**
+ * A linked file outside this package must match one of the test task's turbo `inputs`, or turbo
+ * can replay a cached pass after the file is renamed or deleted.
+ */
+export function uncachedLinks(links: readonly ModelLink[], inputs: readonly string[]): string[] {
+  const root = "$TURBO_ROOT$/";
+  const globs = inputs
+    .filter((input) => input.startsWith(root))
+    .map((input) => input.slice(root.length));
+  return links.flatMap((link) => {
+    if (ABSOLUTE_URL.test(link.url) || link.resolved?.startsWith("file:") !== true) return [];
+    const absolute = fileURLToPath(new URL(link.resolved));
+    const path = repoPath(absolute);
+    // A linked directory is covered when a glob covers its contents.
+    const probe = existsSync(absolute) && statSync(absolute).isDirectory() ? `${path}/file` : path;
+    if (path.startsWith("packages/architecture/") || globs.some((glob) => matchesGlob(probe, glob)))
+      return [];
+    return [
+      `${link.owner}: link ${link.url} reaches ${path}, which no turbo input for the test covers`,
+    ];
   });
 }
 

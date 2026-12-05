@@ -17,18 +17,21 @@ export function quoted(text: string): string {
 
 /**
  * A Markdown value block, indented to sit under a property at `indent`. It matches
- * `likec4 format`: double-quoted triple quotes, with inner double quotes escaped.
+ * `likec4 format`: double-quoted triple quotes. LikeC4 reads backslash escapes inside the block, so
+ * backslashes are doubled before inner double quotes are escaped.
  */
 export function markdown(lines: readonly string[], indent: string): string {
   const body = lines
-    .map((line) => (line === "" ? "" : `${indent}  ${line.replaceAll('"', '\\"')}`))
+    .map((line) =>
+      line === "" ? "" : `${indent}  ${line.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}`,
+    )
     .join("\n");
   return `"""\n${body}\n${indent}"""`;
 }
 
 /** A Markdown table cell: pipes would split the cell, and `[[` would start an element link. */
 export function cell(text: string): string {
-  return text.replaceAll("|", "\\\\|").replaceAll("[[", "\\\\[[");
+  return text.replaceAll("\\", "\\\\").replaceAll("|", "\\|").replaceAll("[[", "\\[[");
 }
 
 /** "1 column", "8 columns": node summaries, so the full Markdown table stays in the details panel. */

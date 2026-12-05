@@ -14,7 +14,9 @@ pnpm --filter @splitch/architecture build # static site in dist/, served from an
 ```
 
 CI uploads the static site as the `architecture-site` artifact on runs that build it. Unzip it and
-serve the folder with any static server; browsers will not run it from `file://`.
+serve the folder with any static server; browsers will not run it from `file://`. Diagrams and
+descriptions work anywhere, but relative source links point into a checkout: open them from the
+LikeC4 VS Code extension, or read the linked path in the repository.
 
 The Deployment views show each Wrangler target, its Cloudflare runtime and stores, and the customer
 and external services it connects to. Worker instances inherit their logical bindings.

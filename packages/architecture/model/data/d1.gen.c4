@@ -15,7 +15,7 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
-          | app_id | text | no |  | FK apps.id |
+          | app_id | text | no |  | FK apps.id, unique (app_id, proposed_by, idempotency_key) |
           | operation | text | no |  |  |
           | target_type | text | no |  |  |
           | target_id | text | no |  |  |
@@ -24,14 +24,14 @@ model {
           | policy_guard_contexts | text | yes |  |  |
           | diff | text | no |  |  |
           | status | text | no |  |  |
-          | proposed_by | text | no |  |  |
+          | proposed_by | text | no |  | unique (app_id, proposed_by, idempotency_key) |
           | proposed_via | text | no |  |  |
           | proposed_at | text | no |  |  |
           | resolved_at | text | yes |  |  |
           | resulting_target_version | text | yes |  |  |
           | resulting_resource_type | text | yes |  |  |
           | resulting_resource_id | text | yes |  |  |
-          | idempotency_key | text | no |  |  |
+          | idempotency_key | text | no |  | unique (app_id, proposed_by, idempotency_key) |
           | request_hash | text | no |  |  |
         """
         metadata {
@@ -50,14 +50,14 @@ model {
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
           | app_id | text | no |  | FK apps.id |
-          | approval_request_id | text | no |  | FK approval_requests.id |
+          | approval_request_id | text | no |  | FK approval_requests.id, unique (approval_request_id, reviewed_by, idempotency_key) |
           | action | text | no |  |  |
           | outcome | text | no |  |  |
-          | reviewed_by | text | no |  |  |
+          | reviewed_by | text | no |  | unique (approval_request_id, reviewed_by, idempotency_key) |
           | reviewed_via | text | no |  |  |
           | reviewed_at | text | no |  |  |
           | reason | text | yes |  |  |
-          | idempotency_key | text | no |  |  |
+          | idempotency_key | text | no |  | unique (approval_request_id, reviewed_by, idempotency_key) |
           | request_hash | text | no |  |  |
           | resulting_target_version | text | yes |  |  |
           | resulting_resource_type | text | yes |  |  |
@@ -148,8 +148,8 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | key_id | text | no |  | PK |
-          | app_id | text | no |  | FK apps.id |
-          | environment_id | text | no |  | FK environments.id |
+          | app_id | text | no |  | FK apps.id, unique (app_id, environment_id), partial |
+          | environment_id | text | no |  | FK environments.id, unique (app_id, environment_id), partial |
           | key_material | text | no |  |  |
           | origin_allowlist | text | yes |  |  |
           | rate_limit_rps | integer | yes |  |  |
@@ -178,8 +178,8 @@ model {
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
           | app_id | text | no |  | FK apps.id |
-          | event_definition_id | text | no |  | FK event_definitions.id |
-          | version | integer | no |  |  |
+          | event_definition_id | text | no |  | FK event_definitions.id, unique (event_definition_id, version) |
+          | version | integer | no |  | unique (event_definition_id, version) |
           | schema_hash | text | no |  |  |
           | entity_type | text | yes |  |  |
           | fields | text | no |  |  |
@@ -202,8 +202,8 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
-          | app_id | text | no |  | FK apps.id |
-          | name | text | no |  |  |
+          | app_id | text | no |  | FK apps.id, unique (app_id, name) |
+          | name | text | no |  | unique (app_id, name) |
           | family | text | no |  |  |
           | display_name | text | no |  |  |
           | description | text | yes |  |  |
@@ -235,7 +235,7 @@ model {
           | --- | --- | --- | --- | --- |
           | app_id | text | no |  | FK apps.id |
           | conclusion_id | text | no |  | PK, FK experiment_conclusions.id |
-          | approval_request_id | text | no |  | FK approval_requests.id |
+          | approval_request_id | text | no |  | FK approval_requests.id, unique |
           | ordinal | integer | no |  | PK |
           | created_at | text | no |  |  |
         """
@@ -254,10 +254,10 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
-          | app_id | text | no |  | FK apps.id |
+          | app_id | text | no |  | FK apps.id, unique (app_id, concluded_by, idempotency_key) |
           | environment_id | text | no |  | FK environments.id |
           | experiment_id | text | no |  |  |
-          | run_id | text | no |  | FK runs.id |
+          | run_id | text | no |  | FK runs.id, unique |
           | selected_variant | text | no |  |  |
           | config_hash | text | no |  |  |
           | result_token | text | no |  |  |
@@ -270,10 +270,10 @@ model {
           | target_config_version | integer | no |  |  |
           | proposed_flag_configuration | text | no |  |  |
           | reason | text | yes |  |  |
-          | concluded_by | text | no |  |  |
+          | concluded_by | text | no |  | unique (app_id, concluded_by, idempotency_key) |
           | concluded_via | text | no |  |  |
           | concluded_at | text | no |  |  |
-          | idempotency_key | text | no |  |  |
+          | idempotency_key | text | no |  | unique (app_id, concluded_by, idempotency_key) |
           | request_hash | text | no |  |  |
         """
         metadata {
@@ -296,9 +296,9 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
-          | app_id | text | no |  | FK apps.id |
-          | environment_id | text | no |  | FK environments.id |
-          | key | text | no |  |  |
+          | app_id | text | no |  | FK apps.id, unique (app_id, environment_id, key) |
+          | environment_id | text | no |  | FK environments.id, unique (app_id, environment_id, key) |
+          | key | text | no |  | unique (app_id, environment_id, key) |
           | flag_id | text | no |  | FK flags.id |
           | name | text | no |  |  |
           | description | text | yes |  |  |
@@ -340,8 +340,8 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
-          | app_id | text | no |  | FK apps.id |
-          | key | text | no |  |  |
+          | app_id | text | no |  | FK apps.id, unique (app_id, key) |
+          | key | text | no |  | unique (app_id, key) |
           | name | text | no |  |  |
           | description | text | yes |  |  |
           | kind | text | no |  |  |
@@ -400,13 +400,13 @@ model {
           | id | text | no |  | PK |
           | app_id | text | no |  | FK apps.id |
           | environment_id | text | no |  | FK environments.id |
-          | experiment_id | text | no |  | FK experiments.id |
-          | run_number | integer | no |  |  |
+          | experiment_id | text | no |  | FK experiments.id, unique (experiment_id, salt), unique (experiment_id, run_number) |
+          | run_number | integer | no |  | unique (experiment_id, run_number) |
           | status | text | no | yes |  |
           | targeting_key_field | text | no |  |  |
           | targeting_key_type | text | no |  |  |
           | activation_metric_id | text | yes |  |  |
-          | salt | text | no |  |  |
+          | salt | text | no |  | unique (experiment_id, salt) |
           | allocation | text | no |  |  |
           | variant_set | text | no |  |  |
           | control_variant_id | text | no |  |  |
@@ -484,8 +484,8 @@ model {
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
           | app_id | text | no |  | FK apps.id |
-          | environment_id | text | no |  | FK environments.id |
-          | flag_id | text | no |  | FK flags.id |
+          | environment_id | text | no |  | FK environments.id, unique (flag_id, environment_id) |
+          | flag_id | text | no |  | FK flags.id, unique (flag_id, environment_id) |
           | enabled | integer | no | yes |  |
           | available_variant_names | text | no |  |  |
           | default_variant_id | text | yes |  |  |
@@ -511,8 +511,8 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
-          | app_id | text | no |  | FK apps.id |
-          | key | text | no |  |  |
+          | app_id | text | no |  | FK apps.id, unique (app_id, key), unique (app_id, created_by, create_idempotency_key) |
+          | key | text | no |  | unique (app_id, key) |
           | name | text | no |  |  |
           | description | text | yes |  |  |
           | schema | text | yes |  |  |
@@ -520,12 +520,12 @@ model {
           | lifecycle_class | text (unclassified, release, experiment, ops, permission) | no |  |  |
           | owner | text | yes |  |  |
           | expires_at | text | yes |  |  |
-          | create_idempotency_key | text | yes |  |  |
+          | create_idempotency_key | text | yes |  | unique (app_id, created_by, create_idempotency_key) |
           | create_request_hash | text | yes |  |  |
           | create_response | text | yes |  |  |
           | created_at | text | no |  |  |
           | updated_at | text | no |  |  |
-          | created_by | text | yes |  |  |
+          | created_by | text | yes |  | unique (app_id, created_by, create_idempotency_key) |
           | updated_by | text | yes |  |  |
           | version | integer | no | yes |  |
         """
@@ -543,8 +543,8 @@ model {
         description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
-          | id | text | no |  | PK |
-          | app_id | text | no |  | FK apps.id |
+          | id | text | no |  | PK, unique (app_id, id) |
+          | app_id | text | no |  | FK apps.id, unique (app_id, id) |
           | name | text | no |  |  |
           | conditions | text | no |  |  |
           | description | text | yes |  |  |
@@ -565,10 +565,10 @@ model {
         description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
-          | id | text | no |  |  |
-          | app_id | text | no |  | FK apps.id |
-          | environment_id | text | no |  | FK environments.id |
-          | flag_id | text | no |  | FK flags.id |
+          | id | text | no |  | unique (app_id, environment_id, flag_id, id) |
+          | app_id | text | no |  | FK apps.id, unique (app_id, environment_id, flag_id, id) |
+          | environment_id | text | no |  | FK environments.id, unique (app_id, environment_id, flag_id, id) |
+          | flag_id | text | no |  | FK flags.id, unique (app_id, environment_id, flag_id, id) |
           | priority | integer | no |  |  |
           | conditions | text | no |  |  |
           | segment_id | text | yes |  | FK segments.id |
@@ -592,8 +592,8 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
-          | flag_id | text | no |  | FK flags.id |
-          | name | text | no |  |  |
+          | flag_id | text | no |  | FK flags.id, unique (flag_id, name) |
+          | name | text | no |  | unique (flag_id, name) |
           | value | text | no |  |  |
           | description | text | yes |  |  |
           | created_at | text | no |  |  |
@@ -662,16 +662,16 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
-          | organization_id | text | no |  | FK organizations.id |
+          | organization_id | text | no |  | FK organizations.id, unique (organization_id, key), unique (organization_id, created_by, create_idempotency_key) |
           | name | text | no |  |  |
-          | key | text | no |  |  |
+          | key | text | no |  | unique (organization_id, key) |
           | description | text | yes |  |  |
-          | create_idempotency_key | text | yes |  |  |
+          | create_idempotency_key | text | yes |  | unique (organization_id, created_by, create_idempotency_key) |
           | create_request_hash | text | yes |  |  |
           | create_response | text | yes |  |  |
           | created_at | text | no |  |  |
           | updated_at | text | no |  |  |
-          | created_by | text | yes |  |  |
+          | created_by | text | yes |  | unique (organization_id, created_by, create_idempotency_key) |
         """
         metadata {
           table "apps"
@@ -781,8 +781,8 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
-          | app_id | text | no |  | FK apps.id |
-          | key | text | no |  |  |
+          | app_id | text | no |  | FK apps.id, unique (app_id, key) |
+          | key | text | no |  | unique (app_id, key) |
           | name | text | no |  |  |
           | policy | text | no | yes |  |
           | config_version | integer | no | yes |  |
@@ -828,7 +828,7 @@ model {
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
           | name | text | no |  |  |
-          | slug | text | no |  |  |
+          | slug | text | no |  | unique |
           | plan | text | no | yes |  |
           | stripe_customer_id | text | yes |  |  |
           | stripe_subscription_id | text | yes |  |  |
@@ -856,8 +856,8 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | idp_id | text | no |  | PK |
-          | org_id | text | yes |  |  |
-          | issuer | text | no |  |  |
+          | org_id | text | yes |  | unique (org_id, issuer) |
+          | issuer | text | no |  | unique (org_id, issuer) |
           | jwks_uri | text | no |  |  |
           | client_ids | text | no |  |  |
           | enabled | integer | no | yes |  |
@@ -883,10 +883,10 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | delivery_id | text | no |  | PK |
-          | installation_id | text | no |  | FK cloudflare_installations.installation_id |
+          | installation_id | text | no |  | FK cloudflare_installations.installation_id, unique (installation_id, environment_version) |
           | app_id | text | no |  | FK apps.id |
           | environment_id | text | no |  | FK environments.id |
-          | environment_version | integer | no |  |  |
+          | environment_version | integer | no |  | unique (installation_id, environment_version) |
           | state | text | no |  |  |
           | attempt_count | integer | no | yes |  |
           | next_attempt_at | text | no |  |  |
@@ -911,9 +911,9 @@ model {
         description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
-          | installation_id | text | no |  | PK |
-          | app_id | text | no |  | FK apps.id |
-          | environment_id | text | no |  | FK environments.id |
+          | installation_id | text | no |  | PK, unique (app_id, environment_id, installation_id) |
+          | app_id | text | no |  | FK apps.id, unique (app_id, environment_id, installation_id) |
+          | environment_id | text | no |  | FK environments.id, unique (app_id, environment_id, installation_id) |
           | endpoint | text | no |  |  |
           | secret_ciphertext | text | no |  |  |
           | secret_key_version | text | no |  |  |
@@ -941,10 +941,10 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | delivery_id | text | no |  | PK |
-          | installation_id | text | no |  | FK convex_installations.installation_id |
+          | installation_id | text | no |  | FK convex_installations.installation_id, unique (installation_id, environment_version) |
           | app_id | text | no |  | FK apps.id |
           | environment_id | text | no |  | FK environments.id |
-          | environment_version | integer | no |  |  |
+          | environment_version | integer | no |  | unique (installation_id, environment_version) |
           | body_json | text | no |  |  |
           | state | text | no |  |  |
           | attempt_count | integer | no | yes |  |
@@ -970,9 +970,9 @@ model {
         description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
-          | installation_id | text | no |  | PK |
-          | app_id | text | no |  | FK apps.id |
-          | environment_id | text | no |  | FK environments.id |
+          | installation_id | text | no |  | PK, unique (app_id, environment_id, installation_id) |
+          | app_id | text | no |  | FK apps.id, unique (app_id, environment_id, installation_id) |
+          | environment_id | text | no |  | FK environments.id, unique (app_id, environment_id, installation_id) |
           | callback_url | text | no |  |  |
           | secret_ciphertext | text | no |  |  |
           | secret_key_version | text | no |  |  |
@@ -1005,8 +1005,8 @@ model {
         description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
-          | installation_id | text | no |  | PK |
-          | org_id | text | no |  | FK organizations.id |
+          | installation_id | text | no |  | PK, unique (org_id, installation_id) |
+          | org_id | text | no |  | FK organizations.id, unique (org_id, installation_id), unique, partial |
           | webhook_url | text | no |  |  |
           | secret_ciphertext | text | no |  |  |
           | secret_key_version | text | no |  |  |
@@ -1044,7 +1044,7 @@ model {
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
           | user_id | text | no |  |  |
-          | token_id | text | no |  | FK personal_access_tokens.id |
+          | token_id | text | no |  | FK personal_access_tokens.id, unique, partial |
           | previous_hash | text | no |  |  |
           | candidate_hash | text | no |  |  |
           | operation_hash | text | no |  |  |
@@ -1094,7 +1094,7 @@ model {
           | id | text | no |  | PK |
           | user_id | text | no |  |  |
           | name | text | no |  |  |
-          | token_hash | text | no |  |  |
+          | token_hash | text | no |  | unique |
           | grants | text | no |  |  |
           | expires_at | text | yes |  |  |
           | last_rotated_at | text | yes |  |  |
@@ -1175,12 +1175,12 @@ model {
           | --- | --- | --- | --- | --- |
           | request_id | text | no |  | PK |
           | org_id | text | no |  | FK organizations.id |
-          | app_id | text | yes |  | FK apps.id |
-          | request_type | text | no |  |  |
+          | app_id | text | yes |  | FK apps.id, unique (app_id, requested_by, request_type, idempotency_key) |
+          | request_type | text | no |  | unique (app_id, requested_by, request_type, idempotency_key) |
           | subject_type | text | no |  |  |
           | subject_ref | text | no |  |  |
           | subject_ref_redacted_at | text | yes |  |  |
-          | requested_by | text | no |  |  |
+          | requested_by | text | no |  | unique (app_id, requested_by, request_type, idempotency_key) |
           | status | text | no |  |  |
           | received_at | text | no |  |  |
           | ack_due_at | text | no |  |  |
@@ -1188,7 +1188,7 @@ model {
           | completed_at | text | yes |  |  |
           | denial_reason | text | yes |  |  |
           | result_json | text | yes |  |  |
-          | idempotency_key | text | yes |  |  |
+          | idempotency_key | text | yes |  | unique (app_id, requested_by, request_type, idempotency_key) |
           | request_hash | text | yes |  |  |
         """
         metadata {

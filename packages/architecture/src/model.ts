@@ -1,5 +1,4 @@
 import { LikeC4 } from "likec4";
-import { dynamicViewFlow } from "likec4/core/types";
 import { architectureDir } from "./workspace";
 
 export type Metadata = Readonly<Record<string, string | readonly string[]>>;
@@ -50,18 +49,26 @@ export interface ModelSnapshot {
   journeys: ModelFlow[];
 }
 
-function dynamicFlow(view: Parameters<typeof dynamicViewFlow>[0]): ModelFlow {
-  const flow = dynamicViewFlow(view);
-  const stepIds = new Set<string>(flow.paths.filter((path) => flow.isStep(path)));
-  const steps = view.edges
-    .filter((edge) => stepIds.has(edge.id))
-    .map(({ source, target, label, notes, dir }) => ({
-      source,
-      target,
-      label: label ?? "",
-      notes: notes?.md ?? notes?.txt ?? "",
-      response: dir === "back",
-    }));
+interface DynamicView {
+  readonly id: string;
+  readonly edges: ReadonlyArray<{
+    readonly source: string;
+    readonly target: string;
+    readonly label?: string | null;
+    readonly notes?: { readonly md?: string; readonly txt?: string } | null;
+    readonly dir?: string;
+  }>;
+}
+
+/** LikeC4 computes one edge per step, in order, including the steps inside flow-control blocks. */
+function dynamicFlow(view: DynamicView): ModelFlow {
+  const steps = view.edges.map(({ source, target, label, notes, dir }) => ({
+    source,
+    target,
+    label: label ?? "",
+    notes: notes?.md ?? notes?.txt ?? "",
+    response: dir === "back",
+  }));
   return { id: String(view.id), steps };
 }
 
