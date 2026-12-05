@@ -1,0 +1,142 @@
+views "5 Flows / Experiments" {
+  dynamic view flow-run-start {
+    title "Experiment Run Start and Run Snapshot"
+    order 1
+    description """
+      The Control Plane freezes allocation, the Control Variant, Metric inputs, and Run commitments before Start. After the D1 commit it syncs the active Run projection and appends the Run Snapshot to Tinybird.
+    """
+    link ../../../../../docs/spec/control-plane/endpoints-experiment-run.md "Run endpoints"
+    link ../../../../../docs/spec/domain-model/run-lifecycle.md "Run lifecycle"
+
+    splitch.cli.experiments -> splitch.control-plane-api.public-door.routes-experiments "POST /apps/:appId/envs/:environmentId/experiments/:experimentId/start"
+    splitch.control-plane-api.public-door.routes-experiments -> splitch.control-plane-api.authorization "Check writable Environment and actor"
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.experiments "experiments_start"
+    splitch.control-plane-api.experiments -> splitch.d1.experiments.experiments "Load the Experiment draft"
+    splitch.control-plane-api.experiments -> splitch.d1.flags.flag_configs "Freeze serving configuration and Targeting Rules"
+    splitch.control-plane-api.experiments -> splitch.d1.experiments.metrics "Freeze Metric and analysis inputs"
+    alt {
+      when "Policy requires Approval" {
+        splitch.control-plane-api.experiments -> splitch.control-plane-api.approvals "Create the Run Start Approval Request" {
+          navigateTo flow-approval-review
+        }
+        splitch.cli.experiments <- splitch.control-plane-api.public-door.routes-experiments "202 Approval Request"
+      }
+      else "Start allowed" {
+        splitch.control-plane-api.experiments -> splitch.d1.experiments.runs "Commit the immutable running Run"
+        splitch.control-plane-api.experiments -> splitch.control-plane-api.config-store-writer "syncExperimentConfig()"
+        splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Project live Run configuration"
+        splitch.control-plane-api.experiments -> splitch.tinybird.run_snapshots "Append the committed Run Snapshot"
+        splitch.cli.experiments <- splitch.control-plane-api.public-door.routes-experiments "Started Run"
+      }
+    }
+  }
+
+  dynamic view flow-experiment-results {
+    title "Experiment results and SRM alarms"
+    order 2
+    description """
+      The Control Plane resolves the requested Run and delegates a scoped results read to Analysis. It can persist sample ratio mismatch evidence from the returned statistics when it enriches the result.
+    """
+    link ../../../../../docs/spec/stats/result-contracts.md "Result contracts"
+    link ../../../../../docs/spec/stats/srm-and-health.md "SRM and health"
+
+    splitch.cli.results -> splitch.control-plane-api.public-door.routes-analysis "GET /apps/:appId/envs/:environmentId/experiments/:experimentId/results"
+    splitch.control-plane-api.public-door.routes-analysis -> splitch.control-plane-api.authorization "Authorize App and Environment read"
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.analysis-requests "Resolve the requested Run"
+    splitch.control-plane-api.analysis-requests -> splitch.d1.experiments.runs "Read Run commitments and scope"
+    splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door "GET experiment results through ANALYSIS_API"
+    splitch.analysis-api.control-plane-door -> splitch.analysis-api.results "Read committed inputs and compute results" {
+      navigateTo flow-analysis-inputs
+    }
+    splitch.control-plane-api.analysis-requests <- splitch.analysis-api.control-plane-door "Result statistics and data watermark"
+    opt "Analysis v2 provides SRM evidence" {
+      splitch.control-plane-api.analysis-requests -> splitch.d1.experiments.run_srm_alarms "Persist or resolve the Run SRM alarm"
+    }
+    splitch.cli.results <- splitch.control-plane-api.public-door.routes-analysis "Enriched result and decision evidence"
+  }
+
+  dynamic view flow-analysis-inputs {
+    title "Analysis reads from Tinybird"
+    order 3
+    description """
+      Analysis reads the Run inputs first so downstream queries can use the selected Copy watermark. It then reads first-touch Exposures and fetches the Metric, covariate, and Activation rows needed for the requested analysis.
+    """
+    link ../../../../../docs/spec/stats/data-contracts.md "Analysis data contracts"
+    link ../../../../../docs/spec/pipeline/dedup-query-contract.md "Dedup query contract"
+
+    splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door "Request scoped Run results"
+    splitch.analysis-api.control-plane-door -> splitch.analysis-api.results "Compute the Experiment Run results"
+    splitch.analysis-api.results -> splitch.tinybird.analysis_run_inputs "Read Run Snapshot inputs and selected watermark"
+    splitch.analysis-api.results -> splitch.tinybird.analysis_deduped_exposures "Read first-touch Exposures at the selected watermark"
+    parallel {
+      splitch.analysis-api.results -> splitch.tinybird.analysis_metric_values_batch "Read requested Metric values"
+      splitch.analysis-api.results -> splitch.tinybird.analysis_pre_period_covariates_batch "Read required pre-period covariates"
+      splitch.analysis-api.results -> splitch.tinybird.analysis_activation_rows "Read Activation rows when needed"
+    }
+    splitch.control-plane-api.analysis-requests <- splitch.analysis-api.control-plane-door "Result or explicit analysis failure"
+  }
+
+  dynamic view flow-exposure-dedup-snapshot {
+    title "Hourly Exposure dedup snapshot Copy"
+    order 4
+    description """
+      The Analysis cron passes its scheduled time as the Copy watermark. Tinybird reads eligible raw rows and replaces the first-touch Exposure snapshot for subsequent Analysis reads.
+    """
+    link ../../../../../docs/spec/platform/physical-dedup-engine.md "Physical Exposure dedup"
+
+    splitch.analysis-api.dedup-snapshot -> splitch.tinybird.cp_deduped_exposures "POST /v0/pipes/cp_deduped_exposures/copy with _mode=replace"
+    splitch.analysis-api.dedup-snapshot <- splitch.tinybird.cp_deduped_exposures "Copy accepted"
+    splitch.tinybird.raw_events -> splitch.tinybird.cp_deduped_exposures "Exposure and Activation input through the watermark"
+    splitch.tinybird.app_identity_generation_tombstones -> splitch.tinybird.cp_deduped_exposures "Exclude retired App identity versions"
+    splitch.tinybird.cp_deduped_exposures -> splitch.tinybird.deduped_exposures "Replace the snapshot"
+    splitch.analysis-api.results -> splitch.tinybird.analysis_deduped_exposures "Read first-touch rows with the selected watermark"
+  }
+
+  dynamic view flow-run-conclusion {
+    title "Conclusion and winner Promotion"
+    order 5
+    description """
+      Conclude validates the current decision evidence before it Ends the Run and records a Conclusion. Applying the winner follows the target Environment Policy, including Approval where required.
+    """
+    link ../../../../../docs/spec/control-plane/conclusion-and-winner-promotion.md "Conclusion and winner Promotion"
+
+    splitch.cli.experiments -> splitch.control-plane-api.public-door.routes-experiment-conclusions "POST /apps/:appId/envs/:environmentId/experiments/:experimentId/runs/:runId/conclusions"
+    splitch.control-plane-api.public-door.routes-experiment-conclusions -> splitch.control-plane-api.authorization "Check App administration"
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.experiments "runs_conclude"
+    splitch.control-plane-api.experiments -> splitch.d1.experiments.runs "Load the Run and confirm its state"
+    splitch.control-plane-api.experiments -> splitch.control-plane-api.analysis-requests "Validate result token and decision evidence" {
+      navigateTo flow-experiment-results
+    }
+    splitch.control-plane-api.experiments -> splitch.d1.experiment-conclusions.experiment_conclusions "Atomically End the Run and record the Conclusion"
+    splitch.control-plane-api.experiments -> splitch.d1.experiment-conclusions.conclusion_approval_requests "Link the Conclusion to its initial winner Approval Request"
+    splitch.control-plane-api.experiments -> splitch.control-plane-api.config-store-writer "syncExperimentConfig() after End"
+    splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Remove the live Run projection"
+    opt "The request includes a Review" {
+      splitch.control-plane-api.experiments -> splitch.control-plane-api.approvals "Review and apply the winner proposal if Policy permits" {
+        navigateTo flow-approval-review
+      }
+    }
+    splitch.cli.experiments <- splitch.control-plane-api.public-door.routes-experiment-conclusions "Recorded Conclusion and Promotion outcome"
+  }
+
+  dynamic view flow-app-attention {
+    title "App attention rollup"
+    order 6
+    description """
+      The Control Plane lists permanent Environments and plans reads for their active Runs. It bounds Analysis concurrency and assembles the attention items from the scoped results and stored evidence.
+    """
+    link ../../../../../docs/spec/stats/srm-and-health.md "Run health"
+    link ../../../../../docs/spec/control-plane/endpoints-test-eval-analytics.md "Analysis endpoints"
+
+    splitch.cli.context -> splitch.control-plane-api.public-door.routes-attention "GET /apps/:appId/attention-rollup"
+    splitch.control-plane-api.public-door.routes-attention -> splitch.control-plane-api.authorization "Require App membership"
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.analysis-requests "app_attention_rollup_get"
+    splitch.control-plane-api.analysis-requests -> splitch.d1.identity.environments "List permanent Environments"
+    splitch.control-plane-api.analysis-requests -> splitch.d1.experiments.experiments "Read running Experiments"
+    loop "Read started Runs with bounded concurrency" {
+      splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door "Fetch scoped results"
+      splitch.control-plane-api.analysis-requests <- splitch.analysis-api.control-plane-door "Run result or explicit scope error"
+    }
+    splitch.cli.context <- splitch.control-plane-api.public-door.routes-attention "App attention items and coverage"
+  }
+}

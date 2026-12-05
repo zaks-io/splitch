@@ -261,4 +261,8 @@ model {
     metadata { binding "INTEGRATION_DELIVERY" }
   }
 
+
+  splitch.control-plane-api.flags -> splitch.control-plane-api.approvals "Creates Approval Requests for gated Flag changes and Promotion"
+  splitch.control-plane-api.measurement -> splitch.control-plane-api.approvals "Creates Approval Requests for gated Segment changes"
+  splitch.control-plane-api.experiments -> splitch.control-plane-api.approvals "Creates Approval Requests for gated Run Start and winner Promotion"
 }

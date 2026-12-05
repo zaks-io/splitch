@@ -303,4 +303,25 @@ model {
     }
   }
   splitch.evaluation-api.control-plane-auth -[calls]-> splitch.auth-api "fetches JWKS"
+
+  splitch.evaluation-api.public-door.routes-cloudflare -[rpc]-> splitch.control-plane-api.evaluation-door "Delegates Cloudflare installation operations" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.evaluation-api.public-door.routes-convex -[rpc]-> splitch.control-plane-api.evaluation-door "Delegates Convex installation and snapshot operations" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.evaluation-api.exposure-redemption -[rpc]-> splitch.evaluation-api.holdover-write-outbox "Commits or durably queues redeemed Exposure holdover" {
+    metadata { binding "HOLDOVER_WRITE_OUTBOX" }
+  }
+  splitch.evaluation-api.holdover-write-outbox -[rpc]-> splitch.evaluation-api.holdover-write-app-inventory "Registers the Entity outbox and submits Assignment writes" {
+    metadata { binding "HOLDOVER_WRITE_APP_INVENTORY" }
+  }
+  splitch.evaluation-api.holdover-write-app-inventory -[rpc]-> splitch.evaluation-api.assignment-store-writer "Writes an Assignment after checking the current App identity" {
+    metadata { binding "ASSIGNMENT_STORE_WRITER" }
+  }
+  splitch.evaluation-api.integration-exposures -[rpc]-> splitch.evaluation-api.exposure-redemption-claims "Claims verified integration Exposure ids" {
+    metadata { binding "EXPOSURE_REDEMPTION_CLAIMS" }
+  }
+  end-user -[uses]-> customer.cloudflare.splitch-state "Resolves a Flag through the customer Worker"
+  end-user -[uses]-> customer.convex.convex-component "Resolves a Flag through a customer Convex function"
 }

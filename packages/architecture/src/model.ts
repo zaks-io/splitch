@@ -1,4 +1,5 @@
 import { LikeC4 } from "likec4";
+import { dynamicViewFlow } from "likec4/core/types";
 import { architectureDir } from "./workspace";
 
 export type Metadata = Readonly<Record<string, string | readonly string[]>>;
@@ -23,11 +24,24 @@ export interface ModelRelationship {
   metadata: Metadata;
 }
 
+export interface ModelFlowStep {
+  source: string;
+  target: string;
+  label: string;
+  response: boolean;
+}
+
+interface ModelFlow {
+  id: string;
+  steps: ModelFlowStep[];
+}
+
 /** Plain data copied out of the LikeC4 model, so checks are pure functions tests can feed. */
 export interface ModelSnapshot {
   elements: ModelElement[];
   relationships: ModelRelationship[];
   links: ModelLink[];
+  flows: ModelFlow[];
 }
 
 export async function loadModel(): Promise<ModelSnapshot> {
@@ -54,8 +68,23 @@ export async function loadModel(): Promise<ModelSnapshot> {
       metadata: relationship.getMetadata() as Metadata,
     };
   });
-  for (const view of model.views()) collect(`view ${view.id}`, view.links);
-  return { elements, relationships, links };
+  const flows: ModelFlow[] = [];
+  for (const view of model.views()) {
+    collect(`view ${view.id}`, view.links);
+    if (!view.isDynamicView() || !view.viewPath.startsWith("5 Flows/")) continue;
+    const flow = dynamicViewFlow(view.$view);
+    const stepIds = new Set<string>(flow.paths.filter((path) => flow.isStep(path)));
+    const steps = view.$view.edges
+      .filter((edge) => stepIds.has(edge.id))
+      .map(({ source, target, label, dir }) => ({
+        source,
+        target,
+        label: label ?? "",
+        response: dir === "back",
+      }));
+    flows.push({ id: view.id, steps });
+  }
+  return { elements, relationships, links, flows };
 }
 
 export function metadataList(metadata: Metadata, key: string): string[] {

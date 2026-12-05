@@ -1,0 +1,124 @@
+views "5 Flows / Data plane / Event delivery" {
+  dynamic view flow-metric-event-ingest {
+    title "Metric Event intake"
+    order 1
+    description """
+      Evaluation authorizes the data-plane key before Event Ingest accepts the event. An exact replay can reuse its durable claim, while a new event needs its Event Definition validated and admission capacity reserved.
+    """
+    link ../../../../../docs/spec/pipeline/metric-event-contract.md "Metric Event intake"
+    link ../../../../../docs/spec/pipeline/edge-ingest-contract.md "Admission and queues"
+
+    customer.server.server-sdk -> splitch.evaluation-api.public-door.routes-data-plane "POST /api/sdk/events"
+    splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.event-delegation "sdk_track"
+    splitch.evaluation-api.event-delegation -> splitch.evaluation-api.credential-auth "Authorize the data-plane key"
+    splitch.evaluation-api.event-delegation -> splitch.event-ingest-api.evaluation-door "POST /api/sdk/events through EVENT_INGEST"
+    splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.credential-auth "Resolve forwarded credential scope"
+    splitch.event-ingest-api.credential-auth -> splitch.event-ingest-api.metric-event-intake "handleAuthorizedMetricEvent()"
+    splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.metric-event-rate-limit "Charge request capacity"
+    splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.metric-identity "Derive the Entity pseudonym"
+    splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.metric-event-outbox "Look up the Metric Event claim"
+    alt {
+      when "Exact replay" {
+        splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.metric-event-outbox "Reuse the stored claim and resume pending delivery"
+      }
+      else "New Metric Event" {
+        splitch.event-ingest-api.metric-event-intake -> splitch.kv.config-store "Read the published Event Definition Version"
+        splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.ingest-admission-gate "Charge row and byte capacity"
+        splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.entity-metric-privacy "Register the event unless suppressed"
+        splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.metric-event-outbox "Claim the event and persist delivery work"
+      }
+    }
+    splitch.event-ingest-api.metric-event-outbox -> splitch.queues.metric-events "Send pending Metric Event rows" {
+      navigateTo flow-metric-event-delivery
+    }
+    customer.server.server-sdk <- splitch.evaluation-api.public-door.routes-data-plane "Accepted or replayed"
+  }
+
+  dynamic view flow-activation {
+    title "Activation intake"
+    order 2
+    description """
+      Activation uses the Metric Event intake path and resolves the current Activation bindings. It checks authoritative Assignment state before claiming the Metric Event with any matching Exposure-backed Activation rows.
+    """
+    link ../../../../../docs/spec/domain-model/activation-event.md "Activation Event"
+    link ../../../../../docs/spec/pipeline/activation-gate-query-contract.md "Activation gate"
+
+    customer.server.server-sdk -> splitch.evaluation-api.public-door.routes-data-plane "POST /api/sdk/activations"
+    splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.event-delegation "sdk_activate"
+    splitch.evaluation-api.event-delegation -> splitch.event-ingest-api.evaluation-door "POST /api/sdk/activations through EVENT_INGEST"
+    splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.credential-auth "Authorize the data-plane key"
+    splitch.event-ingest-api.credential-auth -> splitch.event-ingest-api.metric-event-intake "Validate and look up the event" {
+      navigateTo flow-metric-event-ingest
+    }
+    splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.activation "Resolve matching Activation rows for a new event"
+    splitch.event-ingest-api.activation -> splitch.kv.config-store "Read Activation bindings"
+    splitch.event-ingest-api.activation -> splitch.kv.assignments "Find candidate holdover Assignments"
+    splitch.event-ingest-api.activation -> splitch.evaluation-api.assignment-store-writer "Export current Assignment state"
+    splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.ingest-admission-gate "Charge Metric Event and Activation capacity"
+    splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.metric-event-outbox "Seal the event and matching Activation rows together"
+    splitch.event-ingest-api.metric-event-outbox -> splitch.queues.metric-events "Send the Metric Event"
+    opt "Matching Activation rows" {
+      splitch.event-ingest-api.metric-event-outbox -> splitch.queues.raw-events "Send Activation rows"
+      splitch.queues.raw-events -> splitch.event-ingest-api.queue-consumers "Deliver Activation batch"
+      splitch.event-ingest-api.queue-consumers -> splitch.tinybird.raw_events "Append Activation rows"
+    }
+    customer.server.server-sdk <- splitch.evaluation-api.public-door.routes-data-plane "Activation intake outcome"
+  }
+
+  dynamic view flow-metric-event-delivery {
+    title "Metric Event queue delivery and reconciliation"
+    order 3
+    description """
+      A queue consumer records a delivery attempt before appending a batch to Tinybird. When the outcome is unknown, the reconciliation queue checks the delivery evidence and runs a Copy if state needs to be populated.
+    """
+    link ../../../../../docs/spec/pipeline/metric-event-contract.md "Metric Event delivery"
+    link ../../../../../docs/spec/pipeline/physical-datasources.md "Physical datasources"
+
+    splitch.queues.metric-events -> splitch.event-ingest-api.queue-consumers "Deliver a batch"
+    splitch.event-ingest-api.queue-consumers -> splitch.event-ingest-api.entity-metric-privacy "Check the Entity delivery permit"
+    splitch.event-ingest-api.queue-consumers -> splitch.event-ingest-api.metric-event-outbox "Begin delivery attempt"
+    splitch.event-ingest-api.queue-consumers -> splitch.tinybird.metric_events "Append gzip NDJSON"
+    opt "Unknown append outcome" {
+      splitch.event-ingest-api.queue-consumers -> splitch.queues.metric-events-reconciliation "Transfer the uncertain rows"
+      splitch.queues.metric-events-reconciliation -> splitch.event-ingest-api.queue-consumers "Deliver reconciliation batch"
+      splitch.event-ingest-api.queue-consumers -> splitch.tinybird.reconcile_metric_event_delivery "Read exact delivery evidence"
+      opt "Delivery state needs a Copy" {
+        splitch.event-ingest-api.queue-consumers -> splitch.event-ingest-api.metric-event-outbox "Claim the Copy"
+        splitch.event-ingest-api.queue-consumers -> splitch.tinybird.populate_metric_event_delivery_state "POST Copy"
+        splitch.event-ingest-api.queue-consumers -> splitch.event-ingest-api.metric-event-outbox "Record the Copy job id"
+        loop "Retry until the Copy completes" {
+          splitch.event-ingest-api.queue-consumers -> splitch.tinybird.populate_metric_event_delivery_state "Poll Copy job status"
+        }
+        splitch.event-ingest-api.queue-consumers -> splitch.tinybird.reconcile_metric_event_delivery "Re-read delivery evidence"
+      }
+    }
+    splitch.event-ingest-api.queue-consumers -> splitch.event-ingest-api.metric-event-outbox "Settle delivery from the outcome"
+  }
+
+  dynamic view flow-ingest-dead-letter {
+    title "Ingest dead-letter paths"
+    order 4
+    description """
+      Event Ingest can route poisoned rows to a dead-letter queue directly. Cloudflare Queues also forwards failed messages after the configured retry limit.
+    """
+    link ../../../../../docs/spec/pipeline/edge-ingest-contract.md "Retry and queue delivery"
+
+    try {
+      splitch.queues.raw-events -> splitch.event-ingest-api.queue-consumers "Consume raw events"
+      splitch.queues.raw-evaluations -> splitch.event-ingest-api.queue-consumers "Consume Evaluation usage"
+      splitch.queues.metric-events -> splitch.event-ingest-api.queue-consumers "Consume Metric Events"
+      splitch.queues.metric-events-reconciliation -> splitch.event-ingest-api.queue-consumers "Consume reconciliation work"
+    } catch "Poisoned or terminal row" {
+      splitch.event-ingest-api.queue-consumers -> splitch.queues.raw-events-dlq "Dead-letter the raw event"
+      splitch.event-ingest-api.queue-consumers -> splitch.queues.raw-evaluations-dlq "Dead-letter Evaluation usage"
+      splitch.event-ingest-api.queue-consumers -> splitch.queues.metric-events-dlq "Dead-letter the Metric Event"
+      splitch.event-ingest-api.queue-consumers -> splitch.queues.metric-events-reconciliation-dlq "Dead-letter unreconcilable work"
+    }
+    opt "Cloudflare exhausts the consumer's retry budget" {
+      splitch.queues.raw-events -> splitch.queues.raw-events-dlq "Forward exhausted raw event"
+      splitch.queues.raw-evaluations -> splitch.queues.raw-evaluations-dlq "Forward exhausted Evaluation usage"
+      splitch.queues.metric-events -> splitch.queues.metric-events-dlq "Forward exhausted Metric Event"
+      splitch.queues.metric-events-reconciliation -> splitch.queues.metric-events-reconciliation-dlq "Forward exhausted reconciliation work"
+    }
+  }
+}

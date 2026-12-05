@@ -256,4 +256,11 @@ model {
   splitch.queues.raw-evaluations -> splitch.queues.raw-evaluations-dlq "after 7 retries"
   splitch.queues.metric-events -> splitch.queues.metric-events-dlq "after 7 retries"
   splitch.queues.metric-events-reconciliation -> splitch.queues.metric-events-reconciliation-dlq "after 7 retries"
+
+  splitch.event-ingest-api.queue-consumers -[rpc]-> splitch.event-ingest-api.metric-event-outbox "Begins, reconciles, and settles delivery attempts" {
+    metadata { binding "METRIC_EVENT_OUTBOX" }
+  }
+  splitch.event-ingest-api.metric-event-claim-retention-backfill -[rpc]-> splitch.event-ingest-api.metric-event-outbox "Restores retention for previously accepted Metric Events" {
+    metadata { binding "METRIC_EVENT_OUTBOX" }
+  }
 }

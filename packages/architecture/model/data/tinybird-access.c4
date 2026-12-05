@@ -70,4 +70,25 @@ model {
   splitch.control-plane-api.experiments -[writes]-> splitch.tinybird.run_snapshots "Append Run Snapshots" {
     link ../../../../apps/control-plane-api/src/run-snapshot.ts "Run Snapshot append"
   }
+
+  splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.tinybird.approval_request_archives "Reads back and verifies archive payloads"
+  // Tinybird deletion jobs use the datasources API. List their targets separately from Events API appends.
+  splitch.analysis-api.exposure-status -[writes]-> splitch.tinybird "Deletes scoped Exposure status" {
+    metadata { datasources ["environment_exposure_status_state"] }
+    link ../../../../apps/analysis-api/src/tinybird-delete.ts "Exposure status deletion job"
+  }
+  splitch.analysis-api.entity-privacy -[writes]-> splitch.tinybird "Runs scoped Entity deletion jobs" {
+    metadata { datasources ["raw_events", "metric_events", "deduped_exposures", "deduped_metric_events_state"] }
+    link ../../../../apps/analysis-api/src/tinybird-entity-delete.ts "Entity deletion jobs"
+  }
+  splitch.analysis-api.app-identity-reset -[writes]-> splitch.tinybird "Purges App rows and verifies deletion" {
+    metadata {
+      datasources [
+        "raw_events", "raw_evaluations", "metric_events", "run_snapshots",
+        "deduped_exposures", "deduped_metric_events_state", "environment_exposure_status_state",
+        "entity_deletions", "environment_exposure_status_deletions"
+      ]
+    }
+    link ../../../../apps/analysis-api/src/tinybird-app-identity-reset.ts "App identity purge"
+  }
 }

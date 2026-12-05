@@ -88,4 +88,23 @@ model {
   splitch.control-plane-api.scheduled-jobs -[rpc]-> splitch.analysis-api.control-plane-door "cleans up Exposure status for expired Environments" {
     metadata { binding "ANALYSIS_API" }
   }
+
+  splitch.control-plane-api.organization-apps -[rpc]-> splitch.control-plane-api.credential-cache-writer "Revokes Environment credentials during teardown" {
+    metadata { binding "CREDENTIAL_CACHE_WRITER" }
+  }
+  splitch.control-plane-api.organization-apps -[rpc]-> splitch.analysis-api.control-plane-door "Clears Exposure status during App or Environment deletion" {
+    metadata { binding "ANALYSIS_API" }
+  }
+  splitch.control-plane-api.organization-apps -[rpc]-> splitch.evaluation-api.control-plane-door "Prepares and completes holdover cleanup for App deletion" {
+    metadata { binding "EVALUATION_API" }
+  }
+  splitch.control-plane-api.organization-apps -[writes]-> splitch.r2.privacy-exports "Removes artifacts during App deletion" {
+    metadata { binding "PRIVACY_EXPORTS" }
+  }
+  splitch.control-plane-api.app-identity-reset -[rpc]-> splitch.control-plane-api.credential-cache-writer "Revokes SDK credentials during compromised App identity reset" {
+    metadata { binding "CREDENTIAL_CACHE_WRITER" }
+  }
+  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.kv.config-store "Removes serving projections for the App during reset" {
+    metadata { binding "CONFIG_STORE" }
+  }
 }

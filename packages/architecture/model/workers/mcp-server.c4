@@ -196,4 +196,7 @@ model {
   }
   splitch.mcp-server.authentication -[calls]-> workos "fetches AuthKit JWKS"
   splitch.mcp-server.discovery -[calls]-> splitch.auth-api.public-door "retrieves auth.md"
+
+  splitch.mcp-server.transport -[uses]-> splitch.evaluation-api.mcp-delegation-replay "Former Evaluation MCP entrypoint replay protection"
+  splitch.mcp-server.transport -[uses]-> splitch.analysis-api.mcp-delegation-replay "Former Analysis MCP entrypoint replay protection"
 }

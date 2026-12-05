@@ -149,4 +149,7 @@ model {
   splitch.auth-api.trusted-idps -[reads]-> splitch.d1.identity.org_memberships "checks Organization authority" {
     metadata { binding "DB" }
   }
+
+  human -[calls]-> workos "Completes interactive sign-in and device authorization"
+  workos -[calls]-> splitch.auth-api.public-door "Sends signed session revocation notifications"
 }

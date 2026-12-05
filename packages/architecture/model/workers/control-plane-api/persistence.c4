@@ -177,4 +177,35 @@ model {
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.claim_consent_attempts "prunes expired claim consent attempts" {
     metadata { binding "DB" }
   }
+
+  splitch.control-plane-api.experiments -[reads]-> splitch.d1.flags.flag_configs "Freezes serving configuration for Run Start" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.experiments -[reads]-> splitch.d1.experiments.metrics "Freezes Metric references for Run Start" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.measurement -[reads]-> splitch.d1.flags.targeting_rules "Finds Flag dependencies for a Segment change" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.analysis-requests -[reads]-> splitch.d1.experiments.runs "Resolves the requested Run and frozen analysis inputs" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.analysis-requests -[reads]-> splitch.d1.identity.environments "Lists permanent Environments for App attention" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.analysis-requests -[reads]-> splitch.d1.experiments.experiments "Lists running Experiments for App attention" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.experiments.runs "Ends live Runs during compromised App identity reset" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.flags -[reads]-> splitch.d1.identity.apps "Loads the App for inventory and lifecycle reads" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.flags -[reads]-> splitch.d1.flags.flags "Reads inventory aggregates and expired Flag records" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.flags -[reads]-> splitch.d1.flags.variants "Hydrates Flag inventory with Variants" {
+    metadata { binding "DB" }
+  }
 }

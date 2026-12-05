@@ -208,4 +208,8 @@ model {
   splitch.control-panel.claim -[reads]-> splitch.d1.identity.org_memberships "reloads membership after a claim transfer" {
     metadata { binding "DB" }
   }
+
+  splitch.control-panel.flags -[reads]-> splitch.kv.session-store "Resolves the current session for signed Flag requests" {
+    metadata { binding "SESSION_STORE" }
+  }
 }

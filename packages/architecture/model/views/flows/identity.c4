@@ -1,0 +1,203 @@
+views "5 Flows / Identity" {
+  dynamic view flow-cli-device-login {
+    title "CLI device login"
+    order 1
+    description """
+      The CLI starts device authorization through the Auth API and polls the token endpoint while the User approves in WorkOS. Auth stores the refresh-session scope after resolving the User's current membership.
+    """
+    link ../../../../../docs/spec/control-plane/auth-doors.md "Device authorization"
+    link ../../../../../docs/spec/control-plane/mcp-and-cli-surfaces.md "CLI login"
+
+    splitch.cli.login -> splitch.auth-api.public-door "POST /oauth2/device_authorization"
+    splitch.auth-api.public-door -> splitch.auth-api.device-login "authorizeDevice()"
+    splitch.auth-api.device-login -> splitch.auth-api.abuse-rate-limit "Charge the device authorization window"
+    splitch.auth-api.device-login -> workos "Start WorkOS device authorization"
+    splitch.cli.login <- splitch.auth-api.public-door "Device code and verification URL"
+    human -> workos "Approve the device grant"
+    loop "At the server-supplied interval until approval or expiry" {
+      splitch.cli.login -> splitch.auth-api.public-door "POST /oauth2/token with device_code grant"
+      splitch.auth-api.public-door -> splitch.auth-api.device-login "exchangeDeviceCode()"
+      splitch.auth-api.device-login -> workos "Exchange the device code"
+      alt {
+        when "Authorization pending" {
+          splitch.cli.login <- splitch.auth-api.public-door "authorization_pending"
+        }
+        else "Device authorized" {
+          splitch.auth-api.device-login -> splitch.d1.identity.org_memberships "Resolve current Organization scope"
+          splitch.auth-api.device-login -> splitch.d1.identity.device_refresh_sessions "Remember the refresh session"
+          splitch.cli.login <- splitch.auth-api.public-door "Access and refresh tokens"
+        }
+      }
+    }
+  }
+
+  dynamic view flow-panel-sign-in {
+    title "Control Panel sign-in and session"
+    order 2
+    description """
+      The Control Panel uses AuthKit's authorization-code flow and stores its own scoped session. On sign-out it clears that session and redirects through WorkOS.
+    """
+    link ../../../../../docs/spec/control-plane/auth-doors.md "Panel identity"
+    link ../../../../../docs/spec/frontend/session-loader-isolation.md "Session loading"
+
+    human -> splitch.control-panel.public-door "GET /auth/login"
+    splitch.control-panel.public-door -> splitch.control-panel.sign-in "Create sign-in state"
+    splitch.control-panel.sign-in -> splitch.kv.session-store "Store OAuth state"
+    splitch.control-panel.sign-in -> workos "Build AuthKit authorization redirect"
+    human -> workos "Sign in"
+    human -> splitch.control-panel.public-door "GET /auth/callback with code and state"
+    splitch.control-panel.public-door -> splitch.control-panel.sign-in "Validate state and complete the callback"
+    splitch.control-panel.sign-in -> workos "authenticateWithCode()"
+    splitch.control-panel.sign-in -> splitch.d1.identity.org_memberships "Load Organization membership"
+    splitch.control-panel.sign-in -> splitch.d1.identity.app_memberships "Load App membership"
+    splitch.control-panel.sign-in -> splitch.kv.session-store "Create the scoped session"
+    human <- splitch.control-panel.public-door "Session cookie and redirect"
+    opt "User signs out" {
+      human -> splitch.control-panel.public-door "GET /auth/logout"
+      splitch.control-panel.sign-in -> splitch.kv.session-store "Clear the session"
+      splitch.control-panel.sign-in -> workos "Build the WorkOS logout redirect"
+    }
+  }
+
+  dynamic view flow-panel-delegation {
+    title "Control Panel signed delegation"
+    order 3
+    description """
+      The Control Panel server function signs a request for a specific operation using the current session. Control Plane verifies the request and claims its nonce before dispatch.
+    """
+    link ../../../../../docs/spec/control-plane/auth-doors.md "Signed Control Panel door"
+    link ../../../../../docs/spec/frontend/mutation-data-flow.md "Panel server functions"
+
+    human -> splitch.control-panel.public-door "Request Flag Configuration"
+    splitch.control-panel.public-door -> splitch.control-panel.flags "loadControlPanelFlagDetail()"
+    splitch.control-panel.flags -> splitch.kv.session-store "Resolve the active Panel session"
+    splitch.control-panel.flags -> splitch.control-plane-api.panel-door "fetch() with signature bound to flag_config_get"
+    splitch.control-plane-api.panel-door -> splitch.control-plane-api.authorization "Verify signature, request binding, and actor"
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.panel-delegation-replay "consume() the delegation nonce"
+    splitch.control-plane-api.authorization -> splitch.kv.session-store "Verify the delegated session"
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.flags "Dispatch flag_config_get"
+    splitch.control-panel.flags <- splitch.control-plane-api.panel-door "Authorized Flag Configuration response"
+  }
+
+  dynamic view flow-mcp-oauth {
+    title "MCP OAuth discovery and delegation"
+    order 4
+    description """
+      The MCP Worker returns protected resource metadata to direct an agent to the Auth API. A tool call uses an authenticated MCP session and sends an operation-bound delegation to the Control Plane's replay guard.
+    """
+    link ../../../../../docs/spec/control-plane/mcp-discovery.md "MCP discovery"
+    link ../../../../../docs/spec/contracts/mcp-tool-derivation.md "Tool derivation"
+    link ../../../../../docs/spec/control-plane/auth-doors.md "MCP authorization"
+
+    agent -> splitch.mcp-server.public-door "POST /mcp without a bearer"
+    agent <- splitch.mcp-server.public-door "401 with resource_metadata"
+    agent -> splitch.mcp-server.public-door "GET /.well-known/oauth-protected-resource/mcp"
+    agent <- splitch.mcp-server.public-door "Authorization server metadata URL"
+    agent -> splitch.auth-api.public-door "GET /.well-known/oauth-authorization-server and /auth.md"
+    splitch.auth-api.public-door -> splitch.auth-api.oauth-discovery "Return Auth API discovery"
+    agent -> splitch.auth-api.public-door "POST /oauth2/token for the MCP resource"
+    agent <- splitch.auth-api.public-door "Access token for the MCP resource"
+    agent -> splitch.mcp-server.public-door "POST /mcp initialize, then tools/call"
+    splitch.mcp-server.public-door -> splitch.mcp-server.transport "Route Streamable HTTP"
+    splitch.mcp-server.transport -> splitch.mcp-server.authentication "Authenticate the bearer"
+    splitch.mcp-server.authentication -> splitch.kv.session-store "Check token status and revocation"
+    splitch.mcp-server.transport -> splitch.mcp-server.sessions "Create or validate the MCP session"
+    splitch.mcp-server.transport -> splitch.mcp-server.tool-dispatch "Validate the tool call and bind its context"
+    splitch.mcp-server.tool-dispatch -> splitch.control-plane-api.mcp-door "fetch() with operation-bound signed delegation"
+    splitch.control-plane-api.mcp-door -> splitch.control-plane-api.authorization "Verify delegation and current actor scope"
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.mcp-delegation-replay "POST /claim for the delegation id"
+    splitch.mcp-server.tool-dispatch <- splitch.control-plane-api.mcp-door "Operation response"
+    agent <- splitch.mcp-server.public-door "MCP tool result"
+  }
+
+  dynamic view flow-replay-claim-expiry {
+    title "MCP delegation claim expiry"
+    order 5
+    description """
+      Cloudflare runs the alarm handler on replay objects that have outstanding claims. Control Plane uses the guard for new delegations, while Evaluation and Analysis retain their exported classes and the same expiry handler for any previously scheduled alarm.
+    """
+    link ../../../../../docs/spec/control-plane/auth-doors.md "MCP delegation"
+
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.mcp-delegation-replay "POST /claim inserts a claim and schedules expiry"
+    opt "A legacy deployment left an alarm scheduled" {
+      splitch.mcp-server.transport -> splitch.evaluation-api.mcp-delegation-replay "Legacy signed MCP calls left expiry alarms" {
+        notes """
+          Evaluation retains the class, so alarm() can expire any remaining claims from its former MCP entrypoint.
+        """
+      }
+      splitch.mcp-server.transport -> splitch.analysis-api.mcp-delegation-replay "Legacy signed MCP calls left expiry alarms" {
+        notes """
+          Analysis retains the same alarm handler. Live MCP calls instead go through Control Plane.
+        """
+      }
+    }
+  }
+
+  dynamic view flow-personal-access-token-rotation {
+    title "Personal Access Token rotation"
+    order 6
+    description """
+      A CLI login session can request rotation, and the Control Plane requires step-up proof where policy calls for it. The rotation checkpoints invalidation of the old hash and activation of the candidate before returning the new secret.
+    """
+    link ../../../../../docs/spec/control-plane/personal-access-tokens.md "Personal Access Tokens"
+    link ../../../../../docs/spec/control-plane/personal-access-token-permissions.md "Token authority"
+
+    splitch.cli.credentials -> splitch.control-plane-api.public-door.routes-personal-access-tokens "POST /personal-access-tokens/:tokenId/rotate"
+    splitch.control-plane-api.public-door.routes-personal-access-tokens -> splitch.control-plane-api.authorization "Authenticate the owning CLI session"
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.credentials "personal_access_tokens_rotate"
+    splitch.control-plane-api.credentials -> splitch.d1.personal-access-tokens.personal_access_tokens "Load the current token and grants"
+    splitch.control-plane-api.credentials -> splitch.d1.personal-access-token-step-up.personal_access_token_rotations "Claim and checkpoint the rotation"
+    opt "Step-up proof required" {
+      splitch.control-plane-api.credentials -> splitch.d1.personal-access-token-step-up.personal_access_token_step_up_uses "Consume the authorized proof"
+    }
+    splitch.control-plane-api.credentials -> splitch.kv.session-store "Tombstone old hash and write candidate validity"
+    splitch.control-plane-api.credentials -> splitch.d1.personal-access-tokens.personal_access_tokens "Swap the current token hash"
+    splitch.cli.credentials <- splitch.control-plane-api.public-door.routes-personal-access-tokens "Replacement token"
+  }
+
+  dynamic view flow-workos-session-revocation {
+    title "WorkOS session revocation"
+    order 7
+    description """
+      The Auth API verifies a security event and claims its receipt before recording revocation. Replayed notifications can reuse the receipt without extending the revoked session's authority.
+    """
+    link ../../../../../docs/spec/control-plane/auth-doors.md "Session revocation"
+
+    workos -> splitch.auth-api.public-door "POST /agent/event/notify"
+    splitch.auth-api.public-door -> splitch.auth-api.revocation "Process the security event token"
+    splitch.auth-api.revocation -> workos "Verify against WorkOS signing keys"
+    splitch.auth-api.revocation -> splitch.kv.jti-cache "Claim the security event receipt"
+    opt "New security event" {
+      splitch.auth-api.revocation -> splitch.kv.session-store "Record the session revocation"
+    }
+    workos <- splitch.auth-api.public-door "Notification acknowledged"
+  }
+
+  dynamic view flow-marketing-discovery {
+    variant sequence
+    title "Product and agent documentation delivery"
+    order 8
+    description """
+      The Marketing Worker checks for an agent skill route and negotiates Markdown before delegating to TanStack Start. The deployed homepage uses the static assets binding.
+    """
+    link ../../../../../docs/spec/control-plane/mcp-discovery.md "Agent discovery"
+
+    alt {
+      when "Agent Markdown request" {
+        agent -> splitch.marketing.public-door "GET /docs with Accept text/markdown"
+        splitch.marketing.public-door -> splitch.marketing.markdown "negotiateMarkdownRequest()"
+        agent <- splitch.marketing.public-door "Markdown documentation"
+      }
+      when "Agent discovery" {
+        agent -> splitch.marketing.public-door "GET /llms.txt"
+        splitch.marketing.public-door -> splitch.marketing.discovery "Return documentation index"
+        agent <- splitch.marketing.public-door "Plain-text documentation index"
+      }
+      else "Deployed homepage" {
+        developer -> splitch.marketing.public-door "GET /"
+        splitch.marketing.public-door -> splitch.marketing.assets "ASSETS.fetch()"
+        developer <- splitch.marketing.public-door "Prerendered homepage"
+      }
+    }
+  }
+}
