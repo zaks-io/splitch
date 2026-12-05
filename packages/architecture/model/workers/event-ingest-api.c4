@@ -79,6 +79,7 @@ model {
       link ../../../../apps/event-ingest-api/src/raw-event-queue.ts "Raw events and evaluations"
       link ../../../../apps/event-ingest-api/src/metric-event-queue.ts "Metric Events"
       link ../../../../apps/event-ingest-api/src/metric-event-reconciliation.ts "Reconciliation"
+      link ../../../../apps/event-ingest-api/src/index.ts#handleQueue "Queue dispatch"
     }
 
     evaluation-usage-replay-window = durableObject "Evaluation usage replay window" {

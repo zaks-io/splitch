@@ -1,5 +1,6 @@
 import ts from "typescript";
-import { calleeName, sourceProgram, visit } from "./tinybird-access-program";
+import { calleeName, initializer, type sourceProgram, visit } from "./tinybird-access-program";
+import { checkSqlInterpolations, sqlFrom } from "./tinybird-access-sql";
 import {
   type AccessKind,
   type SourceAccess,
@@ -14,6 +15,8 @@ const pipeMethods = new Map<string, AccessKind>([
   ["readPipe", "reads"],
   ["runCopyPipe", "calls"],
 ]);
+
+type Program = ReturnType<typeof sourceProgram>;
 
 function template(node: ts.StringLiteralLike | ts.TemplateExpression): string {
   if (ts.isStringLiteralLike(node)) return node.text;
@@ -31,16 +34,6 @@ function target(token: string, node: ts.Node): Target {
   if (expression) return expression;
   if (targetName.test(token)) return token;
   throw sourceError(node, `cannot resolve Tinybird target ${token}`);
-}
-
-function initializer(expression: ts.Expression, checker: ts.TypeChecker): ts.Expression {
-  const symbol = checker.getSymbolAtLocation(expression);
-  const resolved =
-    symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-  const declaration = resolved?.valueDeclaration;
-  return declaration && ts.isVariableDeclaration(declaration) && declaration.initializer
-    ? declaration.initializer
-    : expression;
 }
 
 function searchParam(node: ts.Node, key: string, checker: ts.TypeChecker): ts.Expression {
@@ -78,17 +71,13 @@ function searchParam(node: ts.Node, key: string, checker: ts.TypeChecker): ts.Ex
   return value;
 }
 
-function sqlTarget(expression: ts.Expression, checker: ts.TypeChecker): Target {
-  const query = initializer(expression, checker);
+function sqlTarget(expression: ts.Expression, program: Program): Target {
+  const query = initializer(expression, program.checker);
   if (ts.isStringLiteralLike(query) || ts.isTemplateExpression(query)) {
-    const sql = template(query).trim().replace(/;$/, "");
-    const from = /^SELECT\b[\s\S]*?\sFROM\s+(\S+)(?:\s+([\s\S]+))?$/i.exec(sql);
-    if (
-      from?.[1] &&
-      (!from[2] || /^(?:WHERE|FORMAT)\b/i.test(from[2])) &&
-      !/\b(?:FROM|JOIN|UNION)\b|;/i.test(from[2] ?? "")
-    ) {
-      return target(from[1], query);
+    const from = sqlFrom(template(query));
+    if (from) {
+      if (ts.isTemplateExpression(query)) checkSqlInterpolations(query, program);
+      return target(from, query);
     }
   }
   throw sourceError(expression, "cannot resolve Tinybird SQL FROM target");
@@ -149,8 +138,9 @@ function apiPath(
 
 function pathOperation(
   node: ts.StringLiteralLike | ts.TemplateExpression,
-  checker: ts.TypeChecker,
+  program: Program,
 ): Operation | undefined {
+  const { checker } = program;
   const path = apiPath(node, checker);
   if (path === undefined) return undefined;
   if (path === "/siteverify" || /^\/jobs(?:\/|[?#]|$)/.test(path)) return;
@@ -164,7 +154,7 @@ function pathOperation(
   if (path === "/sql") {
     return {
       kind: "reads",
-      target: sqlTarget(searchParam(node, "q", checker), checker),
+      target: sqlTarget(searchParam(node, "q", checker), program),
       description: "SQL FROM target",
     };
   }
@@ -188,26 +178,25 @@ function pipeKind(suffix: string, node: ts.Node): AccessKind {
   throw sourceError(node, `unclassified Tinybird pipe operation ${suffix}`);
 }
 
-function operation(node: ts.Node, checker: ts.TypeChecker): Operation | undefined {
+function operation(node: ts.Node, program: Program): Operation | undefined {
   if (ts.isCallExpression(node)) return transportOperation(node);
   if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
-    return pathOperation(node, checker);
+    return pathOperation(node, program);
   }
   return undefined;
 }
 
 export function tinybirdAccess(
-  files: ReadonlyMap<string, string>,
-  isLinked: (path: string) => boolean,
+  program: Program,
+  isLinked: (path: string, caller?: string) => boolean,
 ): SourceAccess[] {
   if (
-    ![...files.values()].some(
-      (text) => endpoint.test(text) || /\b(?:readPipe|runCopyPipe)\b/.test(text),
+    !program.files.some(
+      ({ text }) => endpoint.test(text) || /\b(?:readPipe|runCopyPipe)\b/.test(text),
     )
   ) {
     return [];
   }
-  const program = sourceProgram(files);
   const accesses = new Map<string, SourceAccess>();
   function record(node: ts.Node, op: Operation): void {
     const targets = traceTargets(
@@ -218,13 +207,15 @@ export function tinybirdAccess(
       isLinked,
       op.direct === true,
     );
-    for (const { path, names } of targets) {
+    for (const { path, names, caller } of targets) {
       const kinds = names.suffixes?.map((suffix) => pipeKind(suffix, node)) ?? [op.kind];
       const invalid = names.targets.find((name) => !targetName.test(name));
       if (invalid !== undefined) {
         throw sourceError(node, `invalid Tinybird ${op.description} ${invalid}`);
       }
-      const events = names.targets.flatMap((name) => kinds.map((kind) => ({ path, name, kind })));
+      const events = names.targets.flatMap((name) =>
+        kinds.map((kind) => ({ path, name, kind, caller })),
+      );
       for (const event of events) {
         accesses.set(JSON.stringify(event), event);
       }
@@ -232,7 +223,7 @@ export function tinybirdAccess(
   }
   for (const file of program.files) {
     visit(file, (node) => {
-      const op = operation(node, program.checker);
+      const op = operation(node, program);
       if (op) record(node, op);
     });
   }

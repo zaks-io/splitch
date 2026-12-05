@@ -1,5 +1,5 @@
 import ts from "typescript";
-import type { sourceProgram } from "./tinybird-access-program";
+import { callableName, type sourceProgram } from "./tinybird-access-program";
 
 type Program = ReturnType<typeof sourceProgram>;
 export type Target = string | ts.Expression;
@@ -9,6 +9,7 @@ export interface SourceAccess {
   path: string;
   name: string;
   kind: AccessKind;
+  caller?: string;
 }
 
 export function sourceError(node: ts.Node, message: string): Error {
@@ -24,13 +25,16 @@ function enclosingFunction(node: ts.Node): ts.SignatureDeclaration | undefined {
   return undefined;
 }
 
-function parameter(value: Target, checker: ts.TypeChecker): ts.ParameterDeclaration | undefined {
+export function parameter(
+  value: Target,
+  checker: ts.TypeChecker,
+): ts.ParameterDeclaration | undefined {
   if (typeof value === "string" || !ts.isIdentifier(value)) return;
   const declaration = checker.getSymbolAtLocation(value)?.valueDeclaration;
   return declaration && ts.isParameter(declaration) ? declaration : undefined;
 }
 
-function literalValues(value: Target, checker: ts.TypeChecker): string[] {
+export function literalValues(value: Target, checker: ts.TypeChecker): string[] {
   if (typeof value === "string") return [value];
   if (ts.isStringLiteralLike(value)) return [value.text];
   const type = checker.getTypeAtLocation(value);
@@ -76,60 +80,76 @@ function bindArguments(
 interface TracedTarget {
   path: string;
   names: ResolvedNames;
+  caller?: string;
 }
 
 export function traceTargets(
   site: ts.Node,
   targets: Targets,
   description: string,
-  { checker, callers }: Program,
-  isLinked: (path: string) => boolean,
+  { checker, uses }: Program,
+  isLinked: (path: string, caller?: string) => boolean,
   direct: boolean,
 ): TracedTarget[] {
   const origin = site.getSourceFile().fileName;
+
+  function fromReference(reference: ts.Node, names: ResolvedNames | undefined): TracedTarget {
+    const path = reference.getSourceFile().fileName;
+    const wrapper = enclosingFunction(reference);
+    const caller = wrapper && callableName(wrapper)?.getText();
+    if (!isLinked(path, caller)) {
+      throw sourceError(reference, `no linked component for Tinybird ${description} reference`);
+    }
+    if (!names) throw sourceError(reference, `cannot resolve Tinybird ${description}`);
+    return { path, names, caller };
+  }
 
   function fromCall(
     call: ts.CallExpression,
     fn: ts.SignatureDeclaration,
     values: Targets,
-    path: string,
+    attribution: Pick<TracedTarget, "path" | "caller">,
     visited: ReadonlySet<ts.CallExpression>,
   ): TracedTarget[] {
     const args = bindArguments(values, fn, call, checker, description);
-    const caller = call.getSourceFile().fileName;
-    const attributed = path === origin ? caller : path;
+    const path = call.getSourceFile().fileName;
+    const wrapper = enclosingFunction(call);
+    const attributed =
+      attribution.path === origin && path !== origin
+        ? { path, caller: wrapper && callableName(wrapper)?.getText() }
+        : attribution;
     const names = resolveNames(args, checker);
-    // Follow the transport's internal calls to a linked file or a different file,
-    // whose component the model must account for.
-    if (names && (caller !== origin || isLinked(caller))) return [{ path: attributed, names }];
-    const unlinkedCaller = caller !== origin && !isLinked(caller);
-    return trace(
-      enclosingFunction(call),
-      args,
-      unlinkedCaller ? attributed : path,
-      new Set([...visited, call]),
-    );
+    if (names && path !== fn.getSourceFile().fileName) return [{ ...attributed, names }];
+    return trace(wrapper, args, attributed, new Set([...visited, call]));
   }
 
   function trace(
     fn: ts.SignatureDeclaration | undefined,
     values: Targets,
-    path: string,
+    attribution: Pick<TracedTarget, "path" | "caller">,
     visited: ReadonlySet<ts.CallExpression>,
   ): TracedTarget[] {
-    const ownCalls = fn && callers(fn).filter((call) => !visited.has(call));
-    if (fn && ownCalls?.length) {
-      return ownCalls.flatMap((call) => fromCall(call, fn, values, path, visited));
-    }
     const names = resolveNames(values, checker);
-    if (fn && (!names || !isLinked(path))) {
-      return trace(enclosingFunction(fn), values, path, visited);
+    if (!fn) return [{ ...attribution, names: names ?? unresolved() }];
+    const { calls, references } = uses(fn);
+    const ownCalls = calls.filter((call) => !visited.has(call));
+    if (ownCalls.length || references.length) {
+      return [
+        ...ownCalls.flatMap((call) => fromCall(call, fn, values, attribution, visited)),
+        ...references.map((reference) => fromReference(reference, names)),
+      ];
     }
-    if (!names) throw sourceError(site, `cannot resolve Tinybird ${description}`);
-    return [{ path, names }];
+    if (names && callableName(fn) && isLinked(attribution.path, attribution.caller)) {
+      return [{ ...attribution, names }];
+    }
+    return trace(enclosingFunction(fn), values, attribution, visited);
+  }
+
+  function unresolved(): never {
+    throw sourceError(site, `cannot resolve Tinybird ${description}`);
   }
 
   // A literal or union at a pipe transport call identifies the consumer directly.
   const atCall = direct && resolveNames(targets, checker) !== undefined;
-  return trace(atCall ? undefined : enclosingFunction(site), targets, origin, new Set());
+  return trace(atCall ? undefined : enclosingFunction(site), targets, { path: origin }, new Set());
 }

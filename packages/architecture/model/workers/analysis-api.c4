@@ -51,11 +51,14 @@ model {
       description "Exports, suppresses, and deletes analytics for a single Entity."
       link ../../../../apps/analysis-api/src/entity-privacy.ts "Source"
       link ../../../../apps/analysis-api/src/tinybird-entity-delete.ts "Tinybird deletion"
+      link ../../../../apps/analysis-api/src/tinybird-delete.ts#suppressEntity "Suppression transport"
+      link ../../../../apps/analysis-api/src/tinybird-delete.ts#deleteEntity "Deletion transport"
     }
 
     app-identity-reset = component "App identity analytics purge" {
       description "Purges analytics associated with retired App identity versions."
       link ../../../../apps/analysis-api/src/tinybird-app-identity-reset.ts "Source"
+      link ../../../../apps/analysis-api/src/index.ts#purgeAppIdentityAnalytics "Purge RPC"
     }
 
     dedup-snapshot = component "Hourly dedup snapshot" {

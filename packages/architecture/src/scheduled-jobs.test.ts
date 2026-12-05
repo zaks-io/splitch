@@ -2,11 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadModel } from "./model";
-import {
-  assertScheduledDelegation,
-  scheduledJobNames,
-  scheduledJobProblems,
-} from "./scheduled-jobs";
+import { assertScheduledDelegation } from "./scheduled-entrypoint";
+import { scheduledJobNames, scheduledJobProblems } from "./scheduled-jobs";
 import { workerApps } from "./workspace";
 
 describe("Control Plane scheduled jobs", () => {
@@ -62,6 +59,17 @@ describe("Control Plane scheduled jobs", () => {
     ["const defer = ctx.waitUntil", "ctx.waitUntil"],
     ["const defer = runIfDue", "runIfDue"],
     ["ctx[register](cleanup())", "ctx[register]"],
+    ["runNewJob(env, event, ctx)", "runNewJob(env, event, ctx)"],
+    ["void runNewJob(env)", "void runNewJob(env)"],
+    ["dueWork.then(() => runNewJob(env))", "dueWork.then(() => runNewJob(env))"],
+    ["const { waitUntil } = ctx; waitUntil(runNewJob())", "const { waitUntil } = ctx"],
+    ["ctx.waitUntil(Promise.all([a(), b()]))", "Promise.all"],
+    ['ctx.waitUntil(Promise["allSettled"]([a(), b()]))', 'Promise["allSettled"]'],
+    ["runIfDue('race', () => globalThis.Promise.race([a(), b()]))", "globalThis.Promise.race"],
+    ["const dueWork = scheduledDueWork(runNewJob(), event, ctx)", "runNewJob()"],
+    ["const runIfDue = () => runNewJob()", "() => runNewJob()"],
+    ["if (ctx.other) ctx.waitUntil(cleanup())", "ctx.other"],
+    ["if (event.cron) return cleanup()", "return cleanup()"],
   ])("rejects an unsupported job registration: %s", (registration, unsupported) => {
     expect(() =>
       scheduledJobNames(`function runControlPlaneScheduled(event, env, ctx) { ${registration}; }`),

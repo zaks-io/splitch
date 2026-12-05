@@ -68,6 +68,7 @@ model {
     experiments = component "Experiments and Runs" {
       description "Creates Experiments, Starts and Ends Runs, and records Conclusions and their decision evidence."
       link ../../../../apps/control-plane-api/src/experiment-handlers.ts "Source"
+      link ../../../../apps/control-plane-api/src/experiment-start-handler.ts "Start Run"
       link ../../../../apps/control-plane-api/src/experiment-conclusion-handler.ts "Conclude"
       link ../../../../apps/control-plane-api/src/run-snapshot.ts "Run Snapshot append"
     }
@@ -82,6 +83,7 @@ model {
       description "Creates Approval Requests for Policy-gated changes and records Reviews before applying or declining the proposed change."
       link ../../../../apps/control-plane-api/src/approval-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/approval-review-application.ts "Applying a Review"
+      link ../../../../apps/control-plane-api/src/approval-application-experiment-start.ts "Apply Run Start"
     }
 
     credentials = component "Credentials" {
