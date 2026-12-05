@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { flowProblems } from "./flows";
-import { loadModel, type ModelSnapshot } from "./model";
+import { loadModel, type ModelElement, type ModelSnapshot } from "./model";
 
 const empty: ModelSnapshot = {
   elements: [],
@@ -98,16 +98,17 @@ describe("5 Flows model coverage", () => {
     ).toEqual([`${target}.complete: RPC method has no incoming step in 5 Flows`]);
   });
 
-  it("accepts a scheduled job name in the label or notes of an outgoing step", () => {
+  it("accepts both a scheduled job and its RPC method in the label", () => {
     const source = "splitch.example.scheduled";
-    const elements = [
-      { fqn: source, kind: "component", metadata: { jobs: ["runArchive", "runRetention"] } },
+    const target = "splitch.example.binding";
+    const elements: ModelElement[] = [
+      { fqn: source, kind: "component", metadata: { jobs: ["runRetention", "env.DO.prune"] } },
+      { fqn: target, kind: "entrypoint", metadata: { methods: ["adoptRetention"] } },
     ];
-    const target = "store.table";
-    const relationships = [{ source, target, kind: "writes", metadata: {} }];
+    const relationships = [{ source, target, kind: "rpc", metadata: {} }];
     const steps = [
-      { source, target, label: "runArchive()", notes: "", response: false },
-      { source, target, label: "Prune rows", notes: "Calls `runRetention`.", response: false },
+      { source, target, label: "runRetention(): adoptRetention()", notes: "", response: false },
+      { source, target, label: "env.DO.prune()", notes: "", response: false },
     ];
     expect(
       flowProblems({ ...empty, elements, relationships, flows: [{ id: "flow-example", steps }] }),
@@ -124,7 +125,8 @@ describe("5 Flows model coverage", () => {
     const steps = [
       { source: fqn, target: "store", label: "runArchive()", notes: "", response: false },
       { source: fqn, target: "store", label: "runReaperBatch()", notes: "", response: false },
-      { source: fqn, target: "store", label: "Response", notes: "runReaper", response: true },
+      { source: fqn, target: "store", label: "runReaper()", notes: "", response: true },
+      { source: fqn, target: "store", label: "Delete rows", notes: "runReaper()", response: false },
       { source: "other", target: fqn, label: "runReaper()", notes: "", response: false },
     ];
     expect(

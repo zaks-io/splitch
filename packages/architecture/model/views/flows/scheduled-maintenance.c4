@@ -66,27 +66,36 @@ views "5 Flows / Scheduled maintenance" {
         }
         else "Webhook is ready" {
           opt "The job retains the lease and the destination is valid" {
-            splitch.control-plane-api.scheduled-jobs -> customer.convex "POST the signed configuration nudge"
-            splitch.control-plane-api.scheduled-jobs <- customer.convex "Webhook response"
+            splitch.control-plane-api.scheduled-jobs -> customer.convex.convex-component "POST the signed configuration nudge"
+            splitch.control-plane-api.scheduled-jobs <- customer.convex.convex-component "Webhook response"
           }
           opt "The job can record an outcome under its lease" {
-            splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.config_webhook_deliveries "Record success, retry, or terminal failure"
+            splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.config_webhook_deliveries "Record success, retry, or terminal failure" {
+              notes "A 404 with a recorded probe token triggers a deployment liveness check."
+              navigateTo flow-convex-webhook-liveness
+            }
           }
         }
       }
     }
-    opt "A webhook returns 404 and records a probe token" {
-      splitch.control-plane-api.scheduled-jobs -> customer.convex "GET /version on the Convex deployment"
-      opt "Convex confirms the deployment is missing" {
-        splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.convex_installations "Mark the deployment missing if its probe token still matches"
-        splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.config_webhook_deliveries "Suppress outstanding deliveries for the missing deployment"
-      }
+  }
+
+  dynamic view flow-convex-webhook-liveness {
+    title "Convex webhook liveness probe"
+    order 5
+    description "The cron checks deployment liveness after a webhook returns 404 and the job records a probe token."
+    link ../../../../../apps/control-plane-api/src/convex-webhook-dispatch.ts "Convex dispatcher source"
+
+    splitch.control-plane-api.scheduled-jobs -[calls]-> customer.convex "GET /version on the Convex deployment"
+    opt "Convex confirms the deployment is missing" {
+      splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.convex_installations "Mark the deployment missing if its probe token still matches"
+      splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.config_webhook_deliveries "Suppress outstanding deliveries for the missing deployment"
     }
   }
 
   dynamic view flow-cron-cloudflare-push-dispatch {
     title "Cloudflare push dispatch in cron mode"
-    order 5
+    order 6
     description """
       In cron mode the minute cron leases due Cloudflare deliveries across Environments and builds a stable, versioned snapshot from D1. The customer Worker applies the signed snapshot in SQLite. The dispatcher records success when the reply confirms a version at least as recent as the delivery requires.
     """
@@ -95,11 +104,11 @@ views "5 Flows / Scheduled maintenance" {
     splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.cloudflare_config_deliveries "runCloudflarePushDispatch(): lease due deliveries"
     splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.cloudflare_installations "Load endpoints and signing credentials for leased rows"
     loop "For each claimed delivery" {
-      splitch.control-plane-api.scheduled-jobs -> splitch.d1.identity.environments "Read the Environment version"
-      splitch.control-plane-api.scheduled-jobs -> splitch.d1.flags.flag_configs "Read Flag Configuration for the snapshot" {
+      splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.identity.environments "Read the Environment version"
+      splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.flags.flag_configs "Read Flag Configuration for the snapshot" {
         notes "The snapshot also reads related Variants, Targeting Rules, Experiments, and live Runs."
       }
-      splitch.control-plane-api.scheduled-jobs -> splitch.d1.identity.environments "Verify the Environment version before using the snapshot"
+      splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.identity.environments "Verify the Environment version before using the snapshot"
       opt "Preparation succeeds and the job retains the lease" {
         splitch.control-plane-api.scheduled-jobs -> customer.cloudflare.splitch-state "POST the signed snapshot through the customer Worker"
         splitch.control-plane-api.scheduled-jobs <- customer.cloudflare.splitch-state "Delivery response with applied version on success"
@@ -113,7 +122,7 @@ views "5 Flows / Scheduled maintenance" {
 
   dynamic view flow-convex-deployment-reprobes {
     title "Dormant Convex deployment reprobes"
-    order 6
+    order 7
     description """
       The daily cron checks up to 100 active Convex installations whose deployments are marked missing. A live response lets the job resume delivery and queue a nudge for the current Environment version in the same D1 batch.
     """
@@ -136,7 +145,7 @@ views "5 Flows / Scheduled maintenance" {
   dynamic view flow-demo-reaper {
     variant sequence
     title "Expired demos and orphaned artifacts"
-    order 7
+    order 8
     description """
       The daily cron deletes expired provisional Organizations and their owned rows. It then removes R2 exports whose matching privacy jobs no longer reference them and purges expired claim artifacts.
     """
@@ -145,8 +154,7 @@ views "5 Flows / Scheduled maintenance" {
 
     splitch.control-plane-api.scheduled-jobs -> splitch.d1.identity.organizations "runDemoReaper(): find expired provisional Organizations"
     loop "For each expired provisional Organization" {
-      splitch.control-plane-api.scheduled-jobs -> splitch.d1.identity.apps "Delete the Apps and their dependent rows in a guarded D1 batch"
-      splitch.control-plane-api.scheduled-jobs -> splitch.d1.identity.organizations "Delete the Organization if it is still provisional and expired"
+      splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.organizations "Delete the Organization, its Apps, and their dependent rows in one guarded D1 batch"
     }
     loop "For each page of privacy exports" {
       splitch.control-plane-api.scheduled-jobs -> splitch.r2.privacy-exports "List export objects and their request metadata"
@@ -165,7 +173,7 @@ views "5 Flows / Scheduled maintenance" {
 
   dynamic view flow-flag-change-log-retention {
     title "Flag change log retention"
-    order 8
+    order 9
     description """
       The daily cron prunes up to 1,000 Flag changes older than 90 days. It also requires each change to precede the lowest active Sentry installation cursor. Age alone governs when there are no active installations.
     """
@@ -177,7 +185,7 @@ views "5 Flows / Scheduled maintenance" {
 
   dynamic view flow-integration-delivery-retention {
     title "Integration delivery retention"
-    order 9
+    order 10
     description """
       The daily cron deletes delivered, terminal, and suppressed rows whose completion time is more than 30 days old. It deletes up to 1,000 rows per provider and reports when either delete hits the limit.
     """
@@ -189,7 +197,7 @@ views "5 Flows / Scheduled maintenance" {
 
   dynamic view flow-audit-event-retention {
     title "Audit event retention"
-    order 10
+    order 11
     description """
       The daily cron prunes up to 1,000 D1 audit events that describe changes more than 90 days old and have already been forwarded to Tinybird.
     """

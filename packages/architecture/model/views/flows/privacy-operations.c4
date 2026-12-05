@@ -212,9 +212,7 @@ views "5 Flows / Privacy and operations" {
     """
     link ../../../../../docs/spec/pipeline/metric-event-contract.md "Metric Event deduplication"
 
-    splitch.control-plane-api.scheduled-jobs -> splitch.event-ingest-api.control-plane-door "adoptMetricEventClaimRetention()" {
-      notes "The daily cron invokes runMetricEventClaimRetentionAdoption()."
-    }
+    splitch.control-plane-api.scheduled-jobs -> splitch.event-ingest-api.control-plane-door "runMetricEventClaimRetentionAdoption(): adoptMetricEventClaimRetention()"
     splitch.event-ingest-api.control-plane-door -> splitch.event-ingest-api.metric-event-claim-retention-backfill "Start or resume the backfill"
     loop "While a page remains" {
       splitch.event-ingest-api.metric-event-claim-retention-backfill -> splitch.tinybird.metric_event_claim_retention_backfill "Read the next claim page"

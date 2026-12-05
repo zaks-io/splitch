@@ -46,7 +46,7 @@ model {
   }
   splitch.control-plane-api.integration-delivery -[pushes]-> customer.convex.convex-component "signed configuration nudge"
   splitch.control-plane-api.integration-delivery -[pushes]-> customer.cloudflare.splitch-state "signed configuration push, applied to the SQLite snapshot"
-  splitch.control-plane-api.scheduled-jobs -[pushes]-> customer.convex "signed configuration nudge in cron mode"
+  splitch.control-plane-api.scheduled-jobs -[pushes]-> customer.convex.convex-component "signed configuration nudge in cron mode"
   splitch.control-plane-api.scheduled-jobs -[calls]-> customer.convex "checks whether the Convex deployment is live"
   splitch.control-plane-api.scheduled-jobs -[pushes]-> customer.cloudflare.splitch-state "signed configuration push in cron mode via the customer Worker"
   splitch.control-plane-api.scheduled-jobs -[pushes]-> sentry "flag change webhooks"

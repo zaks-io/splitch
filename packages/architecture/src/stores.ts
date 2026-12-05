@@ -20,3 +20,26 @@ export function d1WriterProblems(model: ModelSnapshot): string[] {
     .filter(({ kind, fqn }) => kind === "table" && within(fqn, "splitch.d1") && !written.has(fqn))
     .map(({ fqn }) => `${fqn}: no writes relationship with binding DB from inside a Worker`);
 }
+
+export function demoReaperWriterProblems(
+  model: ModelSnapshot,
+  deleteOrder: readonly string[],
+): string[] {
+  const source = "splitch.control-plane-api.scheduled-jobs";
+  const targets = new Set(
+    model.relationships
+      .filter(
+        (edge) =>
+          edge.source === source && edge.kind === "writes" && edge.metadata.binding === "DB",
+      )
+      .map(({ target }) => target),
+  );
+  const reapedTables = new Set(
+    model.elements
+      .filter(({ fqn, kind }) => kind === "table" && within(fqn, "splitch.d1") && targets.has(fqn))
+      .map(({ metadata }) => metadata.table),
+  );
+  return deleteOrder
+    .filter((table) => !reapedTables.has(table))
+    .map((table) => `${source}: no writes relationship with binding DB to reaped table ${table}`);
+}

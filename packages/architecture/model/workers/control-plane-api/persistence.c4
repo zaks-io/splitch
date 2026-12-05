@@ -165,7 +165,7 @@ model {
   splitch.control-plane-api.credential-cache-writer -[reads]-> splitch.d1.credentials.client_keys "reloads authoritative Client Key validity" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.privacy.privacy_jobs "finds due jobs and clears expired artifact references" {
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.privacy.privacy_jobs "finds due jobs, clears expired artifact references, and deletes jobs for expired provisional Organizations" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.personal-access-token-step-up.personal_access_token_rotations "recovers stalled rotations and prunes expired terminal rotations" {
@@ -177,16 +177,16 @@ model {
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.personal-access-tokens.personal_access_tokens "revokes Personal Access Tokens with stalled rotations" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.config_webhook_deliveries "measures lag, dispatches, rearms, and prunes Convex deliveries" {
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.config_webhook_deliveries "measures lag, dispatches, rearms, and prunes Convex deliveries. Deletes deliveries for expired provisional Organizations" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.convex_installations "reads delivery destinations and updates Convex deployment status" {
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.convex_installations "reads delivery destinations and updates Convex deployment status. Deletes installations for expired provisional Organizations" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "measures lag, dispatches, and prunes Cloudflare deliveries" {
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "measures lag, dispatches, and prunes Cloudflare deliveries. Deletes deliveries for expired provisional Organizations" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.cloudflare_installations "reads delivery destinations and records Cloudflare delivery health" {
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.cloudflare_installations "reads delivery destinations and records Cloudflare delivery health. Deletes installations for expired provisional Organizations" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.identity.environments "reads the Environment version for integration delivery" {
@@ -195,25 +195,91 @@ model {
   splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.flags.flag_configs "builds Cloudflare delivery snapshots" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.flag-change-events.flag_change_events "prunes Flag change history after retention" {
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.flag-change-events.flag_change_events "prunes Flag change history and deletes history for expired provisional Organizations" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.control-plane-audit-events.control_plane_audit_events "prunes forwarded audit events after retention" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.approvals.approval_requests "deletes archived Approval Requests" {
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.approvals.approval_requests "deletes archived Approval Requests and requests for expired provisional Organizations" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.approvals.approval_reviews "deletes archived Reviews" {
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.approvals.approval_reviews "deletes archived Reviews and Reviews for expired provisional Organizations" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.sentry_installations "records delivery outcomes and reads the cursor for retention" {
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.sentry_installations "records delivery outcomes, reads retention cursors, and deletes installations for expired provisional Organizations" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.organizations "finds and deletes expired provisional Organizations" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.apps "deletes Apps that belong to expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.event-definitions.event_definition_versions "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.event-definitions.event_definitions "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.experiment-conclusions.conclusion_approval_requests "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.experiment-conclusions.experiment_conclusions "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.experiments.run_srm_alarms "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.experiments.runs "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.flags.flag_configs "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.flags.targeting_rules "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.experiments.experiments "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.credentials.api_keys "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.credentials.client_keys "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.privacy.entity_deletions "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.flags.segments "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.experiments.metrics "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.app_deletion_sagas "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.flags.variants "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.flags.flags "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.environments "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.app_memberships "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.privacy.privacy_requests "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.org_memberships "deletes rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.trusted_idps "deletes rows for expired provisional Organizations" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.claim_idempotency "expires claim reservations" {

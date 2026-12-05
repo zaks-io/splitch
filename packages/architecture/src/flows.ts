@@ -67,11 +67,12 @@ function jobProblems(element: ModelElement, steps: readonly ModelFlowStep[]): st
   const jobs = metadataList(element.metadata, "jobs");
   if (jobs.length === 0) return [];
   const outgoing = steps.filter(({ source, response }) => source === element.fqn && !response);
-  const tokens = new Set(
-    outgoing.flatMap(({ label, notes }) => `${label} ${notes}`.split(/[^\w$]+/)),
-  );
   return jobs
-    .filter((job) => !tokens.has(job))
+    .filter((job) => {
+      const callee = job.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const name = new RegExp(String.raw`(?<![\w$.])${callee}(?![\w$]|\.[\w$])`);
+      return !outgoing.some(({ label }) => name.test(label));
+    })
     .map((job) => `${element.fqn}.${job}: scheduled job has no outgoing step in 5 Flows`);
 }
 
