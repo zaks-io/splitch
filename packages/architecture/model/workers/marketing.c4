@@ -10,6 +10,7 @@ model {
     }
 
     site = component "Product site" {
+      technology "Marketing pages"
       description "Renders the product homepage and explains how to get started with splitch."
       metadata {
         routes ["__root", "index"]
@@ -18,6 +19,7 @@ model {
     }
 
     docs = component "Documentation" {
+      technology "Marketing pages"
       description "Renders the quickstart and guides for Flags, the CLI, SDKs, and errors."
       metadata {
         routes [
@@ -30,6 +32,7 @@ model {
     }
 
     discovery = component "Agent and search discovery" {
+      technology "Marketing pages"
       description "Serves the API catalog, llms.txt, robots.txt, and sitemap, and adds discovery links to the homepage."
       metadata {
         routes ["llms[.]txt", "robots[.]txt", "sitemap[.]xml", "[.]well-known.api-catalog"]

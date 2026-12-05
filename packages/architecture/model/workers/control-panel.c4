@@ -13,6 +13,7 @@ model {
       link ../../../../apps/control-panel/src/lib/live-updates/live-update-upgrade.ts "Live-update upgrade"
     }
     shell = component "Panel shell" {
+      technology "Control Panel pages"
       description "Loads the signed-in shell and handles the top-level redirect, preview, and crawler routes."
       metadata {
         routes ["__root", "index", "kitchen-sink", "robots[.]txt"]
@@ -21,6 +22,7 @@ model {
     }
 
     sign-in = component "Sign-in and sessions" {
+      technology "Control Panel pages"
       description "Starts AuthKit sign-in, builds a scoped session from current membership, and clears it at sign-out."
       metadata {
         routes ["auth.callback", "auth.login", "auth.logout"]
@@ -30,6 +32,7 @@ model {
     }
 
     claim = component "Identity claim" {
+      technology "Control Panel pages"
       description "Presents the claim and consent ceremony, then refreshes the Panel session after a transfer."
       metadata {
         routes ["$orgSlug.claim", "claim.consent.$attemptId"]
@@ -39,6 +42,7 @@ model {
     }
 
     organizations = component "Organizations" {
+      technology "Control Panel pages"
       description "Lists Apps and members and shows the Organization's integrations, plan, and usage."
       metadata {
         routes ["$orgSlug.index", "$orgSlug.billing", "$orgSlug.integrations", "$orgSlug.members"]
@@ -48,6 +52,7 @@ model {
     }
 
     apps = component "Apps and Environments" {
+      technology "Control Panel pages"
       description "Resolves the selected App and Environment and displays the overview and work that needs attention."
       metadata {
         routes ["$orgSlug.$appSlug.index", "$orgSlug.$appSlug.$env", "$orgSlug.$appSlug.$env.index"]
@@ -57,6 +62,7 @@ model {
     }
 
     flags = component "Flags" {
+      technology "Control Panel pages"
       description "Lists Flags and edits their definitions and Environment configuration."
       metadata {
         routes ["$orgSlug.$appSlug.$env.flags.index", "$orgSlug.$appSlug.$env.flags.$flagKey"]
@@ -66,6 +72,7 @@ model {
     }
 
     experiments = component "Experiments and Runs" {
+      technology "Control Panel pages"
       description "Creates Experiments, prepares Runs, and shows Run results and Conclusions."
       metadata {
         routes [
@@ -86,6 +93,7 @@ model {
     }
 
     approvals = component "Promotion and Approvals" {
+      technology "Control Panel pages"
       description "Previews and applies Promotions. Loads Approval Requests and submits Reviews where the Policy requires them."
       metadata {
         routes ["$orgSlug.$appSlug.$env.flags.$flagKey_.promote"]
@@ -95,6 +103,7 @@ model {
     }
 
     measurement = component "Metrics and Segments" {
+      technology "Control Panel pages"
       description "Lists and edits Metrics and reusable Segments for the selected App."
       metadata {
         routes ["$orgSlug.$appSlug.$env.metrics", "$orgSlug.$appSlug.$env.segments"]
@@ -104,6 +113,7 @@ model {
     }
 
     settings = component "Settings" {
+      technology "Control Panel pages"
       description "Manages App and Environment settings, Policies, and credentials."
       metadata {
         routes [

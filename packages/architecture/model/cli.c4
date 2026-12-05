@@ -2,6 +2,7 @@ model {
   extend splitch.cli {
 
     organization-apps = component "Organizations, Apps, and Environments" {
+      technology "CLI commands"
       description "Manages Organization and App access, App settings, and Environment Policy and Sync."
       metadata {
         commands [
@@ -16,6 +17,7 @@ model {
     }
 
     flags = component "Flags and Promotion" {
+      technology "CLI commands"
       description "Manages Flag definitions, Variants, Targeting Rules, Promotion, and inventory health."
       metadata {
         commands [
@@ -31,6 +33,7 @@ model {
     }
 
     experiments = component "Experiments and Runs" {
+      technology "CLI commands"
       description "Plans Experiments, manages Runs, and requests Conclusions."
       metadata {
         commands [
@@ -43,6 +46,7 @@ model {
     }
 
     measurement = component "Event Definitions, Metrics, and Segments" {
+      technology "CLI commands"
       description "Manages the inputs to targeting and experiment analysis."
       metadata {
         commands [
@@ -57,6 +61,7 @@ model {
     }
 
     approvals = component "Approvals" {
+      technology "CLI commands"
       description "Finds Approval Requests and submits Reviews and Conclusion Promotion requests."
       metadata {
         commands [
@@ -68,6 +73,7 @@ model {
     }
 
     credentials = component "Credentials" {
+      technology "CLI commands"
       description "Manages Client Keys, API Keys, and Personal Access Tokens, including their creation and revocation."
       metadata {
         commands [
@@ -80,6 +86,7 @@ model {
     }
 
     integrations = component "Integrations" {
+      technology "CLI commands"
       description "Manages Cloudflare, Convex, and Sentry installations and delivery."
       metadata {
         commands [
@@ -93,6 +100,7 @@ model {
     }
 
     results = component "Results and usage" {
+      technology "CLI commands"
       description "Reads Experiment results, Environment Exposure status, Organization usage, and the App audit log."
       metadata {
         commands [
@@ -104,6 +112,7 @@ model {
     }
 
     login = component "Device login and logout" {
+      technology "CLI commands"
       description "Obtains device approval, refreshes tokens for CLI calls, and revokes the session at logout."
       metadata {
         commands ["login", "logout"]
@@ -112,6 +121,7 @@ model {
     }
 
     context = component "Context and health" {
+      technology "CLI commands"
       description "Records the active App and Environment for later commands and checks Control Plane availability."
       metadata {
         commands ["use", "context", "health"]
