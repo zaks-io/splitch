@@ -1,0 +1,180 @@
+// Operational ownership for the tables most relevant to each Control Plane component.
+model {
+  splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.identity.organizations "creates Organizations and changes their settings" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.identity.org_memberships "adds or removes Organization members and changes roles" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.identity.apps "creates, updates, and tears down Apps" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.identity.app_memberships "grants App access and removes it during App deletion" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.identity.environments "creates and deletes Environments and updates Policy" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.identity.app_deletion_sagas "checkpoints App teardown" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.flags -[writes]-> splitch.d1.flags.flags "creates, changes, and removes Flag definitions" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.flags -[writes]-> splitch.d1.flags.variants "creates, changes, and removes Variants" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.flags -[writes]-> splitch.d1.flags.flag_configs "creates the per-Environment configuration for a Flag" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.flags -[writes]-> splitch.d1.flag-change-events.flag_change_events "records Flag changes through D1 triggers and patches removal evidence" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.flags.flag_configs "applies and Promotes Flag Configuration" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.flags.targeting_rules "replaces Targeting Rules" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.privacy.entity_deletions "records Entity deletion suppression" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.privacy.privacy_requests "starts Entity privacy requests" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.privacy.privacy_jobs "creates privacy jobs with the privacy request" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.identity.environments "fences temporary Environments for teardown" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.config-store-writer -[reads]-> splitch.d1.experiments.experiments "reads configuration for projection" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.config-store-writer -[reads]-> splitch.d1.experiments.runs "reads active Run configuration for projection" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.experiments -[writes]-> splitch.d1.experiments.experiments "creates Experiments and updates their lifecycle state" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.experiments -[writes]-> splitch.d1.experiments.runs "Starts and Ends Runs" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.experiments -[writes]-> splitch.d1.experiment-conclusions.conclusion_approval_requests "links a Conclusion proposal to its Approval Request" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.experiments -[writes]-> splitch.d1.experiment-conclusions.experiment_conclusions "records durable Conclusion evidence" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.analysis-requests -[writes]-> splitch.d1.experiments.run_srm_alarms "records sample ratio mismatch findings for a Run" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.measurement -[writes]-> splitch.d1.experiments.metrics "creates and updates Metrics" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.measurement -[writes]-> splitch.d1.flags.segments "creates and updates reusable Segments" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.measurement -[writes]-> splitch.d1.event-definitions.event_definitions "manages Event Definitions and readiness" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.measurement -[writes]-> splitch.d1.event-definitions.event_definition_versions "publishes Event Definition Versions" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.approvals -[writes]-> splitch.d1.approvals.approval_requests "records and resolves Approval Requests" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.approvals -[writes]-> splitch.d1.approvals.approval_reviews "records approve and decline Reviews" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.approvals -[writes]-> splitch.d1.control-plane-audit-events.control_plane_audit_events "appends audit events for Reviews" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.experiments -[writes]-> splitch.d1.control-plane-audit-events.control_plane_audit_events "appends audit events for Run changes" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.audit -[writes]-> splitch.d1.control-plane-audit-events.control_plane_audit_events "marks audit events forwarded" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.credentials -[writes]-> splitch.d1.credentials.api_keys "issues and revokes API Keys" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.credentials -[writes]-> splitch.d1.credentials.client_keys "issues, rotates, and revokes Client Keys" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.credentials -[writes]-> splitch.d1.personal-access-token-step-up.personal_access_token_rotations "records Personal Access Token rotations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.credentials -[writes]-> splitch.d1.personal-access-token-step-up.personal_access_token_step_up_uses "consumes proof for a sensitive token operation" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.credentials -[writes]-> splitch.d1.personal-access-tokens.personal_access_tokens "creates, rotates, and revokes Personal Access Tokens" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.installations -[writes]-> splitch.d1.integrations.convex_installations "creates and updates Convex installations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.installations -[writes]-> splitch.d1.integrations.cloudflare_installations "creates and updates Cloudflare installations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.installations -[writes]-> splitch.d1.integrations.sentry_installations "creates and updates Sentry installations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.integration-delivery -[writes]-> splitch.d1.integrations.config_webhook_deliveries "leases and completes Convex deliveries" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.integration-delivery -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "leases and completes Cloudflare deliveries" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.integration-delivery -[reads]-> splitch.d1.integrations.convex_installations "loads the destination and credentials for a Convex nudge" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.integration-delivery -[reads]-> splitch.d1.integrations.cloudflare_installations "loads the destination and credentials for a Cloudflare push" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.privacy-requests -[reads]-> splitch.d1.privacy.privacy_requests "loads the request and checks ownership" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.privacy-jobs-consumer -[writes]-> splitch.d1.privacy.privacy_jobs "leases jobs and records completed or failed work" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.privacy-jobs-consumer -[writes]-> splitch.d1.privacy.privacy_requests "updates the request as its job progresses" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.authorization -[reads]-> splitch.d1.identity.org_memberships "checks current Organization membership" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.authorization -[reads]-> splitch.d1.identity.app_memberships "checks current App membership" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.authorization -[reads]-> splitch.d1.personal-access-tokens.personal_access_tokens "verifies the token's current grants" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.credential-cache-writer -[reads]-> splitch.d1.credentials.api_keys "reloads authoritative API Key validity" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.credential-cache-writer -[reads]-> splitch.d1.credentials.client_keys "reloads authoritative Client Key validity" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.flag-change-events.flag_change_events "prunes Flag change history after retention" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.approvals.approval_requests "deletes archived Approval Requests" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.approvals.approval_reviews "deletes archived Reviews" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.sentry_installations "records delivery outcomes and backoff" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.claim_idempotency "expires claim reservations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.claim_verifications "prunes expired claim verifications" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.claim_consent_attempts "prunes expired claim consent attempts" {
+    metadata { binding "DB" }
+  }
+}

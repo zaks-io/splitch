@@ -1,0 +1,72 @@
+import { join } from "node:path";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { type ClientRegistry, clientSurfaceProblems, routeTreeEntries } from "./client-surfaces";
+import { loadModel, type ModelSnapshot } from "./model";
+import { architectureDir, workerApps } from "./workspace";
+
+// Like the CLI's own tests, use the SDK's source entry so this check needs no build artifacts.
+vi.mock("@splitch/sdk/control-plane", () => import("../../sdk/src/control-plane/index"));
+
+interface CliRegistryModule {
+  CLI_COMMANDS: readonly { path: readonly string[] }[];
+  META_COMMANDS: readonly string[];
+}
+
+let model: ModelSnapshot;
+let cli: CliRegistryModule;
+let mcpTools: ReadonlySet<string>;
+
+beforeAll(async () => {
+  model = await loadModel();
+  cli = await vi.importActual<CliRegistryModule>(
+    join(architectureDir, "../../apps/cli/src/command-registry.ts"),
+  );
+  const mcp = await vi.importActual<{ MCP_TOOL_NAMES: ReadonlySet<string> }>(
+    join(workerApps["mcp-server"], "src/tool-registry.ts"),
+  );
+  mcpTools = mcp.MCP_TOOL_NAMES;
+});
+
+const registries: readonly [name: string, load: () => ClientRegistry][] = [
+  [
+    "Control Panel routes",
+    () => ({
+      scope: "splitch.control-panel",
+      metadataKey: "routes",
+      entries: routeTreeEntries(join(workerApps["control-panel"], "src/routeTree.gen.ts")),
+    }),
+  ],
+  [
+    "Marketing routes",
+    () => ({
+      scope: "splitch.marketing",
+      metadataKey: "routes",
+      entries: routeTreeEntries(join(workerApps.marketing, "src/routeTree.gen.ts")),
+    }),
+  ],
+  [
+    "CLI commands",
+    () => ({
+      scope: "splitch.cli",
+      metadataKey: "commands",
+      entries: [...cli.CLI_COMMANDS.map(({ path }) => path.join(" ")), ...cli.META_COMMANDS],
+    }),
+  ],
+  ["MCP tools", () => ({ scope: "splitch.mcp-server", metadataKey: "tools", entries: mcpTools })],
+];
+
+describe.each(registries)("%s", (_name, load) => {
+  it("maps every registry entry to exactly one modeled area", () => {
+    expect(clientSurfaceProblems(load(), model.elements)).toEqual([]);
+  });
+
+  it("names an entry with no modeled area", () => {
+    const registry = load();
+    expect(
+      clientSurfaceProblems(
+        { ...registry, entries: [...registry.entries, "new-entry"] },
+        model.elements,
+      ),
+    ).toEqual([`${registry.scope} (${registry.metadataKey}): new-entry has no modeled area`]);
+  });
+});

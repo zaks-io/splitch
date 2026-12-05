@@ -22,6 +22,37 @@ model {
       link ../../../../apps/analysis-api/src/app.ts "Routes"
     }
 
+    results = component "Experiment results" {
+      description "Computes Experiment Run results from the Run Snapshot, deduplicated Exposures, and Metric Events. Applies the Analysis version and Run commitments."
+      link ../../../../apps/analysis-api/src/results.ts "Source"
+    }
+
+    usage = component "Organization usage" {
+      description "Summarizes Evaluation usage in the caller's Organization by App, Environment, Flag, and SDK runtime."
+      link ../../../../apps/analysis-api/src/usage.ts "Source"
+    }
+
+    exposure-status = component "Environment Exposure status" {
+      description "Reports the first Exposure received in an Environment and clears the status on teardown."
+      link ../../../../apps/analysis-api/src/exposure-status.ts "Source"
+      link ../../../../apps/analysis-api/src/exposure-status-cleanup.ts "Cleanup"
+    }
+
+    app-audit = component "App audit log" {
+      description "Reads the App's audit trail and returns a cursor for the next page."
+      link ../../../../apps/analysis-api/src/app-audit.ts "Source"
+    }
+
+    entity-privacy = component "Entity analysis privacy" {
+      description "Exports, suppresses, and deletes analytics for a single Entity."
+      link ../../../../apps/analysis-api/src/entity-privacy.ts "Source"
+    }
+
+    app-identity-reset = component "App identity analytics purge" {
+      description "Purges analytics associated with retired App identity versions."
+      link ../../../../apps/analysis-api/src/tinybird-app-identity-reset.ts "Source"
+    }
+
     dedup-snapshot = component "Hourly dedup snapshot" {
       description "Runs the cp_deduped_exposures copy pipe in replace mode with a watermark from the scheduled time."
       metadata {
@@ -44,6 +75,13 @@ model {
       link ../../../../packages/worker-runtime/src/mcp-delegation-replay.ts "Source"
     }
   }
+
+  splitch.analysis-api.control-plane-door -> splitch.analysis-api.results "requests results"
+  splitch.analysis-api.control-plane-door -> splitch.analysis-api.usage "requests Organization usage"
+  splitch.analysis-api.control-plane-door -> splitch.analysis-api.exposure-status "requests status or cleanup"
+  splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-audit "requests the App audit log"
+  splitch.analysis-api.control-plane-door -> splitch.analysis-api.entity-privacy "requests Entity privacy operations"
+  splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-identity-reset "purges retired App identities"
 
   splitch.analysis-api.control-plane-door -[reads]-> splitch.tinybird "analysis pipes, scoped to the delegated App and Environment"
   splitch.analysis-api.control-plane-door -[writes]-> splitch.tinybird "Entity and App identity deletes"

@@ -46,6 +46,82 @@ model {
       link ../../../../apps/control-plane-api/src/index.ts "Entry"
     }
 
+    authorization = component "Request authorization" {
+      description "Verifies bearer tokens or signed delegations and resolves the actor's current membership before running a management operation."
+      link ../../../../apps/control-plane-api/src/auth-resolver.ts "Source"
+      link ../../../../apps/control-plane-api/src/index.ts "Authorization at Worker entrypoints"
+    }
+
+    organization-apps = component "Organizations, Apps, and Environments" {
+      description "Manages membership, App settings and deletion, and Environment creation, Policy, expiry, and teardown."
+      link ../../../../apps/control-plane-api/src/app-handlers.ts "Source"
+      link ../../../../apps/control-plane-api/src/environment-create.ts "Environment creation"
+      link ../../../../apps/control-plane-api/src/org-create-handler.ts "Organization creation"
+    }
+
+    flags = component "Flags and Flag Configuration" {
+      description "Manages Flag definitions, Variants, Targeting Rules, and Promotion. Sends Environment configuration mutations through the Config Store writer."
+      link ../../../../apps/control-plane-api/src/flag-definition-handlers.ts "Source"
+      link ../../../../apps/control-plane-api/src/flag-config-approval-flow.ts "Configuration and Policy"
+    }
+
+    experiments = component "Experiments and Runs" {
+      description "Creates Experiments, Starts and Ends Runs, and records Conclusions and their decision evidence."
+      link ../../../../apps/control-plane-api/src/experiment-handlers.ts "Source"
+      link ../../../../apps/control-plane-api/src/experiment-conclusion-handler.ts "Conclude"
+    }
+
+    measurement = component "Event Definitions, Metrics, and Segments" {
+      description "Validates measurement inputs, publishes Event Definition Versions, and manages Metrics and Segments."
+      link ../../../../apps/control-plane-api/src/event-definition-handlers.ts "Source"
+      link ../../../../apps/control-plane-api/src/metric-segment-handlers.ts "Metrics and Segments"
+    }
+
+    approvals = component "Approvals" {
+      description "Creates Approval Requests for Policy-gated changes and records Reviews before applying or declining the proposed change."
+      link ../../../../apps/control-plane-api/src/approval-handlers.ts "Source"
+      link ../../../../apps/control-plane-api/src/approval-review-application.ts "Applying a Review"
+    }
+
+    credentials = component "Credentials" {
+      description "Issues and revokes Client Keys, API Keys, and Personal Access Tokens and updates their validity caches."
+      link ../../../../apps/control-plane-api/src/app-environment-credentials.ts "Source"
+      link ../../../../apps/control-plane-api/src/personal-access-token-management.ts "Personal Access Tokens"
+    }
+
+    installations = component "Integration installations" {
+      description "Manages Convex, Cloudflare, and Sentry installations and serves configuration snapshots and Exposure verification inputs."
+      link ../../../../apps/control-plane-api/src/integration-route-mounting.ts "Source"
+      link ../../../../apps/control-plane-api/src/exposure-verification-entrypoint.ts "Exposure verification"
+    }
+
+    analysis-requests = component "Analysis requests" {
+      description "Checks scope before forwarding results, usage, Exposure status, and audit queries. Enriches results and records sample ratio mismatch alarms."
+      link ../../../../apps/control-plane-api/src/experiment-results-delegated.ts "Source"
+      link ../../../../apps/control-plane-api/src/experiment-results-enrich.ts "Results enrichment"
+    }
+
+    test-evaluation = component "Test evaluation" {
+      description "Forwards authorized test evaluation to the Evaluation Worker so callers can check a Flag without creating an Exposure."
+      link ../../../../apps/control-plane-api/src/delegated-routes.ts "Source"
+    }
+
+    privacy-requests = component "Entity privacy requests" {
+      description "Starts an Entity export or deletion, enqueues work, and serves the completed export to authorized callers."
+      link ../../../../apps/control-plane-api/src/entity-privacy-handlers.ts "Source"
+    }
+
+    app-identity-reset = component "App identity reset" {
+      description "Fences compromised App identity versions and coordinates their purge across the owner Workers before reopening traffic."
+      link ../../../../apps/control-plane-api/src/app-identity-reset-runtime.ts "Source"
+    }
+
+    audit = component "Audit recording and forwarding" {
+      description "Builds audit context for D1 changes and forwards audit rows for analysis."
+      link ../../../../apps/control-plane-api/src/audit-events.ts "Source"
+      link ../../../../apps/control-plane-api/src/audit-context.ts "Audit context"
+    }
+
     scheduled-jobs = component "Scheduled jobs" {
       description '''
         Minute cron: privacy reconciliation, temporary Environment teardown, audit forwarding,
@@ -122,56 +198,68 @@ model {
     }
   }
 
-  splitch.control-plane-api -[writes]-> splitch.d1 "authoritative state" {
-    metadata {
-      binding "DB"
-    }
+  splitch.control-plane-api.public-door -> splitch.control-plane-api.authorization "authorizes public API requests"
+  splitch.control-plane-api.mcp-door -> splitch.control-plane-api.authorization "authorizes signed MCP operations"
+  splitch.control-plane-api.panel-door -> splitch.control-plane-api.authorization "authorizes signed Control Panel operations"
+  splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.installations "loads integration configuration"
+  splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.app-identity-reset "resets a compromised App identity"
+  splitch.control-plane-api.authorization -[rpc]-> splitch.control-plane-api.actor-rate-limiter "limits Personal Access Token traffic" {
+    metadata { binding "CONTROL_PLANE_ACTOR_RATE_LIMITER" }
   }
-  splitch.control-plane-api -[reads]-> splitch.kv.session-store "session validity and revocations" {
-    metadata {
-      binding "SESSION_STORE"
-    }
+  splitch.control-plane-api.authorization -[rpc]-> splitch.control-plane-api.panel-delegation-replay "claims one-time Panel nonces" {
+    metadata { binding "PANEL_DELEGATION_REPLAY" }
   }
-  splitch.control-plane-api.config-store-writer -[writes]-> splitch.kv.config-store "projects configuration" {
-    metadata {
-      binding "CONFIG_STORE"
-    }
+  splitch.control-plane-api.authorization -[rpc]-> splitch.control-plane-api.mcp-delegation-replay "claims one-time MCP delegations" {
+    metadata { binding "MCP_DELEGATION_REPLAY" }
   }
-  splitch.control-plane-api.credential-cache-writer -[writes]-> splitch.kv.credential-store "credential validity" {
-    metadata {
-      binding "CREDENTIAL_STORE"
-    }
+  splitch.control-plane-api.authorization -> splitch.control-plane-api.organization-apps "authorizes Organization, App, and Environment management"
+  splitch.control-plane-api.authorization -> splitch.control-plane-api.flags "authorizes Flag management and Promotion"
+  splitch.control-plane-api.authorization -> splitch.control-plane-api.experiments "authorizes Experiment and Run management"
+  splitch.control-plane-api.authorization -> splitch.control-plane-api.measurement "authorizes measurement configuration"
+  splitch.control-plane-api.authorization -> splitch.control-plane-api.approvals "authorizes Approval Request and Review operations"
+  splitch.control-plane-api.authorization -> splitch.control-plane-api.credentials "authorizes credential management"
+  splitch.control-plane-api.authorization -> splitch.control-plane-api.installations "authorizes installation management"
+  splitch.control-plane-api.authorization -> splitch.control-plane-api.analysis-requests "authorizes scoped analysis requests"
+  splitch.control-plane-api.authorization -> splitch.control-plane-api.test-evaluation "authorizes test evaluation"
+  splitch.control-plane-api.authorization -> splitch.control-plane-api.privacy-requests "authorizes privacy requests"
+  splitch.control-plane-api.organization-apps -[rpc]-> splitch.control-plane-api.config-store-writer "fences and tears down temporary Environments" {
+    metadata { binding "CONFIG_STORE_WRITER" }
   }
-  splitch.control-plane-api -[enqueues]-> splitch.queues.privacy-jobs "privacy request ids" {
-    metadata {
-      binding "PRIVACY_JOBS_QUEUE"
-    }
+  splitch.control-plane-api.flags -[rpc]-> splitch.control-plane-api.config-store-writer "applies Environment configuration and Promotion" {
+    metadata { binding "CONFIG_STORE_WRITER" }
   }
-  splitch.queues.privacy-jobs -[delivers]-> splitch.control-plane-api.privacy-jobs-consumer "one request per batch"
-  splitch.queues.privacy-jobs -> splitch.queues.privacy-jobs-dlq "after 7 retries"
-  splitch.control-plane-api.privacy-jobs-consumer -[writes]-> splitch.r2.privacy-exports "export artifacts" {
-    metadata {
-      binding "PRIVACY_EXPORTS"
-    }
+  splitch.control-plane-api.experiments -[rpc]-> splitch.control-plane-api.config-store-writer "projects active Run configuration" {
+    metadata { binding "CONFIG_STORE_WRITER" }
   }
-  splitch.control-plane-api -[rpc]-> splitch.analysis-api.control-plane-door "results, usage, audit, privacy, purge" {
-    metadata {
-      binding "ANALYSIS_API"
-    }
+  splitch.control-plane-api.experiments -> splitch.control-plane-api.analysis-requests "checks decision evidence for Conclude"
+  splitch.control-plane-api.measurement -[rpc]-> splitch.control-plane-api.config-store-writer "refreshes Flag configuration when a Segment changes" {
+    metadata { binding "CONFIG_STORE_WRITER" }
   }
-  splitch.control-plane-api -[rpc]-> splitch.evaluation-api.control-plane-door "test evaluation, privacy, identity reset" {
-    metadata {
-      binding "EVALUATION_API"
-    }
+  splitch.control-plane-api.approvals -[rpc]-> splitch.control-plane-api.config-store-writer "applies approved Flag Configuration" {
+    metadata { binding "CONFIG_STORE_WRITER" }
   }
-  splitch.control-plane-api -[rpc]-> splitch.event-ingest-api.control-plane-door "privacy, identity reset, claim retention" {
-    metadata {
-      binding "EVENT_INGEST_API"
-    }
+  splitch.control-plane-api.approvals -> splitch.control-plane-api.experiments "applies approved Run actions"
+  splitch.control-plane-api.approvals -> splitch.control-plane-api.audit "records Reviews and resulting changes"
+  splitch.control-plane-api.credentials -[rpc]-> splitch.control-plane-api.credential-cache-writer "refreshes or revokes cached credentials" {
+    metadata { binding "CREDENTIAL_CACHE_WRITER" }
   }
+  splitch.control-plane-api.installations -[rpc]-> splitch.control-plane-api.integration-delivery "wakes delivery for an Environment" {
+    metadata { binding "INTEGRATION_DELIVERY" }
+  }
+  splitch.control-plane-api.privacy-requests -[rpc]-> splitch.control-plane-api.config-store-writer "records the privacy request under the App identity" {
+    metadata { binding "CONFIG_STORE_WRITER" }
+  }
+  splitch.control-plane-api.privacy-jobs-consumer -[rpc]-> splitch.control-plane-api.config-store-writer "records deletion suppression" {
+    metadata { binding "CONFIG_STORE_WRITER" }
+  }
+  splitch.control-plane-api.app-identity-reset -[rpc]-> splitch.control-plane-api.config-store-writer "fences and rotates App identity" {
+    metadata { binding "CONFIG_STORE_WRITER" }
+  }
+  splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.audit "forwards and prunes audit events"
+  splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.organization-apps "tears down temporary Environments"
+  splitch.control-plane-api.scheduled-jobs -[rpc]-> splitch.control-plane-api.integration-delivery "wakes due Environment deliveries" {
+    metadata { binding "INTEGRATION_DELIVERY" }
+  }
+
   splitch.control-plane-api -[writes]-> splitch.tinybird "Run Snapshots, audit events, approval archive"
-  splitch.control-plane-api.integration-delivery -[pushes]-> customer.convex.convex-component "signed configuration nudge"
-  splitch.control-plane-api.integration-delivery -[pushes]-> customer.cloudflare "signed configuration push"
-  splitch.control-plane-api.scheduled-jobs -[pushes]-> sentry "flag change webhooks"
-  splitch.control-plane-api -[calls]-> splitch.auth-api "fetches JWKS"
 }

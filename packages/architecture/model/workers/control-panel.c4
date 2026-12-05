@@ -12,28 +12,190 @@ model {
       link ../../../../apps/control-panel/src/server.ts "Entry"
       link ../../../../apps/control-panel/src/lib/live-updates/live-update-upgrade.ts "Live-update upgrade"
     }
+    shell = component "Panel shell" {
+      description "Loads the signed-in shell and handles the top-level redirect, preview, and crawler routes."
+      metadata {
+        routes ["__root", "index", "kitchen-sink", "robots[.]txt"]
+      }
+      link ../../../../apps/control-panel/src/routes "Source"
+    }
+
+    sign-in = component "Sign-in and sessions" {
+      description "Starts AuthKit sign-in, builds a scoped session from current membership, and clears it at sign-out."
+      metadata {
+        routes ["auth.callback", "auth.login", "auth.logout"]
+      }
+      link ../../../../apps/control-panel/src/routes "Source"
+      link ../../../../apps/control-panel/src/lib/auth/authkit.ts "Source"
+    }
+
+    claim = component "Identity claim" {
+      description "Presents the claim and consent ceremony, then refreshes the Panel session after a transfer."
+      metadata {
+        routes ["$orgSlug.claim", "claim.consent.$attemptId"]
+      }
+      link ../../../../apps/control-panel/src/routes "Source"
+      link ../../../../apps/control-panel/src/lib/claims/claim-ceremony-functions.ts "Source"
+    }
+
+    organizations = component "Organizations" {
+      description "Lists Apps and members and shows the Organization's integrations, plan, and usage."
+      metadata {
+        routes ["$orgSlug.index", "$orgSlug.billing", "$orgSlug.integrations", "$orgSlug.members"]
+      }
+      link ../../../../apps/control-panel/src/routes "Source"
+      link ../../../../apps/control-panel/src/lib/organizations/org-app-list-functions.ts "Source"
+    }
+
+    apps = component "Apps and Environments" {
+      description "Resolves the selected App and Environment and displays the overview and work that needs attention."
+      metadata {
+        routes ["$orgSlug.$appSlug.index", "$orgSlug.$appSlug.$env", "$orgSlug.$appSlug.$env.index"]
+      }
+      link ../../../../apps/control-panel/src/routes "Source"
+      link ../../../../apps/control-panel/src/lib/overview/control-plane-overview-functions.ts "Source"
+    }
+
+    flags = component "Flags" {
+      description "Lists Flags and edits their definitions and Environment configuration."
+      metadata {
+        routes ["$orgSlug.$appSlug.$env.flags.index", "$orgSlug.$appSlug.$env.flags.$flagKey"]
+      }
+      link ../../../../apps/control-panel/src/routes "Source"
+      link ../../../../apps/control-panel/src/lib/flags/control-plane-flag-functions.ts "Source"
+    }
+
+    experiments = component "Experiments and Runs" {
+      description "Creates Experiments, prepares Runs, and shows Run results and Conclusions."
+      metadata {
+        routes [
+          "$orgSlug.$appSlug.$env.experiments", "$orgSlug.$appSlug.$env.experiments.index",
+          "$orgSlug.$appSlug.$env.experiments.$experimentId", "$orgSlug.$appSlug.$env.experiments.new",
+          "$orgSlug.$appSlug.$env.experiments.$experimentId.index",
+          "$orgSlug.$appSlug.$env.experiments.$experimentId.results",
+          "$orgSlug.$appSlug.$env.experiments.$experimentId.setup",
+          "$orgSlug.$appSlug.$env.experiments_.$experimentId.draft",
+          "$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId",
+          "$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId.index",
+          "$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId.results",
+          "$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId.setup"
+        ]
+      }
+      link ../../../../apps/control-panel/src/routes "Source"
+      link ../../../../apps/control-panel/src/lib/experiments/control-plane-experiment-functions.ts "Source"
+    }
+
+    approvals = component "Promotion and Approvals" {
+      description "Previews and applies Promotions. Loads Approval Requests and submits Reviews where the Policy requires them."
+      metadata {
+        routes ["$orgSlug.$appSlug.$env.flags.$flagKey_.promote"]
+      }
+      link ../../../../apps/control-panel/src/routes "Source"
+      link ../../../../apps/control-panel/src/lib/flags/control-plane-flag-mutations.ts "Source"
+    }
+
+    measurement = component "Metrics and Segments" {
+      description "Lists and edits Metrics and reusable Segments for the selected App."
+      metadata {
+        routes ["$orgSlug.$appSlug.$env.metrics", "$orgSlug.$appSlug.$env.segments"]
+      }
+      link ../../../../apps/control-panel/src/routes "Source"
+      link ../../../../apps/control-panel/src/lib/metrics/control-plane-metric-functions.ts "Source"
+    }
+
+    settings = component "Settings" {
+      description "Manages App and Environment settings, Policies, and credentials."
+      metadata {
+        routes [
+          "$orgSlug.$appSlug.$env.settings", "$orgSlug.$appSlug.$env.settings.index",
+          "$orgSlug.$appSlug.$env.settings.environment"
+        ]
+      }
+      link ../../../../apps/control-panel/src/routes "Source"
+      link ../../../../apps/control-panel/src/lib/settings/control-plane-settings-functions.ts "Source"
+    }
+
+    live-updates = component "Live updates" {
+      description "Authorizes the browser's WebSocket and forwards it to the Environment's Config Store writer for change notices."
+      link ../../../../apps/control-panel/src/lib/live-updates/live-update-upgrade.ts "Source"
+    }
+
   }
 
-  splitch.control-panel -[reads]-> splitch.d1 "memberships and navigation" {
-    metadata {
-      binding "DB"
-    }
+  splitch.control-panel.public-door -> splitch.control-panel.shell "routes requests"
+  splitch.control-panel.public-door -> splitch.control-panel.sign-in "routes requests"
+  splitch.control-panel.public-door -> splitch.control-panel.claim "routes requests"
+  splitch.control-panel.public-door -> splitch.control-panel.organizations "routes requests"
+  splitch.control-panel.public-door -> splitch.control-panel.apps "routes requests"
+  splitch.control-panel.public-door -> splitch.control-panel.flags "routes requests"
+  splitch.control-panel.public-door -> splitch.control-panel.experiments "routes requests"
+  splitch.control-panel.public-door -> splitch.control-panel.approvals "routes requests"
+  splitch.control-panel.public-door -> splitch.control-panel.measurement "routes requests"
+  splitch.control-panel.public-door -> splitch.control-panel.settings "routes requests"
+  splitch.control-panel.public-door -> splitch.control-panel.live-updates "upgrades WebSocket requests"
+  splitch.control-panel.flags -> splitch.control-panel.approvals "requests a Review for a Policy-gated Flag change"
+  splitch.control-panel.experiments -> splitch.control-panel.approvals "tracks Policy-gated Run changes"
+
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door "Organization membership, installations, and usage" {
+    metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel -[reads]-> splitch.kv.session-store "panel sessions" {
-    metadata {
-      binding "SESSION_STORE"
-    }
+  splitch.control-panel.apps -[rpc]-> splitch.control-plane-api.panel-door "App selection and Environment overview" {
+    metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel -[rpc]-> splitch.control-plane-api.panel-door "server functions, as signed delegations" {
-    metadata {
-      binding "CONTROL_PLANE_API"
-    }
+  splitch.control-panel.flags -[rpc]-> splitch.control-plane-api.panel-door "Flag reads and changes" {
+    metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel -[rpc]-> splitch.control-plane-api.config-store-writer "live-update WebSocket per App and Environment" {
-    metadata {
-      binding "CONFIG_STORE_WRITER"
-    }
+  splitch.control-panel.experiments -[rpc]-> splitch.control-plane-api.panel-door "Experiment and Run operations" {
+    metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel -[calls]-> splitch.auth-api "claim consent"
-  splitch.control-panel -[calls]-> workos "human sign-in"
+  splitch.control-panel.approvals -[rpc]-> splitch.control-plane-api.panel-door "Promotion previews, Approval Requests, and Reviews" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.measurement -[rpc]-> splitch.control-plane-api.panel-door "Metrics and Segments" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.settings -[rpc]-> splitch.control-plane-api.panel-door "App settings, Policy, and credentials" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.live-updates -[rpc]-> splitch.control-plane-api.config-store-writer "live-update WebSocket per App and Environment" {
+    metadata { binding "CONFIG_STORE_WRITER" }
+  }
+  splitch.control-panel.live-updates -[reads]-> splitch.kv.session-store "checks the session before opening the socket" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-panel.sign-in -[calls]-> workos "human sign-in, refresh, and sign-out"
+  splitch.control-panel.sign-in -[reads]-> splitch.kv.session-store "loads Panel sessions" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-panel.sign-in -[writes]-> splitch.kv.session-store "records sign-in state and creates or clears sessions" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-panel.shell -[reads]-> splitch.kv.session-store "loads the current session for navigation" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-panel.claim -[calls]-> splitch.auth-api.public-door "starts or verifies identity claims and submits consent"
+  splitch.control-panel.claim -[writes]-> splitch.kv.session-store "tracks pending claims and refreshes sessions after transfer" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-panel.sign-in -[reads]-> splitch.d1.identity.org_memberships "builds the session's Organization access" {
+    metadata { binding "DB" }
+  }
+  splitch.control-panel.sign-in -[reads]-> splitch.d1.identity.app_memberships "builds the session's App access" {
+    metadata { binding "DB" }
+  }
+  splitch.control-panel.sign-in -[reads]-> splitch.d1.identity.environments "loads Environment access for the session" {
+    metadata { binding "DB" }
+  }
+  splitch.control-panel.organizations -[reads]-> splitch.d1.identity.organizations "loads the plan and Organization display details" {
+    metadata { binding "DB" }
+  }
+  splitch.control-panel.organizations -[reads]-> splitch.d1.identity.apps "lists Apps visible to the signed-in User" {
+    metadata { binding "DB" }
+  }
+  splitch.control-panel.organizations -[reads]-> splitch.d1.identity.app_memberships "checks visible Apps for navigation" {
+    metadata { binding "DB" }
+  }
+  splitch.control-panel.claim -[reads]-> splitch.d1.identity.org_memberships "reloads membership after a claim transfer" {
+    metadata { binding "DB" }
+  }
 }

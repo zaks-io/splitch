@@ -1,0 +1,91 @@
+model {
+  splitch.control-plane-api.authorization -[reads]-> splitch.kv.session-store "session validity and revocations" {
+    metadata {
+      binding "SESSION_STORE"
+    }
+  }
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.kv.config-store "projects configuration" {
+    metadata {
+      binding "CONFIG_STORE"
+    }
+  }
+  splitch.control-plane-api.measurement -[writes]-> splitch.kv.config-store "projects published Event Definition Versions" {
+    metadata { binding "CONFIG_STORE" }
+  }
+  splitch.control-plane-api.credential-cache-writer -[writes]-> splitch.kv.credential-store "credential validity" {
+    metadata {
+      binding "CREDENTIAL_STORE"
+    }
+  }
+  splitch.control-plane-api.privacy-requests -[enqueues]-> splitch.queues.privacy-jobs "privacy request ids" {
+    metadata {
+      binding "PRIVACY_JOBS_QUEUE"
+    }
+  }
+  splitch.queues.privacy-jobs -[delivers]-> splitch.control-plane-api.privacy-jobs-consumer "one request per batch"
+  splitch.queues.privacy-jobs -> splitch.queues.privacy-jobs-dlq "after 7 retries"
+  splitch.control-plane-api.privacy-jobs-consumer -[writes]-> splitch.r2.privacy-exports "export artifacts" {
+    metadata {
+      binding "PRIVACY_EXPORTS"
+    }
+  }
+  splitch.control-plane-api.analysis-requests -[rpc]-> splitch.analysis-api.control-plane-door "results, usage, Exposure status, and audit queries" {
+    metadata {
+      binding "ANALYSIS_API"
+    }
+  }
+  splitch.control-plane-api.test-evaluation -[rpc]-> splitch.evaluation-api.control-plane-door "non-exposing test evaluation" {
+    metadata {
+      binding "EVALUATION_API"
+    }
+  }
+  splitch.control-plane-api.privacy-jobs-consumer -[rpc]-> splitch.event-ingest-api.control-plane-door "Metric Event export, suppression, and deletion" {
+    metadata {
+      binding "EVENT_INGEST_API"
+    }
+  }
+  splitch.control-plane-api.integration-delivery -[pushes]-> customer.convex.convex-component "signed configuration nudge"
+  splitch.control-plane-api.integration-delivery -[pushes]-> customer.cloudflare "signed configuration push"
+  splitch.control-plane-api.scheduled-jobs -[pushes]-> sentry "flag change webhooks"
+  splitch.control-plane-api.authorization -[calls]-> splitch.auth-api.public-door "fetches public signing keys"
+
+  splitch.control-plane-api.config-store-writer -[reads]-> splitch.kv.session-store "checks the live-update connection's session" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-plane-api.credentials -[writes]-> splitch.kv.session-store "updates Personal Access Token validity" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-plane-api.privacy-jobs-consumer -[rpc]-> splitch.analysis-api.control-plane-door "analytics export, suppression, and deletion" {
+    metadata { binding "ANALYSIS_API" }
+  }
+  splitch.control-plane-api.privacy-jobs-consumer -[rpc]-> splitch.evaluation-api.control-plane-door "Assignment export and deletion" {
+    metadata { binding "EVALUATION_API" }
+  }
+  splitch.control-plane-api.app-identity-reset -[rpc]-> splitch.evaluation-api.control-plane-door "purges Assignments and retry claims" {
+    metadata { binding "EVALUATION_API" }
+  }
+  splitch.control-plane-api.app-identity-reset -[rpc]-> splitch.analysis-api.control-plane-door "purges analytics for retired identities" {
+    metadata { binding "ANALYSIS_API" }
+  }
+  splitch.control-plane-api.app-identity-reset -[rpc]-> splitch.event-ingest-api.control-plane-door "purges and reopens event delivery" {
+    metadata { binding "EVENT_INGEST_API" }
+  }
+  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.r2.privacy-exports "deletes exports for a retired identity" {
+    metadata { binding "PRIVACY_EXPORTS" }
+  }
+  splitch.control-plane-api.privacy-requests -[reads]-> splitch.r2.privacy-exports "retrieves completed exports" {
+    metadata { binding "PRIVACY_EXPORTS" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.r2.privacy-exports "deletes expired and orphaned exports" {
+    metadata { binding "PRIVACY_EXPORTS" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[enqueues]-> splitch.queues.privacy-jobs "requeues due privacy jobs" {
+    metadata { binding "PRIVACY_JOBS_QUEUE" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[rpc]-> splitch.event-ingest-api.control-plane-door "adopts Metric Event claim retention" {
+    metadata { binding "EVENT_INGEST_API" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[rpc]-> splitch.analysis-api.control-plane-door "cleans up Exposure status for expired Environments" {
+    metadata { binding "ANALYSIS_API" }
+  }
+}

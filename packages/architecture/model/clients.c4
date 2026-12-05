@@ -14,9 +14,6 @@ model {
   end-user -> customer.browser "uses the product"
   end-user -> customer.server "uses the product"
 
-  splitch.cli -[calls]-> splitch.control-plane-api.public-door "control-plane API with a bearer token"
-  splitch.cli -[calls]-> splitch.auth-api.public-door "device login, token refresh"
-
   customer.server.server-sdk -[calls]-> splitch.evaluation-api.public-door "evaluate, evaluate-all, track, activate"
   customer.browser.browser-sdk -[calls]-> splitch.evaluation-api.public-door "evaluate-all, Exposure Ticket redemption"
   customer.convex.convex-component -[calls]-> splitch.control-plane-api.public-door "pulls the configuration snapshot"

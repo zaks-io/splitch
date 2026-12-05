@@ -9,6 +9,45 @@ model {
       link ../../../../apps/marketing/src/server.ts "Entry"
     }
 
+    site = component "Product site" {
+      description "Renders the product homepage and explains how to get started with splitch."
+      metadata {
+        routes ["__root", "index"]
+      }
+      link ../../../../apps/marketing/src/routes/index.tsx "Source"
+    }
+
+    docs = component "Documentation" {
+      description "Renders the quickstart and guides for Flags, the CLI, SDKs, and errors."
+      metadata {
+        routes [
+          "quickstart", "docs.index", "docs.cli", "docs.code-agents", "docs.errors", "docs.flags",
+          "docs.error.$code", "docs.sdk.$topic"
+        ]
+      }
+      link ../../../../apps/marketing/src/routes/docs.index.tsx "Source"
+      link ../../../../apps/marketing/src/docs "Documentation source"
+    }
+
+    discovery = component "Agent and search discovery" {
+      description "Serves the API catalog, llms.txt, robots.txt, and sitemap, and adds discovery links to the homepage."
+      metadata {
+        routes ["llms[.]txt", "robots[.]txt", "sitemap[.]xml", "[.]well-known.api-catalog"]
+      }
+      link ../../../../apps/marketing/src/agent-discovery.ts "Source"
+      link ../../../../apps/marketing/src/routes "Routes"
+    }
+
+    markdown = component "Markdown delivery" {
+      description "Negotiates Markdown for documentation requests so readers can retrieve the same guides as text."
+      link ../../../../apps/marketing/src/docs/negotiate-markdown.ts "Source"
+    }
+
+    agent-skills = component "Agent skills" {
+      description "Serves bundled agent skills for installing and operating splitch."
+      link ../../../../apps/marketing/src/agent-skills.ts "Source"
+    }
+
     assets = staticAssets "Static assets" {
       metadata {
         binding "ASSETS"
@@ -16,5 +55,12 @@ model {
     }
   }
 
-  splitch.marketing.public-door -> splitch.marketing.assets "serves"
+  splitch.marketing.public-door -> splitch.marketing.agent-skills "serves agent skill files"
+  splitch.marketing.public-door -> splitch.marketing.markdown "negotiates documentation format"
+  splitch.marketing.public-door -> splitch.marketing.site "renders the product site"
+  splitch.marketing.public-door -> splitch.marketing.docs "renders documentation"
+  splitch.marketing.public-door -> splitch.marketing.discovery "serves discovery routes and headers"
+  splitch.marketing.public-door -> splitch.marketing.assets "serves the prerendered homepage" {
+    metadata { binding "ASSETS" }
+  }
 }
