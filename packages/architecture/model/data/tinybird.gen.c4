@@ -6,7 +6,7 @@ model {
     app_identity_generation_tombstones = datasource "app_identity_generation_tombstones" {
       #generated
       summary "Permanent old-generation tombstones that keep reset App identity rows invisible after late append or Copy completion."
-      description '''
+      description """
         Permanent old-generation tombstones that keep reset App identity rows invisible after late append or Copy completion.
 
         | Column | Type |
@@ -18,13 +18,13 @@ model {
 
         - Engine `ReplacingMergeTree`
         - Sorting key `app_id, targeting_key_version`
-      '''
+      """
       link ../../../../infra/tinybird/datasources/app_identity_generation_tombstones.datasource "Datasource definition"
     }
     audit_log = datasource "audit_log" {
       #generated
       summary "18 columns"
-      description '''
+      description """
         | Column | Type |
         | --- | --- |
         | audit_id | String |
@@ -49,13 +49,13 @@ model {
         - Engine `MergeTree`
         - Partition key `toYYYYMM(timestamp)`
         - Sorting key `app_id, action, timestamp, resource_id`
-      '''
+      """
       link ../../../../infra/tinybird/datasources/audit_log.datasource "Datasource definition"
     }
     deduped_exposures = datasource "deduped_exposures" {
       #generated
       summary "13 columns"
-      description '''
+      description """
         | Column | Type |
         | --- | --- |
         | app_id | String |
@@ -74,13 +74,13 @@ model {
 
         - Engine `MergeTree`
         - Sorting key `app_id, environment_id, experiment_id, run_id, variant, entity_family_hash`
-      '''
+      """
       link ../../../../infra/tinybird/datasources/deduped_exposures.datasource "Datasource definition"
     }
     deduped_metric_events_state = datasource "deduped_metric_events_state" {
       #generated
       summary "Aggregate retry state yielding one canonical Metric Event per dedup key."
-      description '''
+      description """
         Aggregate retry state yielding one canonical Metric Event per dedup key.
 
         | Column | Type |
@@ -100,13 +100,13 @@ model {
         - Partition key `toYYYYMM(event_date)`
         - Sorting key `app_id, environment_id, event_date, id_type, event_definition_id, server_received_at, targeting_key_hash, dedup_key`
         - TTL `toDateTime(server_received_at) + toIntervalDay(90)`
-      '''
+      """
       link ../../../../infra/tinybird/datasources/deduped_metric_events_state.datasource "Datasource definition"
     }
     entity_deletions = datasource "entity_deletions" {
       #generated
       summary "Entity deletion cutoffs committed before physical purge and consulted by every Entity analysis read."
-      description '''
+      description """
         Entity deletion cutoffs committed before physical purge and consulted by every Entity analysis read.
 
         | Column | Type |
@@ -121,13 +121,13 @@ model {
         - Engine `MergeTree`
         - Partition key `toYYYYMM(requested_at)`
         - Sorting key `app_id, id_type, entity_family_hash, targeting_key_hash, delete_before_ts`
-      '''
+      """
       link ../../../../infra/tinybird/datasources/entity_deletions.datasource "Datasource definition"
     }
     environment_exposure_status_deletions = datasource "environment_exposure_status_deletions" {
       #generated
       summary "Durable App and Environment tombstones that suppress late Exposure rematerialization."
-      description '''
+      description """
         Durable App and Environment tombstones that suppress late Exposure rematerialization.
 
         | Column | Type |
@@ -137,13 +137,13 @@ model {
 
         - Engine `ReplacingMergeTree`
         - Sorting key `app_id, environment_id`
-      '''
+      """
       link ../../../../infra/tinybird/datasources/environment_exposure_status_deletions.datasource "Datasource definition"
     }
     environment_exposure_status_state = datasource "environment_exposure_status_state" {
       #generated
       summary "Durable earliest real Exposure timestamp per App and Environment."
-      description '''
+      description """
         Durable earliest real Exposure timestamp per App and Environment.
 
         | Column | Type |
@@ -155,13 +155,13 @@ model {
 
         - Engine `AggregatingMergeTree`
         - Sorting key `app_id, environment_id, targeting_key_version`
-      '''
+      """
       link ../../../../infra/tinybird/datasources/environment_exposure_status_state.datasource "Datasource definition"
     }
     metric_events = datasource "metric_events" {
       #generated
       summary "Append-only raw Metric Events, separate from Exposure and Activation facts."
-      description '''
+      description """
         Append-only raw Metric Events, separate from Exposure and Activation facts.
 
         | Column | Type |
@@ -185,13 +185,13 @@ model {
         - Partition key `toYYYYMM(server_received_at)`
         - Sorting key `app_id, environment_id, event_definition_id, server_received_at, id_type, targeting_key_hash`
         - TTL `toDateTime(server_received_at) + toIntervalDay(90)`
-      '''
+      """
       link ../../../../infra/tinybird/datasources/metric_events.datasource "Datasource definition"
     }
     raw_evaluations = datasource "raw_evaluations" {
       #generated
       summary "12 columns"
-      description '''
+      description """
         | Column | Type |
         | --- | --- |
         | dedup_key | String |
@@ -211,13 +211,13 @@ model {
         - Partition key `toYYYYMM(server_received_at)`
         - Sorting key `organization_id, app_id, environment_id, server_received_at`
         - TTL `toDateTime(server_received_at) + toIntervalDay(90)`
-      '''
+      """
       link ../../../../infra/tinybird/datasources/raw_evaluations.datasource "Datasource definition"
     }
     raw_events = datasource "raw_events" {
       #generated
       summary "20 columns"
-      description '''
+      description """
         | Column | Type |
         | --- | --- |
         | dedup_key | String |
@@ -245,13 +245,13 @@ model {
         - Partition key `toYYYYMM(server_received_at)`
         - Sorting key `app_id, environment_id, experiment_id, run_id, server_received_at, targeting_key_hash`
         - TTL `toDateTime(server_received_at) + toIntervalDay(90)`
-      '''
+      """
       link ../../../../infra/tinybird/datasources/raw_events.datasource "Datasource definition"
     }
     run_snapshots = datasource "run_snapshots" {
       #generated
       summary "25 columns"
-      description '''
+      description """
         | Column | Type |
         | --- | --- |
         | app_id | String |
@@ -282,222 +282,222 @@ model {
 
         - Engine `MergeTree`
         - Sorting key `app_id, environment_id, experiment_id, started_at`
-      '''
+      """
       link ../../../../infra/tinybird/datasources/run_snapshots.datasource "Datasource definition"
     }
     analysis_activation_rows = pipe "analysis_activation_rows" {
       #generated
-      description '''
+      description """
         Returns the earliest post-Exposure Activation per Entity in one Run, shaped as the Stats Engine's ActivationRow.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/analysis_activation_rows.pipe "Pipe definition"
     }
     analysis_deduped_exposures = pipe "analysis_deduped_exposures" {
       #generated
-      description '''
+      description """
         Returns one deduped first-touch Exposure row per Entity in one Run, shaped as the Stats Engine's DedupeExposureRow.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/analysis_deduped_exposures.pipe "Pipe definition"
     }
     analysis_evaluation_usage = pipe "analysis_evaluation_usage" {
       #generated
-      description '''
+      description """
         Returns the current-month Evaluation usage rows for one Organization.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/analysis_evaluation_usage.pipe "Pipe definition"
     }
     analysis_metric_values = pipe "analysis_metric_values" {
       #generated
-      description '''
+      description """
         Returns one zero-preserving per-Entity value for a Binomial, Retention, Count, or Revenue Metric. Retention reuses the Binomial 0/1 fold with optional window_offset_ms.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/analysis_metric_values.pipe "Pipe definition"
     }
     analysis_metric_values_batch = pipe "analysis_metric_values_batch" {
       #generated
-      description '''
+      description """
         Returns per-Entity values for every frozen Metric configuration in one Run-scoped query.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/analysis_metric_values_batch.pipe "Pipe definition"
     }
     analysis_pre_period_covariates = pipe "analysis_pre_period_covariates" {
       #generated
-      description '''
+      description """
         Returns pre-period covariates for one Binomial, Retention, Count, or Revenue Metric.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/analysis_pre_period_covariates.pipe "Pipe definition"
     }
     analysis_pre_period_covariates_batch = pipe "analysis_pre_period_covariates_batch" {
       #generated
-      description '''
+      description """
         Returns pre-period covariates for every frozen non-Ratio Metric configuration in one Run-scoped query.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/analysis_pre_period_covariates_batch.pipe "Pipe definition"
     }
     analysis_ratio_metric_values = pipe "analysis_ratio_metric_values" {
       #generated
-      description '''
+      description """
         Returns paired per-Entity numerator and denominator values for one Ratio Metric.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/analysis_ratio_metric_values.pipe "Pipe definition"
     }
     analysis_run_bootstrap = pipe "analysis_run_bootstrap" {
       #generated
-      description '''
+      description """
         Returns the frozen Run input and its complete Exposure denominator in one request so Results needs one Tinybird round trip before deciding whether Metric reads are warranted.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/analysis_run_bootstrap.pipe "Pipe definition"
     }
     analysis_run_inputs = pipe "analysis_run_inputs" {
       #generated
-      description '''
+      description """
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/analysis_run_inputs.pipe "Pipe definition"
     }
     app_audit_events = pipe "app_audit_events" {
       #generated
-      description '''
+      description """
         App audit events, deduplicated before filters and pagination. Approval archives stay on their archive-only read.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/app_audit_events.pipe "Pipe definition"
     }
     approval_request_archives = pipe "approval_request_archives" {
       #generated
-      description '''
+      description """
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/approval_request_archives.pipe "Pipe definition"
     }
     entity_privacy_records = pipe "entity_privacy_records" {
       #generated
-      description '''
+      description """
         Tenant-scoped raw and derived Tinybird records for one Entity identity family.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/entity_privacy_records.pipe "Pipe definition"
     }
     environment_exposure_status = pipe "environment_exposure_status" {
       #generated
-      description '''
+      description """
         Returns the durable first real Exposure timestamp for one Environment.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/environment_exposure_status.pipe "Pipe definition"
     }
     metric_event_claim_retention_backfill = pipe "metric_event_claim_retention_backfill" {
       #generated
-      description '''
+      description """
         Pages legacy Metric Event claims by their original receipt time for Durable Object retention adoption. Reads metric_events directly because serve_deduped_metric_events does not expose server_received_at.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/metric_event_claim_retention_backfill.pipe "Pipe definition"
     }
     reconcile_metric_event_delivery = pipe "reconcile_metric_event_delivery" {
       #generated
-      description '''
+      description """
         Proves whether one ambiguous Metric Event request committed to the raw datasource.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/reconcile_metric_event_delivery.pipe "Pipe definition"
     }
     serve_deduped_exposures = pipe "serve_deduped_exposures" {
       #generated
-      description '''
+      description """
         The canonical first-touch Exposure population for one Run: the deduped snapshot plus the raw tail ingested since that snapshot's watermark, re-deduped across the boundary.
 
         Internal query pipe.
-      '''
+      """
       metadata { pipeType "INTERNAL" }
       link ../../../../infra/tinybird/pipes/serve_deduped_exposures.pipe "Pipe definition"
     }
     serve_deduped_metric_events = pipe "serve_deduped_metric_events" {
       #generated
-      description '''
+      description """
         Tenant- and time-bounded logical Metric Events with physical retries collapsed.
 
         Endpoint pipe.
-      '''
+      """
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/serve_deduped_metric_events.pipe "Pipe definition"
     }
     materialize_deduped_metric_events = pipe "materialize_deduped_metric_events" {
       #generated
-      description '''
+      description """
         Materialize one argMin state per Metric Event retry identity.
 
         Materialization pipe.
-      '''
+      """
       metadata { pipeType "MATERIALIZED" }
       link ../../../../infra/tinybird/materializations/materialize_deduped_metric_events.pipe "Pipe definition"
     }
     materialize_environment_exposure_status = pipe "materialize_environment_exposure_status" {
       #generated
-      description '''
+      description """
         Record the durable first real Exposure for each App and Environment. Deployment population backfills every retained raw Exposure on first deploy.
 
         Materialization pipe.
-      '''
+      """
       metadata { pipeType "MATERIALIZED" }
       link ../../../../infra/tinybird/materializations/materialize_environment_exposure_status.pipe "Pipe definition"
     }
     cp_deduped_exposures = pipe "cp_deduped_exposures" {
       #generated
-      description '''
+      description """
         Refreshes the deduped first-touch exposure snapshot from the raw append-only log.
 
         Copy pipe (replace).
-      '''
+      """
       metadata { pipeType "COPY" }
       link ../../../../infra/tinybird/copies/cp_deduped_exposures.pipe "Pipe definition"
     }
     populate_metric_event_delivery_state = pipe "populate_metric_event_delivery_state" {
       #generated
-      description '''
+      description """
         Populate one missing Metric Event aggregate state from scoped raw truth.
 
         Copy pipe (append).
-      '''
+      """
       metadata { pipeType "COPY" }
       link ../../../../infra/tinybird/copies/populate_metric_event_delivery_state.pipe "Pipe definition"
     }

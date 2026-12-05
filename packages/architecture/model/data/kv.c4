@@ -6,10 +6,10 @@ model {
   extend splitch.kv {
 
     config-store = kvNamespace "Config Store" {
-      description '''
+      description """
         Edge-readable projection of Flag Configuration, live Run and Experiment config, Activation
         bindings, and Event Definitions. D1 is authoritative; reads accept propagation lag.
-      '''
+      """
       metadata {
         binding "CONFIG_STORE"
       }
@@ -34,10 +34,10 @@ model {
 
     assignments = kvNamespace "Assignment Store" {
       #entity-data
-      description '''
+      description """
         Read side of the Assignment Store: holdover sticky assignments keyed by App and pseudonymous
         Targeting Key hash. Writes go through the Assignment Store Durable Object.
-      '''
+      """
       metadata {
         binding "ASSIGNMENTS_KV"
       }

@@ -11,7 +11,7 @@ model {
         #generated
         technology "D1 table"
         summary "19 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -33,7 +33,7 @@ model {
           | resulting_resource_id | text | yes |  |  |
           | idempotency_key | text | no |  |  |
           | request_hash | text | no |  |  |
-        '''
+        """
         metadata {
           table "approval_requests"
           source "packages/db/src/schema/approvals.ts"
@@ -45,7 +45,7 @@ model {
         #generated
         technology "D1 table"
         summary "17 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -65,7 +65,7 @@ model {
           | error_code | text | yes |  |  |
           | error_details | text | yes |  |  |
           | target_state | text | yes |  |  |
-        '''
+        """
         metadata {
           table "approval_reviews"
           source "packages/db/src/schema/approvals.ts"
@@ -82,7 +82,7 @@ model {
         #generated
         technology "D1 table"
         summary "18 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | seq | integer | no | yes | PK |
@@ -103,7 +103,7 @@ model {
           | changes_json | text | no |  |  |
           | changed_at | text | no |  |  |
           | forwarded_at | text | yes |  |  |
-        '''
+        """
         metadata {
           table "control_plane_audit_events"
           source "packages/db/src/schema/control-plane-audit-events.ts"
@@ -120,7 +120,7 @@ model {
         #generated
         technology "D1 table"
         summary "9 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | key_id | text | no |  | PK |
@@ -132,7 +132,7 @@ model {
           | last_rotated_at | text | yes |  |  |
           | created_at | text | no |  |  |
           | created_by | text | yes |  |  |
-        '''
+        """
         metadata {
           table "api_keys"
           source "packages/db/src/schema/credentials.ts"
@@ -144,7 +144,7 @@ model {
         #generated
         technology "D1 table"
         summary "9 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | key_id | text | no |  | PK |
@@ -156,7 +156,7 @@ model {
           | revoked_at | text | yes |  |  |
           | created_at | text | no |  |  |
           | created_by | text | yes |  |  |
-        '''
+        """
         metadata {
           table "client_keys"
           source "packages/db/src/schema/credentials.ts"
@@ -173,7 +173,7 @@ model {
         #generated
         technology "D1 table"
         summary "10 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -186,7 +186,7 @@ model {
           | dimensions | text | no |  |  |
           | published_at | text | no |  |  |
           | published_by | text | yes |  |  |
-        '''
+        """
         metadata {
           table "event_definition_versions"
           source "packages/db/src/schema/event-definitions.ts"
@@ -198,7 +198,7 @@ model {
         #generated
         technology "D1 table"
         summary "12 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -213,7 +213,7 @@ model {
           | updated_at | text | no |  |  |
           | created_by | text | yes |  |  |
           | updated_by | text | yes |  |  |
-        '''
+        """
         metadata {
           table "event_definitions"
           source "packages/db/src/schema/event-definitions.ts"
@@ -230,7 +230,7 @@ model {
         #generated
         technology "D1 table"
         summary "5 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | app_id | text | no |  | FK apps.id |
@@ -238,7 +238,7 @@ model {
           | approval_request_id | text | no |  | FK approval_requests.id |
           | ordinal | integer | no |  | PK |
           | created_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "conclusion_approval_requests"
           source "packages/db/src/schema/experiment-conclusions.ts"
@@ -250,7 +250,7 @@ model {
         #generated
         technology "D1 table"
         summary "22 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -275,7 +275,7 @@ model {
           | concluded_at | text | no |  |  |
           | idempotency_key | text | no |  |  |
           | request_hash | text | no |  |  |
-        '''
+        """
         metadata {
           table "experiment_conclusions"
           source "packages/db/src/schema/experiment-conclusions.ts"
@@ -292,7 +292,7 @@ model {
         #generated
         technology "D1 table"
         summary "29 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -324,7 +324,7 @@ model {
           | updated_at | text | no |  |  |
           | created_by | text | yes |  |  |
           | updated_by | text | yes |  |  |
-        '''
+        """
         metadata {
           table "experiments"
           source "packages/db/src/schema/experiments.ts"
@@ -336,7 +336,7 @@ model {
         #generated
         technology "D1 table"
         summary "20 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -359,7 +359,7 @@ model {
           | horizon_end_ms | integer | yes |  |  |
           | created_at | text | no |  |  |
           | created_by | text | yes |  |  |
-        '''
+        """
         metadata {
           table "metrics"
           source "packages/db/src/schema/experiments.ts"
@@ -371,7 +371,7 @@ model {
         #generated
         technology "D1 table"
         summary "8 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | run_id | text | no |  | PK, FK runs.id |
@@ -382,7 +382,7 @@ model {
           | analysis_version | text | no |  |  |
           | app_id | text | no |  | FK apps.id |
           | environment_id | text | no |  | FK environments.id |
-        '''
+        """
         metadata {
           table "run_srm_alarms"
           source "packages/db/src/schema/experiments.ts"
@@ -394,7 +394,7 @@ model {
         #generated
         technology "D1 table"
         summary "33 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -430,7 +430,7 @@ model {
           | end_reason | text | yes |  |  |
           | created_at | text | no |  |  |
           | created_by | text | yes |  |  |
-        '''
+        """
         metadata {
           table "runs"
           source "packages/db/src/schema/experiments.ts"
@@ -447,7 +447,7 @@ model {
         #generated
         technology "D1 table"
         summary "12 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | seq | integer | no | yes | PK |
@@ -462,7 +462,7 @@ model {
           | actor_via | text | yes |  |  |
           | changed_at | text | no |  |  |
           | diff_json | text | yes |  |  |
-        '''
+        """
         metadata {
           table "flag_change_events"
           source "packages/db/src/schema/flag-change-events.ts"
@@ -479,7 +479,7 @@ model {
         #generated
         technology "D1 table"
         summary "13 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -495,7 +495,7 @@ model {
           | updated_by | text | yes |  |  |
           | updated_via | text | yes |  |  |
           | version | integer | no | yes |  |
-        '''
+        """
         metadata {
           table "flag_configs"
           source "packages/db/src/schema/flags.ts"
@@ -507,7 +507,7 @@ model {
         #generated
         technology "D1 table"
         summary "18 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -528,7 +528,7 @@ model {
           | created_by | text | yes |  |  |
           | updated_by | text | yes |  |  |
           | version | integer | no | yes |  |
-        '''
+        """
         metadata {
           table "flags"
           source "packages/db/src/schema/flags.ts"
@@ -540,7 +540,7 @@ model {
         #generated
         technology "D1 table"
         summary "7 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -550,7 +550,7 @@ model {
           | description | text | yes |  |  |
           | created_at | text | no |  |  |
           | updated_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "segments"
           source "packages/db/src/schema/flags.ts"
@@ -562,7 +562,7 @@ model {
         #generated
         technology "D1 table"
         summary "11 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  |  |
@@ -576,7 +576,7 @@ model {
           | percentage_rollout | text | yes |  |  |
           | created_at | text | no |  |  |
           | updated_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "targeting_rules"
           source "packages/db/src/schema/flags.ts"
@@ -588,7 +588,7 @@ model {
         #generated
         technology "D1 table"
         summary "6 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -597,7 +597,7 @@ model {
           | value | text | no |  |  |
           | description | text | yes |  |  |
           | created_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "variants"
           source "packages/db/src/schema/flags.ts"
@@ -614,7 +614,7 @@ model {
         #generated
         technology "D1 table"
         summary "10 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | app_id | text | no |  | PK |
@@ -627,7 +627,7 @@ model {
           | phase | text | no |  |  |
           | created_at | text | no |  |  |
           | updated_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "app_deletion_sagas"
           source "packages/db/src/schema/identity.ts"
@@ -639,14 +639,14 @@ model {
         #generated
         technology "D1 table"
         summary "4 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | app_id | text | no |  | PK, FK apps.id |
           | user_id | text | no |  | PK |
           | role | text | no |  |  |
           | created_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "app_memberships"
           source "packages/db/src/schema/identity.ts"
@@ -658,7 +658,7 @@ model {
         #generated
         technology "D1 table"
         summary "11 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -672,7 +672,7 @@ model {
           | created_at | text | no |  |  |
           | updated_at | text | no |  |  |
           | created_by | text | yes |  |  |
-        '''
+        """
         metadata {
           table "apps"
           source "packages/db/src/schema/identity.ts"
@@ -684,7 +684,7 @@ model {
         #generated
         technology "D1 table"
         summary "7 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -694,7 +694,7 @@ model {
           | approved_at | text | yes |  |  |
           | consumed_at | text | yes |  |  |
           | created_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "claim_consent_attempts"
           source "packages/db/src/schema/identity.ts"
@@ -706,7 +706,7 @@ model {
         #generated
         technology "D1 table"
         summary "11 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | key_hash | text | no |  | PK |
@@ -720,7 +720,7 @@ model {
           | completed_at | text | yes |  |  |
           | provider_confirmation_started_at | text | yes |  |  |
           | expires_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "claim_idempotency"
           source "packages/db/src/schema/identity.ts"
@@ -732,7 +732,7 @@ model {
         #generated
         technology "D1 table"
         summary "9 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -744,7 +744,7 @@ model {
           | verified_at | text | yes |  |  |
           | consumed_at | text | yes |  |  |
           | created_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "claim_verifications"
           source "packages/db/src/schema/identity.ts"
@@ -756,7 +756,7 @@ model {
         #generated
         technology "D1 table"
         summary "6 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | refresh_token_hash | text | no |  | PK |
@@ -765,7 +765,7 @@ model {
           | provider_organization_id | text | no |  |  |
           | selected_app_scope | text | no |  |  |
           | created_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "device_refresh_sessions"
           source "packages/db/src/schema/identity.ts"
@@ -777,7 +777,7 @@ model {
         #generated
         technology "D1 table"
         summary "12 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -792,7 +792,7 @@ model {
           | created_at | text | no |  |  |
           | updated_at | text | no |  |  |
           | created_by | text | yes |  |  |
-        '''
+        """
         metadata {
           table "environments"
           source "packages/db/src/schema/identity.ts"
@@ -804,14 +804,14 @@ model {
         #generated
         technology "D1 table"
         summary "4 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | org_id | text | no |  | PK, FK organizations.id |
           | user_id | text | no |  | PK |
           | role | text | no |  |  |
           | created_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "org_memberships"
           source "packages/db/src/schema/identity.ts"
@@ -823,7 +823,7 @@ model {
         #generated
         technology "D1 table"
         summary "14 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -840,7 +840,7 @@ model {
           | claim_acquisition_key_hash | text | yes |  |  |
           | created_at | text | no |  |  |
           | updated_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "organizations"
           source "packages/db/src/schema/identity.ts"
@@ -852,7 +852,7 @@ model {
         #generated
         technology "D1 table"
         summary "7 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | idp_id | text | no |  | PK |
@@ -862,7 +862,7 @@ model {
           | client_ids | text | no |  |  |
           | enabled | integer | no | yes |  |
           | created_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "trusted_idps"
           source "packages/db/src/schema/identity.ts"
@@ -879,7 +879,7 @@ model {
         #generated
         technology "D1 table"
         summary "14 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | delivery_id | text | no |  | PK |
@@ -896,7 +896,7 @@ model {
           | created_at | text | no |  |  |
           | delivered_at | text | yes |  |  |
           | completed_at | text | yes |  |  |
-        '''
+        """
         metadata {
           table "cloudflare_config_deliveries"
           source "packages/db/src/schema/integrations.ts"
@@ -908,7 +908,7 @@ model {
         #generated
         technology "D1 table"
         summary "14 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | installation_id | text | no |  | PK |
@@ -925,7 +925,7 @@ model {
           | created_at | text | no |  |  |
           | updated_at | text | no |  |  |
           | revoked_at | text | yes |  |  |
-        '''
+        """
         metadata {
           table "cloudflare_installations"
           source "packages/db/src/schema/integrations.ts"
@@ -937,7 +937,7 @@ model {
         #generated
         technology "D1 table"
         summary "15 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | delivery_id | text | no |  | PK |
@@ -955,7 +955,7 @@ model {
           | created_at | text | no |  |  |
           | delivered_at | text | yes |  |  |
           | completed_at | text | yes |  |  |
-        '''
+        """
         metadata {
           table "config_webhook_deliveries"
           source "packages/db/src/schema/integrations.ts"
@@ -967,7 +967,7 @@ model {
         #generated
         technology "D1 table"
         summary "20 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | installation_id | text | no |  | PK |
@@ -990,7 +990,7 @@ model {
           | created_at | text | no |  |  |
           | updated_at | text | no |  |  |
           | revoked_at | text | yes |  |  |
-        '''
+        """
         metadata {
           table "convex_installations"
           source "packages/db/src/schema/integrations.ts"
@@ -1002,7 +1002,7 @@ model {
         #generated
         technology "D1 table"
         summary "17 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | installation_id | text | no |  | PK |
@@ -1022,7 +1022,7 @@ model {
           | created_at | text | no |  |  |
           | updated_at | text | no |  |  |
           | revoked_at | text | yes |  |  |
-        '''
+        """
         metadata {
           table "sentry_installations"
           source "packages/db/src/schema/integrations.ts"
@@ -1039,7 +1039,7 @@ model {
         #generated
         technology "D1 table"
         summary "10 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -1052,7 +1052,7 @@ model {
           | phase | text (claimed, old_tombstoned, candidate_published, swapped, completed, retiring, retired) | no |  |  |
           | claimed_at | text | no |  |  |
           | updated_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "personal_access_token_rotations"
           source "packages/db/src/schema/personal-access-token-step-up.ts"
@@ -1064,14 +1064,14 @@ model {
         #generated
         technology "D1 table"
         summary "4 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | jti | text | no |  | PK |
           | user_id | text | no |  |  |
           | consumed_at | text | no |  |  |
           | expires_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "personal_access_token_step_up_uses"
           source "packages/db/src/schema/personal-access-token-step-up.ts"
@@ -1088,7 +1088,7 @@ model {
         #generated
         technology "D1 table"
         summary "9 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
@@ -1100,7 +1100,7 @@ model {
           | last_rotated_at | text | yes |  |  |
           | revoked_at | text | yes |  |  |
           | created_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "personal_access_tokens"
           source "packages/db/src/schema/personal-access-tokens.ts"
@@ -1117,7 +1117,7 @@ model {
         #generated
         technology "D1 table"
         summary "6 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | app_id | text | no |  | PK, FK apps.id |
@@ -1126,7 +1126,7 @@ model {
           | delete_before_ts | text | no |  | PK |
           | requested_at | text | no |  |  |
           | completed_at | text | yes |  |  |
-        '''
+        """
         metadata {
           table "entity_deletions"
           source "packages/db/src/schema/privacy.ts"
@@ -1138,7 +1138,7 @@ model {
         #generated
         technology "D1 table"
         summary "17 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | job_id | text | no |  | PK |
@@ -1158,7 +1158,7 @@ model {
           | error_code | text | yes |  |  |
           | created_at | text | no |  |  |
           | updated_at | text | no |  |  |
-        '''
+        """
         metadata {
           table "privacy_jobs"
           source "packages/db/src/schema/privacy.ts"
@@ -1170,7 +1170,7 @@ model {
         #generated
         technology "D1 table"
         summary "17 columns"
-        description '''
+        description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | request_id | text | no |  | PK |
@@ -1190,7 +1190,7 @@ model {
           | result_json | text | yes |  |  |
           | idempotency_key | text | yes |  |  |
           | request_hash | text | yes |  |  |
-        '''
+        """
         metadata {
           table "privacy_requests"
           source "packages/db/src/schema/privacy.ts"

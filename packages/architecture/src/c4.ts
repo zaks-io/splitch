@@ -15,11 +15,15 @@ export function quoted(text: string): string {
   return `"${text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }
 
-/** A Markdown value block, indented to sit under a property at `indent`. */
+/**
+ * A Markdown value block, indented to sit under a property at `indent`. It matches
+ * `likec4 format`: double-quoted triple quotes, with inner double quotes escaped.
+ */
 export function markdown(lines: readonly string[], indent: string): string {
-  const body = lines.map((line) => (line === "" ? "" : `${indent}  ${line}`)).join("\n");
-  if (body.includes("'''")) throw new Error("Markdown value must not contain '''");
-  return `'''\n${body}\n${indent}'''`;
+  const body = lines
+    .map((line) => (line === "" ? "" : `${indent}  ${line.replaceAll('"', '\\"')}`))
+    .join("\n");
+  return `"""\n${body}\n${indent}"""`;
 }
 
 /** A Markdown table cell: pipes would split the cell, and `[[` would start an element link. */

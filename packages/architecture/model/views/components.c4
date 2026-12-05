@@ -5,11 +5,11 @@ views "3 Components" {
 
   view control-plane-api of splitch.control-plane-api {
     title "Control Plane API"
-    description '''
+    description """
       See [[view:control-plane-configuration]] for configuration and Policy,
       [[view:control-plane-experiments]] for Experiment Runs and results, and
       [[view:control-plane-operations]] for delivery, privacy, and maintenance.
-    '''
+    """
     include splitch.control-plane-api.*
     autoLayout LeftRight
   }

@@ -12,10 +12,10 @@ views {
 
   view containers of splitch {
     title "2 Containers / Workers"
-    description '''
+    description """
       Who calls which Worker. Each Worker is a trust boundary; arrows through bindings carry the
       binding name in their metadata. Stores are drawn separately in [[view:stores]].
-    '''
+    """
     include *
     include human, agent, developer
     include customer.server, customer.browser, customer.convex, customer.cloudflare

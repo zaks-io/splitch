@@ -6,7 +6,7 @@ model {
     assignments = table "assignments" {
       #generated
       summary "5 fields"
-      description '''
+      description """
         | Field | Type | Optional |
         | --- | --- | --- |
         | experimentId | string |  |
@@ -16,26 +16,26 @@ model {
         | variant | string |  |
 
         - by_entity_experiment (idType, targetingKeyHash, experimentId)
-      '''
+      """
       link ../../../convex/src/component/schema.ts "Component schema"
     }
     entityDeletions = table "entityDeletions" {
       #generated
       summary "2 fields"
-      description '''
+      description """
         | Field | Type | Optional |
         | --- | --- | --- |
         | idType | string |  |
         | targetingKeyHash | string |  |
 
         - by_entity (idType, targetingKeyHash)
-      '''
+      """
       link ../../../convex/src/component/schema.ts "Component schema"
     }
     evaluationClaims = table "evaluationClaims" {
       #generated
       summary "4 fields"
-      description '''
+      description """
         | Field | Type | Optional |
         | --- | --- | --- |
         | idempotencyKey | string |  |
@@ -45,13 +45,13 @@ model {
 
         - by_key (idempotencyKey)
         - by_created_at (createdAt)
-      '''
+      """
       link ../../../convex/src/component/schema.ts "Component schema"
     }
     exposureOutbox = table "exposureOutbox" {
       #generated
       summary "20 fields"
-      description '''
+      description """
         | Field | Type | Optional |
         | --- | --- | --- |
         | exposureId | string |  |
@@ -68,7 +68,7 @@ model {
         | variantName | string |  |
         | exposedAtCommitTs | commitTs |  |
         | createdAt | number |  |
-        | state | "pending" \\| "delivering" \\| "accepted" \\| "terminal" \\| "suppressed" |  |
+        | state | \"pending\" \\| \"delivering\" \\| \"accepted\" \\| \"terminal\" \\| \"suppressed\" |  |
         | attemptCount | number |  |
         | nextAttemptAt | number |  |
         | recoveryWatchGeneration | number | yes |
@@ -80,16 +80,16 @@ model {
         - by_state_next_attempt (state, nextAttemptAt)
         - by_state_terminal_at (state, terminalAt)
         - by_entity_state (idType, targetingKeyHash, state)
-      '''
+      """
       link ../../../convex/src/component/schema.ts "Component schema"
     }
     integrations = table "integrations" {
       #generated
       summary "24 fields"
-      description '''
+      description """
         | Field | Type | Optional |
         | --- | --- | --- |
-        | key | "current" |  |
+        | key | \"current\" |  |
         | installationId | string |  |
         | webhookSecret | string |  |
         | previousWebhookSecret | string | yes |
@@ -112,34 +112,34 @@ model {
         | retentionDueAt | number | yes |
         | exposureDrainJobId | id(_scheduled_functions) | yes |
         | exposureDrainDueAt | number | yes |
-        | state | "pending" \\| "active" \\| "revoked" |  |
+        | state | \"pending\" \\| \"active\" \\| \"revoked\" |  |
 
         - by_key (key)
-      '''
+      """
       link ../../../convex/src/component/schema.ts "Component schema"
     }
     metricEventClaims = table "metricEventClaims" {
       #generated
       summary "6 fields"
-      description '''
+      description """
         | Field | Type | Optional |
         | --- | --- | --- |
         | eventId | string |  |
         | fingerprint | string |  |
         | createdAt | number |  |
-        | state | "queued" \\| "accepted" \\| "terminal" \\| "suppressed" |  |
+        | state | \"queued\" \\| \"accepted\" \\| \"terminal\" \\| \"suppressed\" |  |
         | completedAt | number | yes |
         | lastError | string | yes |
 
         - by_event (eventId)
         - by_state_completed_at (state, completedAt)
-      '''
+      """
       link ../../../convex/src/component/schema.ts "Component schema"
     }
     metricEventOutbox = table "metricEventOutbox" {
       #generated
       summary "15 fields"
-      description '''
+      description """
         | Field | Type | Optional |
         | --- | --- | --- |
         | eventId | string |  |
@@ -152,7 +152,7 @@ model {
         | fieldsJson | string | yes |
         | dimensionsJson | string | yes |
         | createdAt | number |  |
-        | state | "pending" \\| "delivering" |  |
+        | state | \"pending\" \\| \"delivering\" |  |
         | attemptCount | number |  |
         | nextAttemptAt | number |  |
         | recoveryWatchGeneration | number | yes |
@@ -162,27 +162,27 @@ model {
         - by_recovery_watch_state (recoveryWatchGeneration, state)
         - by_state_next_attempt (state, nextAttemptAt)
         - by_entity_state (idType, targetingKeyHash, state)
-      '''
+      """
       link ../../../convex/src/component/schema.ts "Component schema"
     }
     snapshots = table "snapshots" {
       #generated
       summary "3 fields"
-      description '''
+      description """
         | Field | Type | Optional |
         | --- | --- | --- |
-        | key | "current" |  |
+        | key | \"current\" |  |
         | environmentVersion | number |  |
         | payload | string |  |
 
         - by_key (key)
-      '''
+      """
       link ../../../convex/src/component/schema.ts "Component schema"
     }
     webhookClaims = table "webhookClaims" {
       #generated
       summary "2 fields"
-      description '''
+      description """
         | Field | Type | Optional |
         | --- | --- | --- |
         | deliveryId | string |  |
@@ -190,7 +190,7 @@ model {
 
         - by_delivery (deliveryId)
         - by_claimed_at (claimedAt)
-      '''
+      """
       link ../../../convex/src/component/schema.ts "Component schema"
     }
   }

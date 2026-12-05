@@ -6,13 +6,13 @@ model {
     windows = table "windows" {
       #generated
       summary "3 columns"
-      description '''
+      description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
         | key | TEXT | yes |  | PK (1) |
         | started_at | INTEGER | no |  |  |
         | count | INTEGER | no |  |  |
-      '''
+      """
       link ../../../../apps/auth-api/src/auth-abuse-rate-limit-do.ts "SQLite schema definition"
     }
   }
@@ -20,12 +20,12 @@ model {
     redemptions = table "redemptions" {
       #generated
       summary "2 columns"
-      description '''
+      description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
         | nonce | TEXT | yes |  | PK (1) |
         | expires_at | INTEGER | no |  |  |
-      '''
+      """
       link ../../../../apps/control-plane-api/src/panel-delegation-replay-do.ts "SQLite schema definition"
     }
   }
@@ -33,14 +33,14 @@ model {
     admission_buckets = table "admission_buckets" {
       #generated
       summary "4 columns"
-      description '''
+      description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
         | id | INTEGER | no |  | PK (1) |
         | row_tokens | REAL | no |  |  |
         | byte_tokens | REAL | no |  |  |
         | updated_at | INTEGER | no |  |  |
-      '''
+      """
       link ../../../../apps/event-ingest-api/src/ingest-admission-gate.ts "SQLite schema definition"
     }
   }
@@ -48,18 +48,18 @@ model {
     _sql_schema_migrations = table "_sql_schema_migrations" {
       #generated
       summary "2 columns"
-      description '''
+      description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
         | id | INTEGER | no |  | PK (1) |
         | applied_at | TEXT | no | datetime('now') |  |
-      '''
+      """
       link ../../../cloudflare/src/state-schema.ts "SQLite schema definition"
     }
     assignments = table "assignments" {
       #generated
       summary "5 columns"
-      description '''
+      description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
         | experiment_id | TEXT | no |  | PK (1) |
@@ -67,13 +67,13 @@ model {
         | targeting_key_hash | TEXT | no |  | PK (3) |
         | run_id | TEXT | no |  |  |
         | variant | TEXT | no |  |  |
-      '''
+      """
       link ../../../cloudflare/src/state-schema.ts "SQLite schema definition"
     }
     evaluation_claims = table "evaluation_claims" {
       #generated
       summary "4 columns"
-      description '''
+      description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
         | idempotency_key | TEXT | yes |  | PK (1) |
@@ -82,13 +82,13 @@ model {
         | created_at | TEXT | no |  |  |
 
         - `CREATE INDEX evaluation_claims_created_idx ON evaluation_claims (created_at)`
-      '''
+      """
       link ../../../cloudflare/src/state-schema.ts "SQLite schema definition"
     }
     exposure_outbox = table "exposure_outbox" {
       #generated
       summary "14 columns"
-      description '''
+      description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
         | exposure_id | TEXT | yes |  | PK (1) |
@@ -108,13 +108,13 @@ model {
 
         - `CREATE INDEX exposure_outbox_due_idx ON exposure_outbox (state, next_attempt_at)`
         - `CREATE INDEX exposure_outbox_terminal_created_idx ON exposure_outbox (state, created_at)`
-      '''
+      """
       link ../../../cloudflare/src/state-schema.ts "SQLite schema definition"
     }
     integration = table "integration" {
       #generated
       summary "8 columns"
-      description '''
+      description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
         | singleton | INTEGER | no |  | PK (1) |
@@ -125,13 +125,13 @@ model {
         | announced_version | INTEGER | no |  |  |
         | snapshot_version | INTEGER | no |  |  |
         | applied_at | TEXT | no |  |  |
-      '''
+      """
       link ../../../cloudflare/src/state-schema.ts "SQLite schema definition"
     }
     push_claims = table "push_claims" {
       #generated
       summary "3 columns"
-      description '''
+      description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
         | delivery_id | TEXT | yes |  | PK (1) |
@@ -139,18 +139,18 @@ model {
         | applied_at | TEXT | no |  |  |
 
         - `CREATE INDEX push_claims_applied_idx ON push_claims (applied_at)`
-      '''
+      """
       link ../../../cloudflare/src/state-schema.ts "SQLite schema definition"
     }
     snapshot = table "snapshot" {
       #generated
       summary "2 columns"
-      description '''
+      description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
         | singleton | INTEGER | no |  | PK (1) |
         | payload | TEXT | no |  |  |
-      '''
+      """
       link ../../../cloudflare/src/state-schema.ts "SQLite schema definition"
     }
   }
@@ -158,12 +158,12 @@ model {
     claims = table "claims" {
       #generated
       summary "2 columns"
-      description '''
+      description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
         | jti | TEXT | yes |  | PK (1) |
         | expires_at | INTEGER | no |  |  |
-      '''
+      """
       link ../../../worker-runtime/src/mcp-delegation-replay.ts "SQLite schema definition"
     }
   }
@@ -171,12 +171,12 @@ model {
     claims = table "claims" {
       #generated
       summary "2 columns"
-      description '''
+      description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
         | jti | TEXT | yes |  | PK (1) |
         | expires_at | INTEGER | no |  |  |
-      '''
+      """
       link ../../../worker-runtime/src/mcp-delegation-replay.ts "SQLite schema definition"
     }
   }
@@ -184,12 +184,12 @@ model {
     claims = table "claims" {
       #generated
       summary "2 columns"
-      description '''
+      description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
         | jti | TEXT | yes |  | PK (1) |
         | expires_at | INTEGER | no |  |  |
-      '''
+      """
       link ../../../worker-runtime/src/mcp-delegation-replay.ts "SQLite schema definition"
     }
   }
