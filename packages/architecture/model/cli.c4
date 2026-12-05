@@ -130,7 +130,7 @@ model {
     }
   }
 
-  // client-surfaces.test.ts traces CLI dispatch to check each area's route modules.
+  // client-surfaces.test.ts traces each command's dispatch to its callOperationById calls; direct fetch calls (cloudflare) are not traced.
   splitch.cli.organization-apps -[calls]-> splitch.control-plane-api.public-door.routes-account "Organizations and their members"
   splitch.cli.organization-apps -[calls]-> splitch.control-plane-api.public-door.routes-app-environment "Apps and App members"
   splitch.cli.organization-apps -[calls]-> splitch.control-plane-api.public-door.routes-environments "Environments, Sync, and Environment Policy"

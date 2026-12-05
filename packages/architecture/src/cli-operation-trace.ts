@@ -17,14 +17,34 @@ import { literalValues, sourceError } from "./tinybird-access-targets";
 type Bindings = Map<ts.Symbol, Values>;
 type LocalFunction = ts.SignatureDeclaration & { body: ts.ConciseBody };
 
+export interface TraceProgram {
+  checker: ts.TypeChecker;
+  files: ReadonlySet<ts.SourceFile>;
+  /** Symbols some assignment writes to; their values are unknown wherever they are read. */
+  mutated: ReadonlySet<ts.Symbol>;
+  /** Every `callOperationById` site a trace evaluated, so unreached sites can fail the check. */
+  reached: Set<ts.CallExpression>;
+}
+
 export function traceCliOperations(
   entry: ts.FunctionDeclaration,
   argument: Value,
-  checker: ts.TypeChecker,
-  files: ReadonlySet<ts.SourceFile>,
+  program: TraceProgram,
   command: string,
 ): string[] {
-  return new OperationTrace(checker, files, command).run(entry, argument);
+  return new OperationTrace(program, command).run(entry, argument);
+}
+
+function isAsync(fn: LocalFunction): boolean {
+  return (
+    ts.canHaveModifiers(fn) &&
+    ts.getModifiers(fn)?.some(({ kind }) => kind === ts.SyntaxKind.AsyncKeyword) === true
+  );
+}
+
+/** A braced case body, so its `break` still ends the case. */
+function flat(statement: ts.Statement): ts.Statement[] {
+  return ts.isBlock(statement) ? statement.statements.flatMap(flat) : [statement];
 }
 
 // Evaluate dispatch selectors and operation arguments. Where runtime data is unknown, follow
@@ -32,12 +52,16 @@ export function traceCliOperations(
 class OperationTrace {
   private operations = new Set<string>();
   private active = new Set<LocalFunction>();
+  private recursed = new Set<LocalFunction>();
+  private sites = 0;
+  private checker: ts.TypeChecker;
 
   constructor(
-    private checker: ts.TypeChecker,
-    private files: ReadonlySet<ts.SourceFile>,
+    private program: TraceProgram,
     private command: string,
-  ) {}
+  ) {
+    this.checker = program.checker;
+  }
 
   run(entry: ts.FunctionDeclaration, argument: Value): string[] {
     if (!this.isLocalFunction(entry)) throw sourceError(entry, "missing CLI dispatcher body");
@@ -51,7 +75,7 @@ class OperationTrace {
       ts.isFunctionLike(node) &&
       "body" in node &&
       !!node.body &&
-      this.files.has(node.getSourceFile())
+      this.program.files.has(node.getSourceFile())
     );
   }
 
@@ -70,7 +94,8 @@ class OperationTrace {
   }
 
   private invoke(fn: LocalFunction, closure: Bindings, args: readonly Values[]): Values {
-    if (this.active.has(fn)) return unknownValue;
+    if (this.active.has(fn)) return this.reenter(fn, args);
+    const sitesBefore = this.sites;
     const bindings = new Map(closure);
     for (const [index, parameter] of fn.parameters.entries()) {
       this.bind(
@@ -86,10 +111,25 @@ class OperationTrace {
     } finally {
       this.active.delete(fn);
     }
-    return ts.canHaveModifiers(fn) &&
-      ts.getModifiers(fn)?.some(({ kind }) => kind === ts.SyntaxKind.AsyncKeyword)
-      ? [{ awaited: values }]
-      : values;
+    if (this.recursed.delete(fn) && this.sites > sitesBefore) {
+      throw sourceError(
+        fn,
+        `splitch ${this.command}: a recursive function that calls an operation cannot be traced`,
+      );
+    }
+    return isAsync(fn) ? [{ awaited: values }] : values;
+  }
+
+  /**
+   * Re-entry skips the body but still runs its callbacks, such as an authorization retry nested
+   * in another's callback. New strings could be operation IDs, so `invoke` fails on them.
+   */
+  private reenter(fn: LocalFunction, args: readonly Values[]): Values {
+    for (const value of args.flat()) if (typeof value === "function") value([]);
+    if (args.some((values) => values.some((value) => typeof value === "string"))) {
+      this.recursed.add(fn);
+    }
+    return unknownValue;
   }
 
   private returns(body: ts.ConciseBody, bindings: Bindings): Values {
@@ -100,6 +140,8 @@ class OperationTrace {
   }
 
   private recordOperation(node: ts.CallExpression, values: Values): Values {
+    this.program.reached.add(node);
+    this.sites += 1;
     const arg = node.arguments[0];
     const ids = values.every((value) => typeof value === "string")
       ? values
@@ -143,12 +185,13 @@ class OperationTrace {
     const symbol = ts.isShorthandPropertyAssignment(node.parent)
       ? this.checker.getShorthandAssignmentValueSymbol(node.parent)
       : this.checker.getSymbolAtLocation(node);
-    const bound = symbol && bindings.get(symbol);
-    if (bound) return bound;
     const resolved =
       symbol && symbol.flags & ts.SymbolFlags.Alias
         ? this.checker.getAliasedSymbol(symbol)
         : symbol;
+    if (resolved && this.program.mutated.has(resolved)) return unknownValue;
+    const bound = symbol && bindings.get(symbol);
+    if (bound) return bound;
     const declaration = resolved?.valueDeclaration;
     if (this.isLocalFunction(declaration)) {
       return [(args) => this.invoke(declaration, bindings, args)];
@@ -219,7 +262,7 @@ class OperationTrace {
     );
     const continuations = starts.map((index) => {
       const scope = new Map(bindings);
-      const statements = clauses.slice(index).flatMap(({ statements }) => [...statements]);
+      const statements = clauses.slice(index).flatMap(({ statements }) => statements.flatMap(flat));
       for (const statement of statements) {
         if (ts.isBreakStatement(statement)) return true;
         if (!this.walk(statement, scope, returns)) return false;

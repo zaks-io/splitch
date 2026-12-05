@@ -82,16 +82,18 @@ export function cliRouteProblems(
         );
     }
   }
-  const modeled = new Set(
-    relationships
-      .filter(
-        ({ source, target, kind }) =>
-          kind === "calls" && within(source, "splitch.cli") && isRouteModule(target),
-      )
-      .map(({ source, target }) => `${source} -> ${target}`),
+  const routeCalls = relationships.filter(
+    ({ source, target }) => within(source, "splitch.cli") && isRouteModule(target),
   );
+  const modeled = new Set(routeCalls.map(({ source, target }) => `${source} -> ${target}`));
   return [
     ...problems,
+    ...routeCalls
+      .filter(({ kind }) => kind !== "calls")
+      .map(
+        ({ source, target }) =>
+          `${source} -> ${target}: a CLI relationship to a route module must be -[calls]->`,
+      ),
     ...[...expected]
       .filter((pair) => !modeled.has(pair))
       .map(

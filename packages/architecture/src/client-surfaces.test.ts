@@ -7,7 +7,7 @@ import {
   cliRouteProblems,
   routeTreeEntries,
 } from "./client-surfaces";
-import { loadModel, type ModelSnapshot } from "./model";
+import { isRouteModule, loadModel, type ModelSnapshot } from "./model";
 import { architectureDir, workerApps } from "./workspace";
 
 // Like the CLI's own tests, use the SDK's source entry so this check needs no build artifacts.
@@ -122,6 +122,21 @@ describe("CLI route modules", () => {
     ).toEqual(new Set(operations));
   });
 
+  it("requires CLI relationships to route modules to be calls", () => {
+    const relationships = model.relationships.map((relationship) =>
+      relationship.source === "splitch.cli.results" && isRouteModule(relationship.target)
+        ? { ...relationship, kind: null }
+        : relationship,
+    );
+    expect(cliRouteProblems(commands, model.elements, relationships)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /^splitch\.cli\.results -> .*: a CLI relationship to a route module must be -\[calls\]->$/,
+        ),
+      ]),
+    );
+  });
+
   it("names a relationship no command backs and a call the model does not draw", () => {
     const privacy = "splitch.control-plane-api.public-door.routes-privacy";
     const audit = "splitch.control-plane-api.public-door.routes-app-audit";
@@ -201,5 +216,68 @@ describe("CLI operation tracing", () => {
     expect(() => trace("  sdk.callOperationById(invocation.operation);")).toThrow(
       "execute.ts:8: splitch flags create: cannot resolve the operation ID passed to callOperationById",
     );
+  });
+
+  it.each([
+    [
+      "a callback stored on an object an external function runs",
+      'retry({ run: () => sdk.callOperationById("client_key_get") });',
+    ],
+    [
+      "a constructor",
+      'class Reader { constructor() { sdk.callOperationById("client_key_get"); } } new Reader();',
+    ],
+  ])("fails on a call no dispatch reaches: %s", (_, body) => {
+    expect(() => trace(`  declare function retry(options: object): void;\n  ${body}`)).toThrow(
+      "no CLI command's traced dispatch reaches this callOperationById",
+    );
+  });
+
+  it.each([
+    [
+      "a reassigned property",
+      'const input = { op: "flags_get" }; input.op = "client_key_get"; sdk.callOperationById(input.op);',
+    ],
+    [
+      "a reassigned parameter",
+      'function pick(op: string) { op = "client_key_get"; sdk.callOperationById(op); } pick("flags_get");',
+    ],
+  ])("fails instead of reading a stale operation ID: %s", (_, body) => {
+    expect(() => trace(`  ${body}`)).toThrow("cannot resolve the operation ID");
+  });
+
+  it("fails on recursion that passes a new operation ID", () => {
+    const body = `
+      function read(op: string, again: boolean) {
+        sdk.callOperationById(op);
+        if (again) read("client_key_get", false);
+      }
+      read("flags_get", true);`;
+    expect(() => trace(body)).toThrow("a recursive function that calls an operation");
+  });
+
+  it("ends a braced case at its break", () => {
+    const source = [
+      "declare const sdk: { callOperationById(id: string): void };",
+      "function executeCommand(command: { kind: string; operationId: string }) {",
+      "  switch (command.kind) {",
+      '    case "specialized": { sdk.callOperationById("flags_get"); break; }',
+      '    case "api": sdk.callOperationById("client_key_get");',
+      "  }",
+      "}",
+    ].join("\n");
+    const commands = cliCommands(
+      directory,
+      [
+        { path: ["flags", "create"], kind: "specialized", operationId: "flags_create" },
+        { path: ["flags", "verify"], kind: "api", operationId: "sdk_verify" },
+      ],
+      [],
+      new Map([[join(directory, "execute.ts"), source]]),
+    );
+    expect(commands.map(({ operationIds }) => operationIds)).toEqual([
+      ["flags_create", "flags_get"],
+      ["sdk_verify", "client_key_get"],
+    ]);
   });
 });
