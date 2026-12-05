@@ -3,7 +3,7 @@ views "5 Flows / Privacy and operations" {
     title "Entity privacy request intake"
     order 1
     description """
-      The Control Plane resolves the Entity's identity through Evaluation, then records the request and job together under the current App identity. Queue delivery starts background work, and the minute cron can requeue a job that still needs work.
+      The Control Plane resolves the Entity's identity through Evaluation, then records the request and job together under the current App identity. Queue delivery starts background work. Either cron can requeue a job that still needs work.
     """
     link ../../../../../docs/spec/control-plane/endpoints-privacy-data.md "Privacy endpoints"
     link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Privacy lifecycle"
@@ -23,6 +23,7 @@ views "5 Flows / Privacy and operations" {
     splitch.control-plane-api.privacy-requests -> splitch.queues.privacy-jobs "Send the request id"
     human <- splitch.control-plane-api.public-door.routes-privacy "Request ID and queued job status"
     opt "A job is due for reconciliation" {
+      splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.privacy.privacy_jobs "reconcilePrivacyJobs(): list jobs due for reconciliation"
       splitch.control-plane-api.scheduled-jobs -> splitch.queues.privacy-jobs "Requeue the request id"
     }
     try {
@@ -140,7 +141,7 @@ views "5 Flows / Privacy and operations" {
 
     splitch.control-plane-api.experiments -> splitch.d1.control-plane-audit-events.control_plane_audit_events "Record Run change and audit event"
     splitch.control-plane-api.approvals -> splitch.d1.control-plane-audit-events.control_plane_audit_events "Record Review audit event"
-    splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.audit "forwardAuditEvents()"
+    splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.audit "runAuditEventForwarding(): forward pending audit events"
     splitch.control-plane-api.audit -> splitch.d1.control-plane-audit-events.control_plane_audit_events "Read pending, unforwarded audit events"
     splitch.control-plane-api.audit -> splitch.tinybird.audit_log "Append audit events"
     splitch.control-plane-api.audit <- splitch.tinybird.audit_log "Append acknowledged"
@@ -157,7 +158,7 @@ views "5 Flows / Privacy and operations" {
     link ../../../../../docs/spec/control-plane/d1-and-tinybird-data-access.md "Archive data access"
     link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Retention"
 
-    splitch.control-plane-api.scheduled-jobs -> splitch.d1.approvals.approval_requests "List decided archive candidates"
+    splitch.control-plane-api.scheduled-jobs -> splitch.d1.approvals.approval_requests "runApprovalArchive(): list decided archive candidates"
     splitch.control-plane-api.scheduled-jobs -> splitch.d1.approvals.approval_reviews "Read Reviews"
     splitch.control-plane-api.scheduled-jobs -> splitch.tinybird.approval_request_archives "Check whether the archive already exists"
     opt "Archive missing" {
@@ -211,7 +212,9 @@ views "5 Flows / Privacy and operations" {
     """
     link ../../../../../docs/spec/pipeline/metric-event-contract.md "Metric Event deduplication"
 
-    splitch.control-plane-api.scheduled-jobs -> splitch.event-ingest-api.control-plane-door "adoptMetricEventClaimRetention()"
+    splitch.control-plane-api.scheduled-jobs -> splitch.event-ingest-api.control-plane-door "adoptMetricEventClaimRetention()" {
+      notes "The daily cron invokes runMetricEventClaimRetentionAdoption()."
+    }
     splitch.event-ingest-api.control-plane-door -> splitch.event-ingest-api.metric-event-claim-retention-backfill "Start or resume the backfill"
     loop "While a page remains" {
       splitch.event-ingest-api.metric-event-claim-retention-backfill -> splitch.tinybird.metric_event_claim_retention_backfill "Read the next claim page"

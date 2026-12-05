@@ -165,7 +165,40 @@ model {
   splitch.control-plane-api.credential-cache-writer -[reads]-> splitch.d1.credentials.client_keys "reloads authoritative Client Key validity" {
     metadata { binding "DB" }
   }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.privacy.privacy_jobs "finds due jobs and clears expired artifact references" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.personal-access-token-step-up.personal_access_token_rotations "recovers stalled rotations and prunes expired terminal rotations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.personal-access-token-step-up.personal_access_token_step_up_uses "prunes expired step-up uses" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.personal-access-tokens.personal_access_tokens "revokes Personal Access Tokens with stalled rotations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.config_webhook_deliveries "measures lag, dispatches, rearms, and prunes Convex deliveries" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.convex_installations "reads delivery destinations and updates Convex deployment status" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "measures lag, dispatches, and prunes Cloudflare deliveries" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.cloudflare_installations "reads delivery destinations and records Cloudflare delivery health" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.identity.environments "reads the Environment version for integration delivery" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.flags.flag_configs "builds Cloudflare delivery snapshots" {
+    metadata { binding "DB" }
+  }
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.flag-change-events.flag_change_events "prunes Flag change history after retention" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.control-plane-audit-events.control_plane_audit_events "prunes forwarded audit events after retention" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.approvals.approval_requests "deletes archived Approval Requests" {
@@ -174,7 +207,13 @@ model {
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.approvals.approval_reviews "deletes archived Reviews" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.sentry_installations "records delivery outcomes and backoff" {
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.integrations.sentry_installations "records delivery outcomes and reads the cursor for retention" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.organizations "finds and deletes expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.apps "deletes Apps that belong to expired provisional Organizations" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.claim_idempotency "expires claim reservations" {

@@ -46,6 +46,9 @@ model {
   }
   splitch.control-plane-api.integration-delivery -[pushes]-> customer.convex.convex-component "signed configuration nudge"
   splitch.control-plane-api.integration-delivery -[pushes]-> customer.cloudflare.splitch-state "signed configuration push, applied to the SQLite snapshot"
+  splitch.control-plane-api.scheduled-jobs -[pushes]-> customer.convex "signed configuration nudge in cron mode"
+  splitch.control-plane-api.scheduled-jobs -[calls]-> customer.convex "checks whether the Convex deployment is live"
+  splitch.control-plane-api.scheduled-jobs -[pushes]-> customer.cloudflare.splitch-state "signed configuration push in cron mode via the customer Worker"
   splitch.control-plane-api.scheduled-jobs -[pushes]-> sentry "flag change webhooks"
   splitch.control-plane-api.authorization -[calls]-> splitch.auth-api.public-door "fetches public signing keys"
 
@@ -53,6 +56,9 @@ model {
     metadata { binding "SESSION_STORE" }
   }
   splitch.control-plane-api.credentials -[writes]-> splitch.kv.session-store "updates Personal Access Token validity" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.kv.session-store "tombstones token hashes during rotation recovery" {
     metadata { binding "SESSION_STORE" }
   }
   splitch.control-plane-api.privacy-jobs-consumer -[rpc]-> splitch.analysis-api.control-plane-door "analytics export, suppression, and deletion" {
@@ -79,7 +85,7 @@ model {
   splitch.control-plane-api.privacy-requests -[reads]-> splitch.r2.privacy-exports "retrieves completed exports" {
     metadata { binding "PRIVACY_EXPORTS" }
   }
-  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.r2.privacy-exports "deletes expired and orphaned exports" {
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.r2.privacy-exports "lists export artifacts and deletes expired or orphaned objects" {
     metadata { binding "PRIVACY_EXPORTS" }
   }
   splitch.control-plane-api.scheduled-jobs -[enqueues]-> splitch.queues.privacy-jobs "requeues due privacy jobs" {

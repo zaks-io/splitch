@@ -63,6 +63,18 @@ function methodProblems(element: ModelElement, incoming: readonly ModelFlowStep[
     .map((method) => `${element.fqn}.${method}: RPC method has no incoming step in 5 Flows`);
 }
 
+function jobProblems(element: ModelElement, steps: readonly ModelFlowStep[]): string[] {
+  const jobs = metadataList(element.metadata, "jobs");
+  if (jobs.length === 0) return [];
+  const outgoing = steps.filter(({ source, response }) => source === element.fqn && !response);
+  const tokens = new Set(
+    outgoing.flatMap(({ label, notes }) => `${label} ${notes}`.split(/[^\w$]+/)),
+  );
+  return jobs
+    .filter((job) => !tokens.has(job))
+    .map((job) => `${element.fqn}.${job}: scheduled job has no outgoing step in 5 Flows`);
+}
+
 function coverageProblems(model: ModelSnapshot): string[] {
   const steps = model.flows.flatMap(({ steps }) => steps);
   const participants = new Set(steps.flatMap(({ source, target }) => [source, target]));
@@ -73,7 +85,7 @@ function coverageProblems(model: ModelSnapshot): string[] {
     const missing = [...participants].some((participant) => within(participant, element.fqn))
       ? []
       : categories.map((category) => `${element.fqn}: ${category} has no step in 5 Flows`);
-    return [...missing, ...methodProblems(element, incoming)];
+    return [...missing, ...methodProblems(element, incoming), ...jobProblems(element, steps)];
   });
 }
 

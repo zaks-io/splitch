@@ -48,7 +48,7 @@ views "5 Flows / Configuration / Integrations" {
     link ../../../../../docs/spec/sdk/convex-integration-api.md "Convex snapshot fetch"
     link ../../../../../docs/spec/sdk/sentry-integration.md "Sentry webhook delivery"
 
-    splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.integration-delivery "Wake due Environment coordinators"
+    splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.integration-delivery "runIntegrationDeliverySweep(): wake due Environment coordinators"
     opt "Convex deliveries are due" {
       splitch.control-plane-api.integration-delivery -> splitch.d1.integrations.config_webhook_deliveries "Lease pending Convex delivery"
       splitch.control-plane-api.integration-delivery -> customer.convex.convex-component "POST signed configuration nudge"
@@ -63,7 +63,7 @@ views "5 Flows / Configuration / Integrations" {
       splitch.control-plane-api.integration-delivery <- customer.cloudflare.splitch-state "Apply outcome from SQLite"
     }
     opt "Sentry installations are due" {
-      splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.sentry_installations "List due destinations"
+      splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.sentry_installations "runSentryWebhookDispatch(): list due destinations"
       splitch.control-plane-api.scheduled-jobs -> splitch.d1.flag-change-events.flag_change_events "Read changes beyond each cursor"
       splitch.control-plane-api.scheduled-jobs -> sentry "POST signed flag changes"
       splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.sentry_installations "Record cursor advance or backoff"

@@ -125,12 +125,37 @@ model {
 
     scheduled-jobs = component "Scheduled jobs" {
       description """
-        Minute cron: privacy reconciliation, temporary Environment teardown, audit forwarding,
-        integration delivery sweep, Sentry webhooks. 08:00 UTC cron: Convex reprobes, demo reaper,
-        approval archive, and retention passes.
+        Both crons run privacy reconciliation, privacy export expiry, and Personal Access Token
+        retention when due. The minute cron also monitors delivery lag, tears down Temporary
+        Environments, forwards audit events, and dispatches Sentry webhooks. It sweeps due
+        Environment coordinators in coordinator mode or dispatches Convex webhooks and Cloudflare
+        pushes in cron mode.
+
+        The daily cron runs at 08:00 UTC. It reprobes dormant Convex deployments, reaps expired
+        demos, adopts Metric Event claim retention, archives decided Approval Requests, and prunes
+        Flag change history, completed integration deliveries, and forwarded audit events.
       """
       metadata {
         cron ["* * * * *", "0 8 * * *"]
+        jobs [
+          "reconcilePrivacyJobs",
+          "purgeExpiredPrivacyArtifacts",
+          "runPersonalAccessTokenRetentionJob",
+          "runIntegrationDeliveryLag",
+          "runTemporaryEnvironmentTeardown",
+          "runAuditEventForwarding",
+          "runIntegrationDeliverySweep",
+          "runConvexWebhookDispatch",
+          "runCloudflarePushDispatch",
+          "runSentryWebhookDispatch",
+          "runConvexDeploymentReprobes",
+          "runDemoReaper",
+          "runMetricEventClaimRetentionAdoption",
+          "runApprovalArchive",
+          "runFlagChangeLogRetention",
+          "runDeliveryRetention",
+          "runAuditEventRetention"
+        ]
       }
       link ../../../../apps/control-plane-api/src/scheduled.ts "Source"
     }
@@ -256,7 +281,7 @@ model {
   splitch.control-plane-api.app-identity-reset -[rpc]-> splitch.control-plane-api.config-store-writer "fences and rotates App identity" {
     metadata { binding "CONFIG_STORE_WRITER" }
   }
-  splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.audit "forwards and prunes audit events"
+  splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.audit "forwards audit events"
   splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.organization-apps "tears down temporary Environments"
   splitch.control-plane-api.scheduled-jobs -[rpc]-> splitch.control-plane-api.integration-delivery "wakes due Environment deliveries" {
     metadata { binding "INTEGRATION_DELIVERY" }

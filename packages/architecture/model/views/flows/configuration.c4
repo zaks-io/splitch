@@ -162,7 +162,7 @@ views "5 Flows / Configuration" {
 
     alt {
       when "Expired Environment" {
-        splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.organization-apps "Run due Temporary Environment teardown"
+        splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.organization-apps "runTemporaryEnvironmentTeardown(): tear down due Environments"
       }
       else "Explicit deletion" {
         splitch.cli.organization-apps -> splitch.control-plane-api.public-door.routes-environments "DELETE /apps/:appId/envs/:environmentId"

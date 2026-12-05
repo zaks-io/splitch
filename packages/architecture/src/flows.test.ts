@@ -97,6 +97,40 @@ describe("5 Flows model coverage", () => {
       flowProblems({ ...empty, elements, relationships, flows: [{ id: "flow-example", steps }] }),
     ).toEqual([`${target}.complete: RPC method has no incoming step in 5 Flows`]);
   });
+
+  it("accepts a scheduled job name in the label or notes of an outgoing step", () => {
+    const source = "splitch.example.scheduled";
+    const elements = [
+      { fqn: source, kind: "component", metadata: { jobs: ["runArchive", "runRetention"] } },
+    ];
+    const target = "store.table";
+    const relationships = [{ source, target, kind: "writes", metadata: {} }];
+    const steps = [
+      { source, target, label: "runArchive()", notes: "", response: false },
+      { source, target, label: "Prune rows", notes: "Calls `runRetention`.", response: false },
+    ];
+    expect(
+      flowProblems({ ...empty, elements, relationships, flows: [{ id: "flow-example", steps }] }),
+    ).toEqual([]);
+  });
+
+  it("requires each full scheduled job name on a forward step from its component", () => {
+    const fqn = "splitch.example.scheduled";
+    const elements = [{ fqn, kind: "component", metadata: { jobs: ["runArchive", "runReaper"] } }];
+    const relationships = [
+      { source: fqn, target: "store", kind: "writes", metadata: {} },
+      { source: "other", target: fqn, kind: "calls", metadata: {} },
+    ];
+    const steps = [
+      { source: fqn, target: "store", label: "runArchive()", notes: "", response: false },
+      { source: fqn, target: "store", label: "runReaperBatch()", notes: "", response: false },
+      { source: fqn, target: "store", label: "Response", notes: "runReaper", response: true },
+      { source: "other", target: fqn, label: "runReaper()", notes: "", response: false },
+    ];
+    expect(
+      flowProblems({ ...empty, elements, relationships, flows: [{ id: "flow-example", steps }] }),
+    ).toEqual([`${fqn}.runReaper: scheduled job has no outgoing step in 5 Flows`]);
+  });
 });
 
 describe("5 Flows relationship backing", () => {
