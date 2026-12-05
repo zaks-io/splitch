@@ -1,6 +1,8 @@
 import {
+  isRouteModule,
   type ModelElement,
   type ModelFlowStep,
+  type ModelRelationship,
   type ModelSnapshot,
   metadataList,
   within,
@@ -17,8 +19,10 @@ function isWorker({ kind }: ModelElement): boolean {
   return kind === "worker" || kind === "webapp";
 }
 
+const tinybirdWorkspace = "splitch.tinybird";
+
 function accessTargets(model: ModelSnapshot): Set<string> {
-  const workspace = "splitch.tinybird";
+  const workspace = tinybirdWorkspace;
   const workers = model.elements.filter(isWorker);
   return new Set(
     model.relationships
@@ -73,19 +77,42 @@ function coverageProblems(model: ModelSnapshot): string[] {
   });
 }
 
-function sameBranch(first: string, second: string): boolean {
-  return within(first, second) || within(second, first);
+/** Route modules are generated partitions of their door, so the door's relationships carry their outgoing steps. */
+function backingSource(fqn: string): string {
+  return isRouteModule(fqn) ? fqn.slice(0, fqn.lastIndexOf(".")) : fqn;
 }
 
+/** Tinybird deletion jobs target the workspace and name the datasources they delete in metadata. */
+function backingRelationships(
+  model: ModelSnapshot,
+): Pick<ModelRelationship, "source" | "target">[] {
+  return model.relationships.flatMap((relationship) => [
+    relationship,
+    ...(relationship.target === tinybirdWorkspace
+      ? metadataList(relationship.metadata, "datasources").map((name) => ({
+          source: relationship.source,
+          target: `${tinybirdWorkspace}.${name}`,
+        }))
+      : []),
+  ]);
+}
+
+/**
+ * A forward step needs a relationship at its own level or nested inside both of its ends, the
+ * way LikeC4 derives implied relationships. A relationship to a container never backs a step
+ * into one of its children: the model would not say which child is reached.
+ */
 function relationshipProblems(model: ModelSnapshot): string[] {
+  const relationships = backingRelationships(model);
   return model.flows.flatMap(({ id, steps }) =>
     steps
       .filter(
         ({ source, target, response }) =>
           !response &&
-          !model.relationships.some(
+          !relationships.some(
             (relationship) =>
-              sameBranch(source, relationship.source) && sameBranch(target, relationship.target),
+              within(relationship.source, backingSource(source)) &&
+              within(relationship.target, target),
           ),
       )
       .map(

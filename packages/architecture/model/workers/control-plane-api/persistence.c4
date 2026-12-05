@@ -135,6 +135,15 @@ model {
   splitch.control-plane-api.privacy-requests -[reads]-> splitch.d1.privacy.privacy_requests "loads the request and checks ownership" {
     metadata { binding "DB" }
   }
+  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.privacy.entity_deletions "deletes the App's Entity tombstones" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.privacy.privacy_jobs "force-completes the App's in-flight privacy jobs" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.privacy.privacy_requests "redacts the App's Entity subject references" {
+    metadata { binding "DB" }
+  }
   splitch.control-plane-api.privacy-jobs-consumer -[writes]-> splitch.d1.privacy.privacy_jobs "leases jobs and records completed or failed work" {
     metadata { binding "DB" }
   }

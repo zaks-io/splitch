@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { type ModelElement, metadataList, within } from "./model";
+import {
+  isRouteModule,
+  type ModelElement,
+  type ModelRelationship,
+  metadataList,
+  within,
+} from "./model";
 
 export interface ClientRegistry {
   scope: string;
@@ -48,6 +54,66 @@ function areaProblems(
   if (areas.length > 1)
     return [`${label}: ${entry} appears in multiple areas: ${areas.join(", ")}`];
   return [];
+}
+
+export interface CliCommand {
+  path: readonly string[];
+  operationId: string;
+  alternateOperationIds?: readonly string[];
+}
+
+/**
+ * Each CLI area reaches exactly the route modules its registered commands call, so a flow step from
+ * a CLI area into a route module is backed only when a real command makes that call.
+ */
+export function cliRouteProblems(
+  commands: readonly CliCommand[],
+  elements: readonly ModelElement[],
+  relationships: readonly Pick<ModelRelationship, "source" | "target">[],
+): string[] {
+  const areas = entriesByArea("splitch.cli", "commands", elements);
+  const modules = operationModules(elements);
+  const expected = new Set<string>();
+  const problems: string[] = [];
+  for (const command of commands) {
+    const area = areas.get(command.path.join(" "))?.[0];
+    if (!area) continue;
+    for (const operation of [command.operationId, ...(command.alternateOperationIds ?? [])]) {
+      const module = modules.get(operation);
+      if (module) expected.add(`${area} -> ${module}`);
+      else
+        problems.push(
+          `splitch ${command.path.join(" ")}: operation ${operation} is in no route module`,
+        );
+    }
+  }
+  const modeled = new Set(
+    relationships
+      .filter(({ source, target }) => within(source, "splitch.cli") && isRouteModule(target))
+      .map(({ source, target }) => `${source} -> ${target}`),
+  );
+  return [
+    ...problems,
+    ...[...expected]
+      .filter((pair) => !modeled.has(pair))
+      .map(
+        (pair) =>
+          `${pair}: a CLI command calls this route module but the model draws no relationship`,
+      ),
+    ...[...modeled]
+      .filter((pair) => !expected.has(pair))
+      .map((pair) => `${pair}: no CLI command in this area calls this route module`),
+  ];
+}
+
+function operationModules(elements: readonly ModelElement[]): Map<string, string> {
+  return new Map(
+    elements
+      .filter(({ fqn }) => isRouteModule(fqn))
+      .flatMap(({ fqn, metadata }) =>
+        metadataList(metadata, "operations").map((operation) => [operation, fqn] as const),
+      ),
+  );
 }
 
 /** Read route module imports without loading the UI or its Worker bindings. */

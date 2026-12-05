@@ -189,7 +189,7 @@ model {
     }
   }
   // Tool dispatch, context validation, and capability discovery share this binding.
-  splitch.mcp-server -[rpc]-> splitch.control-plane-api.mcp-door "every tool call, as an operation-bound delegation" {
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door "every tool call, as an operation-bound delegation" {
     metadata {
       binding "CONTROL_PLANE_API"
     }

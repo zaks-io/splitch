@@ -3,19 +3,25 @@ views "5 Flows / Privacy and operations" {
     title "Entity privacy request intake"
     order 1
     description """
-      The Control Plane resolves the Entity under the current App identity and records the request and job together. Queue delivery starts background work, and the minute cron can requeue a job that still needs work.
+      The Control Plane resolves the Entity's identity through Evaluation, then records the request and job together under the current App identity. Queue delivery starts background work, and the minute cron can requeue a job that still needs work.
     """
     link ../../../../../docs/spec/control-plane/endpoints-privacy-data.md "Privacy endpoints"
     link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Privacy lifecycle"
 
-    splitch.cli.results -> splitch.control-plane-api.public-door.routes-privacy "POST /apps/:appId/privacy/entities/export or /delete"
+    human -> splitch.control-plane-api.public-door.routes-privacy "POST /apps/:appId/privacy/entities/export or /delete" {
+      notes """
+        Privacy requests have no CLI command or MCP tool: an App owner or admin calls the HTTP API directly.
+      """
+    }
     splitch.control-plane-api.public-door.routes-privacy -> splitch.control-plane-api.authorization "Require App write access"
-    splitch.control-plane-api.authorization -> splitch.control-plane-api.privacy-requests "Resolve the Entity privacy request"
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.privacy-requests "Start the Entity privacy request"
+    splitch.control-plane-api.privacy-requests -> splitch.evaluation-api.control-plane-door "Resolve the Entity's identity with entity_assignment_privacy_export"
+    splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.entity-privacy "Hash the Targeting Keys and find the Entity family"
     splitch.control-plane-api.privacy-requests -> splitch.control-plane-api.config-store-writer "beginEntityPrivacy() and recordEntityPrivacyRequest()"
     splitch.control-plane-api.config-store-writer -> splitch.d1.privacy.privacy_requests "Record the privacy request"
     splitch.control-plane-api.config-store-writer -> splitch.d1.privacy.privacy_jobs "Create its job in the same transaction"
     splitch.control-plane-api.privacy-requests -> splitch.queues.privacy-jobs "Send the request id"
-    splitch.cli.results <- splitch.control-plane-api.public-door.routes-privacy "202 and request status"
+    human <- splitch.control-plane-api.public-door.routes-privacy "Request ID and queued job status"
     opt "A job is due for reconciliation" {
       splitch.control-plane-api.scheduled-jobs -> splitch.queues.privacy-jobs "Requeue the request id"
     }
@@ -54,8 +60,8 @@ views "5 Flows / Privacy and operations" {
     }
     splitch.control-plane-api.privacy-jobs-consumer -> splitch.r2.privacy-exports "Complete the upload"
     splitch.control-plane-api.privacy-jobs-consumer -> splitch.d1.privacy.privacy_requests "Complete the request with the artifact reference"
-    splitch.cli.results -> splitch.control-plane-api.public-door.routes-privacy "GET /privacy/requests/:requestId"
-    splitch.cli.results <- splitch.control-plane-api.public-door.routes-privacy "Completed status and signed download URL"
+    human -> splitch.control-plane-api.public-door.routes-privacy "GET /privacy/requests/:requestId"
+    human <- splitch.control-plane-api.public-door.routes-privacy "Completed status and signed download URL"
     splitch.control-plane-api.privacy-requests -> splitch.r2.privacy-exports "Get the artifact for a verified download"
   }
 
@@ -93,7 +99,7 @@ views "5 Flows / Privacy and operations" {
     title "Compromised App identity reset"
     order 4
     description """
-      The reset handler serializes the process in the App's Config Store writer. The writer records a proof for each purge, activates a new identity version, then releases Evaluation and Event Ingest.
+      The reset handler serializes the process in the App's Config Store writer. The writer records a proof for each of the seven purge stages, activates a new identity version, then releases Evaluation and Event Ingest. The last two stages remove the App's Entity tombstones and redact its privacy requests, so no subject reference survives the reset.
     """
     link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "App identity lifecycle"
 
@@ -115,7 +121,10 @@ views "5 Flows / Privacy and operations" {
     splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-identity-reset "Purge retired identity versions"
     splitch.analysis-api.app-identity-reset -> splitch.tinybird.app_identity_generation_tombstones "Append tombstones before deleting analytics"
     splitch.control-plane-api.app-identity-reset -> splitch.evaluation-api.control-plane-door "purgeAppIdentityRetryClaims()"
-    splitch.control-plane-api.app-identity-reset -> splitch.r2.privacy-exports "Delete artifacts for retired identities"
+    splitch.control-plane-api.app-identity-reset -> splitch.d1.privacy.entity_deletions "Delete the App's Entity tombstones"
+    splitch.control-plane-api.app-identity-reset -> splitch.d1.privacy.privacy_jobs "Force-complete in-flight jobs as APP_IDENTITY_RESET"
+    splitch.control-plane-api.app-identity-reset -> splitch.d1.privacy.privacy_requests "Redact Entity subject references and results"
+    splitch.control-plane-api.app-identity-reset -> splitch.r2.privacy-exports "Delete the App's export artifacts"
     splitch.control-plane-api.app-identity-reset -> splitch.evaluation-api.control-plane-door "completeAppIdentityReset()"
     splitch.control-plane-api.app-identity-reset -> splitch.event-ingest-api.control-plane-door "completeAppIdentityReset()"
   }
@@ -170,7 +179,7 @@ views "5 Flows / Privacy and operations" {
     title "App deletion"
     order 7
     description """
-      The Control Plane checks for child resources before deleting an App. App teardown uses a durable checkpoint for holdover cleanup and removes private export artifacts after the D1 deletion boundary.
+      The Control Plane checks for child resources before deleting an App. App teardown uses a durable checkpoint for holdover cleanup and removes private export artifacts after the D1 deletion boundary. The checkpoint completes only after Analysis clears the App's Exposure status.
     """
     link ../../../../../docs/spec/control-plane/endpoints-org-app.md "App and Organization deletion"
     link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Data lifecycle"
@@ -185,6 +194,10 @@ views "5 Flows / Privacy and operations" {
       splitch.control-plane-api.organization-apps -> splitch.d1.identity.apps "Delete App data and cross the D1 boundary"
       splitch.control-plane-api.organization-apps -> splitch.r2.privacy-exports "Delete App export artifacts"
       splitch.control-plane-api.organization-apps -> splitch.evaluation-api.control-plane-door "Mark D1 deletion and finalize holdover cleanup"
+      splitch.control-plane-api.organization-apps -> splitch.analysis-api.control-plane-door "Delete the App's Exposure status"
+      splitch.analysis-api.control-plane-door -> splitch.analysis-api.exposure-status "Clear the first Exposure status"
+      splitch.analysis-api.exposure-status -> splitch.tinybird.environment_exposure_status_deletions "Append status tombstone"
+      splitch.analysis-api.exposure-status -> splitch.tinybird.environment_exposure_status_state "Delete the scoped status rows and wait"
       splitch.control-plane-api.organization-apps -> splitch.d1.identity.app_deletion_sagas "Complete the checkpoint"
     }
   }

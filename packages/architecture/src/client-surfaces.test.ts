@@ -1,6 +1,12 @@
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { type ClientRegistry, clientSurfaceProblems, routeTreeEntries } from "./client-surfaces";
+import {
+  type CliCommand,
+  type ClientRegistry,
+  clientSurfaceProblems,
+  cliRouteProblems,
+  routeTreeEntries,
+} from "./client-surfaces";
 import { loadModel, type ModelSnapshot } from "./model";
 import { architectureDir, workerApps } from "./workspace";
 
@@ -8,7 +14,7 @@ import { architectureDir, workerApps } from "./workspace";
 vi.mock("@splitch/sdk/control-plane", () => import("../../sdk/src/control-plane/index"));
 
 interface CliRegistryModule {
-  CLI_COMMANDS: readonly { path: readonly string[] }[];
+  CLI_COMMANDS: readonly CliCommand[];
   META_COMMANDS: readonly string[];
 }
 
@@ -68,5 +74,26 @@ describe.each(registries)("%s", (_name, load) => {
         model.elements,
       ),
     ).toEqual([`${registry.scope} (${registry.metadataKey}): new-entry has no modeled area`]);
+  });
+});
+
+describe("CLI route modules", () => {
+  it("draws a relationship for exactly the route modules each area's commands call", () => {
+    expect(cliRouteProblems(cli.CLI_COMMANDS, model.elements, model.relationships)).toEqual([]);
+  });
+
+  it("names a relationship no command backs and a call the model does not draw", () => {
+    const privacy = "splitch.control-plane-api.public-door.routes-privacy";
+    const audit = "splitch.control-plane-api.public-door.routes-app-audit";
+    const relationships = [
+      ...model.relationships.filter(
+        ({ source, target }) => !(source === "splitch.cli.results" && target === audit),
+      ),
+      { source: "splitch.cli.results", target: privacy },
+    ];
+    expect(cliRouteProblems(cli.CLI_COMMANDS, model.elements, relationships)).toEqual([
+      `splitch.cli.results -> ${audit}: a CLI command calls this route module but the model draws no relationship`,
+      `splitch.cli.results -> ${privacy}: no CLI command in this area calls this route module`,
+    ]);
   });
 });

@@ -132,7 +132,7 @@ views "5 Flows / Experiments" {
     link ../../../../../docs/spec/stats/srm-and-health.md "Run health"
     link ../../../../../docs/spec/control-plane/endpoints-test-eval-analytics.md "Analysis endpoints"
 
-    splitch.cli.context -> splitch.control-plane-api.public-door.routes-attention "GET /apps/:appId/attention-rollup"
+    splitch.cli.results -> splitch.control-plane-api.public-door.routes-attention "GET /apps/:appId/attention-rollup"
     splitch.control-plane-api.public-door.routes-attention -> splitch.control-plane-api.authorization "Require App membership"
     splitch.control-plane-api.authorization -> splitch.control-plane-api.analysis-requests "app_attention_rollup_get"
     splitch.control-plane-api.analysis-requests -> splitch.d1.identity.environments "List permanent Environments"
@@ -141,6 +141,6 @@ views "5 Flows / Experiments" {
       splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door "Fetch scoped results"
       splitch.control-plane-api.analysis-requests <- splitch.analysis-api.control-plane-door "Run result or explicit scope error"
     }
-    splitch.cli.context <- splitch.control-plane-api.public-door.routes-attention "App attention items and coverage"
+    splitch.cli.results <- splitch.control-plane-api.public-door.routes-attention "App attention items and coverage"
   }
 }

@@ -71,7 +71,7 @@ describe("architecture model conformance", () => {
       ),
     }));
     expect(conformanceProblems(inputs)).toContain(
-      "mcp-server: splitch.mcp-server -> splitch.control-plane-api.mcp-door carries binding CONTROL_PLANE_API " +
+      "mcp-server: splitch.mcp-server.tool-dispatch -> splitch.control-plane-api.mcp-door carries binding CONTROL_PLANE_API " +
         "but must point at splitch.control-plane-api.panel-door",
     );
   });
