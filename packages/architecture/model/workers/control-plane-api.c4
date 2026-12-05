@@ -69,6 +69,7 @@ model {
       description "Creates Experiments, Starts and Ends Runs, and records Conclusions and their decision evidence."
       link ../../../../apps/control-plane-api/src/experiment-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/experiment-conclusion-handler.ts "Conclude"
+      link ../../../../apps/control-plane-api/src/run-snapshot.ts "Run Snapshot append"
     }
 
     measurement = component "Event Definitions, Metrics, and Segments" {

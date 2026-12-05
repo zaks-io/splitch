@@ -25,6 +25,9 @@ model {
     results = component "Experiment results" {
       description "Computes Experiment Run results from the Run Snapshot, deduplicated Exposures, and Metric Events. Applies the Analysis version and Run commitments."
       link ../../../../apps/analysis-api/src/results.ts "Source"
+      link ../../../../apps/analysis-api/src/results-bootstrap.ts "Run and Exposure inputs"
+      link ../../../../apps/analysis-api/src/results-downstream-rows.ts "Activation rows"
+      link ../../../../apps/analysis-api/src/results-metric-query.ts "Metric inputs"
     }
 
     usage = component "Organization usage" {
@@ -36,6 +39,7 @@ model {
       description "Reports the first Exposure received in an Environment and clears the status on teardown."
       link ../../../../apps/analysis-api/src/exposure-status.ts "Source"
       link ../../../../apps/analysis-api/src/exposure-status-cleanup.ts "Cleanup"
+      link ../../../../apps/analysis-api/src/tinybird-delete.ts "Tinybird deletion"
     }
 
     app-audit = component "App audit log" {
@@ -46,6 +50,7 @@ model {
     entity-privacy = component "Entity analysis privacy" {
       description "Exports, suppresses, and deletes analytics for a single Entity."
       link ../../../../apps/analysis-api/src/entity-privacy.ts "Source"
+      link ../../../../apps/analysis-api/src/tinybird-entity-delete.ts "Tinybird deletion"
     }
 
     app-identity-reset = component "App identity analytics purge" {
