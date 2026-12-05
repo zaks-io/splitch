@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { appsWithWranglerConfig, workerNames } from "../workspace";
 import { type ConformanceInputs, conformanceProblems } from "./check";
 import { loadConformanceInputs } from "./load";
 import type { Binding, DeployedWorker } from "./wrangler";
@@ -24,6 +25,10 @@ function withBinding(name: DeployedWorker["worker"], binding: Binding): Conforma
 }
 
 describe("architecture model conformance", () => {
+  it("checks every app that deploys with Wrangler", () => {
+    expect(appsWithWranglerConfig()).toEqual([...workerNames].sort());
+  });
+
   it("reads every deployed Worker and the model", () => {
     expect(real.workers.map((worker) => worker.script)).toContain("splitch-evaluation-api");
     expect(real.model.elements.length).toBeGreaterThan(100);
@@ -111,6 +116,18 @@ describe("architecture model conformance", () => {
     expect(conformanceProblems(inputs)).toContain(
       "analysis-api: consumes splitch-raw-events, but no delivers relationship runs from " +
         "splitch.queues.raw-events into splitch.analysis-api",
+    );
+  });
+
+  it("reports a modeled dead-letter route production no longer configures", () => {
+    const inputs = editWorker("event-ingest-api", (worker) => ({
+      ...worker,
+      queueConsumers: worker.queueConsumers.map((consumer) =>
+        consumer.queue === "splitch-raw-events" ? { ...consumer, deadLetterQueue: null } : consumer,
+      ),
+    }));
+    expect(conformanceProblems(inputs)).toContain(
+      "splitch.queues.raw-events -> splitch.queues.raw-events-dlq draws a dead-letter route production does not configure",
     );
   });
 

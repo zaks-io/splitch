@@ -97,3 +97,29 @@ export function staleQueueProblems(
       : [`${element.fqn} models queue ${queue}, which no Worker uses`];
   });
 }
+
+/**
+ * A relationship from one queue to another is a dead-letter route. It must match a production
+ * consumer's `dead_letter_queue`, or the model promises automatic recovery that no longer happens.
+ */
+export function staleDeadLetterProblems(
+  workers: readonly DeployedWorker[],
+  model: ModelSnapshot,
+): string[] {
+  const routes = new Set(
+    workers.flatMap((worker) =>
+      worker.queueConsumers.flatMap(({ queue, deadLetterQueue }) =>
+        deadLetterQueue === null ? [] : [`${queue} -> ${deadLetterQueue}`],
+      ),
+    ),
+  );
+  const queueOf = (fqn: string) => {
+    const element = model.elements.find((candidate) => candidate.fqn === fqn);
+    return element === undefined ? null : metadataValue(element.metadata, "queue");
+  };
+  return model.relationships.flatMap(({ source, target }) => {
+    const [from, to] = [queueOf(source), queueOf(target)];
+    if (from === null || to === null || routes.has(`${from} -> ${to}`)) return [];
+    return [`${source} -> ${target} draws a dead-letter route production does not configure`];
+  });
+}

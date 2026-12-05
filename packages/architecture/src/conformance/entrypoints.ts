@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import ts from "typescript";
 
 /** A door into a Worker: `default` is the fetch handler, the rest are named WorkerEntrypoints. */
@@ -7,15 +6,24 @@ export interface CodeEntrypoint {
   methods: string[];
 }
 
+/**
+ * Exports only need module resolution and symbol binding, so the program skips the standard
+ * library and never type-checks.
+ */
+const PROGRAM_OPTIONS: ts.CompilerOptions = {
+  noEmit: true,
+  noLib: true,
+  types: [],
+  target: ts.ScriptTarget.ESNext,
+  module: ts.ModuleKind.ESNext,
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
+};
+
 const HIDDEN = new Set([
   ts.SyntaxKind.PrivateKeyword,
   ts.SyntaxKind.ProtectedKeyword,
   ts.SyntaxKind.StaticKeyword,
 ]);
-
-function hasModifier(node: ts.HasModifiers, kind: ts.SyntaxKind): boolean {
-  return ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) ?? false;
-}
 
 function extendsWorkerEntrypoint(node: ts.ClassDeclaration): boolean {
   return (
@@ -37,52 +45,56 @@ function rpcMethods(node: ts.ClassDeclaration): string[] {
     .sort();
 }
 
-function isEntrypointClass(statement: ts.Statement): statement is ts.ClassDeclaration & {
-  name: ts.Identifier;
-} {
-  return (
-    ts.isClassDeclaration(statement) &&
-    statement.name !== undefined &&
-    hasModifier(statement, ts.SyntaxKind.ExportKeyword) &&
-    extendsWorkerEntrypoint(statement)
-  );
+/** An unresolved re-export could hide an entrypoint class, so it fails loudly. */
+function assertResolvedReexports(source: ts.SourceFile, checker: ts.TypeChecker): void {
+  for (const statement of source.statements) {
+    if (!ts.isExportDeclaration(statement) || statement.moduleSpecifier === undefined) continue;
+    if (checker.getSymbolAtLocation(statement.moduleSpecifier) === undefined) {
+      throw new Error(
+        `${source.fileName} re-exports ${statement.moduleSpecifier.getText()}, which the ` +
+          "architecture conformance check cannot resolve",
+      );
+    }
+  }
 }
 
-/** Re-exports could hide an entrypoint class this check cannot read, so they fail loudly. */
-function assertNoHiddenEntrypoint(statement: ts.ExportDeclaration, mainPath: string): void {
-  const clause = statement.exportClause;
-  if (clause === undefined || !ts.isNamedExports(clause)) {
-    throw new Error(`${mainPath} has a wildcard export, which could hide an entrypoint class`);
-  }
-  const hidden = clause.elements.find((element) => element.name.text.endsWith("Entrypoint"));
-  if (hidden !== undefined) {
+function exportEntrypoint(
+  checker: ts.TypeChecker,
+  symbol: ts.Symbol,
+  mainPath: string,
+): CodeEntrypoint[] {
+  if (symbol.name === "default") return [{ name: "default", methods: [] }];
+  const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+  const declarations = target.declarations ?? [];
+  if (declarations.length === 0) {
     throw new Error(
-      `${mainPath} re-exports ${hidden.name.text}; declare entrypoint classes in the main ` +
-        "module so the architecture conformance check can read their methods.",
+      `${mainPath} exports ${symbol.name}, which the architecture conformance check cannot resolve`,
     );
   }
+  const entrypoint = declarations
+    .filter(ts.isClassDeclaration)
+    .find((declaration) => extendsWorkerEntrypoint(declaration));
+  return entrypoint === undefined ? [] : [{ name: symbol.name, methods: rpcMethods(entrypoint) }];
 }
 
-function statementEntrypoint(statement: ts.Statement, mainPath: string): CodeEntrypoint | null {
-  if (ts.isExportAssignment(statement) && statement.isExportEquals !== true) {
-    return { name: "default", methods: [] };
-  }
-  if (isEntrypointClass(statement)) {
-    return { name: statement.name.text, methods: rpcMethods(statement) };
-  }
-  if (ts.isExportDeclaration(statement)) assertNoHiddenEntrypoint(statement, mainPath);
-  return null;
-}
-
-/** The entrypoints a Worker's main module exports, each declared in that module. */
-export function codeEntrypoints(mainPath: string): CodeEntrypoint[] {
-  const source = ts.createSourceFile(
-    mainPath,
-    readFileSync(mainPath, "utf8"),
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  return source.statements
-    .flatMap((statement) => statementEntrypoint(statement, mainPath) ?? [])
+function moduleEntrypoints(program: ts.Program, mainPath: string): CodeEntrypoint[] {
+  const checker = program.getTypeChecker();
+  const source = program.getSourceFile(mainPath);
+  if (source === undefined) throw new Error(`could not read Worker main module ${mainPath}`);
+  const module = checker.getSymbolAtLocation(source);
+  if (module === undefined) throw new Error(`${mainPath} is not an ES module`);
+  assertResolvedReexports(source, checker);
+  return checker
+    .getExportsOfModule(module)
+    .flatMap((symbol) => exportEntrypoint(checker, symbol, mainPath))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The entrypoints each Worker main module exports. Exports are followed through imports and
+ * re-exports, so a WorkerEntrypoint declared in another file or package is still read.
+ */
+export function codeEntrypoints<K>(mains: ReadonlyMap<K, string>): Map<K, CodeEntrypoint[]> {
+  const program = ts.createProgram([...mains.values()], PROGRAM_OPTIONS);
+  return new Map([...mains].map(([key, path]) => [key, moduleEntrypoints(program, path)]));
 }

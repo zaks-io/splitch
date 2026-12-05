@@ -2,7 +2,7 @@ import { type ModelSnapshot, metadataList, metadataValue, within } from "../mode
 import type { WorkerName } from "../workspace";
 import { bindingProblems, containerOf } from "./bindings";
 import type { CodeEntrypoint } from "./entrypoints";
-import { consumerProblems, staleQueueProblems } from "./queues";
+import { consumerProblems, staleDeadLetterProblems, staleQueueProblems } from "./queues";
 import type { DeployedWorker } from "./wrangler";
 
 export interface ConformanceInputs {
@@ -114,7 +114,12 @@ function staleElementProblems(workers: readonly DeployedWorker[], model: ModelSn
       (element) =>
         `${element.fqn} is not a deployed Worker in packages/architecture/src/workspace.ts`,
     );
-  return [...staleKv, ...staleContainers, ...staleQueueProblems(workers, model)];
+  return [
+    ...staleKv,
+    ...staleContainers,
+    ...staleQueueProblems(workers, model),
+    ...staleDeadLetterProblems(workers, model),
+  ];
 }
 
 export function conformanceProblems({ workers, entrypoints, model }: ConformanceInputs): string[] {

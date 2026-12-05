@@ -1,5 +1,6 @@
+import { existsSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
@@ -25,6 +26,15 @@ export const workerApps = {
 export type WorkerName = keyof typeof workerApps;
 
 export const workerNames = Object.keys(workerApps) as WorkerName[];
+
+/** Apps that carry a Wrangler config deploy as Workers, so `workerApps` must list every one. */
+export function appsWithWranglerConfig(): string[] {
+  const apps = join(repoRoot, "apps");
+  const configs = ["wrangler.jsonc", "wrangler.json", "wrangler.toml"];
+  return readdirSync(apps)
+    .filter((name) => configs.some((config) => existsSync(join(apps, name, config))))
+    .sort();
+}
 
 /** Repo-relative path with forward slashes, for metadata and messages. */
 export function repoPath(absolute: string): string {

@@ -1,0 +1,70 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { codeEntrypoints } from "./entrypoints";
+
+const modules: Record<string, string> = {
+  "reports.ts": `
+    import { WorkerEntrypoint } from "cloudflare:workers";
+    export class Reports extends WorkerEntrypoint {
+      async summary() {}
+      private async cache() {}
+    }
+    export class Ledger {}
+  `,
+  "audit.ts": `
+    import { WorkerEntrypoint } from "cloudflare:workers";
+    export class Audit extends WorkerEntrypoint {
+      async trail() {}
+    }
+  `,
+  "imported.ts": `
+    import { Ledger, Reports } from "./reports";
+    export { Ledger, Reports };
+    export default { fetch() {} };
+  `,
+  "renamed.ts": `
+    export { Reports as ReportsEntry } from "./reports";
+    export * from "./audit";
+    export default { fetch() {} };
+  `,
+  "missing.ts": `
+    export { Lost } from "./nowhere";
+    export default { fetch() {} };
+  `,
+};
+
+let dir: string;
+
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), "splitch-entrypoints-"));
+  for (const [name, text] of Object.entries(modules)) writeFileSync(join(dir, name), text);
+});
+
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+function read(name: string) {
+  return codeEntrypoints(new Map([[name, join(dir, name)]])).get(name);
+}
+
+describe("Worker code entrypoints", () => {
+  it("reads an entrypoint class imported from another module and exported by name", () => {
+    expect(read("imported.ts")).toEqual([
+      { name: "default", methods: [] },
+      { name: "Reports", methods: ["summary"] },
+    ]);
+  });
+
+  it("reads renamed and wildcard re-exports under their exported names", () => {
+    expect(read("renamed.ts")).toEqual([
+      { name: "Audit", methods: ["trail"] },
+      { name: "default", methods: [] },
+      { name: "ReportsEntry", methods: ["summary"] },
+    ]);
+  });
+
+  it("fails loudly on a re-export it cannot resolve", () => {
+    expect(() => read("missing.ts")).toThrow(/missing\.ts re-exports "\.\/nowhere"/);
+  });
+});
