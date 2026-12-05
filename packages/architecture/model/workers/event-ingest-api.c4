@@ -10,10 +10,10 @@ model {
     }
 
     evaluation-door = entrypoint "EvaluationEntrypoint" {
-      description '''
+      description """
         Binding door for the Evaluation Worker: `track` and `activate`, plus the internal Exposure,
         Evaluation usage, and evaluation commit sinks.
-      '''
+      """
       metadata {
         entrypoint "EvaluationEntrypoint"
       }
@@ -72,10 +72,10 @@ model {
     }
 
     queue-consumers = component "Queue consumers" {
-      description '''
+      description """
         Consumes the raw events, raw evaluations, Metric Event, and reconciliation queues and
         delivers gzip-compressed NDJSON microbatches to Tinybird.
-      '''
+      """
       link ../../../../apps/event-ingest-api/src/raw-event-queue.ts "Raw events and evaluations"
       link ../../../../apps/event-ingest-api/src/metric-event-queue.ts "Metric Events"
       link ../../../../apps/event-ingest-api/src/metric-event-reconciliation.ts "Reconciliation"

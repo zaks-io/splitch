@@ -2,10 +2,10 @@ model {
   extend splitch.control-plane-api {
 
     public-door = entrypoint "Public fetch handler" {
-      description '''
+      description """
         The default export behind api.splitch.dev: the bearer-token control-plane API, the OpenAPI
         document, and the integration snapshot and installation routes.
-      '''
+      """
       metadata {
         entrypoint "default"
       }
@@ -29,10 +29,10 @@ model {
     }
 
     evaluation-door = entrypoint "EvaluationEntrypoint" {
-      description '''
+      description """
         Binding door for the Evaluation Worker: API-Key routes it surfaces, integration Exposure
         verification config, and compromised App identity reset.
-      '''
+      """
       metadata {
         entrypoint "EvaluationEntrypoint"
         methods [
@@ -123,11 +123,11 @@ model {
     }
 
     scheduled-jobs = component "Scheduled jobs" {
-      description '''
+      description """
         Minute cron: privacy reconciliation, temporary Environment teardown, audit forwarding,
         integration delivery sweep, Sentry webhooks. 08:00 UTC cron: Convex reprobes, demo reaper,
         approval archive, and retention passes.
-      '''
+      """
       metadata {
         cron ["* * * * *", "0 8 * * *"]
       }
@@ -148,10 +148,10 @@ model {
     }
 
     config-store-writer = durableObject "Config Store writer" {
-      description '''
+      description """
         One per App and Environment. Serializes configuration writes, projects them to KV, and
         fans out live-update nudges over hibernating WebSockets.
-      '''
+      """
       metadata {
         class "ConfigStoreDurableObject"
         binding "CONFIG_STORE_WRITER"

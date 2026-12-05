@@ -2,10 +2,10 @@ model {
   extend splitch.control-panel {
 
     public-door = entrypoint "Public fetch handler" {
-      description '''
+      description """
         The default export behind app.splitch.dev. Upgrades live-update WebSockets first, then
         falls through to TanStack Start server rendering.
-      '''
+      """
       metadata {
         entrypoint "default"
       }

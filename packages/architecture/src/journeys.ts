@@ -1,33 +1,6 @@
-import { LikeC4 } from "likec4";
-import { type ModelElement, metadataList } from "./model";
-import { architectureDir } from "./workspace";
+import { type ModelElement, type ModelFlowStep, metadataList } from "./model";
 
-interface JourneyStep {
-  source: string;
-  target: string;
-  label: string;
-  notes: string;
-}
-
-export async function loadJourneySteps(): Promise<JourneyStep[][]> {
-  const workspace = await LikeC4.fromWorkspace(architectureDir, {
-    throwIfInvalid: true,
-    logger: false,
-  });
-  const model = await workspace.computedModel();
-  return [...model.views()]
-    .filter((view) => view.isDynamicView() && /^6 Journeys(?:\/|$)/.test(view.folder.path))
-    .map((view) =>
-      [...view.edges()]
-        .filter((edge) => edge.isStep())
-        .map((edge) => ({
-          source: edge.source.id,
-          target: edge.target.id,
-          label: edge.label ?? "",
-          notes: edge.$edge.notes?.md ?? edge.$edge.notes?.txt ?? "",
-        })),
-    );
-}
+type JourneyStep = Pick<ModelFlowStep, "source" | "target" | "label" | "notes">;
 
 export function journeyProblems(
   elements: readonly ModelElement[],

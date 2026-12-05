@@ -34,7 +34,8 @@ stale after an edit, restart the server.
 | `model/workers/<worker>.c4` | One Worker's entrypoints, components, Durable Objects, and bindings.       |
 | `model/data/`               | Store contents. `*.gen.c4` files are generated; the rest are hand-written. |
 | `model/deployment/`         | Worker, store, customer, and managed service instances by Wrangler target. |
-| `model/views/journeys/`     | Developer, Experimenter, Agent, and Administrator journeys.                |
+| `model/views/flows/`        | Data flows: how a request or a row moves through Workers and stores.       |
+| `model/views/journeys/`     | User journeys by persona, from the person to the first splitch door.       |
 | `model/views/deployment.c4` | Local, shared preview, and production deployment diagrams.                 |
 | `model/views/`              | Views only, foldered by number in reading order.                           |
 | `src/generators/`           | Generators for `*.gen.c4` files.                                           |
@@ -55,7 +56,12 @@ stale after an edit, restart the server.
   `queue` name.
 - Links are relative to the file they are written in and must resolve to a file in the repo.
 - View folders come from the title (`"2 Containers / Workers"`) or a `views "5 Flows / Data plane"`
-  block. LikeC4 sorts folders alphabetically, so the number sets the reading order.
+  block. LikeC4 sorts folders alphabetically, so the number sets the reading order; `order` sets it
+  inside a folder.
+- A flow shows what happens inside splitch; a journey shows what a person or agent does and stops at
+  the first splitch door. Use `alt`, `opt`, `loop`, and `try` only where the code branches, polls,
+  or retries, and `notes` for a sentence of context on a step.
+- Markdown blocks use `"""`. `likec4 format` writes them that way, and `lint` checks it.
 
 ## Checks
 
@@ -66,8 +72,15 @@ stale after an edit, restart the server.
 - the model names a binding, queue, KV namespace, or Worker that production no longer has;
 - a Wrangler target has no instance of its Worker in the corresponding deployment environment,
   or a modeled Worker instance has no matching Wrangler target;
+- a Worker, queue, dead-letter queue, Durable Object, KV namespace, R2 bucket, D1 schema module,
+  cron, API route module, RPC method, or Worker-accessed Tinybird datasource or pipe appears in no
+  data flow, or a forward flow step has no matching model relationship;
+- a Control Panel route, CLI command, CLI command group, MCP tool area, or Marketing area appears in
+  no journey, or a person or the coding agent starts none;
+- a D1 table has no writer, or a route, command, or tool has no modeled area;
 - a generated file is stale (run `pnpm --filter @splitch/architecture generate` and commit);
 - a relative link points at a missing file;
 - a hand-written file uses reserved language from CONTEXT.md.
 
-`lint` runs `likec4 validate`, which also rejects unknown `[[element]]` links in descriptions.
+`lint` runs `likec4 validate`, which also rejects unknown `[[element]]` links in descriptions, and
+`likec4 format --check`.

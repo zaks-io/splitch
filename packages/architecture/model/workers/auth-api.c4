@@ -2,11 +2,11 @@ model {
   extend splitch.auth-api {
 
     public-door = entrypoint "Public fetch handler" {
-      description '''
+      description """
         The default export behind auth.splitch.dev: OAuth and protected-resource metadata, JWKS,
         auth.md, device authorization, token, revocation, anonymous identity, claim, and trusted
         IdP routes.
-      '''
+      """
       metadata {
         entrypoint "default"
       }

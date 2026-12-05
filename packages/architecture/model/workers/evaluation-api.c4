@@ -9,10 +9,10 @@ model {
   extend splitch.evaluation-api {
 
     public-door = entrypoint "Public fetch handler" {
-      description '''
+      description """
         The default export behind edge.splitch.dev. Mounts the data-plane routes this Worker owns
         or surfaces from the shared route registry.
-      '''
+      """
       metadata {
         entrypoint "default"
       }
@@ -21,10 +21,10 @@ model {
     }
 
     control-plane-door = entrypoint "ControlPlaneEntrypoint" {
-      description '''
+      description """
         Binding-only door for the Control Plane: dry-run test evaluation, holdover outbox cleanup,
         Entity assignment privacy export and delete, and App identity reset.
-      '''
+      """
       metadata {
         entrypoint "ControlPlaneEntrypoint"
         methods ["purgeAppIdentityAssignments", "purgeAppIdentityRetryClaims", "completeAppIdentityReset"]
@@ -35,10 +35,10 @@ model {
 
     evaluate = component "Evaluate" {
       #hot-path
-      description '''
+      description """
         Single-Flag resolution. `evaluate` creates an Exposure for a live Run; `peek`, `verify`,
         and control-plane test evaluation are structurally non-exposing.
-      '''
+      """
       link ../../../../apps/evaluation-api/src/evaluate.ts "evaluate"
       link ../../../../apps/evaluation-api/src/peek.ts "peek"
       link ../../../../apps/evaluation-api/src/verify.ts "verify"
@@ -48,20 +48,20 @@ model {
 
     evaluate-all = component "Evaluate all" {
       #hot-path
-      description '''
+      description """
         Non-exposing Precomputed Evaluations for one Evaluation Context across every Flag. Mints
         an Exposure Ticket for each fresh live-Run assignment and records Evaluation usage.
-      '''
+      """
       link ../../../../apps/evaluation-api/src/evaluate-all.ts "evaluate-all"
       link ../../../../apps/evaluation-api/src/evaluate/exposure-ticket.ts "Exposure Ticket"
       link ../../../../docs/adr/0048-precomputed-evaluations-decouple-resolution-from-exposure-via-exposure-tickets.md "ADR-0048"
     }
 
     exposure-redemption = component "Exposure Ticket redemption" {
-      description '''
+      description """
         Redeems an Exposure Ticket on first local read. Each ticket is claimed once; the
         resulting Exposure goes to Event Ingest.
-      '''
+      """
       link ../../../../apps/evaluation-api/src/exposures.ts "exposures"
       link ../../../../apps/evaluation-api/src/exposure-redemption.ts "Redemption sink"
     }
@@ -73,19 +73,19 @@ model {
     }
 
     integration-exposures = component "Integration Exposure intake" {
-      description '''
+      description """
         Accepts Exposure batches from the Convex Component and the customer Cloudflare Worker,
         verifies them against the installation's configuration, and forwards accepted rows.
-      '''
+      """
       link ../../../../apps/evaluation-api/src/convex-exposures.ts "Convex"
       link ../../../../apps/evaluation-api/src/convex-exposure-batch.ts "Batches"
     }
 
     event-delegation = component "Event delegation" {
-      description '''
+      description """
         Authorizes `track` and `activate` with the data-plane credential and forwards them to
         Event Ingest, which mounts these routes only on its binding entrypoint.
-      '''
+      """
       link ../../../../apps/evaluation-api/src/delegated-routes.ts "Delegated routes"
     }
 
@@ -103,20 +103,20 @@ model {
 
     provider = component "KV Provider" {
       #hot-path
-      description '''
+      description """
         The stateless read-side resolver for Flag and Run configuration, with an in-isolate cache
         refreshed by configuration update notices.
-      '''
+      """
       link ../../../../apps/evaluation-api/src/provider/runtime-provider.ts "Runtime provider"
       link ../../../../apps/evaluation-api/src/provider/config-updates.ts "Config updates"
     }
 
     assignment = component "Assignment and holdover" {
       #hot-path
-      description '''
+      description """
         Pure assignment plus the Assignment Store client: reads holdover from KV, writes first touch
         through the Assignment Store Durable Object, and retries through the holdover write outbox.
-      '''
+      """
       link ../../../../apps/evaluation-api/src/assignment/kv-assignment-store.ts "KV Assignment Store"
       link ../../../../apps/evaluation-api/src/assignment/assign.ts "assign"
       link ../../../../docs/adr/0008-assignment-store-is-dumb-storage-policy-on-the-evaluate-path.md "ADR-0008"
@@ -125,10 +125,10 @@ model {
 
     commit-sink = component "Evaluation commit sink" {
       #hot-path
-      description '''
+      description """
         Seals Evaluation usage and Exposure rows for one evaluation and posts them to Event Ingest
         before the holdover commits.
-      '''
+      """
       link ../../../../apps/evaluation-api/src/evaluation-commit-sink.ts "Commit sink"
       link ../../../../apps/evaluation-api/src/evaluation-usage-sink.ts "Usage sink"
       link ../../../../docs/adr/0057-evaluation-hot-path-uses-identity-leases-and-a-usage-outbox.md "ADR-0057"
@@ -192,10 +192,10 @@ model {
 
     mcp-delegation-replay = durableObject "MCP delegation replay guard" {
       #retained
-      description '''
+      description """
         Still bound and exported only because removing a Durable Object class needs its own
         migration. MCP reaches this Worker through the Control Plane, so nothing claims ids here.
-      '''
+      """
       metadata {
         class "McpDelegationReplayDurableObject"
         binding "MCP_DELEGATION_REPLAY"

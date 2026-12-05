@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { flowProblems } from "./flows";
 import { loadModel, type ModelSnapshot } from "./model";
 
-const empty: ModelSnapshot = { elements: [], relationships: [], links: [], flows: [] };
+const empty: ModelSnapshot = {
+  elements: [],
+  relationships: [],
+  links: [],
+  flows: [],
+  journeys: [],
+};
 
 describe("5 Flows model coverage", () => {
   it("covers the deployed flow participants and backs forward steps with relationships", async () => {
@@ -32,7 +38,9 @@ describe("5 Flows model coverage", () => {
     const fqn = `${door}.routes-flags`;
     const elements = [{ fqn, kind: "component", metadata: {} }];
     const relationships = [{ source: "client", target: door, kind: "calls", metadata: {} }];
-    const steps = [{ source: "client", target: door, label: "GET /flags", response: false }];
+    const steps = [
+      { source: "client", target: door, label: "GET /flags", notes: "", response: false },
+    ];
     expect(
       flowProblems({ ...empty, elements, relationships, flows: [{ id: "flow-example", steps }] }),
     ).toEqual([`${fqn}: API route module has no step in 5 Flows`]);
@@ -47,7 +55,9 @@ describe("5 Flows model coverage", () => {
       { source: "client", target: source, kind: "calls", metadata: {} },
       { source, target, kind: "reads", metadata: {} },
     ];
-    const steps = [{ source: "client", target: source, label: "request", response: false }];
+    const steps = [
+      { source: "client", target: source, label: "request", notes: "", response: false },
+    ];
     expect(
       flowProblems({ ...empty, elements, relationships, flows: [{ id: "flow-example", steps }] }),
     ).toEqual([`${target}: Tinybird access target has no step in 5 Flows`]);
@@ -64,7 +74,9 @@ describe("5 Flows model coverage", () => {
     const relationships = [
       { source, target: workspace, kind: "writes", metadata: { datasources: ["raw_events"] } },
     ];
-    const steps = [{ source, target: workspace, label: "Run deletion job", response: false }];
+    const steps = [
+      { source, target: workspace, label: "Run deletion job", notes: "", response: false },
+    ];
     expect(
       flowProblems({ ...empty, elements, relationships, flows: [{ id: "flow-example", steps }] }),
     ).toEqual([`${fqn}: Tinybird access target has no step in 5 Flows`]);
@@ -77,9 +89,9 @@ describe("5 Flows model coverage", () => {
     ];
     const relationships = [{ source: "client", target, kind: "rpc", metadata: {} }];
     const steps = [
-      { source: "client", target, label: "purge()", response: false },
-      { source: "client", target, label: "completeBatch()", response: false },
-      { source: "client", target, label: "complete()", response: true },
+      { source: "client", target, label: "purge()", notes: "", response: false },
+      { source: "client", target, label: "completeBatch()", notes: "", response: false },
+      { source: "client", target, label: "complete()", notes: "", response: true },
     ];
     expect(
       flowProblems({ ...empty, elements, relationships, flows: [{ id: "flow-example", steps }] }),
@@ -89,9 +101,15 @@ describe("5 Flows model coverage", () => {
   it("names an unbacked forward step and accepts a reverse response", () => {
     const relationships = [{ source: "api", target: "store", kind: "writes", metadata: {} }];
     const steps = [
-      { source: "api.handler", target: "store.table", label: "INSERT", response: false },
-      { source: "store.table", target: "api.handler", label: "returns", response: true },
-      { source: "store.table", target: "api.handler", label: "unsolicited write", response: false },
+      { source: "api.handler", target: "store.table", label: "INSERT", notes: "", response: false },
+      { source: "store.table", target: "api.handler", label: "returns", notes: "", response: true },
+      {
+        source: "store.table",
+        target: "api.handler",
+        label: "unsolicited write",
+        notes: "",
+        response: false,
+      },
     ];
     expect(
       flowProblems({ ...empty, relationships, flows: [{ id: "flow-example", steps }] }),

@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { journeyProblems, loadJourneySteps } from "./journeys";
+import { journeyProblems } from "./journeys";
 import { loadModel } from "./model";
 
 const start = { source: "developer", target: "splitch.cli.login", label: "login", notes: "" };
 
 describe("journey coverage", () => {
   it("covers the modeled routes, command groups, tools, and people", async () => {
-    const [{ elements }, journeys] = await Promise.all([loadModel(), loadJourneySteps()]);
-    expect(journeyProblems(elements, journeys)).toEqual([]);
+    const { elements, journeys } = await loadModel();
+    expect(journeys.length).toBeGreaterThan(40);
+    expect(
+      journeyProblems(
+        elements,
+        journeys.map(({ steps }) => steps),
+      ),
+    ).toEqual([]);
   });
 
   it("names a missing Panel route even if a child route is named", () => {

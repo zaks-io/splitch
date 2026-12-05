@@ -28,9 +28,12 @@ export interface ModelFlowStep {
   source: string;
   target: string;
   label: string;
+  /** Step notes as Markdown, empty when the step has none. */
+  notes: string;
   response: boolean;
 }
 
+/** A dynamic view's steps in order, without flow-control blocks. */
 interface ModelFlow {
   id: string;
   steps: ModelFlowStep[];
@@ -41,7 +44,25 @@ export interface ModelSnapshot {
   elements: ModelElement[];
   relationships: ModelRelationship[];
   links: ModelLink[];
+  /** Dynamic views in the "5 Flows" folder. */
   flows: ModelFlow[];
+  /** Dynamic views in the "6 Journeys" folder. */
+  journeys: ModelFlow[];
+}
+
+function dynamicFlow(view: Parameters<typeof dynamicViewFlow>[0]): ModelFlow {
+  const flow = dynamicViewFlow(view);
+  const stepIds = new Set<string>(flow.paths.filter((path) => flow.isStep(path)));
+  const steps = view.edges
+    .filter((edge) => stepIds.has(edge.id))
+    .map(({ source, target, label, notes, dir }) => ({
+      source,
+      target,
+      label: label ?? "",
+      notes: notes?.md ?? notes?.txt ?? "",
+      response: dir === "back",
+    }));
+  return { id: String(view.id), steps };
 }
 
 export async function loadModel(): Promise<ModelSnapshot> {
@@ -69,22 +90,14 @@ export async function loadModel(): Promise<ModelSnapshot> {
     };
   });
   const flows: ModelFlow[] = [];
+  const journeys: ModelFlow[] = [];
   for (const view of model.views()) {
     collect(`view ${view.id}`, view.links);
-    if (!view.isDynamicView() || !view.viewPath.startsWith("5 Flows/")) continue;
-    const flow = dynamicViewFlow(view.$view);
-    const stepIds = new Set<string>(flow.paths.filter((path) => flow.isStep(path)));
-    const steps = view.$view.edges
-      .filter((edge) => stepIds.has(edge.id))
-      .map(({ source, target, label, dir }) => ({
-        source,
-        target,
-        label: label ?? "",
-        response: dir === "back",
-      }));
-    flows.push({ id: view.id, steps });
+    if (!view.isDynamicView()) continue;
+    if (view.viewPath.startsWith("5 Flows/")) flows.push(dynamicFlow(view.$view));
+    if (view.viewPath.startsWith("6 Journeys/")) journeys.push(dynamicFlow(view.$view));
   }
-  return { elements, relationships, links, flows };
+  return { elements, relationships, links, flows, journeys };
 }
 
 export function metadataList(metadata: Metadata, key: string): string[] {

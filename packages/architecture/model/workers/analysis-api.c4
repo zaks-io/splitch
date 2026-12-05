@@ -10,10 +10,10 @@ model {
     }
 
     control-plane-door = entrypoint "ControlPlaneEntrypoint" {
-      description '''
+      description """
         Binding door for the Control Plane: Experiment results, organization usage, Environment
         Exposure status, the App audit log, Entity analysis privacy, and App identity purge.
-      '''
+      """
       metadata {
         entrypoint "ControlPlaneEntrypoint"
         methods ["purgeAppIdentityAnalytics"]
@@ -64,10 +64,10 @@ model {
 
     mcp-delegation-replay = durableObject "MCP delegation replay guard" {
       #retained
-      description '''
+      description """
         Still bound and exported only because removing a Durable Object class needs its own
         migration. MCP reaches this Worker through the Control Plane, so nothing claims ids here.
-      '''
+      """
       metadata {
         class "McpDelegationReplayDurableObject"
         binding "MCP_DELEGATION_REPLAY"

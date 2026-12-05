@@ -4,39 +4,39 @@
 model {
 
   human = person "Organization member" {
-    description '''
+    description """
       A person in an Organization who manages Apps, Environments, Flags, and Experiments through
       the Control Panel or the CLI, and reviews Approval Requests.
-    '''
+    """
   }
 
   agent = agent "Coding agent" {
-    description '''
+    description """
       An AI agent acting for a User. It reaches splitch through the remote MCP server or the CLI,
       with the same authority as a person (agent parity).
-    '''
+    """
   }
 
   developer = person "Developer" {
-    description '''
+    description """
       A person wiring the splitch SDK, Convex Component, or Cloudflare integration into the
       customer's product.
-    '''
+    """
   }
 
   end-user = person "End user" {
-    description '''
+    description """
       Someone using the customer's product. Their Targeting Key identifies the Entity that is
       evaluated, assigned, and exposed. splitch never stores the raw Targeting Key.
-    '''
+    """
   }
 
   customer = system "Customer product" {
     #customer-owned
-    description '''
+    description """
       Software the customer owns and deploys. It runs splitch client code to evaluate Flags,
       report Exposures, and send Metric Events.
-    '''
+    """
 
     server = component "Customer server" {
       #customer-owned
@@ -51,10 +51,10 @@ model {
 
     browser = component "Customer web client" {
       #customer-owned
-      description '''
+      description """
         Browser code that holds a Client Key, optionally hydrated from server-rendered Precomputed
         Evaluations.
-      '''
+      """
 
       browser-sdk = library "Browser SDK and React bindings" {
         technology "@splitch/sdk/browser, @splitch/sdk/react"
@@ -70,10 +70,10 @@ model {
 
       convex-component = component "splitch Convex Component" {
         technology "@splitch/convex"
-        description '''
+        description """
           Evaluates locally from a pulled configuration snapshot, keeps holdover assignments, and
           delivers Exposures and Metric Events transactionally.
-        '''
+        """
         link ../../convex/src/component/schema.ts "Component schema"
         link ../../../docs/adr/0049-convex-local-evaluation-uses-nudge-pull-sync-and-transactional-exposure-delivery.md "ADR-0049"
       }
@@ -82,10 +82,10 @@ model {
     cloudflare = component "Customer Cloudflare Worker" {
       #customer-owned
       technology "Cloudflare Workers, @splitch/cloudflare"
-      description '''
+      description """
         The customer-owned durable integration Worker. It receives signed configuration pushes,
         evaluates locally, and delivers Exposures back to splitch.
-      '''
+      """
       link ../../cloudflare/src/worker.ts "Worker source"
       link ../../../docs/adr/0050-cloudflare-workers-use-a-customer-owned-durable-integration-worker.md "ADR-0050"
 
@@ -113,10 +113,10 @@ model {
 
   sentry = externalService "Sentry" {
     technology "HTTPS"
-    description '''
+    description """
       Error and trace telemetry for every Worker, and the destination of the Sentry integration's
       flag change webhooks.
-    '''
+    """
   }
 
   axiom = externalService "Axiom" {
