@@ -119,6 +119,7 @@ views "6 Journeys / Administrator" {
 
   dynamic view journey-view-deferred-settings {
     #planned
+    variant sequence
     title "Check the status of self-serve Organization and Environment settings"
     order 75
     link ../../../../../apps/control-panel/src/components/organizations/sso-scim-card.tsx "Enterprise identity settings"

@@ -1,6 +1,7 @@
 views "6 Journeys / Agent" {
 
   dynamic view journey-mcp-oauth {
+    variant sequence
     title "Connect to remote MCP with OAuth"
     order 20
     link ../../../../../docs/spec/control-plane/mcp-and-cli-surfaces.md#oauth-prm--authmd-discovery-chain "MCP OAuth handshake"
@@ -18,6 +19,7 @@ views "6 Journeys / Agent" {
   }
 
   dynamic view journey-agent-flag-rollout {
+    variant sequence
     title "Create and roll out a Flag over MCP"
     order 60
     link ../../../../../apps/mcp-server/src/tool-registry.ts "MCP tool registry"

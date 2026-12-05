@@ -66,6 +66,7 @@ views "5 Flows / Data plane / Event delivery" {
   }
 
   dynamic view flow-metric-event-delivery {
+    variant sequence
     title "Metric Event queue delivery and reconciliation"
     order 3
     description """
@@ -96,6 +97,7 @@ views "5 Flows / Data plane / Event delivery" {
   }
 
   dynamic view flow-ingest-dead-letter {
+    variant sequence
     title "Ingest dead-letter paths"
     order 4
     description """

@@ -1,5 +1,6 @@
 views "5 Flows / Privacy and operations / Tinybird purge" {
   dynamic view flow-tinybird-entity-purge {
+    variant sequence
     title "Tinybird Entity purge"
     order 1
     description """
@@ -19,6 +20,7 @@ views "5 Flows / Privacy and operations / Tinybird purge" {
   }
 
   dynamic view flow-tinybird-app-identity-purge {
+    variant sequence
     title "Tinybird App identity purge"
     order 2
     description """

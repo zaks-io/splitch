@@ -20,6 +20,7 @@ views "6 Journeys / Developer" {
   }
 
   dynamic view journey-first-app {
+    variant sequence
     title "Sign up and create a first App"
     order 10
     link ../../../../../apps/control-panel/src/routes/index.tsx "Organization chooser"
@@ -125,6 +126,7 @@ views "6 Journeys / Developer" {
   }
 
   dynamic view journey-sentry-change-tracking {
+    variant sequence
     title "Connect Sentry Flag change tracking"
     order 90
     link ../../../../../docs/spec/sdk/sentry-integration.md "Sentry integration"
@@ -146,6 +148,7 @@ views "6 Journeys / Developer" {
   }
 
   dynamic view journey-targeted-flag {
+    variant sequence
     title "Create a Flag and add Targeting Rules"
     order 110
     link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.flags.index.tsx "Environment Flag list"
@@ -170,6 +173,7 @@ views "6 Journeys / Developer" {
   }
 
   dynamic view journey-promote-flag {
+    variant sequence
     title "Promote a Flag Configuration with an Approval"
     order 120
     link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.flags.$flagKey_.promote.tsx "Promotion screen"
@@ -191,6 +195,7 @@ views "6 Journeys / Developer" {
   }
 
   dynamic view journey-temporary-environment {
+    variant sequence
     title "Create a Temporary Environment for a preview"
     order 130
     link ../../../../../docs/spec/quickstart.md "Temporary Environment example"

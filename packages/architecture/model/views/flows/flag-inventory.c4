@@ -1,5 +1,6 @@
 views "5 Flows / Configuration / Inventory" {
   dynamic view flow-flag-change-history {
+    variant sequence
     title "Flag change history"
     order 1
     description """
@@ -16,6 +17,7 @@ views "5 Flows / Configuration / Inventory" {
   }
 
   dynamic view flow-flag-inventory-health {
+    variant sequence
     title "Flag inventory health"
     order 2
     description """
@@ -33,6 +35,7 @@ views "5 Flows / Configuration / Inventory" {
   }
 
   dynamic view flow-expired-flags {
+    variant sequence
     title "Expired Flag inventory"
     order 3
     description """

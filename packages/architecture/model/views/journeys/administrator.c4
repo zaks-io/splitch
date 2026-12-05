@@ -1,6 +1,7 @@
 views "6 Journeys / Administrator" {
 
   dynamic view journey-organization-membership {
+    variant sequence
     title "Add an Organization member and change their role"
     order 10
     link ../../../../../apps/control-panel/src/routes/$orgSlug.members.tsx "Organization Members"
@@ -74,6 +75,7 @@ views "6 Journeys / Administrator" {
   }
 
   dynamic view journey-usage-and-audit {
+    variant sequence
     title "Read Evaluation usage and the App audit log"
     order 80
     link ../../../../../apps/control-panel/src/routes/$orgSlug.billing.tsx "Organization Billing & Usage"

@@ -29,6 +29,7 @@ views "5 Flows / Privacy and operations" {
   }
 
   dynamic view flow-entity-privacy-export {
+    variant sequence
     title "Entity privacy export and download"
     order 2
     description """
@@ -120,6 +121,7 @@ views "5 Flows / Privacy and operations" {
   }
 
   dynamic view flow-audit-forwarding {
+    variant sequence
     title "Audit recording and forwarding"
     order 5
     description """
@@ -137,6 +139,7 @@ views "5 Flows / Privacy and operations" {
   }
 
   dynamic view flow-approval-archive {
+    variant sequence
     title "Approval Request archival"
     order 6
     description """
@@ -163,6 +166,7 @@ views "5 Flows / Privacy and operations" {
   }
 
   dynamic view flow-app-deletion {
+    variant sequence
     title "App deletion"
     order 7
     description """
@@ -186,6 +190,7 @@ views "5 Flows / Privacy and operations" {
   }
 
   dynamic view flow-metric-claim-retention {
+    variant sequence
     title "Metric Event claim retention backfill"
     order 8
     description """
@@ -205,6 +210,7 @@ views "5 Flows / Privacy and operations" {
   }
 
   dynamic view flow-app-audit-read {
+    variant sequence
     title "App audit log read"
     order 9
     description """
@@ -222,6 +228,7 @@ views "5 Flows / Privacy and operations" {
   }
 
   dynamic view flow-usage-exposure-status {
+    variant sequence
     title "Organization usage and Environment Exposure status"
     order 10
     description """

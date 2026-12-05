@@ -71,6 +71,7 @@ views "5 Flows / Configuration / Integrations" {
   }
 
   dynamic view flow-installation-reads {
+    variant sequence
     title "Integration installation access"
     order 3
     description """

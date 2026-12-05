@@ -32,6 +32,7 @@ views "5 Flows / Experiments" {
   }
 
   dynamic view flow-experiment-results {
+    variant sequence
     title "Experiment results and SRM alarms"
     order 2
     description """
@@ -56,6 +57,7 @@ views "5 Flows / Experiments" {
   }
 
   dynamic view flow-analysis-inputs {
+    variant sequence
     title "Analysis reads from Tinybird"
     order 3
     description """
@@ -77,6 +79,7 @@ views "5 Flows / Experiments" {
   }
 
   dynamic view flow-exposure-dedup-snapshot {
+    variant sequence
     title "Hourly Exposure dedup snapshot Copy"
     order 4
     description """
@@ -120,6 +123,7 @@ views "5 Flows / Experiments" {
   }
 
   dynamic view flow-app-attention {
+    variant sequence
     title "App attention rollup"
     order 6
     description """
