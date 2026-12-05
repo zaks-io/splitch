@@ -1,0 +1,46 @@
+// One scoped view per runnable unit. A scoped view becomes the element's default view, so
+// clicking a Worker anywhere drills down here.
+
+views "3 Components" {
+
+  view control-plane-api of splitch.control-plane-api {
+    title "Control Plane API"
+    include *
+  }
+
+  view evaluation-api of splitch.evaluation-api {
+    title "Evaluation Worker"
+    include *
+    autoLayout LeftRight
+  }
+
+  view event-ingest-api of splitch.event-ingest-api {
+    title "Event Ingest Worker"
+    include *
+  }
+
+  view analysis-api of splitch.analysis-api {
+    title "Analysis Worker"
+    include *
+  }
+
+  view auth-api of splitch.auth-api {
+    title "Auth API"
+    include *
+  }
+
+  view mcp-server of splitch.mcp-server {
+    title "MCP server"
+    include *
+  }
+
+  view control-panel of splitch.control-panel {
+    title "Control Panel"
+    include *
+  }
+
+  view marketing of splitch.marketing {
+    title "Marketing site"
+    include *
+  }
+}

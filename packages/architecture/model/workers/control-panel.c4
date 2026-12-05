@@ -1,0 +1,39 @@
+model {
+  extend splitch.control-panel {
+
+    public-door = entrypoint "Public fetch handler" {
+      description '''
+        The default export behind app.splitch.dev. Upgrades live-update WebSockets first, then
+        falls through to TanStack Start server rendering.
+      '''
+      metadata {
+        entrypoint "default"
+      }
+      link ../../../../apps/control-panel/src/server.ts "Entry"
+      link ../../../../apps/control-panel/src/lib/live-updates/live-update-upgrade.ts "Live-update upgrade"
+    }
+  }
+
+  splitch.control-panel -[reads]-> splitch.d1 "memberships and navigation" {
+    metadata {
+      binding "DB"
+    }
+  }
+  splitch.control-panel -[reads]-> splitch.kv.session-store "panel sessions" {
+    metadata {
+      binding "SESSION_STORE"
+    }
+  }
+  splitch.control-panel -[rpc]-> splitch.control-plane-api.panel-door "server functions, as signed delegations" {
+    metadata {
+      binding "CONTROL_PLANE_API"
+    }
+  }
+  splitch.control-panel -[rpc]-> splitch.control-plane-api.config-store-writer "live-update WebSocket per App and Environment" {
+    metadata {
+      binding "CONFIG_STORE_WRITER"
+    }
+  }
+  splitch.control-panel -[calls]-> splitch.auth-api "claim consent"
+  splitch.control-panel -[calls]-> workos "human sign-in"
+}

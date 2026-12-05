@@ -1,0 +1,169 @@
+// The splitch system and its containers: one Worker per trust boundary, the CLI, and the
+// platform stores. Each Worker's components, Durable Objects, and outgoing relationships live in
+// workers/<worker>.c4; store contents live in data/.
+
+model {
+
+  splitch = system "splitch" {
+    description '''
+      Feature flags and A/B experimentation on Cloudflare. Capability Workers serve the data plane
+      and the control plane; Tinybird holds the append-only analytics logs.
+    '''
+    link ../../../docs/architecture/system-architecture.md "System architecture"
+    link ../../../docs/spec/platform/storage-map.md "Storage map"
+    link ../../../docs/adr/0017-all-cloudflare-stack-workers-serving-and-control-tinybird-analytics.md "ADR-0017"
+
+    control-panel = webapp "Control Panel" {
+      description '''
+        Authenticated UI for people. Server functions read D1 for navigation, call the Control
+        Plane over a signed binding, and hold the live-update WebSocket per App and Environment.
+      '''
+      metadata {
+        script "splitch-control-panel"
+        hostname "app.splitch.dev"
+      }
+      link ../../../apps/control-panel/CONTEXT.md "Context"
+      link ../../../docs/adr/0020-tanstack-start-for-both-control-panel-and-marketing-shared-component-layer.md "ADR-0020"
+    }
+
+    marketing = webapp "Marketing site" {
+      description "Public product site and documentation, including llms.txt and the API catalog."
+      metadata {
+        script "splitch-marketing"
+        hostname "splitch.dev"
+      }
+      link ../../../apps/marketing/CONTEXT.md "Context"
+    }
+
+    control-plane-api = worker "Control Plane API" {
+      description '''
+        The management API: Organizations, Apps, Environments, Flags, Promotion, Experiments and
+        Runs, Event Definitions, Metrics, credentials, integrations, and privacy jobs. Writes D1 and
+        projects configuration to KV.
+      '''
+      metadata {
+        script "splitch-control-plane-api"
+        hostname "api.splitch.dev"
+        cron ["* * * * *", "0 8 * * *"]
+      }
+      link ../../../apps/control-plane-api/CONTEXT.md "Context"
+    }
+
+    evaluation-api = worker "Evaluation Worker" {
+      #hot-path
+      description '''
+        Data-plane resolution: evaluates Flags for SDKs with a Client Key or API Key, creates
+        Exposures on evaluate, mints and redeems Exposure Tickets, and owns the Assignment Store.
+      '''
+      metadata {
+        script "splitch-evaluation-api"
+        hostname "edge.splitch.dev"
+      }
+      link ../../../apps/evaluation-api/CONTEXT.md "Context"
+      link ../../../docs/adr/0036-evaluation-is-fail-loud-no-silent-fallback-openfeature-resolution-details.md "ADR-0036"
+    }
+
+    event-ingest-api = worker "Event Ingest Worker" {
+      #hot-path
+      description '''
+        Append-only intake. Validates Exposure, Evaluation usage, and Metric Event rows, admits them
+        per App, Environment, and stream, queues them, and delivers microbatches to Tinybird. Its
+        public hostname serves health only; intake arrives over the Evaluation binding.
+      '''
+      metadata {
+        script "splitch-event-ingest-api"
+        hostname "ingest.splitch.dev"
+      }
+      link ../../../apps/event-ingest-api/CONTEXT.md "Context"
+      link ../../../docs/adr/0043-event-ingest-will-use-durable-queue-backed-tinybird-microbatches.md "ADR-0043"
+    }
+
+    analysis-api = worker "Analysis Worker" {
+      description '''
+        The results read model. The only Worker that reads Tinybird for people and agents; it
+        injects App and Environment scope from the delegated identity. No public route.
+      '''
+      metadata {
+        script "splitch-analysis-api"
+        cron "0 * * * *"
+      }
+      link ../../../apps/analysis-api/CONTEXT.md "Context"
+    }
+
+    auth-api = worker "Auth API" {
+      description '''
+        Identity and tokens: OAuth metadata, device authorization, anonymous agent identity and
+        the claim ceremony, token issuance and revocation, and trusted IdPs.
+      '''
+      metadata {
+        script "splitch-auth-api"
+        hostname "auth.splitch.dev"
+      }
+      link ../../../apps/auth-api/CONTEXT.md "Context"
+      link ../../../docs/spec/control-plane/auth-doors.md "Auth doors"
+    }
+
+    mcp-server = worker "MCP server" {
+      description '''
+        Remote MCP for agents. Derives its tools from the route registry and reaches every owner
+        Worker through the Control Plane's MCP entrypoint.
+      '''
+      metadata {
+        script "splitch-mcp-server"
+        hostname "mcp.splitch.dev"
+      }
+      link ../../../apps/mcp-server/CONTEXT.md "Context"
+      link ../../../docs/adr/0065-mcp-reaches-every-owner-worker-through-the-control-plane.md "ADR-0065"
+    }
+
+    cli = tool "splitch CLI" {
+      technology "Node.js, @splitch/sdk/control-plane"
+      description '''
+        The command-line skin over the public control-plane client. Logs in with the device flow or
+        a Personal Access Token in SPLITCH_TOKEN.
+      '''
+      link ../../../apps/cli/CONTEXT.md "Context"
+      link ../../../docs/adr/0023-remote-mcp-and-cli-as-parity-skins-over-a-shared-typed-client.md "ADR-0023"
+    }
+
+    d1 = database "D1" {
+      technology "Cloudflare D1 (SQLite)"
+      description '''
+        Identity, operational state, and authoritative configuration. The schema is Drizzle in
+        packages/db; tables are generated into data/d1.gen.c4.
+      '''
+      metadata {
+        database "splitch-production-d1"
+      }
+      link ../../db/src/schema/index.ts "Drizzle schema"
+      link ../../../docs/adr/0018-identity-and-operational-state-in-d1-hot-validation-in-kv-audit-in-tinybird.md "ADR-0018"
+    }
+
+    kv = platformStore "Workers KV" {
+      technology "Workers KV"
+      description "Edge read caches projected from D1, plus session, assignment, and replay keys."
+      link ../../contracts/src/storage-keys-kv.ts "Key builders"
+      link ../../contracts/src/storage-schemas-kv.ts "Value schemas"
+    }
+
+    queues = platformStore "Queues" {
+      technology "Cloudflare Queues"
+      description "Telemetry delivery streams and privacy jobs, each with a dead-letter queue."
+    }
+
+    r2 = platformStore "R2" {
+      technology "Cloudflare R2"
+      description "Privacy export artifacts."
+    }
+
+    tinybird = database "Tinybird workspace" {
+      technology "Tinybird Cloud"
+      description '''
+        The append-only system of record for Exposures, Evaluation usage, Metric Events, Run
+        Snapshots, and the audit log, with the dedup and analysis pipes over them.
+      '''
+      link ../../../infra/tinybird "Tinybird project"
+      link ../../../docs/spec/pipeline/physical-datasources.md "Physical datasources"
+    }
+  }
+}

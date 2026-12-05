@@ -1,0 +1,16 @@
+model {
+  extend splitch.r2 {
+
+    privacy-exports = bucket "Privacy exports" {
+      #entity-data
+      description '''
+        Privacy export artifacts, one JSON object per attempt at
+        privacy-exports/{appId}/{requestId}/{attemptId}.json. Purged on schedule.
+      '''
+      metadata {
+        bucket "splitch-privacy-exports"
+      }
+      link ../../../../docs/spec/platform/privacy-data-lifecycle.md "Privacy data lifecycle"
+    }
+  }
+}

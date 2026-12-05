@@ -3,7 +3,9 @@
 Status: implemented Worker boundaries; Web Event intake remains planned.
 Vocabulary: domain terms follow [CONTEXT.md](../../CONTEXT.md). This page is the map for physical
 deploy units and import boundaries. The detailed build layout lives in
-[monorepo-and-toolchain.md](../spec/platform/monorepo-and-toolchain.md).
+[monorepo-and-toolchain.md](../spec/platform/monorepo-and-toolchain.md). The C4 model with every
+binding, store, flow, and journey, checked against the deploy config, lives in
+[packages/architecture](../../packages/architecture/README.md).
 
 ## Architecture rule
 

@@ -1,0 +1,41 @@
+// Data-plane flows: how a resolution and its telemetry move from the SDK to Tinybird.
+// Steps name the real route or binding; `<-` steps are responses.
+
+views "5 Flows / Data plane" {
+
+  dynamic view flow-server-evaluate {
+    title "Server evaluate to Tinybird"
+    description '''
+      A server SDK evaluates one Flag with an API Key while a Run is live. The Exposure and the
+      Evaluation usage row are sealed in Event Ingest before the holdover commits, then reach
+      Tinybird through the queues.
+    '''
+    link ../../../../../docs/architecture/system-architecture.md "Runtime flows"
+    link ../../../../../docs/spec/pipeline/exposure-event-contract.md "Exposure event contract"
+
+    customer.server.server-sdk -> splitch.evaluation-api.public-door "POST /api/sdk/evaluate"
+    splitch.evaluation-api.public-door -> splitch.evaluation-api.evaluate "routes sdk_evaluate"
+    splitch.evaluation-api.evaluate -> splitch.evaluation-api.credential-auth "authorize the API Key"
+    splitch.evaluation-api.credential-auth -> splitch.kv.credential-store "read the credential cache"
+    splitch.evaluation-api.evaluate -> splitch.evaluation-api.rate-limiter "charge the rate limit"
+    splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider "resolve configuration"
+    splitch.evaluation-api.provider -> splitch.kv.config-store "read Flag and Run configuration"
+    splitch.evaluation-api.evaluate -> splitch.evaluation-api.assignment "assign the Entity"
+    splitch.evaluation-api.assignment -> splitch.kv.assignments "read holdover"
+    splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "seal usage and Exposure"
+    splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door "POST /api/internal/evaluation-commits"
+    splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.evaluation-commit-outbox "look up the commit"
+    splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.ingest-admission-gate "charge usage and Exposure capacity"
+    splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.evaluation-commit-outbox "seal, then activate"
+    parallel {
+      splitch.event-ingest-api.evaluation-commit-outbox -> splitch.queues.raw-evaluations "Evaluation usage row"
+      splitch.event-ingest-api.evaluation-commit-outbox -> splitch.queues.raw-events "Exposure row"
+    }
+    splitch.evaluation-api.commit-sink <- splitch.event-ingest-api.evaluation-door "sealed"
+    splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "commit first-touch holdover"
+    splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "write the assignment"
+    customer.server.server-sdk <- splitch.evaluation-api.public-door "Resolution Details"
+    splitch.queues.raw-events -> splitch.event-ingest-api.queue-consumers "batch of up to 100"
+    splitch.event-ingest-api.queue-consumers -> splitch.tinybird "gzip NDJSON microbatch into raw_events"
+  }
+}

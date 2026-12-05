@@ -1,0 +1,182 @@
+model {
+  extend splitch.event-ingest-api {
+
+    public-door = entrypoint "Public fetch handler" {
+      description "The default export behind ingest.splitch.dev. Serves health only; every other path returns 404."
+      metadata {
+        entrypoint "default"
+      }
+      link ../../../../apps/event-ingest-api/src/index.ts "Entry"
+    }
+
+    evaluation-door = entrypoint "EvaluationEntrypoint" {
+      description '''
+        Binding door for the Evaluation Worker: `track` and `activate`, plus the internal Exposure,
+        Evaluation usage, and evaluation commit sinks.
+      '''
+      metadata {
+        entrypoint "EvaluationEntrypoint"
+      }
+      link ../../../../apps/event-ingest-api/src/index.ts "Entry"
+    }
+
+    control-plane-door = entrypoint "ControlPlaneEntrypoint" {
+      description "Binding door for the Control Plane: Entity Metric Event privacy, App identity reset, and claim retention."
+      metadata {
+        entrypoint "ControlPlaneEntrypoint"
+        methods ["purgeAppIdentityDelivery", "completeAppIdentityReset", "adoptMetricEventClaimRetention"]
+      }
+      link ../../../../apps/event-ingest-api/src/index.ts "Entry"
+    }
+
+    queue-consumers = component "Queue consumers" {
+      description '''
+        Consumes the raw events, raw evaluations, Metric Event, and reconciliation queues and
+        delivers gzip-compressed NDJSON microbatches to Tinybird.
+      '''
+      link ../../../../apps/event-ingest-api/src/raw-event-queue.ts "Raw events and evaluations"
+      link ../../../../apps/event-ingest-api/src/metric-event-queue.ts "Metric Events"
+      link ../../../../apps/event-ingest-api/src/metric-event-reconciliation.ts "Reconciliation"
+    }
+
+    evaluation-usage-replay-window = durableObject "Evaluation usage replay window" {
+      description "Deduplicates Evaluation usage rows within a replay window before queueing."
+      metadata {
+        class "EvaluationUsageReplayWindowDurableObject"
+        binding "EVALUATION_USAGE_REPLAY_WINDOW"
+      }
+      link ../../../../apps/event-ingest-api/src/evaluation-usage-replay-window.ts "Source"
+    }
+
+    evaluation-commit-outbox = durableObject "Evaluation commit outbox" {
+      description "Durably accepts sealed evaluation commits and enqueues their usage and Exposure rows."
+      metadata {
+        class "EvaluationCommitOutboxDurableObject"
+        binding "EVALUATION_COMMIT_OUTBOX"
+      }
+      link ../../../../apps/event-ingest-api/src/evaluation-commit-outbox.ts "Source"
+    }
+
+    metric-event-outbox = durableObject "Metric Event outbox" {
+      description "Sharded acceptance and outbox for Metric Events before queue delivery."
+      metadata {
+        class "MetricEventOutboxDurableObject"
+        binding "METRIC_EVENT_OUTBOX"
+      }
+      link ../../../../apps/event-ingest-api/src/metric-event-outbox.ts "Source"
+    }
+
+    metric-event-claim-retention-backfill = durableObject "Metric Event claim retention backfill" {
+      description "Backfills claim retention state from Tinybird for Metric Event dedup."
+      metadata {
+        class "MetricEventClaimRetentionBackfillDurableObject"
+        binding "METRIC_EVENT_CLAIM_RETENTION_BACKFILL"
+      }
+      link ../../../../apps/event-ingest-api/src/metric-event-claim-retention-backfill.ts "Source"
+    }
+
+    metric-event-rate-limit = durableObject "Metric Event rate limit" {
+      description "Per-scope Metric Event rate limiting."
+      metadata {
+        class "MetricEventRateLimitDurableObject"
+        binding "METRIC_EVENT_RATE_LIMIT"
+      }
+      link ../../../../apps/event-ingest-api/src/metric-event-rate-limit.ts "Source"
+    }
+
+    ingest-admission-gate = durableObject "Ingest admission gate" {
+      description "One per App, Environment, and ingest stream. Atomically charges row and byte capacity, in SQLite."
+      metadata {
+        class "IngestAdmissionGateDurableObject"
+        binding "INGEST_ADMISSION_GATE"
+      }
+      link ../../../../apps/event-ingest-api/src/ingest-admission-gate.ts "Source"
+    }
+
+    entity-metric-privacy = durableObject "Entity Metric privacy" {
+      #entity-data
+      description "Exports, suppresses, and deletes one Entity's Metric Events and evaluation commits."
+      metadata {
+        class "EntityMetricPrivacyDurableObject"
+        binding "ENTITY_METRIC_PRIVACY"
+      }
+      link ../../../../apps/event-ingest-api/src/entity-metric-privacy-store.ts "Source"
+    }
+  }
+
+  splitch.event-ingest-api -[reads]-> splitch.kv.credential-store "credential cache" {
+    metadata {
+      binding "CREDENTIAL_STORE"
+    }
+  }
+  splitch.event-ingest-api -> splitch.kv.config-store "Event Definitions, Activation bindings, Metric Event salts" {
+    metadata {
+      binding "CONFIG_STORE"
+    }
+  }
+  splitch.event-ingest-api -[reads]-> splitch.kv.assignments "assignments for Activation" {
+    metadata {
+      binding "ASSIGNMENTS_KV"
+    }
+  }
+  splitch.event-ingest-api -[rpc]-> splitch.control-plane-api.config-store-writer "App identity" {
+    metadata {
+      binding "CONFIG_STORE_WRITER"
+    }
+  }
+  splitch.event-ingest-api -[rpc]-> splitch.evaluation-api.assignment-store-writer "Entity assignment export" {
+    metadata {
+      binding "ASSIGNMENT_STORE_WRITER"
+    }
+  }
+  splitch.event-ingest-api -[enqueues]-> splitch.queues.raw-events "Exposure rows" {
+    metadata {
+      binding "RAW_EVENTS_QUEUE"
+    }
+  }
+  splitch.event-ingest-api -[enqueues]-> splitch.queues.raw-events-dlq "poisoned rows" {
+    metadata {
+      binding "RAW_EVENTS_DLQ"
+    }
+  }
+  splitch.event-ingest-api -[enqueues]-> splitch.queues.raw-evaluations "Evaluation usage rows" {
+    metadata {
+      binding "RAW_EVALUATIONS_QUEUE"
+    }
+  }
+  splitch.event-ingest-api -[enqueues]-> splitch.queues.raw-evaluations-dlq "poisoned rows" {
+    metadata {
+      binding "RAW_EVALUATIONS_DLQ"
+    }
+  }
+  splitch.event-ingest-api -[enqueues]-> splitch.queues.metric-events "Metric Event rows" {
+    metadata {
+      binding "METRIC_EVENTS_QUEUE"
+    }
+  }
+  splitch.event-ingest-api -[enqueues]-> splitch.queues.metric-events-dlq "poisoned rows" {
+    metadata {
+      binding "METRIC_EVENTS_DLQ"
+    }
+  }
+  splitch.event-ingest-api -[enqueues]-> splitch.queues.metric-events-reconciliation "unknown delivery outcomes" {
+    metadata {
+      binding "METRIC_EVENTS_RECONCILIATION_QUEUE"
+    }
+  }
+  splitch.event-ingest-api -[enqueues]-> splitch.queues.metric-events-reconciliation-dlq "unreconcilable rows" {
+    metadata {
+      binding "METRIC_EVENTS_RECONCILIATION_DLQ"
+    }
+  }
+  splitch.queues.raw-events -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100"
+  splitch.queues.raw-evaluations -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100"
+  splitch.queues.metric-events -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100"
+  splitch.queues.metric-events-reconciliation -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 10"
+  splitch.queues.raw-events -> splitch.queues.raw-events-dlq "after 7 retries"
+  splitch.queues.raw-evaluations -> splitch.queues.raw-evaluations-dlq "after 7 retries"
+  splitch.queues.metric-events -> splitch.queues.metric-events-dlq "after 7 retries"
+  splitch.queues.metric-events-reconciliation -> splitch.queues.metric-events-reconciliation-dlq "after 7 retries"
+  splitch.event-ingest-api.queue-consumers -[writes]-> splitch.tinybird "NDJSON microbatches"
+  splitch.event-ingest-api.queue-consumers -[reads]-> splitch.tinybird "reconciliation pipes and copy jobs"
+}

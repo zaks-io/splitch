@@ -1,0 +1,34 @@
+model {
+  extend splitch.mcp-server {
+
+    public-door = entrypoint "Public fetch handler" {
+      description "The default export behind mcp.splitch.dev: the MCP transport, protected-resource metadata, and health."
+      metadata {
+        entrypoint "default"
+      }
+      link ../../../../apps/mcp-server/src/index.ts "Entry"
+      link ../../../../apps/mcp-server/src/mcp-handler.ts "Handler"
+    }
+
+    sessions = durableObject "MCP sessions" {
+      description "Per-session MCP state, including the active App and Environment context."
+      metadata {
+        class "McpSessionDurableObject"
+        binding "MCP_SESSIONS"
+      }
+      link ../../../../apps/mcp-server/src/mcp-session-do.ts "Source"
+    }
+  }
+
+  splitch.mcp-server -[reads]-> splitch.kv.session-store "token revocations, Personal Access Tokens" {
+    metadata {
+      binding "SESSION_STORE"
+    }
+  }
+  splitch.mcp-server -[rpc]-> splitch.control-plane-api.mcp-door "every tool call, as an operation-bound delegation" {
+    metadata {
+      binding "CONTROL_PLANE_API"
+    }
+  }
+  splitch.mcp-server -[calls]-> workos "fetches AuthKit JWKS"
+}

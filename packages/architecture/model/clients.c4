@@ -1,0 +1,28 @@
+// How people, the CLI, and customer-side splitch code reach splitch.
+
+model {
+
+  human -> splitch.control-panel "manages Apps, Flags, Experiments, and reviews"
+  human -> splitch.cli "scripts the control plane"
+  agent -> splitch.mcp-server "calls MCP tools"
+  agent -> splitch.cli "runs commands headlessly"
+  agent -> splitch.marketing "reads llms.txt and the docs"
+  agent -> splitch.auth-api "creates an anonymous identity, starts device login"
+  developer -> splitch.marketing "reads the quickstart and SDK docs"
+  developer -> splitch.cli "creates Flags and credentials"
+  developer -> customer "integrates splitch"
+  end-user -> customer.browser "uses the product"
+  end-user -> customer.server "uses the product"
+
+  splitch.cli -[calls]-> splitch.control-plane-api.public-door "control-plane API with a bearer token"
+  splitch.cli -[calls]-> splitch.auth-api.public-door "device login, token refresh"
+
+  customer.server.server-sdk -[calls]-> splitch.evaluation-api.public-door "evaluate, evaluate-all, track, activate"
+  customer.browser.browser-sdk -[calls]-> splitch.evaluation-api.public-door "evaluate-all, Exposure Ticket redemption"
+  customer.convex.convex-component -[calls]-> splitch.control-plane-api.public-door "pulls the configuration snapshot"
+  customer.convex.convex-component -[calls]-> splitch.evaluation-api.public-door "delivers Exposures"
+  customer.cloudflare -[calls]-> splitch.evaluation-api.public-door "delivers Exposures"
+
+  splitch -> sentry "errors and traces"
+  splitch -> axiom "traces and logs"
+}

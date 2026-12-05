@@ -1,0 +1,177 @@
+model {
+  extend splitch.control-plane-api {
+
+    public-door = entrypoint "Public fetch handler" {
+      description '''
+        The default export behind api.splitch.dev: the bearer-token control-plane API, the OpenAPI
+        document, and the integration snapshot and installation routes.
+      '''
+      metadata {
+        entrypoint "default"
+      }
+      link ../../../../apps/control-plane-api/src/index.ts "Entry"
+    }
+
+    mcp-door = entrypoint "McpEntrypoint" {
+      description "Binding door for the MCP server. Verifies operation-bound MCP delegations, then runs the same handlers as the public API."
+      metadata {
+        entrypoint "McpEntrypoint"
+      }
+      link ../../../../apps/control-plane-api/src/index.ts "Entry"
+    }
+
+    panel-door = entrypoint "SignedControlPanelEntrypoint" {
+      description "Binding door for the Control Panel. Verifies signed least-privilege panel delegations."
+      metadata {
+        entrypoint "SignedControlPanelEntrypoint"
+      }
+      link ../../../../apps/control-plane-api/src/index.ts "Entry"
+    }
+
+    evaluation-door = entrypoint "EvaluationEntrypoint" {
+      description '''
+        Binding door for the Evaluation Worker: API-Key routes it surfaces, integration Exposure
+        verification config, and compromised App identity reset.
+      '''
+      metadata {
+        entrypoint "EvaluationEntrypoint"
+        methods [
+          "loadConvexExposureVerificationConfigs",
+          "loadConvexExposureVerificationConfig",
+          "loadCloudflareExposureVerificationConfigs",
+          "loadCloudflareExposureVerificationConfig",
+          "resetCompromisedAppIdentity"
+        ]
+      }
+      link ../../../../apps/control-plane-api/src/index.ts "Entry"
+    }
+
+    scheduled-jobs = component "Scheduled jobs" {
+      description '''
+        Minute cron: privacy reconciliation, temporary Environment teardown, audit forwarding,
+        integration delivery sweep, Sentry webhooks. 08:00 UTC cron: Convex reprobes, demo reaper,
+        approval archive, and retention passes.
+      '''
+      metadata {
+        cron ["* * * * *", "0 8 * * *"]
+      }
+      link ../../../../apps/control-plane-api/src/scheduled.ts "Source"
+    }
+
+    privacy-jobs-consumer = component "Privacy job consumer" {
+      #entity-data
+      description "Runs one privacy request per message, fanning out to each owner Worker and writing export artifacts."
+      link ../../../../apps/control-plane-api/src/entity-privacy-jobs.ts "Source"
+    }
+
+    actor-rate-limiter = rateLimiter "Actor rate limiter" {
+      description "Bound in production only."
+      metadata {
+        binding "CONTROL_PLANE_ACTOR_RATE_LIMITER"
+      }
+    }
+
+    config-store-writer = durableObject "Config Store writer" {
+      description '''
+        One per App and Environment. Serializes configuration writes, projects them to KV, and
+        fans out live-update nudges over hibernating WebSockets.
+      '''
+      metadata {
+        class "ConfigStoreDurableObject"
+        binding "CONFIG_STORE_WRITER"
+      }
+      link ../../../../apps/control-plane-api/src/config-store-do.ts "Source"
+      link ../../../../docs/adr/0019-control-plane-live-updates-over-hibernating-websocket-delta-nudge-tanstack-query-store.md "ADR-0019"
+    }
+
+    integration-delivery = durableObject "Integration delivery coordinator" {
+      description "One per Environment. Delivers Convex nudges and Cloudflare pushes from D1 outbox rows on alarms."
+      metadata {
+        class "IntegrationDeliveryDurableObject"
+        binding "INTEGRATION_DELIVERY"
+      }
+      link ../../../../apps/control-plane-api/src/integration-delivery-do.ts "Source"
+      link ../../../../docs/adr/0061-integration-delivery-runs-on-a-per-environment-coordinator.md "ADR-0061"
+    }
+
+    credential-cache-writer = durableObject "Credential cache writer" {
+      description "Serializes writes of Client Key and API Key validity into the credential cache."
+      metadata {
+        class "CredentialCacheWriterDurableObject"
+        binding "CREDENTIAL_CACHE_WRITER"
+      }
+      link ../../../../apps/control-plane-api/src/credential-cache-writer-do.ts "Source"
+    }
+
+    panel-delegation-replay = durableObject "Panel delegation replay guard" {
+      description "Single-use nonces for signed panel delegations, in SQLite."
+      metadata {
+        class "PanelDelegationReplayDurableObject"
+        binding "PANEL_DELEGATION_REPLAY"
+      }
+      link ../../../../apps/control-plane-api/src/panel-delegation-replay-do.ts "Source"
+    }
+
+    mcp-delegation-replay = durableObject "MCP delegation replay guard" {
+      description "Single-use claim ids for MCP delegations, in SQLite."
+      metadata {
+        class "McpDelegationReplayDurableObject"
+        binding "MCP_DELEGATION_REPLAY"
+      }
+      link ../../../../packages/worker-runtime/src/mcp-delegation-replay.ts "Source"
+    }
+  }
+
+  splitch.control-plane-api -[writes]-> splitch.d1 "authoritative state" {
+    metadata {
+      binding "DB"
+    }
+  }
+  splitch.control-plane-api -[reads]-> splitch.kv.session-store "session validity and revocations" {
+    metadata {
+      binding "SESSION_STORE"
+    }
+  }
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.kv.config-store "projects configuration" {
+    metadata {
+      binding "CONFIG_STORE"
+    }
+  }
+  splitch.control-plane-api.credential-cache-writer -[writes]-> splitch.kv.credential-store "credential validity" {
+    metadata {
+      binding "CREDENTIAL_STORE"
+    }
+  }
+  splitch.control-plane-api -[enqueues]-> splitch.queues.privacy-jobs "privacy request ids" {
+    metadata {
+      binding "PRIVACY_JOBS_QUEUE"
+    }
+  }
+  splitch.queues.privacy-jobs -[delivers]-> splitch.control-plane-api.privacy-jobs-consumer "one request per batch"
+  splitch.queues.privacy-jobs -> splitch.queues.privacy-jobs-dlq "after 7 retries"
+  splitch.control-plane-api.privacy-jobs-consumer -[writes]-> splitch.r2.privacy-exports "export artifacts" {
+    metadata {
+      binding "PRIVACY_EXPORTS"
+    }
+  }
+  splitch.control-plane-api -[rpc]-> splitch.analysis-api.control-plane-door "results, usage, audit, privacy, purge" {
+    metadata {
+      binding "ANALYSIS_API"
+    }
+  }
+  splitch.control-plane-api -[rpc]-> splitch.evaluation-api.control-plane-door "test evaluation, privacy, identity reset" {
+    metadata {
+      binding "EVALUATION_API"
+    }
+  }
+  splitch.control-plane-api -[rpc]-> splitch.event-ingest-api.control-plane-door "privacy, identity reset, claim retention" {
+    metadata {
+      binding "EVENT_INGEST_API"
+    }
+  }
+  splitch.control-plane-api -[writes]-> splitch.tinybird "Run Snapshots, audit events, approval archive"
+  splitch.control-plane-api.integration-delivery -[pushes]-> customer.convex.convex-component "signed configuration nudge"
+  splitch.control-plane-api.integration-delivery -[pushes]-> customer.cloudflare "signed configuration push"
+  splitch.control-plane-api.scheduled-jobs -[pushes]-> sentry "flag change webhooks"
+  splitch.control-plane-api -[calls]-> splitch.auth-api "fetches JWKS"
+}

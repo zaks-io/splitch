@@ -111,6 +111,17 @@ jobs:
             pnpm verify:ci --output-logs=new-only
           fi
 
+      # Verify builds the LikeC4 architecture site whenever the model or a Worker it is
+      # checked against changes. Unzip it and serve the folder with any static server.
+      - name: Upload architecture site
+        if: hashFiles('packages/architecture/dist/index.html') != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: architecture-site
+          path: packages/architecture/dist
+          if-no-files-found: error
+          retention-days: 14
+
       # The validators live inside Verify rather than as sibling jobs: most
       # pushes skip both, and a skipped step costs nothing while a sibling job
       # bills its whole runner spin-up (checkout, pnpm, planner) just to skip.

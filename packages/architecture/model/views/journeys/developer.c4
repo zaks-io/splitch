@@ -1,0 +1,28 @@
+// Developer journeys: integrating splitch into the customer's product.
+
+views "6 Journeys / Developer" {
+
+  dynamic view journey-first-evaluation {
+    title "Evaluate a first Flag from a server"
+    description '''
+      The quickstart path after a Flag exists in the dev Environment: get the API Key, install the
+      SDK, and evaluate. See [[view:flow-server-evaluate]] for what happens inside splitch.
+    '''
+    link ../../../../../docs/spec/quickstart.md "Quickstart"
+    link ../../../../sdk/README.md "SDK README"
+
+    developer -> splitch.marketing "reads the quickstart"
+    developer -> splitch.cli "splitch api-keys create"
+    splitch.cli -> splitch.control-plane-api.public-door "api_keys_create"
+    splitch.control-plane-api.public-door -> splitch.d1 "stores the key hash"
+    splitch.control-plane-api.public-door -> splitch.control-plane-api.credential-cache-writer "caches validity"
+    splitch.control-plane-api.credential-cache-writer -> splitch.kv.credential-store "writes the cache entry"
+    developer <- splitch.cli "API Key, shown once"
+    developer -> customer.server.server-sdk "installs @splitch/sdk with the API Key"
+    end-user -> customer.server.server-sdk "a request reaches code that calls evaluate(flagKey, context)"
+    customer.server.server-sdk -> splitch.evaluation-api.public-door "POST /api/sdk/evaluate" {
+      navigateTo flow-server-evaluate
+    }
+    customer.server.server-sdk <- splitch.evaluation-api.public-door "Resolution Details"
+  }
+}

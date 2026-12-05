@@ -1,0 +1,45 @@
+model {
+  extend splitch.auth-api {
+
+    public-door = entrypoint "Public fetch handler" {
+      description '''
+        The default export behind auth.splitch.dev: OAuth and protected-resource metadata, JWKS,
+        auth.md, device authorization, token, revocation, anonymous identity, claim, and trusted
+        IdP routes.
+      '''
+      metadata {
+        entrypoint "default"
+      }
+      link ../../../../apps/auth-api/src/index.ts "Entry"
+      link ../../../../apps/auth-api/src/app.ts "Routes"
+      link ../../../../apps/auth-api/src/oauth-routes.ts "OAuth routes"
+    }
+
+    abuse-rate-limit = durableObject "Auth abuse rate limit" {
+      description "Sliding windows for device authorization and anonymous identity creation, in SQLite."
+      metadata {
+        class "AuthAbuseRateLimitDurableObject"
+        binding "AUTH_ABUSE_RATE_LIMIT"
+      }
+      link ../../../../apps/auth-api/src/auth-abuse-rate-limit-do.ts "Source"
+    }
+  }
+
+  splitch.auth-api -[writes]-> splitch.d1 "Organizations, Users, claims, device refresh sessions, trusted IdPs" {
+    metadata {
+      binding "DB"
+    }
+  }
+  splitch.auth-api -[writes]-> splitch.kv.session-store "sessions, revocations, security-event receipts" {
+    metadata {
+      binding "SESSION_STORE"
+    }
+  }
+  splitch.auth-api -[writes]-> splitch.kv.jti-cache "assertion ids" {
+    metadata {
+      binding "JTI_CACHE"
+    }
+  }
+  splitch.auth-api -[calls]-> workos "device authorization and authentication"
+  splitch.auth-api -[calls]-> turnstile "verifies the anonymous identity challenge"
+}

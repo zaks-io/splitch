@@ -1,0 +1,20 @@
+model {
+  extend splitch.marketing {
+
+    public-door = entrypoint "Public fetch handler" {
+      description "The default export behind splitch.dev: static assets first, then TanStack Start rendering."
+      metadata {
+        entrypoint "default"
+      }
+      link ../../../../apps/marketing/src/server.ts "Entry"
+    }
+
+    assets = staticAssets "Static assets" {
+      metadata {
+        binding "ASSETS"
+      }
+    }
+  }
+
+  splitch.marketing.public-door -> splitch.marketing.assets "serves"
+}

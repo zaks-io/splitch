@@ -1,0 +1,51 @@
+model {
+  extend splitch.analysis-api {
+
+    public-door = entrypoint "Public fetch handler" {
+      description "The default export. It has no public route and rejects every request."
+      metadata {
+        entrypoint "default"
+      }
+      link ../../../../apps/analysis-api/src/index.ts "Entry"
+    }
+
+    control-plane-door = entrypoint "ControlPlaneEntrypoint" {
+      description '''
+        Binding door for the Control Plane: Experiment results, organization usage, Environment
+        Exposure status, the App audit log, Entity analysis privacy, and App identity purge.
+      '''
+      metadata {
+        entrypoint "ControlPlaneEntrypoint"
+        methods ["purgeAppIdentityAnalytics"]
+      }
+      link ../../../../apps/analysis-api/src/index.ts "Entry"
+      link ../../../../apps/analysis-api/src/app.ts "Routes"
+    }
+
+    dedup-snapshot = component "Hourly dedup snapshot" {
+      description "Runs the cp_deduped_exposures copy pipe in replace mode with a watermark from the scheduled time."
+      metadata {
+        cron "0 * * * *"
+      }
+      link ../../../../apps/analysis-api/src/scheduled.ts "Source"
+      link ../../../../docs/adr/0024-physical-exposure-dedup-engine-lambda-snapshot-plus-realtime.md "ADR-0024"
+    }
+
+    mcp-delegation-replay = durableObject "MCP delegation replay guard" {
+      #retained
+      description '''
+        Still bound and exported only because removing a Durable Object class needs its own
+        migration. MCP reaches this Worker through the Control Plane, so nothing claims ids here.
+      '''
+      metadata {
+        class "McpDelegationReplayDurableObject"
+        binding "MCP_DELEGATION_REPLAY"
+      }
+      link ../../../../packages/worker-runtime/src/mcp-delegation-replay.ts "Source"
+    }
+  }
+
+  splitch.analysis-api.control-plane-door -[reads]-> splitch.tinybird "analysis pipes, scoped to the delegated App and Environment"
+  splitch.analysis-api.control-plane-door -[writes]-> splitch.tinybird "Entity and App identity deletes"
+  splitch.analysis-api.dedup-snapshot -[writes]-> splitch.tinybird "replace-mode copy job"
+}

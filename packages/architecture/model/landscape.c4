@@ -1,0 +1,126 @@
+// System context: who uses splitch, what splitch depends on, and the customer-owned software
+// that runs splitch client code. Containers of splitch itself live in splitch.c4.
+
+model {
+
+  human = person "Organization member" {
+    description '''
+      A person in an Organization who manages Apps, Environments, Flags, and Experiments through
+      the Control Panel or the CLI, and reviews Approval Requests.
+    '''
+  }
+
+  agent = agent "Coding agent" {
+    description '''
+      An AI agent acting for a User. It reaches splitch through the remote MCP server or the CLI,
+      with the same authority as a person (agent parity).
+    '''
+  }
+
+  developer = person "Developer" {
+    description '''
+      A person wiring the splitch SDK, Convex Component, or Cloudflare integration into the
+      customer's product.
+    '''
+  }
+
+  end-user = person "End user" {
+    description '''
+      Someone using the customer's product. Their Targeting Key identifies the Entity that is
+      evaluated, assigned, and exposed. splitch never stores the raw Targeting Key.
+    '''
+  }
+
+  customer = system "Customer product" {
+    #customer-owned
+    description '''
+      Software the customer owns and deploys. It runs splitch client code to evaluate Flags,
+      report Exposures, and send Metric Events.
+    '''
+
+    server = component "Customer server" {
+      #customer-owned
+      description "Server-side code that holds an API Key."
+
+      server-sdk = library "Server SDK" {
+        technology "@splitch/sdk"
+        description "Evaluate, peek, verify, evaluate-all, track, and activate over HTTPS."
+        link ../../sdk/README.md "SDK README"
+      }
+    }
+
+    browser = component "Customer web client" {
+      #customer-owned
+      description '''
+        Browser code that holds a Client Key, optionally hydrated from server-rendered Precomputed
+        Evaluations.
+      '''
+
+      browser-sdk = library "Browser SDK and React bindings" {
+        technology "@splitch/sdk/browser, @splitch/sdk/react"
+        description "Holds Precomputed Evaluations and redeems Exposure Tickets on first local read."
+        link ../../../docs/spec/sdk/browser-client.md "Browser client spec"
+      }
+    }
+
+    convex = component "Customer Convex deployment" {
+      #customer-owned
+      technology "Convex"
+      description "The customer's Convex deployment."
+
+      convex-component = component "splitch Convex Component" {
+        technology "@splitch/convex"
+        description '''
+          Evaluates locally from a pulled configuration snapshot, keeps holdover assignments, and
+          delivers Exposures and Metric Events transactionally.
+        '''
+        link ../../convex/src/component/schema.ts "Component schema"
+        link ../../../docs/adr/0049-convex-local-evaluation-uses-nudge-pull-sync-and-transactional-exposure-delivery.md "ADR-0049"
+      }
+    }
+
+    cloudflare = component "Customer Cloudflare Worker" {
+      #customer-owned
+      technology "Cloudflare Workers, @splitch/cloudflare"
+      description '''
+        The customer-owned durable integration Worker. It receives signed configuration pushes,
+        evaluates locally, and delivers Exposures back to splitch.
+      '''
+      link ../../cloudflare/src/worker.ts "Worker source"
+      link ../../../docs/adr/0050-cloudflare-workers-use-a-customer-owned-durable-integration-worker.md "ADR-0050"
+
+      splitch-state = durableObject "SplitchState" {
+        description "Holds the configuration snapshot, assignments, claims, and the Exposure outbox in SQLite."
+        metadata {
+          class "SplitchState"
+          binding "SPLITCH_STATE"
+        }
+        link ../../cloudflare/src/state-schema.ts "SQLite schema"
+      }
+    }
+  }
+
+  workos = externalService "WorkOS AuthKit" {
+    technology "OAuth, device authorization"
+    description "Human sign-in for the Control Panel and the device flow behind CLI and agent login."
+    link https://workos.com/docs/authkit "AuthKit docs"
+  }
+
+  turnstile = externalService "Cloudflare Turnstile" {
+    technology "HTTPS"
+    description "Bot check on anonymous agent identity creation."
+  }
+
+  sentry = externalService "Sentry" {
+    technology "HTTPS"
+    description '''
+      Error and trace telemetry for every Worker, and the destination of the Sentry integration's
+      flag change webhooks.
+    '''
+  }
+
+  axiom = externalService "Axiom" {
+    technology "Workers observability destination"
+    description "Receives Worker traces and logs through Cloudflare observability destinations."
+  }
+}
