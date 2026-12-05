@@ -1,0 +1,36 @@
+// Context and container views. Folder names carry a number because LikeC4 sorts folders
+// alphabetically and this order is the reading order.
+
+views {
+
+  view index {
+    title "1 Context / System context"
+    description "Who uses splitch, the customer-owned software that runs splitch code, and the services splitch depends on."
+    include *
+    exclude axiom, sentry
+  }
+
+  view containers of splitch {
+    title "2 Containers / Workers"
+    description """
+      Who calls which Worker. Each Worker is a trust boundary; arrows through bindings carry the
+      binding name in their metadata. Stores are drawn separately in [[view:stores]].
+    """
+    include *
+    include human, agent, developer
+    include customer.server, customer.browser, customer.convex, customer.cloudflare
+    include workos, turnstile
+    exclude splitch.d1, splitch.kv, splitch.queues, splitch.r2, splitch.tinybird, sentry, axiom
+  }
+
+  view stores of splitch {
+    title "2 Containers / Stores by Worker"
+    description "Which Worker reads or writes which KV namespace, queue, bucket, and database."
+    include splitch.kv.*, splitch.queues.*, splitch.r2.*, splitch.d1, splitch.tinybird
+    include splitch.control-plane-api, splitch.evaluation-api, splitch.event-ingest-api
+    include splitch.analysis-api, splitch.auth-api, splitch.mcp-server, splitch.control-panel
+    exclude * -> * where kind is rpc or kind is calls or kind is pushes
+    exclude splitch.queues.* -> splitch.queues.*
+    autoLayout LeftRight 120 40
+  }
+}

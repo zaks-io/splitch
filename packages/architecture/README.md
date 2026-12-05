@@ -1,0 +1,88 @@
+# @splitch/architecture
+
+The splitch architecture as a [LikeC4](https://likec4.dev) model: who uses splitch, the Workers and
+their components, every store and its schema, how data flows between them, and the user journeys
+on top. Tests keep it true to the deploy config and the code
+([ADR-0066](../../docs/adr/0066-the-architecture-model-is-likec4-checked-against-deploy-config.md)).
+Terms follow [CONTEXT.md](../../CONTEXT.md).
+
+## View it
+
+```sh
+pnpm --filter @splitch/architecture dev   # live preview with hot reload
+pnpm --filter @splitch/architecture build # static site in dist/, served from any path
+```
+
+CI uploads the static site as the `architecture-site` artifact on runs that build it. Unzip it and
+serve the folder with any static server; browsers will not run it from `file://`. Diagrams and
+descriptions work anywhere, but relative source links point into a checkout: open them from the
+LikeC4 VS Code extension, or read the linked path in the repository.
+
+The Deployment views show each Wrangler target, its Cloudflare runtime and stores, and the customer
+and external services it connects to. Worker instances inherit their logical bindings.
+
+The `dev` script removes AI provider keys from the LikeC4 server's environment. With a key present,
+LikeC4 installs an AI SDK into this package and enables a chat that spends tokens. If a layout looks
+stale after an edit, restart the server.
+
+## Layout
+
+| Path                        | Holds                                                                      |
+| --------------------------- | -------------------------------------------------------------------------- |
+| `model/specification.c4`    | Element, deployment node, and relationship kinds, plus tags.               |
+| `model/landscape.c4`        | People, customer-owned software, and external services.                    |
+| `model/splitch.c4`          | The `splitch` system and its containers: Workers, the CLI, and stores.     |
+| `model/clients.c4`          | How people, the CLI, and customer software reach splitch.                  |
+| `model/workers/<worker>.c4` | One Worker's entrypoints, components, Durable Objects, and bindings.       |
+| `model/data/`               | Store contents. `*.gen.c4` files are generated; the rest are hand-written. |
+| `model/deployment/`         | Worker, store, customer, and managed service instances by Wrangler target. |
+| `model/views/flows/`        | Data flows: how a request or a row moves through Workers and stores.       |
+| `model/views/journeys/`     | User journeys by persona, from the person to the first splitch door.       |
+| `model/views/deployment.c4` | Local, shared preview, and production deployment diagrams.                 |
+| `model/views/`              | Views only, foldered by number in reading order.                           |
+| `src/generators/`           | Generators for `*.gen.c4` files.                                           |
+| `src/conformance/`          | The check against wrangler config and Worker entrypoints.                  |
+
+`model/workers/evaluation-api.c4` is the worked example: copy its shape for a new Worker.
+
+## Conventions
+
+- Model and views live in separate files. Elements are added to a container from another file with
+  `extend`, which needs full names such as `splitch.kv.config-store`.
+- A binding is drawn once, with its name in metadata: `metadata { binding "CONFIG_STORE" }`. A
+  Worker's own Durable Objects, rate limiters, and static assets are elements that carry the
+  binding. Everything else it binds (KV, D1, R2, queues, another Worker's Durable Object or
+  entrypoint) is a relationship from the component that uses it.
+- Durable Objects carry `class`; entrypoints carry `entrypoint` (`default` for the fetch handler)
+  and `methods`; containers carry `script`, `hostname`, and `cron`; queues carry their production
+  `queue` name.
+- Links are relative to the file they are written in and must resolve to a file in the repo.
+- View folders come from the title (`"2 Containers / Workers"`) or a `views "5 Flows / Data plane"`
+  block. LikeC4 sorts folders alphabetically, so the number sets the reading order; `order` sets it
+  inside a folder.
+- A flow shows what happens inside splitch; a journey shows what a person or agent does and stops at
+  the first splitch door. Use `alt`, `opt`, `loop`, and `try` only where the code branches, polls,
+  or retries, and `notes` for a sentence of context on a step.
+- Markdown blocks use `"""`. `likec4 format` writes them that way, and `lint` checks it.
+
+## Checks
+
+`pnpm --filter @splitch/architecture test` fails when:
+
+- a Worker's production binding, Durable Object, queue producer or consumer, dead-letter queue, cron,
+  custom domain, entrypoint, or RPC method is missing from the model or lands on the wrong element;
+- the model names a binding, queue, KV namespace, or Worker that production no longer has;
+- a Wrangler target has no instance of its Worker in the corresponding deployment environment,
+  or a modeled Worker instance has no matching Wrangler target;
+- a Worker, queue, dead-letter queue, Durable Object, KV namespace, R2 bucket, D1 schema module,
+  cron, API route module, RPC method, or Worker-accessed Tinybird datasource or pipe appears in no
+  data flow, or a forward flow step has no matching model relationship;
+- a Control Panel route, CLI command, CLI command group, MCP tool area, or Marketing area appears in
+  no journey, or a person or the coding agent starts none;
+- a D1 table has no writer, or a route, command, or tool has no modeled area;
+- a generated file is stale (run `pnpm --filter @splitch/architecture generate` and commit);
+- a relative link points at a missing file;
+- a hand-written file uses reserved language from CONTEXT.md.
+
+`lint` runs `likec4 validate`, which also rejects unknown `[[element]]` links in descriptions, and
+`likec4 format --check`.

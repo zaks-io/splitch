@@ -1,0 +1,79 @@
+// Cloudflare Queues and their dead-letter queues. Production queue names are in metadata; the
+// shared-preview and local names add an environment suffix. No consumer is bound to any
+// dead-letter queue: repair is manual.
+
+model {
+  extend splitch.queues {
+
+    raw-events = queue "Raw events" {
+      description "Exposure rows bound for the raw_events datasource."
+      metadata {
+        queue "splitch-raw-events"
+      }
+    }
+
+    raw-events-dlq = queue "Raw events DLQ" {
+      #dead-letter
+      metadata {
+        queue "splitch-raw-events-dlq"
+      }
+    }
+
+    raw-evaluations = queue "Raw evaluations" {
+      description "Evaluation usage rows bound for the raw_evaluations datasource."
+      metadata {
+        queue "splitch-raw-evaluations"
+      }
+    }
+
+    raw-evaluations-dlq = queue "Raw evaluations DLQ" {
+      #dead-letter
+      metadata {
+        queue "splitch-raw-evaluations-dlq"
+      }
+    }
+
+    metric-events = queue "Metric events" {
+      description "Metric Event rows bound for the metric_events datasource."
+      metadata {
+        queue "splitch-metric-events"
+      }
+    }
+
+    metric-events-dlq = queue "Metric events DLQ" {
+      #dead-letter
+      metadata {
+        queue "splitch-metric-events-dlq"
+      }
+    }
+
+    metric-events-reconciliation = queue "Metric event reconciliation" {
+      description "Rows whose Tinybird delivery outcome is unknown, checked against delivery state."
+      metadata {
+        queue "splitch-metric-events-reconciliation"
+      }
+    }
+
+    metric-events-reconciliation-dlq = queue "Metric event reconciliation DLQ" {
+      #dead-letter
+      metadata {
+        queue "splitch-metric-events-reconciliation-dlq"
+      }
+    }
+
+    privacy-jobs = queue "Privacy jobs" {
+      description "One message per privacy request id; batch size 1."
+      metadata {
+        queue "splitch-privacy-jobs"
+      }
+    }
+
+    privacy-jobs-dlq = queue "Privacy jobs DLQ" {
+      #dead-letter
+      description "Named in the consumer config only; no Worker binds it."
+      metadata {
+        queue "splitch-privacy-jobs-dlq"
+      }
+    }
+  }
+}

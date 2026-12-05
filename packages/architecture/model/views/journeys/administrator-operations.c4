@@ -1,0 +1,150 @@
+views "6 Journeys / Administrator" {
+
+  dynamic view journey-cli-access-management {
+    title "Manage Organization and App membership from a terminal"
+    order 20
+    variant sequence
+    link ../../../../../packages/contracts/src/routes/routes-account.ts "Organization operations"
+    link ../../../../../packages/contracts/src/routes/routes-app-environment.ts "App membership operations"
+
+    human -> splitch.cli.organization-apps "identifies whose access needs changing and at what scope"
+    alt {
+      when "Organization membership must change" {
+        human -> splitch.cli.organization-apps "examines and changes the Organization roster" {
+          notes """
+            Use `organization-members list` to check roles. Use `organization-members add` for an existing User, `organization-members update` to change the role, or `organization-members remove` to remove access.
+          """
+        }
+        splitch.cli.organization-apps -> splitch.control-plane-api.public-door "applies Organization role checks and handles the membership request"
+      }
+      else "Access to a specific App must change" {
+        human -> splitch.cli.organization-apps "examines and changes the App roster" {
+          notes """
+            Use `app-members list` to check App roles. Use `app-members add`, `app-members update`, or `app-members remove` for the App-level membership.
+          """
+        }
+        splitch.cli.organization-apps -> splitch.control-plane-api.public-door "applies App role checks and handles the membership request"
+      }
+    }
+    human <- splitch.cli.organization-apps "checks the resulting role or confirms removal"
+  }
+
+  dynamic view journey-environment-policy {
+    title "Manage App and Environment settings and set Environment Policy"
+    order 30
+    variant sequence
+    link ../../../../../apps/control-panel/src/routes/$orgSlug.$appSlug.$env.settings.environment.tsx "Environment Settings"
+    link ../../../../../packages/contracts/src/routes/routes-environments.ts "Environment operations"
+
+    human -> splitch.cli.organization-apps "reviews the current App and Environment settings"
+    opt "Update Organization or App details" {
+      human -> splitch.cli.organization-apps "runs splitch orgs update or splitch apps update within the appropriate scope"
+      splitch.cli.organization-apps -> splitch.control-plane-api.public-door "checks the caller's role and applies the settings change"
+    }
+    opt "Change an Environment or remove an unused App" {
+      human -> splitch.cli.organization-apps "chooses the lifecycle operation" {
+        notes """
+          Use `envs create`, `envs update`, or `envs delete` for the Environment. An App owner can use `apps delete` after resolving deletion blockers.
+        """
+      }
+      splitch.cli.organization-apps -> splitch.control-plane-api.public-door "handles the scoped Environment or App request"
+    }
+    alt {
+      when "Editing Policy in the Control Panel" {
+        human -> splitch.control-panel.settings "opens Environment Settings and changes the Policy for selected operations"
+        splitch.control-panel.settings -> splitch.control-plane-api.panel-door "submits the Environment Policy"
+      }
+      else "Editing Policy from a terminal" {
+        human -> splitch.cli.organization-apps "uses splitch env-policy get and splitch env-policy set for the selected Environment"
+        splitch.cli.organization-apps -> splitch.control-plane-api.public-door "reads or changes the Environment Policy"
+      }
+    }
+  }
+
+  dynamic view journey-rotate-credentials-cli {
+    title "Inspect and rotate Environment credentials from a terminal"
+    order 55
+    variant sequence
+    link ../../../../../packages/contracts/src/routes/routes-credentials.ts "Environment credential operations"
+
+    human -> splitch.cli.credentials "selects the Environment and identifies the credential that needs work"
+    alt {
+      when "The browser credential needs a change" {
+        human -> splitch.cli.credentials "gets the Client Key or changes its origins and key material" {
+          notes """
+            Use `client-key get` to read the active public material, `client-key update` to configure origins, and `client-key rotate` to replace the material.
+          """
+        }
+        splitch.cli.credentials -> splitch.control-plane-api.public-door "reads or changes the Environment's Client Key"
+      }
+      else "A server credential must change" {
+        human -> splitch.cli.credentials "checks API Keys and provisions a scoped replacement" {
+          notes """
+            Use `api-keys list` to inspect key metadata and `api-keys create` to provision a secret through the CLI's credential output handling.
+          """
+        }
+        splitch.cli.credentials -> splitch.control-plane-api.public-door "lists or creates scoped API Keys"
+        human <- splitch.cli.credentials "gets replacement metadata and provisions the server using the saved secret"
+        human -> splitch.cli.credentials "runs splitch api-keys revoke once the replacement is in service"
+        splitch.cli.credentials -> splitch.control-plane-api.public-door "revokes the old API Key"
+      }
+    }
+  }
+
+  dynamic view journey-personal-access-token {
+    title "Maintain a Personal Access Token for automation"
+    order 60
+    variant sequence
+    link ../../../../../packages/contracts/src/routes/routes-personal-access-tokens.ts "Personal Access Token operations"
+    link ../../../../../apps/cli/src/execute.ts "CLI token command dispatch"
+
+    human -> splitch.cli.credentials "runs splitch tokens list from an interactive session"
+    splitch.cli.credentials -> splitch.control-plane-api.public-door "returns Personal Access Token metadata for the User"
+    alt {
+      when "Provision or replace an automation credential" {
+        human -> splitch.cli.credentials "runs splitch tokens create or splitch tokens rotate and saves the secret to a file"
+        splitch.cli.credentials -> splitch.control-plane-api.public-door "issues the scoped secret once"
+        human <- splitch.cli.credentials "gets metadata and configures the automation from the saved secret"
+      }
+      else "Restrict access or revoke credentials" {
+        human -> splitch.cli.credentials "updates metadata or revokes access" {
+          notes """
+            Use `tokens update` for a supported metadata change, `tokens revoke` for a selected token, or `tokens revoke-all` to revoke all of the User's tokens.
+          """
+        }
+        splitch.cli.credentials -> splitch.control-plane-api.public-door "checks the User's authority and applies the change"
+      }
+    }
+  }
+
+  dynamic view journey-view-deferred-settings {
+    #planned
+    variant sequence
+    title "Check the status of self-serve Organization and Environment settings"
+    order 75
+    link ../../../../../apps/control-panel/src/components/organizations/sso-scim-card.tsx "Enterprise identity settings"
+    link ../../../../../apps/control-panel/src/components/billing/org-billing-page.tsx "Billing and usage"
+
+    human -> splitch.control-panel.organizations "opens Members to look for SSO and SCIM settings"
+    human <- splitch.control-panel.organizations "sees that the account team manages SSO and SCIM provisioning"
+    human -> splitch.control-panel.organizations "opens Billing & Usage to check plan, payment, and Evaluation quota"
+    human <- splitch.control-panel.organizations "sees Evaluation usage, the plan, and the deferred payment and quota controls"
+    human -> splitch.control-panel.settings "opens the Environment Policy editor to check its available modes"
+    human <- splitch.control-panel.settings "sees allow and confirm, with approve disabled and marked coming soon"
+  }
+
+  dynamic view journey-service-usage-cli {
+    title "Check usage, Experiment attention, and the first Exposure from a terminal"
+    order 85
+    link ../../../../../packages/contracts/src/routes/routes-analysis.ts "Usage and Exposure reads"
+    link ../../../../../packages/contracts/src/routes/routes-attention.ts "Experiment attention rollup"
+
+    human -> splitch.cli.results "runs splitch organization-usage get to check the Organization's current-month Evaluation usage"
+    splitch.cli.results -> splitch.control-plane-api.public-door "reads the usage breakdown"
+    human -> splitch.cli.results "runs splitch app-attention-rollup get to identify Environments with Experiment health warnings"
+    splitch.cli.results -> splitch.control-plane-api.public-door "requests the App's Experiment attention rollup"
+    human -> splitch.cli.results "runs splitch environment-exposure-status get when checking a new SDK connection"
+    splitch.cli.results -> splitch.control-plane-api.public-door "requests the Environment's first Exposure status"
+    human <- splitch.cli.results "checks whether the first real Exposure arrived"
+  }
+}

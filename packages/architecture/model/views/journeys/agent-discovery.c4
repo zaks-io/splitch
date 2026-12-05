@@ -1,0 +1,105 @@
+views "6 Journeys / Agent" {
+
+  dynamic view journey-discover-splitch {
+    title "Discover the API, docs, and agent skill"
+    order 10
+    variant sequence
+    link ../../../../../apps/marketing/src/agent-discovery.ts "Discovery headers"
+    link ../../../../../apps/marketing/src/agent-skills.ts "Agent skill endpoints"
+
+    agent -> splitch.marketing.site "opens the public homepage and inspects the discovery Link header"
+    agent -> splitch.marketing.discovery "reads the API catalog and llms.txt for endpoint and documentation links"
+    opt "Enumerating publicly indexable pages" {
+      agent -> splitch.marketing.discovery "reads the public robots.txt and sitemap.xml"
+      agent -> splitch.control-panel.shell "checks whether the Control Panel can be indexed" {
+        notes """
+          The `robots[.]txt` route serves `Disallow: /` for every user agent.
+        """
+      }
+    }
+    agent -> splitch.marketing.docs "opens the code agent guide or a linked error or SDK page"
+    agent -> splitch.marketing.markdown "retrieves a supported guide as Markdown"
+    agent -> splitch.marketing.agent-skills "reads the agent skill index and fetches the splitch skill"
+    agent -> splitch.control-plane-api.public-door "fetches the OpenAPI document linked from the homepage"
+  }
+
+  dynamic view journey-mcp-personal-access-token {
+    title "Connect a headless MCP client with a Personal Access Token"
+    order 25
+    variant sequence
+    link ../../../../../apps/mcp-server/src/mcp-authentication.ts "MCP bearer authentication"
+    link ../../../../../docs/spec/quickstart.md#headless-machines-and-many-sandboxes-personal-access-tokens "Headless authentication"
+
+    agent -> splitch.mcp-server.transport "initializes the MCP session with a Personal Access Token provided by the User"
+    alt {
+      when "The token is active and the session initializes" {
+        agent -> splitch.mcp-server.discovery "reads splitch://capabilities to check the effective grants"
+        agent -> splitch.mcp-server.context "selects an App and Environment the grants allow"
+        agent -> splitch.mcp-server.flags "calls flags_list in the selected context"
+        splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door "lists Flags using the token's effective authority"
+      }
+      else "The token is revoked, expired, or rotated out" {
+        agent <- splitch.mcp-server.transport "receives a bearer authentication refusal"
+      }
+    }
+  }
+
+  dynamic view journey-agent-demo-claim {
+    title "Create an anonymous demo and claim its Organization"
+    order 30
+    variant sequence
+    link ../../../../../apps/auth-api/src/app.ts "Anonymous identity and claim routes"
+    link ../../../../../apps/control-panel/src/lib/claims/claim-ceremony-functions.ts "Panel claim ceremony"
+
+    agent -> splitch.auth-api.public-door "requests an anonymous identity with a Turnstile token"
+    agent <- splitch.auth-api.public-door "receives a provisional Organization, starter App, and identity assertion"
+    agent -> splitch.auth-api.public-door "exchanges the identity assertion for a token scoped to MCP"
+    agent -> splitch.mcp-server.context "selects the starter App and its development Environment"
+    alt {
+      when "The signed-in Panel User is already a member of the provisional Organization" {
+        human -> splitch.control-panel.claim "opens the Organization claim form and supplies the identity assertion and email" {
+          notes """
+            The `$orgSlug.claim` route requires a signed-in provisional Organization member. In the email verification path, enter the one-time password in this same form.
+          """
+        }
+        splitch.control-panel.claim -> splitch.auth-api.public-door "starts the claim and verifies the submitted proof"
+        human <- splitch.control-panel.claim "returns to the Control Panel or signs in again if the claim transferred membership"
+      }
+      else "The agent starts the claim directly" {
+        agent -> splitch.auth-api.public-door "initiates the claim with the identity assertion and the User's email"
+        alt {
+          when "The email is available for verification" {
+            agent <- splitch.auth-api.public-door "receives an OTP challenge while the User gets the code by email"
+            agent -> splitch.auth-api.public-door "verifies the emailed code to claim the Organization"
+          }
+          else "An existing verified User owns the email" {
+            agent <- splitch.auth-api.public-door "receives interaction_required and a consent link for the User"
+            human -> splitch.control-panel.claim "signs in at the consent link and approves the account link" {
+              notes """
+                The `claim.consent.$attemptId` route uses the existing User's signed-in WorkOS session and forwards the consent POST.
+              """
+            }
+            splitch.control-panel.claim -> splitch.auth-api.public-door "records the authenticated User's consent"
+            agent -> splitch.auth-api.public-door "retries the claim using the approved verification identifier"
+          }
+        }
+        agent <- splitch.auth-api.public-door "receives a token for the claimed Organization at the selected resource"
+      }
+    }
+  }
+
+  dynamic view journey-agent-idjag-paused {
+    #paused
+    title "Read the ID-JAG authentication refusal"
+    order 40
+    link ../../../../../apps/auth-api/src/app.ts "Identity endpoint"
+
+    agent -> splitch.auth-api.public-door "submits the ID-JAG identity request"
+    agent <- splitch.auth-api.public-door "receives invalid_request because ID-JAG authentication is paused"
+    agent -> splitch.mcp-server.transport "starts the remote MCP OAuth handshake instead" {
+      navigateTo journey-mcp-oauth
+    }
+    agent <- splitch.mcp-server.transport "receives the OAuth protected-resource challenge"
+    agent -> workos "starts authorization for the MCP resource"
+  }
+}

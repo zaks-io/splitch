@@ -1,0 +1,286 @@
+// The vocabulary for every other file in this project. LikeC4 re-parses the whole project when
+// this file changes, so keep it the only specification block.
+
+specification {
+
+  // People and systems
+
+  element person {
+    notation "Person"
+    style {
+      shape person
+      color green
+    }
+  }
+
+  element agent {
+    notation "AI agent"
+    style {
+      shape person
+      color secondary
+    }
+  }
+
+  element system {
+    notation "Software system"
+    style {
+      color primary
+    }
+  }
+
+  element externalService {
+    notation "External service"
+    style {
+      color muted
+    }
+  }
+
+  // Runnable units
+
+  element worker {
+    notation "Cloudflare Worker"
+    technology "Cloudflare Workers"
+    style {
+      color blue
+    }
+  }
+
+  element webapp {
+    notation "Web app on a Worker"
+    technology "Cloudflare Workers, TanStack Start"
+    style {
+      shape browser
+      color blue
+    }
+  }
+
+  element tool {
+    notation "Command-line tool"
+    technology "Node.js"
+    style {
+      color blue
+    }
+  }
+
+  element library {
+    notation "Library"
+    technology "TypeScript"
+    style {
+      shape component
+      color slate
+    }
+  }
+
+  element component {
+    notation "Component"
+    style {
+      color sky
+    }
+  }
+
+  element entrypoint {
+    notation "Worker entrypoint"
+    technology "WorkerEntrypoint"
+    style {
+      shape component
+      color sky
+    }
+  }
+
+  element durableObject {
+    notation "Durable Object"
+    technology "Cloudflare Durable Objects"
+    style {
+      shape cylinder
+      color indigo
+    }
+  }
+
+  element rateLimiter {
+    notation "Rate limiter binding"
+    technology "Workers Rate Limiting"
+    style {
+      color gray
+    }
+  }
+
+  element staticAssets {
+    notation "Static assets binding"
+    technology "Workers Static Assets"
+    style {
+      shape storage
+      color gray
+    }
+  }
+
+  // Stores
+
+  element platformStore {
+    notation "Group of platform stores"
+    style {
+      color slate
+      border dashed
+    }
+  }
+
+  element database {
+    notation "Database"
+    style {
+      shape storage
+      color indigo
+    }
+  }
+
+  element dataDomain {
+    notation "Schema module"
+    style {
+      color slate
+      border dashed
+    }
+  }
+
+  element table {
+    notation "Table"
+    style {
+      shape storage
+      color indigo
+      size sm
+    }
+  }
+
+  element kvNamespace {
+    notation "KV namespace"
+    technology "Workers KV"
+    style {
+      shape storage
+      color indigo
+    }
+  }
+
+  element keyFamily {
+    notation "KV key family"
+    style {
+      shape document
+      color indigo
+      size sm
+    }
+  }
+
+  element queue {
+    notation "Queue"
+    technology "Cloudflare Queues"
+    style {
+      shape queue
+      color amber
+    }
+  }
+
+  element bucket {
+    notation "Object bucket"
+    technology "Cloudflare R2"
+    style {
+      shape bucket
+      color indigo
+    }
+  }
+
+  element datasource {
+    notation "Tinybird datasource"
+    technology "Tinybird"
+    style {
+      shape storage
+      color indigo
+      size sm
+    }
+  }
+
+  element pipe {
+    notation "Tinybird pipe"
+    technology "Tinybird"
+    style {
+      shape document
+      color indigo
+      size sm
+    }
+  }
+
+  // Relationships
+
+  relationship calls {
+    technology "HTTPS"
+  }
+
+  relationship rpc {
+    technology "Service binding"
+    color blue
+  }
+
+  relationship reads {
+    line dotted
+  }
+
+  relationship writes {
+    color indigo
+  }
+
+  relationship enqueues {
+    technology "Cloudflare Queues"
+    color amber
+    line dashed
+  }
+
+  relationship delivers {
+    technology "Queue consumer"
+    color amber
+    line dashed
+  }
+
+  relationship references {
+    technology "Foreign key"
+    color muted
+    line dotted
+    head odiamond
+  }
+
+  relationship feeds {
+    technology "Tinybird"
+    color indigo
+    line dashed
+  }
+
+  relationship pushes {
+    technology "Signed HTTPS"
+    color secondary
+    line dashed
+  }
+
+  relationship uses {
+    color muted
+    line dotted
+  }
+
+  // Tags
+
+  tag planned
+  tag paused
+  tag retained
+  tag customer-owned
+  tag entity-data
+  tag hot-path
+  tag dead-letter
+  tag generated
+
+  deploymentNode wranglerTarget {
+    notation "Wrangler target"
+    style { color slate }
+  }
+
+  deploymentNode cloudflareAccount {
+    notation "Cloudflare runtime boundary"
+    style { color blue }
+  }
+
+  deploymentNode deploymentGroup {
+    style { color muted }
+  }
+}

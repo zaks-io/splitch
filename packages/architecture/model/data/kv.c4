@@ -1,0 +1,55 @@
+// Workers KV namespaces. `binding` is the name every Worker binds the namespace under; the
+// conformance test checks that one name never maps to two production namespaces. Key families (one
+// per key builder in storage-keys-kv.ts) and their value schemas nest under each namespace.
+
+model {
+  extend splitch.kv {
+
+    config-store = kvNamespace "Config Store" {
+      description """
+        Edge-readable projection of Flag Configuration, live Run and Experiment config, Activation
+        bindings, and Event Definitions. D1 is authoritative; reads accept propagation lag.
+      """
+      metadata {
+        binding "CONFIG_STORE"
+      }
+      link ../../../../docs/spec/platform/config-store.md "Config Store spec"
+      link ../../../../docs/adr/0052-control-plane-flag-configuration-reads-accept-workers-kv-propagation-lag.md "ADR-0052"
+    }
+
+    credential-store = kvNamespace "Credential Store" {
+      description "Hot-path cache of Client Key and API Key validity and scope, plus revocation markers."
+      metadata {
+        binding "CREDENTIAL_STORE"
+      }
+      link ../../../../docs/spec/control-plane/credentials-and-keys.md "Credentials spec"
+    }
+
+    session-store = kvNamespace "Session Store" {
+      description "Session validity, access-token revocations, device refresh sessions, and member profiles."
+      metadata {
+        binding "SESSION_STORE"
+      }
+    }
+
+    assignments = kvNamespace "Assignment Store" {
+      #entity-data
+      description """
+        Read side of the Assignment Store: holdover sticky assignments keyed by App and pseudonymous
+        Targeting Key hash. Writes go through the Assignment Store Durable Object.
+      """
+      metadata {
+        binding "ASSIGNMENTS_KV"
+      }
+      link ../../../../docs/spec/platform/assignment-store-substrate.md "Assignment Store substrate"
+      link ../../../../docs/adr/0009-assignment-store-substrate-kv-read-do-write.md "ADR-0009"
+    }
+
+    jti-cache = kvNamespace "JTI cache" {
+      description "Replay guards with a TTL: assertion token ids and WorkOS security-event receipts."
+      metadata {
+        binding "JTI_CACHE"
+      }
+    }
+  }
+}

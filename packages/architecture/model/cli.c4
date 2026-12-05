@@ -1,0 +1,167 @@
+model {
+  extend splitch.cli {
+
+    organization-apps = component "Organizations, Apps, and Environments" {
+      technology "CLI commands"
+      description "Manages Organization and App access, App settings, and Environment Policy and Sync."
+      metadata {
+        commands [
+          "orgs list", "orgs create", "orgs get", "orgs update", "organization-members list",
+          "organization-members add", "organization-members update", "organization-members remove",
+          "apps list", "apps create", "apps get", "apps update", "apps delete", "envs list",
+          "envs create", "envs get", "envs update", "envs delete", "app-members list", "app-members add",
+          "app-members update", "app-members remove", "envs sync", "env-policy get", "env-policy set"
+        ]
+      }
+      link ../../../apps/cli/src/command-registry.ts "Source"
+    }
+
+    flags = component "Flags and Promotion" {
+      technology "CLI commands"
+      description "Manages Flag definitions, Variants, Targeting Rules, Promotion, and inventory health."
+      metadata {
+        commands [
+          "flags create", "flags get", "flags update", "flags delete", "flag-variants create",
+          "flag-variants update", "flag-variants delete", "flag-config get", "flag-config update",
+          "flag-targeting-rules replace", "flags promote", "stale-flags list",
+          "flag-inventory-health get", "expired-flags list", "flag-removal brief", "flag-changes list",
+          "flag-changes export", "flags test-eval", "flags list", "flag-targeting-rules add",
+          "flags verify"
+        ]
+      }
+      link ../../../apps/cli/src/command-registry.ts "Source"
+    }
+
+    experiments = component "Experiments and Runs" {
+      technology "CLI commands"
+      description "Plans Experiments, manages Runs, and requests Conclusions."
+      metadata {
+        commands [
+          "experiments list", "experiments create", "experiments get", "experiments update",
+          "experiments start", "experiment plan", "experiments delete", "runs list", "runs get",
+          "runs end", "runs conclude"
+        ]
+      }
+      link ../../../apps/cli/src/command-registry.ts "Source"
+    }
+
+    measurement = component "Event Definitions, Metrics, and Segments" {
+      technology "CLI commands"
+      description "Manages the inputs to targeting and experiment analysis."
+      metadata {
+        commands [
+          "segments list", "segments create", "segments get", "segments update", "segments delete",
+          "event-definitions list", "event-definitions create", "event-definitions get",
+          "event-definitions update", "event-definition-versions create",
+          "event-definition-versions list", "event-definition-versions get", "metrics list",
+          "metrics create", "metrics get", "metrics update", "metrics delete"
+        ]
+      }
+      link ../../../apps/cli/src/command-registry.ts "Source"
+    }
+
+    approvals = component "Approvals" {
+      technology "CLI commands"
+      description "Finds Approval Requests and submits Reviews and Conclusion Promotion requests."
+      metadata {
+        commands [
+          "approval-requests list", "approval-requests get", "approval-request-reviews create",
+          "conclusion-promotion-requests create"
+        ]
+      }
+      link ../../../apps/cli/src/command-registry.ts "Source"
+    }
+
+    credentials = component "Credentials" {
+      technology "CLI commands"
+      description "Manages Client Keys, API Keys, and Personal Access Tokens, including their creation and revocation."
+      metadata {
+        commands [
+          "client-key get", "client-key update", "client-key rotate", "api-keys list", "api-keys create",
+          "api-keys revoke", "tokens list", "tokens create", "tokens update", "tokens rotate",
+          "tokens revoke", "tokens revoke-all"
+        ]
+      }
+      link ../../../apps/cli/src/command-registry.ts "Source"
+    }
+
+    integrations = component "Integrations" {
+      technology "CLI commands"
+      description "Manages Cloudflare, Convex, and Sentry installations and delivery."
+      metadata {
+        commands [
+          "cloudflare-installations list", "cloudflare-installations revoke", "convex-installations list",
+          "convex-installations revoke", "integration-deliveries create", "sentry-installations list",
+          "sentry-installations create", "sentry-installations get", "sentry-installations delete",
+          "sentry-secret-rotations create", "cloudflare setup", "cloudflare status", "cloudflare remove"
+        ]
+      }
+      link ../../../apps/cli/src/cloudflare.ts "Source"
+    }
+
+    results = component "Results and usage" {
+      technology "CLI commands"
+      description "Reads Experiment results, Environment Exposure status, Organization usage, and the App audit log."
+      metadata {
+        commands [
+          "app-attention-rollup get", "experiment-results get", "experiment-results post",
+          "environment-exposure-status get", "organization-usage get", "app-audit list"
+        ]
+      }
+      link ../../../apps/cli/src/command-registry.ts "Source"
+    }
+
+    login = component "Device login and logout" {
+      technology "CLI commands"
+      description "Obtains device approval, refreshes tokens for CLI calls, and revokes the session at logout."
+      metadata {
+        commands ["login", "logout"]
+      }
+      link ../../../apps/cli/src/auth.ts "Source"
+    }
+
+    context = component "Context and health" {
+      technology "CLI commands"
+      description "Records the active App and Environment for later commands and checks Control Plane availability."
+      metadata {
+        commands ["use", "context", "health"]
+      }
+      link ../../../apps/cli/src/execute-use.ts "Source"
+    }
+  }
+
+  // client-surfaces.test.ts traces each command's dispatch to its callOperationById calls; direct fetch calls (cloudflare) are not traced.
+  splitch.cli.organization-apps -[calls]-> splitch.control-plane-api.public-door.routes-account "Organizations and their members"
+  splitch.cli.organization-apps -[calls]-> splitch.control-plane-api.public-door.routes-app-environment "Apps and App members"
+  splitch.cli.organization-apps -[calls]-> splitch.control-plane-api.public-door.routes-environments "Environments, Sync, and Environment Policy"
+  splitch.cli.flags -[calls]-> splitch.control-plane-api.public-door.routes-flags "Flags, Variants, configuration, Targeting Rules, and Promotion"
+  splitch.cli.flags -[calls]-> splitch.control-plane-api.public-door.routes-flag-changes "Flag change history and export"
+  splitch.cli.flags -[calls]-> splitch.control-plane-api.public-door.routes-flag-health "stale Flags and inventory health"
+  splitch.cli.flags -[calls]-> splitch.control-plane-api.public-door.routes-flag-lifecycle-reads "expired Flags and removal briefs"
+  splitch.cli.flags -[calls]-> splitch.control-plane-api.public-door.routes-analysis "dry-run test evaluation"
+  splitch.cli.flags -[calls]-> splitch.control-plane-api.public-door.routes-credentials "reads the Client Key for Flag verification"
+  splitch.cli.flags -[calls]-> splitch.evaluation-api.public-door.routes-data-plane "verifies SDK credentials and served Flag configuration"
+  splitch.cli.experiments -[calls]-> splitch.control-plane-api.public-door.routes-experiments "Experiments and Runs"
+  splitch.cli.experiments -[calls]-> splitch.control-plane-api.public-door.routes-experiment-conclusions "Run Conclusions"
+  splitch.cli.measurement -[calls]-> splitch.control-plane-api.public-door.routes-event-definitions "Event Definitions and their Versions"
+  splitch.cli.measurement -[calls]-> splitch.control-plane-api.public-door.routes-experiments "Metrics"
+  splitch.cli.measurement -[calls]-> splitch.control-plane-api.public-door.routes-segments "Segments"
+  splitch.cli.approvals -[calls]-> splitch.control-plane-api.public-door.routes-approvals "Approval Requests and Reviews"
+  splitch.cli.approvals -[calls]-> splitch.control-plane-api.public-door.routes-experiment-conclusions "Conclusion Promotion requests"
+  splitch.cli.credentials -[calls]-> splitch.control-plane-api.public-door.routes-credentials "Client Key and API Keys"
+  splitch.cli.credentials -[calls]-> splitch.control-plane-api.public-door.routes-personal-access-tokens "Personal Access Tokens"
+  splitch.cli.credentials -[calls]-> splitch.control-plane-api.public-door.routes-app-environment "looks up an App's Organization for Personal Access Token changes"
+  splitch.cli.integrations -[calls]-> splitch.control-plane-api.public-door.routes-cloudflare "Cloudflare installation listing and revocation"
+  splitch.cli.integrations -[calls]-> splitch.control-plane-api.public-door.routes-convex "Convex installation listing and revocation"
+  splitch.cli.integrations -[calls]-> splitch.control-plane-api.public-door.routes-sentry "Sentry installations and secret rotation"
+  splitch.cli.integrations -[calls]-> splitch.control-plane-api.public-door.routes-integration-delivery "manual integration delivery"
+  splitch.cli.integrations -[calls]-> splitch.evaluation-api.public-door.routes-cloudflare "registers, inspects, and revokes Cloudflare installations with the API Key"
+  splitch.cli.results -[calls]-> splitch.control-plane-api.public-door.routes-analysis "Experiment results, usage, and Exposure status"
+  splitch.cli.results -[calls]-> splitch.control-plane-api.public-door.routes-app-audit "App audit log"
+  splitch.cli.results -[calls]-> splitch.control-plane-api.public-door.routes-attention "App attention rollup"
+  splitch.cli.context -[calls]-> splitch.control-plane-api.public-door.routes-app-environment "resolves the selected App"
+  splitch.cli.context -[calls]-> splitch.control-plane-api.public-door.routes-environments "resolves the selected Environment"
+  splitch.cli.context -[calls]-> splitch.control-plane-api.public-door.routes-account "reads Personal Access Token capabilities"
+  splitch.cli.context -[calls]-> splitch.control-plane-api.public-door "checks Control Plane health"
+  splitch.cli.login -[calls]-> splitch.auth-api.public-door "device login, refresh, and revocation"
+}

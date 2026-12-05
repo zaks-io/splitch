@@ -1,0 +1,9 @@
+{
+  "$schema": "https://likec4.dev/schemas/config.json",
+  "name": "splitch",
+  "title": "splitch architecture",
+  "exclude": ["**/node_modules/**", "dist/**"],
+  "inferTechnologyFromIcon": false,
+  "implicitViews": false,
+  "landingPage": { "redirect": true }
+}

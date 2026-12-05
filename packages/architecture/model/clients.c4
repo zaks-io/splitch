@@ -1,0 +1,41 @@
+// How people, the CLI, and customer-side splitch code reach splitch.
+
+model {
+
+  human -> splitch.control-panel "manages Apps, Flags, Experiments, and reviews"
+  human -> splitch.control-panel.public-door "signs in, signs out, and loads Control Panel pages"
+  human -> splitch.control-panel.flags "edits Flags and refetches them on live updates"
+  human -> splitch.cli "scripts the control plane"
+  agent -> splitch.mcp-server.public-door "calls MCP tools"
+  agent -> splitch.cli "runs commands headlessly"
+  agent -> splitch.marketing.public-door "reads llms.txt and the docs"
+  agent -> splitch.auth-api.public-door "creates an anonymous identity, starts device login, and gets MCP tokens"
+  developer -> splitch.marketing.public-door "reads the quickstart and SDK docs"
+  developer -> splitch.cli "creates Flags and credentials"
+  developer -> customer "integrates splitch"
+  end-user -> customer.browser "uses the product"
+  end-user -> customer.server "uses the product"
+
+  customer.server.server-sdk -[calls]-> splitch.evaluation-api.public-door.routes-data-plane "evaluate, evaluate-all, track, activate"
+  customer.server.server-sdk -[calls]-> splitch.evaluation-api.public-door.routes-ofrep "OpenFeature provider evaluation over OFREP"
+  customer.browser.browser-sdk -[calls]-> splitch.evaluation-api.public-door.routes-data-plane "evaluate-all, Exposure Ticket redemption"
+  customer.convex.convex-component -[calls]-> splitch.evaluation-api.public-door.routes-convex "pulls the configuration snapshot and delivers Exposures"
+  customer.cloudflare -[calls]-> splitch.evaluation-api.public-door.routes-cloudflare "delivers Exposures"
+
+  splitch -> sentry "errors and traces"
+  splitch -> axiom "traces and logs"
+
+  developer -> splitch.control-panel "configures Apps, Environments, and SDK credentials"
+  human -> splitch.control-plane-api.public-door.routes-privacy "submits and checks Entity privacy requests"
+  human -> customer.server.server-sdk "deploys replacement API Keys and checks evaluation"
+  agent -> splitch.control-panel.shell "checks crawler policy"
+  agent -> splitch.control-plane-api.public-door.routes-analysis "retrieves the OpenAPI document"
+  end-user -> customer.cloudflare "uses the feature backed by local Flag evaluation"
+  end-user -> customer.convex.convex-component "uses the feature backed by local Flag evaluation"
+
+  splitch.control-panel.flags -[calls]-> splitch.evaluation-api.public-door "verifies the Flag using the Environment Client Key"
+  splitch.cli.integrations -> customer.cloudflare "deploys the customer-owned integration Worker with Wrangler"
+  splitch.control-panel.shell -[rpc]-> splitch.control-plane-api.panel-door "creates an Organization through a signed Panel call" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+}

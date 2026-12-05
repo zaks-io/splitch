@@ -1,0 +1,46 @@
+views "5 Flows / Privacy and operations / Tinybird purge" {
+  dynamic view flow-tinybird-entity-purge {
+    variant sequence
+    title "Tinybird Entity purge"
+    order 1
+    description """
+      After suppression, Analysis starts deletion jobs for raw and deduplicated Entity rows in Tinybird. Each job is scoped to the App, Entity, and deletion cutoff, and Analysis waits for their completion.
+    """
+    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Entity purge"
+
+    splitch.control-plane-api.privacy-jobs-consumer -> splitch.analysis-api.control-plane-door "Delete the Entity's stored analysis rows"
+    splitch.analysis-api.control-plane-door -> splitch.analysis-api.entity-privacy "Start Tinybird deletion jobs"
+    parallel {
+      splitch.analysis-api.entity-privacy -> splitch.tinybird.raw_events "POST /v0/datasources/raw_events/delete"
+      splitch.analysis-api.entity-privacy -> splitch.tinybird.metric_events "POST /v0/datasources/metric_events/delete"
+      splitch.analysis-api.entity-privacy -> splitch.tinybird.deduped_exposures "POST /v0/datasources/deduped_exposures/delete"
+      splitch.analysis-api.entity-privacy -> splitch.tinybird.deduped_metric_events_state "POST /v0/datasources/deduped_metric_events_state/delete"
+    }
+    splitch.control-plane-api.privacy-jobs-consumer <- splitch.analysis-api.control-plane-door "Completed Tinybird deletion proofs"
+  }
+
+  dynamic view flow-tinybird-app-identity-purge {
+    variant sequence
+    title "Tinybird App identity purge"
+    order 2
+    description """
+      Analysis appends generation tombstones and verifies that Exposure status suppression is visible before deleting App rows. It verifies each datasource is empty for the App before removing the temporary status tombstones.
+    """
+    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Compromised App identity reset"
+
+    splitch.control-plane-api.app-identity-reset -> splitch.analysis-api.control-plane-door "purgeAppIdentityAnalytics()"
+    splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-identity-reset "Delete the retired App identity analytics"
+    splitch.analysis-api.app-identity-reset -> splitch.tinybird.app_identity_generation_tombstones "Append one tombstone per retired identity version"
+    splitch.analysis-api.app-identity-reset -> splitch.tinybird.environment_exposure_status_deletions "Append and verify App-wide status suppression"
+    splitch.analysis-api.app-identity-reset -> splitch.tinybird.raw_events "Delete App rows and verify zero remain"
+    splitch.analysis-api.app-identity-reset -> splitch.tinybird.raw_evaluations "Delete App rows and verify zero remain"
+    splitch.analysis-api.app-identity-reset -> splitch.tinybird.metric_events "Delete App rows and verify zero remain"
+    splitch.analysis-api.app-identity-reset -> splitch.tinybird.run_snapshots "Delete App rows and verify zero remain"
+    splitch.analysis-api.app-identity-reset -> splitch.tinybird.deduped_exposures "Delete App rows and verify zero remain"
+    splitch.analysis-api.app-identity-reset -> splitch.tinybird.deduped_metric_events_state "Delete App rows and verify zero remain"
+    splitch.analysis-api.app-identity-reset -> splitch.tinybird.environment_exposure_status_state "Delete status and verify it remains empty"
+    splitch.analysis-api.app-identity-reset -> splitch.tinybird.entity_deletions "Delete retired Entity cutoff rows and verify zero remain"
+    splitch.analysis-api.app-identity-reset -> splitch.tinybird.environment_exposure_status_deletions "Delete temporary status tombstones and verify zero remain"
+    splitch.control-plane-api.app-identity-reset <- splitch.analysis-api.control-plane-door "Analytics purge proof"
+  }
+}

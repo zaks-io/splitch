@@ -1,0 +1,38 @@
+{
+  "name": "@splitch/architecture",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "build": "likec4 build --base ./ --use-hash-history -o dist .",
+    "clean": "rm -rf dist coverage",
+    "dev": "env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY -u MINIMAX_API_KEY -u OLLAMA_HOST -u OPENAI_API_KEY -u OPENROUTER_API_KEY likec4 serve .",
+    "generate": "tsx src/generate.ts",
+    "lint": "biome lint src && likec4 validate --max-warnings 0 . && likec4 format --check .",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@splitch/analysis-api": "workspace:*",
+    "@splitch/auth-api": "workspace:*",
+    "@splitch/cloudflare": "workspace:*",
+    "@splitch/control-panel": "workspace:*",
+    "@splitch/control-plane-api": "workspace:*",
+    "@splitch/convex": "workspace:*",
+    "@splitch/db": "workspace:*",
+    "@splitch/evaluation-api": "workspace:*",
+    "@splitch/event-ingest-api": "workspace:*",
+    "@splitch/marketing": "workspace:*",
+    "@splitch/mcp-server": "workspace:*",
+    "@types/node": "^26.6.3",
+    "drizzle-orm": "^0.45.3",
+    "likec4": "1.60.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsx": "4.23.15",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.11",
+    "wrangler": "4.145.0"
+  }
+}

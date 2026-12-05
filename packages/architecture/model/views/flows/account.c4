@@ -1,0 +1,18 @@
+views "5 Flows / Identity / Account" {
+  dynamic view flow-organization-list {
+    variant sequence
+    title "Organization list for the current User"
+    order 1
+    description """
+      The public Control Plane reads current Organization membership for the CLI session. It loads each accessible Organization and drops missing records before returning the list.
+    """
+    link ../../../../../docs/spec/control-plane/endpoints-org-app.md "Organization endpoints"
+
+    splitch.cli.organization-apps -> splitch.control-plane-api.public-door.routes-account "GET /orgs"
+    splitch.control-plane-api.public-door.routes-account -> splitch.control-plane-api.authorization "Authenticate the session"
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.organization-apps "organizations_list"
+    splitch.control-plane-api.organization-apps -> splitch.d1.identity.org_memberships "List the User's Organization memberships"
+    splitch.control-plane-api.organization-apps -> splitch.d1.identity.organizations "Load the accessible Organizations"
+    splitch.cli.organization-apps <- splitch.control-plane-api.public-door.routes-account "Organization list and current roles"
+  }
+}

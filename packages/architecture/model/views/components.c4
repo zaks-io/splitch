@@ -1,0 +1,110 @@
+// One scoped view per runnable unit. A scoped view becomes the element's default view, so
+// clicking a Worker anywhere drills down here.
+
+views "3 Components" {
+
+  view control-plane-api of splitch.control-plane-api {
+    title "Control Plane API"
+    description """
+      See [[view:control-plane-configuration]] for configuration and Policy,
+      [[view:control-plane-experiments]] for Experiment Runs and results, and
+      [[view:control-plane-operations]] for delivery, privacy, and maintenance.
+    """
+    include splitch.control-plane-api.*
+    autoLayout LeftRight
+  }
+
+  view control-plane-configuration of splitch.control-plane-api {
+    title "Control Plane configuration and access"
+    include splitch.control-plane-api.authorization, splitch.control-plane-api.organization-apps
+    include splitch.control-plane-api.flags, splitch.control-plane-api.approvals
+    include splitch.control-plane-api.credentials, splitch.control-plane-api.config-store-writer
+    include splitch.control-plane-api.credential-cache-writer
+    include splitch.d1.identity, splitch.d1.flags, splitch.d1.approvals, splitch.d1.credentials
+    include splitch.kv.config-store, splitch.kv.credential-store, splitch.kv.session-store
+    autoLayout LeftRight
+  }
+
+  view control-plane-experiments of splitch.control-plane-api {
+    title "Control Plane Experiments and analysis"
+    include splitch.control-plane-api.panel-door, splitch.control-plane-api.authorization
+    include splitch.control-plane-api.experiments, splitch.control-plane-api.measurement
+    include splitch.control-plane-api.approvals, splitch.control-plane-api.analysis-requests
+    include splitch.control-plane-api.config-store-writer
+    include splitch.d1.experiments, splitch.d1.experiment-conclusions, splitch.d1.event-definitions
+    include splitch.analysis-api.control-plane-door
+    autoLayout LeftRight
+  }
+
+  view control-plane-operations of splitch.control-plane-api {
+    title "Control Plane delivery, privacy, and maintenance"
+    include splitch.control-plane-api.evaluation-door, splitch.control-plane-api.scheduled-jobs
+    include splitch.control-plane-api.installations, splitch.control-plane-api.integration-delivery
+    include splitch.control-plane-api.audit, splitch.control-plane-api.app-identity-reset
+    include splitch.control-plane-api.privacy-requests, splitch.control-plane-api.privacy-jobs-consumer
+    include splitch.control-plane-api.config-store-writer
+    include splitch.d1.integrations, splitch.d1.privacy, splitch.queues.privacy-jobs
+    include splitch.r2.privacy-exports
+    autoLayout LeftRight
+  }
+
+  view evaluation-api of splitch.evaluation-api {
+    title "Evaluation Worker"
+    include *
+    autoLayout LeftRight
+  }
+
+  view event-ingest-api of splitch.event-ingest-api {
+    title "Event Ingest Worker"
+    description "See [[view:event-ingest-delivery]] for queues, retries, and delivery."
+    include splitch.event-ingest-api.*
+    autoLayout LeftRight
+  }
+
+  view event-ingest-delivery of splitch.event-ingest-api {
+    title "Event Ingest queue delivery"
+    include splitch.event-ingest-api.exposure-ingest, splitch.event-ingest-api.evaluation-usage
+    include splitch.event-ingest-api.evaluation-commit-outbox, splitch.event-ingest-api.metric-event-outbox
+    include splitch.event-ingest-api.queue-consumers, splitch.queues.*, splitch.tinybird
+    exclude splitch.queues.privacy-jobs, splitch.queues.privacy-jobs-dlq
+    autoLayout LeftRight
+  }
+
+  view analysis-api of splitch.analysis-api {
+    title "Analysis Worker"
+    include *
+  }
+
+  view auth-api of splitch.auth-api {
+    title "Auth API"
+    include splitch.auth-api.*, splitch.d1.identity, splitch.kv.session-store, splitch.kv.jti-cache
+    include workos, turnstile
+    autoLayout LeftRight
+  }
+
+  view mcp-server of splitch.mcp-server {
+    title "MCP server"
+    include splitch.mcp-server, splitch.mcp-server.*, splitch.control-plane-api.mcp-door
+    autoLayout LeftRight
+  }
+
+  view control-panel of splitch.control-panel {
+    title "Control Panel"
+    include splitch.control-panel.*, splitch.control-plane-api.panel-door
+    include splitch.control-plane-api.config-store-writer, splitch.auth-api.public-door
+    include splitch.d1.identity, splitch.kv.session-store
+    autoLayout LeftRight
+  }
+
+  view marketing of splitch.marketing {
+    title "Marketing site"
+    include splitch.marketing.*
+  }
+
+  view cli of splitch.cli {
+    title "splitch CLI"
+    include splitch.cli.*, splitch.control-plane-api.public-door, splitch.auth-api.public-door
+    include splitch.evaluation-api.public-door
+    autoLayout LeftRight
+  }
+}

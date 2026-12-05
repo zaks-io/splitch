@@ -1,0 +1,94 @@
+model {
+  extend splitch.analysis-api {
+
+    public-door = entrypoint "Public fetch handler" {
+      description "The default export. It has no public route and rejects every request."
+      metadata {
+        entrypoint "default"
+      }
+      link ../../../../apps/analysis-api/src/index.ts "Entry"
+    }
+
+    control-plane-door = entrypoint "ControlPlaneEntrypoint" {
+      description """
+        Binding door for the Control Plane: Experiment results, organization usage, Environment
+        Exposure status, the App audit log, Entity analysis privacy, and App identity purge.
+      """
+      metadata {
+        entrypoint "ControlPlaneEntrypoint"
+        methods ["purgeAppIdentityAnalytics"]
+      }
+      link ../../../../apps/analysis-api/src/index.ts "Entry"
+      link ../../../../apps/analysis-api/src/app.ts "Routes"
+    }
+
+    results = component "Experiment results" {
+      description "Computes Experiment Run results from the Run Snapshot, deduplicated Exposures, and Metric Events. Applies the Analysis version and Run commitments."
+      link ../../../../apps/analysis-api/src/results.ts "Source"
+      link ../../../../apps/analysis-api/src/results-bootstrap.ts "Run and Exposure inputs"
+      link ../../../../apps/analysis-api/src/results-downstream-rows.ts "Activation rows"
+      link ../../../../apps/analysis-api/src/results-metric-query.ts "Metric inputs"
+    }
+
+    usage = component "Organization usage" {
+      description "Summarizes Evaluation usage in the caller's Organization by App, Environment, Flag, and SDK runtime."
+      link ../../../../apps/analysis-api/src/usage.ts "Source"
+    }
+
+    exposure-status = component "Environment Exposure status" {
+      description "Reports the first Exposure received in an Environment and clears the status on teardown."
+      link ../../../../apps/analysis-api/src/exposure-status.ts "Source"
+      link ../../../../apps/analysis-api/src/exposure-status-cleanup.ts "Cleanup"
+      link ../../../../apps/analysis-api/src/tinybird-delete.ts "Tinybird deletion"
+    }
+
+    app-audit = component "App audit log" {
+      description "Reads the App's audit trail and returns a cursor for the next page."
+      link ../../../../apps/analysis-api/src/app-audit.ts "Source"
+    }
+
+    entity-privacy = component "Entity analysis privacy" {
+      description "Exports, suppresses, and deletes analytics for a single Entity."
+      link ../../../../apps/analysis-api/src/entity-privacy.ts "Source"
+      link ../../../../apps/analysis-api/src/tinybird-entity-delete.ts "Tinybird deletion"
+      link ../../../../apps/analysis-api/src/tinybird-delete.ts#suppressEntity "Suppression transport"
+      link ../../../../apps/analysis-api/src/tinybird-delete.ts#deleteEntity "Deletion transport"
+    }
+
+    app-identity-reset = component "App identity analytics purge" {
+      description "Purges analytics associated with retired App identity versions."
+      link ../../../../apps/analysis-api/src/tinybird-app-identity-reset.ts "Source"
+      link ../../../../apps/analysis-api/src/index.ts#purgeAppIdentityAnalytics "Purge RPC"
+    }
+
+    dedup-snapshot = component "Hourly dedup snapshot" {
+      description "Runs the cp_deduped_exposures copy pipe in replace mode with a watermark from the scheduled time."
+      metadata {
+        cron "0 * * * *"
+      }
+      link ../../../../apps/analysis-api/src/scheduled.ts "Source"
+      link ../../../../docs/adr/0024-physical-exposure-dedup-engine-lambda-snapshot-plus-realtime.md "ADR-0024"
+    }
+
+    mcp-delegation-replay = durableObject "MCP delegation replay guard" {
+      #retained
+      description """
+        Still bound and exported only because removing a Durable Object class needs its own
+        migration. MCP reaches this Worker through the Control Plane, so nothing claims ids here.
+      """
+      metadata {
+        class "McpDelegationReplayDurableObject"
+        binding "MCP_DELEGATION_REPLAY"
+      }
+      link ../../../../packages/worker-runtime/src/mcp-delegation-replay.ts "Source"
+    }
+  }
+
+  splitch.analysis-api.control-plane-door -> splitch.analysis-api.results "requests results"
+  splitch.analysis-api.control-plane-door -> splitch.analysis-api.usage "requests Organization usage"
+  splitch.analysis-api.control-plane-door -> splitch.analysis-api.exposure-status "requests status or cleanup"
+  splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-audit "requests the App audit log"
+  splitch.analysis-api.control-plane-door -> splitch.analysis-api.entity-privacy "requests Entity privacy operations"
+  splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-identity-reset "purges retired App identities"
+
+}

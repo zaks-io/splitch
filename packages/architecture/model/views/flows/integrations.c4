@@ -1,0 +1,127 @@
+views "5 Flows / Configuration / Integrations" {
+  dynamic view flow-integration-installations {
+    title "Cloudflare, Convex, and Sentry installations"
+    order 1
+    description """
+      Cloudflare and Convex installation requests enter on the Evaluation hostname with an API Key before reaching Control Plane. Sentry is managed at Organization scope through the Control Plane's public door.
+    """
+    link ../../../../../docs/spec/sdk/cloudflare-integration-api.md "Cloudflare installation"
+    link ../../../../../docs/spec/sdk/convex-integration-api.md "Convex installation"
+    link ../../../../../docs/spec/sdk/sentry-integration.md "Sentry installation"
+
+    alt {
+      when "Cloudflare setup" {
+        customer.cloudflare -> splitch.evaluation-api.public-door.routes-cloudflare "POST /api/integrations/cloudflare/installations"
+        splitch.evaluation-api.public-door.routes-cloudflare -> splitch.control-plane-api.evaluation-door "Forward the API Key operation"
+        splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.installations "cloudflare_installations_create"
+        splitch.control-plane-api.installations -> splitch.d1.integrations.cloudflare_installations "Store the installation and configuration cursor"
+      }
+      when "Convex setup" {
+        customer.convex.convex-component -> splitch.evaluation-api.public-door.routes-convex "POST /api/integrations/convex/installations"
+        splitch.evaluation-api.public-door.routes-convex -> splitch.control-plane-api.evaluation-door "Forward the API Key operation"
+        splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.installations "convex_installations_create"
+        splitch.control-plane-api.installations -> splitch.d1.integrations.convex_installations "Store the installation and webhook settings"
+      }
+      else "Sentry setup" {
+        splitch.cli.integrations -> splitch.control-plane-api.public-door.routes-sentry "POST /orgs/:orgId/integrations/sentry/installations"
+        splitch.control-plane-api.public-door.routes-sentry -> splitch.control-plane-api.authorization "Require Organization integration authority"
+        splitch.control-plane-api.authorization -> splitch.control-plane-api.installations "sentry_installations_create"
+        splitch.control-plane-api.installations -> splitch.d1.integrations.sentry_installations "Store the destination, secret and cursor"
+      }
+    }
+    opt "Operator requests a new delivery" {
+      splitch.cli.integrations -> splitch.control-plane-api.public-door.routes-integration-delivery "POST /apps/:appId/envs/:environmentId/integrations/deliveries"
+      splitch.control-plane-api.public-door.routes-integration-delivery -> splitch.control-plane-api.installations "integration_deliveries_create"
+      splitch.control-plane-api.installations -> splitch.control-plane-api.integration-delivery "Wake coordinator" {
+        navigateTo flow-integration-delivery
+      }
+    }
+  }
+
+  dynamic view flow-integration-delivery {
+    title "Cloudflare pushes, Convex nudges, and Sentry webhooks"
+    order 2
+    description """
+      The Environment delivery coordinator leases D1 outbox rows and sends Convex nudges before Cloudflare pushes. The minute cron wakes due coordinators and dispatches Sentry webhook changes independently.
+    """
+    link ../../../../../docs/spec/sdk/cloudflare-worker.md "Cloudflare configuration delivery"
+    link ../../../../../docs/spec/sdk/convex-integration-api.md "Convex snapshot fetch"
+    link ../../../../../docs/spec/sdk/sentry-integration.md "Sentry webhook delivery"
+
+    splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.integration-delivery "runIntegrationDeliverySweep(): wake due Environment coordinators"
+    opt "Convex deliveries are due" {
+      splitch.control-plane-api.integration-delivery -> splitch.d1.integrations.config_webhook_deliveries "Lease pending Convex delivery"
+      splitch.control-plane-api.integration-delivery -> customer.convex.convex-component "POST signed configuration nudge"
+      customer.convex.convex-component -> splitch.evaluation-api.public-door.routes-convex "GET /api/integrations/convex/snapshot"
+      splitch.evaluation-api.public-door.routes-convex -> splitch.control-plane-api.evaluation-door "Fetch the authorized snapshot"
+      splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.installations "convex_snapshot_get"
+      customer.convex.convex-component <- splitch.evaluation-api.public-door.routes-convex "Snapshot payload"
+    }
+    opt "Cloudflare deliveries are due" {
+      splitch.control-plane-api.integration-delivery -> splitch.d1.integrations.cloudflare_config_deliveries "Lease pending Cloudflare delivery"
+      splitch.control-plane-api.integration-delivery -> customer.cloudflare.splitch-state "POST signed configuration snapshot via the customer Worker"
+      splitch.control-plane-api.integration-delivery <- customer.cloudflare.splitch-state "Apply outcome from SQLite"
+    }
+    opt "Sentry installations are due" {
+      splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.sentry_installations "runSentryWebhookDispatch(): list due destinations"
+      splitch.control-plane-api.scheduled-jobs -> splitch.d1.flag-change-events.flag_change_events "Read changes beyond each cursor"
+      splitch.control-plane-api.scheduled-jobs -> sentry "POST signed flag changes"
+      splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.sentry_installations "Record cursor advance or backoff"
+    }
+  }
+
+  dynamic view flow-installation-reads {
+    variant sequence
+    title "Integration installation access"
+    order 3
+    description """
+      Organization members read Environment installations through the public management API. The Control Plane reads each installation list at the authorized Environment scope.
+    """
+    link ../../../../../docs/spec/sdk/cloudflare-integration-api.md "Cloudflare installation reads"
+    link ../../../../../docs/spec/sdk/convex-integration-api.md "Convex installation reads"
+
+    alt {
+      when "Cloudflare list" {
+        splitch.cli.integrations -> splitch.control-plane-api.public-door.routes-cloudflare "GET /apps/:appId/envs/:environmentId/integrations/cloudflare/installations"
+        splitch.control-plane-api.public-door.routes-cloudflare -> splitch.control-plane-api.authorization "Check Environment read access"
+        splitch.control-plane-api.authorization -> splitch.control-plane-api.installations "cloudflare_installations_list"
+        splitch.control-plane-api.installations -> splitch.d1.integrations.cloudflare_installations "List Cloudflare installations"
+        splitch.cli.integrations <- splitch.control-plane-api.public-door.routes-cloudflare "Scoped Cloudflare installation list"
+      }
+      else "Convex list" {
+        splitch.cli.integrations -> splitch.control-plane-api.public-door.routes-convex "GET /apps/:appId/envs/:environmentId/integrations/convex/installations"
+        splitch.control-plane-api.public-door.routes-convex -> splitch.control-plane-api.authorization "Check Environment read access"
+        splitch.control-plane-api.authorization -> splitch.control-plane-api.installations "convex_installations_list"
+        splitch.control-plane-api.installations -> splitch.d1.integrations.convex_installations "List Convex installations"
+        splitch.cli.integrations <- splitch.control-plane-api.public-door.routes-convex "Scoped Convex installation list"
+      }
+    }
+  }
+
+  dynamic view flow-evaluation-binding-contract {
+    title "Additional Evaluation binding RPCs"
+    order 4
+    description """
+      The Control Plane exports single-item verification and App identity reset on its Evaluation entrypoint. The current Evaluation handlers use batch verification, and no request handler invokes the reset RPC.
+    """
+    link ../../../../../docs/spec/sdk/convex-integration-api.md "Verification configuration"
+    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "App identity reset"
+
+    alt {
+      when "Cloudflare single-item contract" {
+        splitch.evaluation-api -> splitch.control-plane-api.evaluation-door "loadCloudflareExposureVerificationConfig()"
+        splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.installations "Wrap one item and call the Cloudflare batch resolver"
+      }
+      when "Convex single-item contract" {
+        splitch.evaluation-api -> splitch.control-plane-api.evaluation-door "loadConvexExposureVerificationConfig()"
+        splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.installations "Wrap one item and call the Convex batch resolver"
+      }
+      else "App identity reset contract" {
+        splitch.evaluation-api -> splitch.control-plane-api.evaluation-door "resetCompromisedAppIdentity()" {
+          navigateTo flow-app-identity-reset
+        }
+        splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.config-store-writer "Start or resume the reset"
+      }
+    }
+  }
+}

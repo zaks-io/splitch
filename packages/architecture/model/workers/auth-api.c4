@@ -1,0 +1,155 @@
+model {
+  extend splitch.auth-api {
+
+    public-door = entrypoint "Public fetch handler" {
+      description """
+        The default export behind auth.splitch.dev: OAuth and protected-resource metadata, JWKS,
+        auth.md, device authorization, token, revocation, anonymous identity, claim, and trusted
+        IdP routes.
+      """
+      metadata {
+        entrypoint "default"
+      }
+      link ../../../../apps/auth-api/src/index.ts "Entry"
+      link ../../../../apps/auth-api/src/app.ts "Routes"
+      link ../../../../apps/auth-api/src/oauth-routes.ts "OAuth routes"
+    }
+
+    oauth-discovery = component "OAuth discovery" {
+      description "Serves OAuth discovery, auth.md, and public signing keys so clients can obtain and verify tokens."
+      link ../../../../apps/auth-api/src/oauth-routes.ts "Source"
+    }
+
+    device-login = component "Device login" {
+      description "Starts WorkOS device authorization, exchanges approved grants, and looks up refresh sessions to preserve the User's scope."
+      link ../../../../apps/auth-api/src/device-oauth.ts "Source"
+      link ../../../../apps/auth-api/src/device-session-store.ts "Device refresh sessions"
+    }
+
+    registration = component "Anonymous identity" {
+      description "Verifies the Turnstile challenge, then provisions a User, a provisional Organization, and a starter App with Environments."
+      link ../../../../apps/auth-api/src/register.ts "Source"
+    }
+
+    claims = component "Identity claim" {
+      description "Verifies control of an anonymous identity and records consent before transferring access to the claiming User."
+      link ../../../../apps/auth-api/src/claim.ts "Source"
+      link ../../../../apps/auth-api/src/claim-verify.ts "Claim verification"
+    }
+
+    trusted-idps = component "Trusted identity providers" {
+      description "Lets Organization owners list, add, and remove trusted IdPs."
+      link ../../../../apps/auth-api/src/trusted-idp-crud.ts "Source"
+    }
+
+    idjag-verifier = component "ID-JAG assertion verification" {
+      #paused
+      description "Contains the trusted IdP assertion verifier. The public route rejects ID-JAG authentication while it is paused."
+      link ../../../../apps/auth-api/src/idjag-verify.ts "Source"
+    }
+
+    revocation = component "Session revocation" {
+      description "Revokes access tokens and device refresh sessions, and records verified WorkOS security events once. Invalidating credentials from those events is paused."
+      link ../../../../apps/auth-api/src/security-event-route.ts "Source"
+      link ../../../../apps/auth-api/src/revocation.ts "Revocation store"
+    }
+
+    abuse-rate-limit = durableObject "Auth abuse rate limit" {
+      description "Sliding windows for device authorization and anonymous identity creation, in SQLite."
+      metadata {
+        class "AuthAbuseRateLimitDurableObject"
+        binding "AUTH_ABUSE_RATE_LIMIT"
+      }
+      link ../../../../apps/auth-api/src/auth-abuse-rate-limit-do.ts "Source"
+    }
+  }
+
+  splitch.auth-api.public-door -> splitch.auth-api.oauth-discovery "serves OAuth and agent documentation"
+  splitch.auth-api.public-door -> splitch.auth-api.device-login "routes device authorization and token exchange"
+  splitch.auth-api.public-door -> splitch.auth-api.registration "routes anonymous identity creation"
+  splitch.auth-api.public-door -> splitch.auth-api.claims "routes claims and consent"
+  splitch.auth-api.public-door -> splitch.auth-api.trusted-idps "routes Organization IdP management"
+  splitch.auth-api.public-door -> splitch.auth-api.revocation "routes revocation and security events"
+  splitch.auth-api.registration -[rpc]-> splitch.auth-api.abuse-rate-limit "limits identity creation" {
+    metadata { binding "AUTH_ABUSE_RATE_LIMIT" }
+  }
+  splitch.auth-api.device-login -[rpc]-> splitch.auth-api.abuse-rate-limit "limits device authorization" {
+    metadata { binding "AUTH_ABUSE_RATE_LIMIT" }
+  }
+
+  splitch.auth-api.device-login -[writes]-> splitch.kv.session-store "refresh session cache" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.auth-api.device-login -[calls]-> workos "device approval and token exchange"
+  splitch.auth-api.registration -[calls]-> workos "creates a provisional User"
+  splitch.auth-api.registration -[calls]-> turnstile "verifies the anonymous identity challenge"
+  splitch.auth-api.claims -[calls]-> workos "requests and verifies proof of ownership"
+  splitch.auth-api.claims -[writes]-> splitch.kv.session-store "remembers the claiming member's profile" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.auth-api.idjag-verifier -[writes]-> splitch.kv.jti-cache "claims assertion ids when verification runs" {
+    metadata { binding "JTI_CACHE" }
+  }
+  splitch.auth-api.revocation -[calls]-> workos "verifies security event signatures"
+  splitch.auth-api.revocation -[writes]-> splitch.kv.session-store "records revocations" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.auth-api.revocation -[writes]-> splitch.kv.jti-cache "claims security event receipts" {
+    metadata { binding "JTI_CACHE" }
+  }
+
+  splitch.auth-api.registration -[writes]-> splitch.d1.identity.organizations "creates a provisional Organization" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.registration -[writes]-> splitch.d1.identity.org_memberships "makes the provisional User the owner" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.registration -[writes]-> splitch.d1.identity.apps "creates the starter App" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.registration -[writes]-> splitch.d1.identity.app_memberships "grants access to the starter App" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.registration -[writes]-> splitch.d1.identity.environments "creates starter Environments" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.device-login -[writes]-> splitch.d1.identity.device_refresh_sessions "records and removes refresh sessions" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.device-login -[reads]-> splitch.d1.identity.org_memberships "checks the User's Organization authority" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.device-login -[reads]-> splitch.d1.identity.app_memberships "checks the User's App authority" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.claims -[writes]-> splitch.d1.identity.claim_verifications "records proof and verification attempts" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.claims -[writes]-> splitch.d1.identity.claim_consent_attempts "records the consent decision" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.claims -[writes]-> splitch.d1.identity.claim_idempotency "reserves and completes a claim once" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.claims -[writes]-> splitch.d1.identity.organizations "converts the provisional Organization" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.claims -[writes]-> splitch.d1.identity.org_memberships "transfers Organization access" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.claims -[writes]-> splitch.d1.identity.app_memberships "transfers App access" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.claims -[reads]-> splitch.d1.identity.apps "checks the claimed App" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.trusted-idps -[writes]-> splitch.d1.identity.trusted_idps "manages the Organization's trusted IdPs" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.trusted-idps -[reads]-> splitch.d1.identity.org_memberships "checks Organization authority" {
+    metadata { binding "DB" }
+  }
+
+  human -[calls]-> workos "Completes interactive sign-in and device authorization"
+  workos -[calls]-> splitch.auth-api.public-door "Sends signed session revocation notifications"
+}

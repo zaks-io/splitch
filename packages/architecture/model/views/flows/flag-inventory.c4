@@ -1,0 +1,56 @@
+views "5 Flows / Configuration / Inventory" {
+  dynamic view flow-flag-change-history {
+    variant sequence
+    title "Flag change history"
+    order 1
+    description """
+      The Control Plane checks App membership before it reads the append-only Flag change log. A request can fetch a bounded page or export the same scoped history.
+    """
+    link ../../../../../docs/spec/control-plane/endpoints-flag-segment.md "Flag change endpoints"
+
+    splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flag-changes "GET /apps/:appId/flag-changes"
+    splitch.control-plane-api.public-door.routes-flag-changes -> splitch.control-plane-api.authorization "Require App membership"
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.flags "flag_changes_list"
+    splitch.control-plane-api.flags -> splitch.d1.flag-change-events.flag_change_events "Read a page with the App and requested filters"
+    splitch.control-plane-api.flags <- splitch.d1.flag-change-events.flag_change_events "Rows and cursor material"
+    splitch.cli.flags <- splitch.control-plane-api.public-door.routes-flag-changes "Flag changes and next cursor"
+  }
+
+  dynamic view flow-flag-inventory-health {
+    variant sequence
+    title "Flag inventory health"
+    order 2
+    description """
+      The inventory health endpoint reads aggregate lifecycle, owner, expiry, and change history data for the App. It uses change log retention to label the months with incomplete history.
+    """
+    link ../../../../../docs/spec/control-plane/endpoints-flag-segment.md "Flag inventory endpoints"
+
+    splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flag-health "GET /apps/:appId/flag-inventory-health"
+    splitch.control-plane-api.public-door.routes-flag-health -> splitch.control-plane-api.authorization "Check App read access"
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.flags "flag_inventory_health_get"
+    splitch.control-plane-api.flags -> splitch.d1.identity.apps "Resolve the App and its scope"
+    splitch.control-plane-api.flags -[reads]-> splitch.d1.flags.flags "Read lifecycle inventory aggregates"
+    splitch.control-plane-api.flags -> splitch.d1.flag-change-events.flag_change_events "Read monthly changes and retention coverage"
+    splitch.cli.flags <- splitch.control-plane-api.public-door.routes-flag-health "Inventory health and history coverage"
+  }
+
+  dynamic view flow-expired-flags {
+    variant sequence
+    title "Expired Flag inventory"
+    order 3
+    description """
+      The Control Plane lists Flags past their expiry and hydrates the returned page with Variant details. The operation reads lifecycle state without changing what any Environment serves.
+    """
+    link ../../../../../docs/spec/control-plane/endpoints-flag-segment.md "Flag lifecycle reads"
+
+    splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flag-lifecycle-reads "GET /apps/:appId/expired-flags"
+    splitch.control-plane-api.public-door.routes-flag-lifecycle-reads -> splitch.control-plane-api.authorization "Check App read access"
+    splitch.control-plane-api.authorization -> splitch.control-plane-api.flags "expired_flags_list"
+    parallel {
+      splitch.control-plane-api.flags -> splitch.d1.identity.apps "Read the App"
+      splitch.control-plane-api.flags -[reads]-> splitch.d1.flags.flags "Read the page of expired Flags"
+    }
+    splitch.control-plane-api.flags -[reads]-> splitch.d1.flags.variants "Hydrate Variants for returned Flags"
+    splitch.cli.flags <- splitch.control-plane-api.public-door.routes-flag-lifecycle-reads "Expired Flags and next cursor"
+  }
+}

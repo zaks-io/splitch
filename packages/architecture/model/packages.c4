@@ -1,0 +1,111 @@
+model {
+  extend splitch {
+
+    shared-packages = library "Shared workspace packages" {
+      description "Workspace libraries used by more than one Worker or exposed through the public SDK."
+      link ../../../pnpm-workspace.yaml "Workspace"
+
+      sdk = library "@splitch/sdk" {
+        description "Public SDK for typed evaluation, browser bootstrapping, and the public Control Plane client."
+        link ../../sdk/package.json "Workspace package"
+      }
+
+      control-plane-sdk = library "@splitch/control-plane-sdk" {
+        description "Typed client adapters for public requests, signed Control Panel calls, and MCP delegations."
+        link ../../control-plane-sdk/package.json "Workspace package"
+      }
+
+      evaluation-core = library "@splitch/evaluation-core" {
+        description "Shared Flag resolution, targeting, and deterministic Assignment."
+        link ../../evaluation-core/package.json "Workspace package"
+      }
+
+      contracts = library "@splitch/contracts" {
+        description "Route contracts, validation schemas, and shared storage formats."
+        link ../../contracts/package.json "Workspace package"
+      }
+
+      db = library "@splitch/db" {
+        description "Drizzle schema and scoped D1 repositories for identity, operational state, and Flag Configuration."
+        link ../../db/package.json "Workspace package"
+      }
+
+      ui = library "@splitch/ui" {
+        description "Shared React components and visual treatments for the Control Panel and marketing site."
+        link ../../ui/package.json "Workspace package"
+      }
+
+      observability = library "@splitch/observability" {
+        description "Worker error reporting, traces, and telemetry instrumentation."
+        link ../../observability/package.json "Workspace package"
+      }
+
+      privacy = library "@splitch/privacy" {
+        description "Shared identity pseudonymization and telemetry privacy helpers."
+        link ../../privacy/package.json "Workspace package"
+      }
+
+      stats = library "@splitch/stats" {
+        description "Statistical computations for Experiment planning and Run results."
+        link ../../stats/package.json "Workspace package"
+      }
+
+      worker-runtime = library "@splitch/worker-runtime" {
+        description "Shared Worker request handling, authorization, and service binding helpers."
+        link ../../worker-runtime/package.json "Workspace package"
+      }
+    }
+  }
+
+  splitch.analysis-api -[uses]-> splitch.shared-packages.contracts
+  splitch.analysis-api -[uses]-> splitch.shared-packages.observability
+  splitch.analysis-api -[uses]-> splitch.shared-packages.privacy
+  splitch.analysis-api -[uses]-> splitch.shared-packages.stats
+  splitch.analysis-api -[uses]-> splitch.shared-packages.worker-runtime
+
+  splitch.auth-api -[uses]-> splitch.shared-packages.contracts
+  splitch.auth-api -[uses]-> splitch.shared-packages.db
+  splitch.auth-api -[uses]-> splitch.shared-packages.observability
+  splitch.auth-api -[uses]-> splitch.shared-packages.worker-runtime
+
+  splitch.cli -[uses]-> splitch.shared-packages.sdk
+
+  splitch.control-panel -[uses]-> splitch.shared-packages.contracts
+  splitch.control-panel -[uses]-> splitch.shared-packages.control-plane-sdk
+  splitch.control-panel -[uses]-> splitch.shared-packages.db
+  splitch.control-panel -[uses]-> splitch.shared-packages.observability
+  splitch.control-panel -[uses]-> splitch.shared-packages.sdk
+  splitch.control-panel -[uses]-> splitch.shared-packages.ui
+  splitch.control-panel -[uses]-> splitch.shared-packages.worker-runtime
+
+  splitch.control-plane-api -[uses]-> splitch.shared-packages.contracts
+  splitch.control-plane-api -[uses]-> splitch.shared-packages.control-plane-sdk
+  splitch.control-plane-api -[uses]-> splitch.shared-packages.db
+  splitch.control-plane-api -[uses]-> splitch.shared-packages.evaluation-core
+  splitch.control-plane-api -[uses]-> splitch.shared-packages.observability
+  splitch.control-plane-api -[uses]-> splitch.shared-packages.privacy
+  splitch.control-plane-api -[uses]-> splitch.shared-packages.stats
+  splitch.control-plane-api -[uses]-> splitch.shared-packages.worker-runtime
+
+  splitch.evaluation-api -[uses]-> splitch.shared-packages.contracts
+  splitch.evaluation-api -[uses]-> splitch.shared-packages.evaluation-core
+  splitch.evaluation-api -[uses]-> splitch.shared-packages.observability
+  splitch.evaluation-api -[uses]-> splitch.shared-packages.privacy
+  splitch.evaluation-api -[uses]-> splitch.shared-packages.worker-runtime
+
+  splitch.event-ingest-api -[uses]-> splitch.shared-packages.contracts
+  splitch.event-ingest-api -[uses]-> splitch.shared-packages.observability
+  splitch.event-ingest-api -[uses]-> splitch.shared-packages.privacy
+  splitch.event-ingest-api -[uses]-> splitch.shared-packages.worker-runtime
+
+  splitch.marketing -[uses]-> splitch.cli "builds CLI documentation from the command registry"
+  splitch.marketing -[uses]-> splitch.shared-packages.contracts
+  splitch.marketing -[uses]-> splitch.shared-packages.observability
+  splitch.marketing -[uses]-> splitch.shared-packages.ui
+
+  splitch.mcp-server -[uses]-> splitch.shared-packages.contracts
+  splitch.mcp-server -[uses]-> splitch.shared-packages.control-plane-sdk
+  splitch.mcp-server -[uses]-> splitch.shared-packages.observability
+  splitch.mcp-server -[uses]-> splitch.shared-packages.privacy
+  splitch.mcp-server -[uses]-> splitch.shared-packages.worker-runtime
+}
