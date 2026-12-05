@@ -1,11 +1,26 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { architectureDir } from "../workspace";
+import { apiGenerator, apiViewsGenerator } from "./api";
+import { convexGenerator } from "./convex";
 import { d1Generator } from "./d1";
 import { d1ViewsGenerator } from "./d1-views";
+import { durableObjectsGenerator } from "./durable-objects";
 import type { Generator } from "./generator";
+import { kvGenerator } from "./kv";
+import { tinybirdGenerator, tinybirdViewsGenerator } from "./tinybird";
 
-const generators: readonly Generator[] = [d1Generator, d1ViewsGenerator];
+const generators: readonly Generator[] = [
+  d1Generator,
+  d1ViewsGenerator,
+  tinybirdGenerator,
+  tinybirdViewsGenerator,
+  durableObjectsGenerator,
+  convexGenerator,
+  kvGenerator,
+  apiGenerator,
+  apiViewsGenerator,
+];
 
 function current(path: string): string | null {
   try {
