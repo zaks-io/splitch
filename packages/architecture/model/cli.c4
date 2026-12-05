@@ -130,7 +130,7 @@ model {
     }
   }
 
-  // Each area reaches only the route modules its registered commands call; client-surfaces.test.ts derives the pairs from the CLI registry.
+  // client-surfaces.test.ts traces CLI dispatch to check each area's route modules.
   splitch.cli.organization-apps -[calls]-> splitch.control-plane-api.public-door.routes-account "Organizations and their members"
   splitch.cli.organization-apps -[calls]-> splitch.control-plane-api.public-door.routes-app-environment "Apps and App members"
   splitch.cli.organization-apps -[calls]-> splitch.control-plane-api.public-door.routes-environments "Environments, Sync, and Environment Policy"
@@ -139,6 +139,7 @@ model {
   splitch.cli.flags -[calls]-> splitch.control-plane-api.public-door.routes-flag-health "stale Flags and inventory health"
   splitch.cli.flags -[calls]-> splitch.control-plane-api.public-door.routes-flag-lifecycle-reads "expired Flags and removal briefs"
   splitch.cli.flags -[calls]-> splitch.control-plane-api.public-door.routes-analysis "dry-run test evaluation"
+  splitch.cli.flags -[calls]-> splitch.control-plane-api.public-door.routes-credentials "reads the Client Key for Flag verification"
   splitch.cli.flags -[calls]-> splitch.evaluation-api.public-door.routes-data-plane "verifies SDK credentials and served Flag configuration"
   splitch.cli.experiments -[calls]-> splitch.control-plane-api.public-door.routes-experiments "Experiments and Runs"
   splitch.cli.experiments -[calls]-> splitch.control-plane-api.public-door.routes-experiment-conclusions "Run Conclusions"
@@ -149,6 +150,7 @@ model {
   splitch.cli.approvals -[calls]-> splitch.control-plane-api.public-door.routes-experiment-conclusions "Conclusion Promotion requests"
   splitch.cli.credentials -[calls]-> splitch.control-plane-api.public-door.routes-credentials "Client Key and API Keys"
   splitch.cli.credentials -[calls]-> splitch.control-plane-api.public-door.routes-personal-access-tokens "Personal Access Tokens"
+  splitch.cli.credentials -[calls]-> splitch.control-plane-api.public-door.routes-app-environment "looks up an App's Organization for Personal Access Token changes"
   splitch.cli.integrations -[calls]-> splitch.control-plane-api.public-door.routes-cloudflare "Cloudflare installation listing and revocation"
   splitch.cli.integrations -[calls]-> splitch.control-plane-api.public-door.routes-convex "Convex installation listing and revocation"
   splitch.cli.integrations -[calls]-> splitch.control-plane-api.public-door.routes-sentry "Sentry installations and secret rotation"
@@ -159,6 +161,7 @@ model {
   splitch.cli.results -[calls]-> splitch.control-plane-api.public-door.routes-attention "App attention rollup"
   splitch.cli.context -[calls]-> splitch.control-plane-api.public-door.routes-app-environment "resolves the selected App"
   splitch.cli.context -[calls]-> splitch.control-plane-api.public-door.routes-environments "resolves the selected Environment"
+  splitch.cli.context -[calls]-> splitch.control-plane-api.public-door.routes-account "reads Personal Access Token capabilities"
   splitch.cli.context -[calls]-> splitch.control-plane-api.public-door "checks Control Plane health"
   splitch.cli.login -[calls]-> splitch.auth-api.public-door "device login, refresh, and revocation"
 }

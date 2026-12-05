@@ -2,6 +2,7 @@ import ts from "typescript";
 import { type ModelElement, metadataList } from "./model";
 
 import { isNamed, schedulerName } from "./scheduled-entrypoint";
+
 const scheduledJobs = "splitch.control-plane-api.scheduled-jobs";
 
 function unsupported(node: ts.Node): never {

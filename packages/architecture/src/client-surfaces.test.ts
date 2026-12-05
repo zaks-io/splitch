@@ -1,12 +1,11 @@
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { type CliCommand, cliCommands } from "./cli-operations";
 import {
-  type CliCommand,
   type ClientRegistry,
   clientSurfaceProblems,
   cliRouteProblems,
   routeTreeEntries,
-  useCommand,
 } from "./client-surfaces";
 import { loadModel, type ModelSnapshot } from "./model";
 import { architectureDir, workerApps } from "./workspace";
@@ -15,7 +14,7 @@ import { architectureDir, workerApps } from "./workspace";
 vi.mock("@splitch/sdk/control-plane", () => import("../../sdk/src/control-plane/index"));
 
 interface CliRegistryModule {
-  CLI_COMMANDS: readonly CliCommand[];
+  CLI_COMMANDS: Parameters<typeof cliCommands>[1];
   META_COMMANDS: readonly string[];
 }
 
@@ -79,21 +78,48 @@ describe.each(registries)("%s", (_name, load) => {
 });
 
 describe("CLI route modules", () => {
-  const commands = () => [
-    ...cli.CLI_COMMANDS,
-    useCommand(join(architectureDir, "../../apps/cli/src/execute-use.ts")),
-  ];
+  let commands: CliCommand[];
+  beforeAll(() => {
+    commands = cliCommands(
+      join(architectureDir, "../../apps/cli/src"),
+      cli.CLI_COMMANDS,
+      cli.META_COMMANDS,
+    );
+  });
 
   it("draws a relationship for exactly the route modules each area's commands call", () => {
-    expect(cliRouteProblems(commands(), model.elements, model.relationships)).toEqual([]);
+    expect(cliRouteProblems(commands, model.elements, model.relationships)).toEqual([]);
   });
 
   it("reads the operations splitch use resolves its selectors with", () => {
-    expect(useCommand(join(architectureDir, "../../apps/cli/src/execute-use.ts"))).toEqual({
-      path: ["use"],
-      operationId: "apps_get",
-      alternateOperationIds: ["environments_get"],
-    });
+    expect(commands.find(({ path }) => path.join(" ") === "use")?.operationIds).toEqual([
+      "apps_get",
+      "environments_get",
+    ]);
+  });
+
+  it.each([
+    ["flags list", ["principal_flags_list", "flags_list"]],
+    ["flags verify", ["sdk_verify", "client_key_get"]],
+    ["flag-targeting-rules add", ["flag_targeting_rules_replace", "flags_get", "flag_config_get"]],
+    [
+      "tokens create",
+      ["personal_access_tokens_create", "apps_get", "personal_access_tokens_revoke"],
+    ],
+    [
+      "tokens rotate",
+      [
+        "personal_access_tokens_rotate",
+        "apps_get",
+        "personal_access_tokens_list",
+        "personal_access_tokens_revoke",
+      ],
+    ],
+    ["context", ["principal_capabilities_get"]],
+  ] as const)("traces every operation for splitch %s", (path, operations) => {
+    expect(
+      new Set(commands.find((command) => command.path.join(" ") === path)?.operationIds),
+    ).toEqual(new Set(operations));
   });
 
   it("names a relationship no command backs and a call the model does not draw", () => {
@@ -103,11 +129,77 @@ describe("CLI route modules", () => {
       ...model.relationships.filter(
         ({ source, target }) => !(source === "splitch.cli.results" && target === audit),
       ),
-      { source: "splitch.cli.results", target: privacy },
+      { source: "splitch.cli.results", target: privacy, kind: "calls" },
     ];
-    expect(cliRouteProblems(commands(), model.elements, relationships)).toEqual([
+    expect(cliRouteProblems(commands, model.elements, relationships)).toEqual([
       `splitch.cli.results -> ${audit}: a CLI command calls this route module but the model draws no relationship`,
       `splitch.cli.results -> ${privacy}: no CLI command in this area calls this route module`,
     ]);
+  });
+});
+
+describe("CLI operation tracing", () => {
+  const directory = join(architectureDir, ".turbo/cli-operations-fixture");
+  const route = (name: string) => `splitch.control-plane-api.public-door.routes-${name}`;
+  const primaryCalls = [
+    { source: "splitch.cli.flags", target: route("flags"), kind: "calls" },
+    { source: "splitch.cli.organization-apps", target: route("account"), kind: "calls" },
+  ];
+  const missingCredentialCall = `splitch.cli.flags -> ${route("credentials")}: a CLI command calls this route module but the model draws no relationship`;
+
+  function trace(body: string, helper?: string) {
+    const source = [
+      helper ? 'import { read as lookup } from "./helper.js";' : "",
+      "declare const sdk: { callOperationById(id: string): void };",
+      "function executeCommand(command: { kind: string; operationId: string }, invocation: { operation: string }) {",
+      '  if (command.kind === "specialized") run(invocation);',
+      "  sdk.callOperationById(command.operationId);",
+      "}",
+      "function run(invocation: { operation: string }) {",
+      body,
+      "}",
+    ].join("\n");
+    const sources = new Map([[join(directory, "execute.ts"), source]]);
+    if (helper) sources.set(join(directory, "helper.ts"), helper);
+    return cliCommands(
+      directory,
+      [
+        { path: ["flags", "create"], kind: "specialized", operationId: "flags_create" },
+        { path: ["orgs", "get"], kind: "api", operationId: "organizations_get" },
+      ],
+      [],
+      sources,
+    );
+  }
+
+  it("attributes a secondary operation to the area that dispatches its executor", () => {
+    const commands = trace(`
+      const help = "principal_capabilities_get";
+      sdk.callOperationById("client_key_get");
+    `);
+    expect(cliRouteProblems(commands, model.elements, primaryCalls)).toEqual([
+      missingCredentialCall,
+    ]);
+  });
+
+  it("follows a literal-valued parameter into an imported helper", () => {
+    const commands = trace(
+      '  lookup("client_key_get");',
+      `
+      declare const sdk: { callOperationById(id: string): void };
+      export function read(operation: string) {
+        return sdk.callOperationById(operation);
+      }
+    `,
+    );
+    expect(cliRouteProblems(commands, model.elements, primaryCalls)).toEqual([
+      missingCredentialCall,
+    ]);
+  });
+
+  it("reports the source position of an unresolved operation", () => {
+    expect(() => trace("  sdk.callOperationById(invocation.operation);")).toThrow(
+      "execute.ts:8: splitch flags create: cannot resolve the operation ID passed to callOperationById",
+    );
   });
 });
