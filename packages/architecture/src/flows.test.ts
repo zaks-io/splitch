@@ -197,6 +197,27 @@ describe("5 Flows relationship backing", () => {
     ).toEqual([]);
   });
 
+  it("does not back a route module's step with a sibling route module's relationship", () => {
+    const door = "splitch.control-plane-api.public-door";
+    const relationships = [
+      { source: `${door}.routes-flags`, target: "store", kind: "writes", metadata: {} },
+    ];
+    const steps = [
+      {
+        source: `${door}.routes-privacy`,
+        target: "store",
+        label: "write",
+        notes: "",
+        response: false,
+      },
+    ];
+    expect(
+      flowProblems({ ...empty, relationships, flows: [{ id: "flow-example", steps }] }),
+    ).toEqual([
+      `flow-example: ${door}.routes-privacy -> store ("write") has no model relationship`,
+    ]);
+  });
+
   it("backs a step into a datasource named by a Tinybird deletion job", () => {
     const relationships = [
       {

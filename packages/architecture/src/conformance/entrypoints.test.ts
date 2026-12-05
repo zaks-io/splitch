@@ -33,6 +33,37 @@ const modules: Record<string, string> = {
     export { Lost } from "./nowhere";
     export default { fetch() {} };
   `,
+  "type-only.ts": `
+    import type { Audit } from "./audit";
+    export type { Reports } from "./reports";
+    export { Audit };
+    export default { fetch() {} };
+  `,
+  "default-class.ts": `
+    import { WorkerEntrypoint } from "cloudflare:workers";
+    export default class extends WorkerEntrypoint {
+      async fetch() {}
+      async stats() {}
+    }
+  `,
+  "aliased-base.ts": `
+    import { WorkerEntrypoint as Base } from "cloudflare:workers";
+    class Shared extends Base {}
+    export class Ledger extends Shared {
+      async balance() {}
+    }
+    export class Direct extends Base {
+      async ping() {}
+    }
+    export default { fetch() {} };
+  `,
+  "barrel.ts": `
+    export * from "./nowhere";
+  `,
+  "nested-missing.ts": `
+    export * from "./barrel";
+    export default { fetch() {} };
+  `,
 };
 
 let dir: string;
@@ -66,5 +97,25 @@ describe("Worker code entrypoints", () => {
 
   it("fails loudly on a re-export it cannot resolve", () => {
     expect(() => read("missing.ts")).toThrow(/missing\.ts re-exports "\.\/nowhere"/);
+  });
+
+  it("fails loudly on an unresolved re-export inside a barrel", () => {
+    expect(() => read("nested-missing.ts")).toThrow(/barrel\.ts re-exports "\.\/nowhere"/);
+  });
+
+  it("ignores type-only exports, which production cannot bind", () => {
+    expect(read("type-only.ts")).toEqual([{ name: "default", methods: [] }]);
+  });
+
+  it("reads the RPC methods of a default entrypoint class", () => {
+    expect(read("default-class.ts")).toEqual([{ name: "default", methods: ["stats"] }]);
+  });
+
+  it("follows a renamed base import and an intermediate base class", () => {
+    expect(read("aliased-base.ts")).toEqual([
+      { name: "default", methods: [] },
+      { name: "Direct", methods: ["ping"] },
+      { name: "Ledger", methods: ["balance"] },
+    ]);
   });
 });

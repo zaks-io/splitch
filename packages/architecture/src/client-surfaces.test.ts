@@ -6,6 +6,7 @@ import {
   clientSurfaceProblems,
   cliRouteProblems,
   routeTreeEntries,
+  useCommand,
 } from "./client-surfaces";
 import { loadModel, type ModelSnapshot } from "./model";
 import { architectureDir, workerApps } from "./workspace";
@@ -78,8 +79,21 @@ describe.each(registries)("%s", (_name, load) => {
 });
 
 describe("CLI route modules", () => {
+  const commands = () => [
+    ...cli.CLI_COMMANDS,
+    useCommand(join(architectureDir, "../../apps/cli/src/execute-use.ts")),
+  ];
+
   it("draws a relationship for exactly the route modules each area's commands call", () => {
-    expect(cliRouteProblems(cli.CLI_COMMANDS, model.elements, model.relationships)).toEqual([]);
+    expect(cliRouteProblems(commands(), model.elements, model.relationships)).toEqual([]);
+  });
+
+  it("reads the operations splitch use resolves its selectors with", () => {
+    expect(useCommand(join(architectureDir, "../../apps/cli/src/execute-use.ts"))).toEqual({
+      path: ["use"],
+      operationId: "apps_get",
+      alternateOperationIds: ["environments_get"],
+    });
   });
 
   it("names a relationship no command backs and a call the model does not draw", () => {
@@ -91,7 +105,7 @@ describe("CLI route modules", () => {
       ),
       { source: "splitch.cli.results", target: privacy },
     ];
-    expect(cliRouteProblems(cli.CLI_COMMANDS, model.elements, relationships)).toEqual([
+    expect(cliRouteProblems(commands(), model.elements, relationships)).toEqual([
       `splitch.cli.results -> ${audit}: a CLI command calls this route module but the model draws no relationship`,
       `splitch.cli.results -> ${privacy}: no CLI command in this area calls this route module`,
     ]);

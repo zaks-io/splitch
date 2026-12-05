@@ -157,6 +157,8 @@ model {
   splitch.cli.results -[calls]-> splitch.control-plane-api.public-door.routes-analysis "Experiment results, usage, and Exposure status"
   splitch.cli.results -[calls]-> splitch.control-plane-api.public-door.routes-app-audit "App audit log"
   splitch.cli.results -[calls]-> splitch.control-plane-api.public-door.routes-attention "App attention rollup"
-  splitch.cli.context -[calls]-> splitch.control-plane-api.public-door "resolves App and Environment selections and checks health"
+  splitch.cli.context -[calls]-> splitch.control-plane-api.public-door.routes-app-environment "resolves the selected App"
+  splitch.cli.context -[calls]-> splitch.control-plane-api.public-door.routes-environments "resolves the selected Environment"
+  splitch.cli.context -[calls]-> splitch.control-plane-api.public-door "checks Control Plane health"
   splitch.cli.login -[calls]-> splitch.auth-api.public-door "device login, refresh, and revocation"
 }

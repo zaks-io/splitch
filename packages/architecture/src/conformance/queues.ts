@@ -101,6 +101,7 @@ export function staleQueueProblems(
 /**
  * A relationship from one queue to another is a dead-letter route. It must match a production
  * consumer's `dead_letter_queue`, or the model promises automatic recovery that no longer happens.
+ * Queues are found by element kind, so one missing its production name is reported, not skipped.
  */
 export function staleDeadLetterProblems(
   workers: readonly DeployedWorker[],
@@ -113,13 +114,19 @@ export function staleDeadLetterProblems(
       ),
     ),
   );
-  const queueOf = (fqn: string) => {
-    const element = model.elements.find((candidate) => candidate.fqn === fqn);
-    return element === undefined ? null : metadataValue(element.metadata, "queue");
-  };
-  return model.relationships.flatMap(({ source, target }) => {
-    const [from, to] = [queueOf(source), queueOf(target)];
-    if (from === null || to === null || routes.has(`${from} -> ${to}`)) return [];
+  const queues = new Map(
+    model.elements
+      .filter(({ kind }) => kind === "queue")
+      .map((element) => [element.fqn, metadataValue(element.metadata, "queue")]),
+  );
+  const unnamed = [...queues]
+    .filter(([, queue]) => queue === null)
+    .map(([fqn]) => `${fqn} is a queue with no metadata queue naming its production queue`);
+  const stale = model.relationships.flatMap(({ source, target }) => {
+    if (!queues.has(source) || !queues.has(target)) return [];
+    const [from, to] = [queues.get(source), queues.get(target)];
+    if (from && to && routes.has(`${from} -> ${to}`)) return [];
     return [`${source} -> ${target} draws a dead-letter route production does not configure`];
   });
+  return [...unnamed, ...stale];
 }

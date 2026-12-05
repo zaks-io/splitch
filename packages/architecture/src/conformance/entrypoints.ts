@@ -19,24 +19,17 @@ const PROGRAM_OPTIONS: ts.CompilerOptions = {
   moduleResolution: ts.ModuleResolutionKind.Bundler,
 };
 
+const RUNTIME_MODULE = "cloudflare:workers";
+const BASE_CLASS = "WorkerEntrypoint";
+
 const HIDDEN = new Set([
   ts.SyntaxKind.PrivateKeyword,
   ts.SyntaxKind.ProtectedKeyword,
   ts.SyntaxKind.StaticKeyword,
 ]);
 
-function extendsWorkerEntrypoint(node: ts.ClassDeclaration): boolean {
-  return (
-    node.heritageClauses?.some(
-      (clause) =>
-        clause.token === ts.SyntaxKind.ExtendsKeyword &&
-        clause.types.some((type) => type.expression.getText() === "WorkerEntrypoint"),
-    ) ?? false
-  );
-}
-
 /** Public RPC methods. `fetch` is the HTTP surface, so it is not listed as a method. */
-function rpcMethods(node: ts.ClassDeclaration): string[] {
+function rpcMethods(node: ts.ClassLikeDeclaration): string[] {
   return node.members
     .filter(ts.isMethodDeclaration)
     .filter((member) => !ts.getModifiers(member)?.some((modifier) => HIDDEN.has(modifier.kind)))
@@ -45,16 +38,74 @@ function rpcMethods(node: ts.ClassDeclaration): string[] {
     .sort();
 }
 
-/** An unresolved re-export could hide an entrypoint class, so it fails loudly. */
-function assertResolvedReexports(source: ts.SourceFile, checker: ts.TypeChecker): void {
+function isRuntimeBaseImport(declaration: ts.Declaration): boolean {
+  if (!ts.isImportSpecifier(declaration)) return false;
+  const imported = (declaration.propertyName ?? declaration.name).text;
+  const module = declaration.parent.parent.parent.moduleSpecifier;
+  return imported === BASE_CLASS && ts.isStringLiteral(module) && module.text === RUNTIME_MODULE;
+}
+
+function aliasChain(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol[] {
+  const chain: ts.Symbol[] = [];
+  for (
+    let current: ts.Symbol | undefined = symbol;
+    current !== undefined && current.flags & ts.SymbolFlags.Alias && !chain.includes(current);
+    current = checker.getImmediateAliasedSymbol(current)
+  ) {
+    chain.push(current);
+  }
+  return chain;
+}
+
+/**
+ * Follows the `extends` clause through renamed imports and intermediate base classes, so
+ * `class Reports extends Base` counts when `Base` is `WorkerEntrypoint` under another name.
+ */
+function extendsWorkerEntrypoint(
+  checker: ts.TypeChecker,
+  node: ts.ClassLikeDeclaration,
+  seen = new Set<ts.ClassLikeDeclaration>(),
+): boolean {
+  if (seen.has(node)) return false;
+  seen.add(node);
+  const base = node.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)
+    ?.types[0]?.expression;
+  const symbol = base === undefined ? undefined : checker.getSymbolAtLocation(base);
+  if (symbol === undefined) return false;
+  const aliases = aliasChain(checker, symbol);
+  if (aliases.some((alias) => alias.declarations?.some(isRuntimeBaseImport))) return true;
+  const resolved = aliases.length > 0 ? checker.getAliasedSymbol(symbol) : symbol;
+  return (resolved.declarations ?? [])
+    .filter(ts.isClassLike)
+    .some((declaration) => extendsWorkerEntrypoint(checker, declaration, seen));
+}
+
+/** `export type` or `import type` anywhere along the chain removes the runtime export. */
+function isTypeOnly(checker: ts.TypeChecker, symbol: ts.Symbol): boolean {
+  return aliasChain(checker, symbol).some((alias) =>
+    alias.declarations?.some(ts.isTypeOnlyImportOrExportDeclaration),
+  );
+}
+
+/** Unresolved re-exports anywhere in the export graph could hide an entrypoint class. */
+function assertResolvedReexports(
+  source: ts.SourceFile,
+  checker: ts.TypeChecker,
+  seen = new Set<ts.SourceFile>(),
+): void {
+  if (seen.has(source)) return;
+  seen.add(source);
   for (const statement of source.statements) {
     if (!ts.isExportDeclaration(statement) || statement.moduleSpecifier === undefined) continue;
-    if (checker.getSymbolAtLocation(statement.moduleSpecifier) === undefined) {
+    const module = checker.getSymbolAtLocation(statement.moduleSpecifier);
+    const target = module?.valueDeclaration;
+    if (target === undefined || !ts.isSourceFile(target)) {
       throw new Error(
         `${source.fileName} re-exports ${statement.moduleSpecifier.getText()}, which the ` +
           "architecture conformance check cannot resolve",
       );
     }
+    assertResolvedReexports(target, checker, seen);
   }
 }
 
@@ -63,18 +114,21 @@ function exportEntrypoint(
   symbol: ts.Symbol,
   mainPath: string,
 ): CodeEntrypoint[] {
-  if (symbol.name === "default") return [{ name: "default", methods: [] }];
+  if (isTypeOnly(checker, symbol)) return [];
   const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
   const declarations = target.declarations ?? [];
+  const entrypoint = declarations
+    .filter(ts.isClassLike)
+    .find((declaration) => extendsWorkerEntrypoint(checker, declaration));
+  if (entrypoint !== undefined) return [{ name: symbol.name, methods: rpcMethods(entrypoint) }];
+  // Any other default export, such as a wrapped handler object, is the fetch handler.
+  if (symbol.name === "default") return [{ name: "default", methods: [] }];
   if (declarations.length === 0) {
     throw new Error(
       `${mainPath} exports ${symbol.name}, which the architecture conformance check cannot resolve`,
     );
   }
-  const entrypoint = declarations
-    .filter(ts.isClassDeclaration)
-    .find((declaration) => extendsWorkerEntrypoint(declaration));
-  return entrypoint === undefined ? [] : [{ name: symbol.name, methods: rpcMethods(entrypoint) }];
+  return [];
 }
 
 function moduleEntrypoints(program: ts.Program, mainPath: string): CodeEntrypoint[] {

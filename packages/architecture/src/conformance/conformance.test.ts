@@ -131,6 +131,24 @@ describe("architecture model conformance", () => {
     );
   });
 
+  it("reports a dead-letter route to a queue with no production name", () => {
+    const fqn = "splitch.queues.parked";
+    const model = {
+      ...real.model,
+      elements: [...real.model.elements, { fqn, kind: "queue", metadata: {} }],
+      relationships: [
+        ...real.model.relationships,
+        { source: "splitch.queues.raw-events", target: fqn, kind: null, metadata: {} },
+      ],
+    };
+    expect(conformanceProblems({ ...real, model })).toEqual(
+      expect.arrayContaining([
+        `${fqn} is a queue with no metadata queue naming its production queue`,
+        `splitch.queues.raw-events -> ${fqn} draws a dead-letter route production does not configure`,
+      ]),
+    );
+  });
+
   it("reports an RPC method the model does not list", () => {
     const entrypoints = new Map(real.entrypoints);
     entrypoints.set("analysis-api", [

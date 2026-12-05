@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
-import { is } from "drizzle-orm";
+import { is, SQL } from "drizzle-orm";
 import { getTableConfig, SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { cell, counted, generatedHeader, identifier, markdown, quoted } from "../c4";
 import { architectureDir, repoPath } from "../workspace";
@@ -73,27 +73,54 @@ function columnKey(column: Column, config: TableConfig): string {
   return [...keys, ...uniqueKeys(column, config)].join(", ");
 }
 
-/** Column-level `unique()`, table-level `unique(...)`, and `uniqueIndex(...)` all constrain the column. */
-function uniqueKeys(column: Column, config: TableConfig): string[] {
-  const groups = [
-    ...(column.isUnique ? [{ columns: [column], partial: false }] : []),
-    ...config.uniqueConstraints.map(({ columns }) => ({ columns, partial: false })),
-    ...config.indexes
-      .filter(({ config: index }) => index.unique)
-      .map(({ config: index }) => ({ columns: index.columns, partial: index.where !== undefined })),
-  ].filter(({ columns }) => columns.includes(column));
-  return [...new Set(groups.map(uniqueLabel))];
+interface UniqueGroup {
+  name: string;
+  parts: readonly unknown[];
+  partial: boolean;
 }
 
-function uniqueLabel({
-  columns,
-  partial,
-}: {
-  columns: readonly unknown[];
-  partial: boolean;
-}): string {
-  const names = columns.map((part) => (is(part, SQLiteColumn) ? part.name : "expression"));
-  const scope = names.length === 1 ? "unique" : `unique (${names.join(", ")})`;
+/** Columns a unique part constrains: the column itself, or every column its SQL expression reads. */
+function constrainedColumns({ name, parts }: UniqueGroup): Column[] {
+  return parts.flatMap((part) => {
+    if (is(part, SQLiteColumn)) return [part];
+    const columns = is(part, SQL)
+      ? part.queryChunks.filter((chunk) => is(chunk, SQLiteColumn))
+      : [];
+    if (columns.length === 0) {
+      throw new Error(`unique index ${name} has an expression the D1 generator cannot attribute`);
+    }
+    return columns;
+  });
+}
+
+/** Column-level `unique()`, table-level `unique(...)`, and `uniqueIndex(...)` all constrain the column. */
+export function uniqueKeys(column: Column, config: TableConfig): string[] {
+  const groups: UniqueGroup[] = [
+    ...(column.isUnique ? [{ name: column.name, parts: [column], partial: false }] : []),
+    ...config.uniqueConstraints.map(({ name, columns }) => ({
+      name: name ?? config.name,
+      parts: columns,
+      partial: false,
+    })),
+    ...config.indexes
+      .filter(({ config: index }) => index.unique)
+      .map(({ config: index }) => ({
+        name: index.name,
+        parts: index.columns,
+        partial: index.where !== undefined,
+      })),
+  ];
+  return [
+    ...new Set(
+      groups.filter((group) => constrainedColumns(group).includes(column)).map(uniqueLabel),
+    ),
+  ];
+}
+
+function uniqueLabel({ parts, partial }: UniqueGroup): string {
+  const names = parts.map((part) => (is(part, SQLiteColumn) ? part.name : "expression"));
+  const scope =
+    names.length === 1 && is(parts[0], SQLiteColumn) ? "unique" : `unique (${names.join(", ")})`;
   return partial ? `${scope}, partial` : scope;
 }
 

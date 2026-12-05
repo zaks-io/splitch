@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { brokenLinks, handWrittenSources, reservedTermProblems, uncachedLinks } from "./hygiene";
@@ -18,6 +19,34 @@ describe("model hygiene", () => {
     const { links } = await loadModel();
     expect(links.length).toBeGreaterThan(20);
     expect(brokenLinks(links)).toEqual([]);
+  });
+
+  it("checks links declared on deployment nodes", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "splitch-deployment-links-"));
+    try {
+      writeFileSync(
+        join(directory, "model.c4"),
+        [
+          "specification {",
+          "  element system",
+          "  deploymentNode environment",
+          "}",
+          'model { app = system "App" }',
+          "deployment {",
+          '  environment production "Production" {',
+          "    link ./runbook.md",
+          "    app = instanceOf app",
+          "  }",
+          "}",
+        ].join("\n"),
+      );
+      const { links } = await loadModel(directory);
+      expect(brokenLinks(links)).toEqual([
+        expect.stringMatching(/^production: link \.\/runbook\.md points at missing .*runbook\.md$/),
+      ]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it("reports a relative link to a missing file", () => {
@@ -40,6 +69,18 @@ describe("model hygiene", () => {
       uncachedLinks(
         [{ owner: "splitch.cli", url: "../apps/cli/CONTEXT.md", resolved }],
         ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/*/src/**"],
+      ),
+    ).toEqual([
+      "splitch.cli: link ../apps/cli/CONTEXT.md reaches apps/cli/CONTEXT.md, which no turbo input for the test covers",
+    ]);
+  });
+
+  it("reports a linked file a negated turbo input excludes", () => {
+    const resolved = new URL("../../../apps/cli/CONTEXT.md", import.meta.url).href;
+    expect(
+      uncachedLinks(
+        [{ owner: "splitch.cli", url: "../apps/cli/CONTEXT.md", resolved }],
+        ["$TURBO_ROOT$/apps/*/CONTEXT.md", "!$TURBO_ROOT$/apps/cli/CONTEXT.md"],
       ),
     ).toEqual([
       "splitch.cli: link ../apps/cli/CONTEXT.md reaches apps/cli/CONTEXT.md, which no turbo input for the test covers",

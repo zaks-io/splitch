@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
@@ -38,8 +38,5 @@ export function appsWithWranglerConfig(): string[] {
 
 /** Repo-relative path with forward slashes, for metadata and messages. */
 export function repoPath(absolute: string): string {
-  return absolute
-    .slice(repoRoot.length + 1)
-    .split("\\")
-    .join("/");
+  return relative(repoRoot, absolute).split("\\").join("/");
 }

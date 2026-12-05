@@ -26,17 +26,23 @@ export function brokenLinks(links: readonly ModelLink[]): string[] {
  */
 export function uncachedLinks(links: readonly ModelLink[], inputs: readonly string[]): string[] {
   const root = "$TURBO_ROOT$/";
-  const globs = inputs
-    .filter((input) => input.startsWith(root))
-    .map((input) => input.slice(root.length));
+  const included: string[] = [];
+  const excluded: string[] = [];
+  for (const input of inputs) {
+    const negated = input.startsWith("!");
+    const pattern = negated ? input.slice(1) : input;
+    if (pattern.startsWith(root)) (negated ? excluded : included).push(pattern.slice(root.length));
+  }
+  const covered = (path: string) =>
+    included.some((glob) => matchesGlob(path, glob)) &&
+    !excluded.some((glob) => matchesGlob(path, glob));
   return links.flatMap((link) => {
     if (ABSOLUTE_URL.test(link.url) || link.resolved?.startsWith("file:") !== true) return [];
     const absolute = fileURLToPath(new URL(link.resolved));
     const path = repoPath(absolute);
     // A linked directory is covered when a glob covers its contents.
     const probe = existsSync(absolute) && statSync(absolute).isDirectory() ? `${path}/file` : path;
-    if (path.startsWith("packages/architecture/") || globs.some((glob) => matchesGlob(probe, glob)))
-      return [];
+    if (path.startsWith("packages/architecture/") || covered(probe)) return [];
     return [
       `${link.owner}: link ${link.url} reaches ${path}, which no turbo input for the test covers`,
     ];

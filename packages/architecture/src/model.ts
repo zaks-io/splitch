@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { LikeC4 } from "likec4";
 import { architectureDir } from "./workspace";
 
@@ -6,7 +8,7 @@ export type Metadata = Readonly<Record<string, string | readonly string[]>>;
 export interface ModelLink {
   owner: string;
   url: string;
-  /** Absolute `file:` URL LikeC4 resolved from a relative link, relative to the source file. */
+  /** Absolute `file:` URL of a relative link, resolved from the file that declares it. */
   resolved: string | null;
 }
 
@@ -72,15 +74,22 @@ function dynamicFlow(view: DynamicView): ModelFlow {
   return { id: String(view.id), steps };
 }
 
-export async function loadModel(): Promise<ModelSnapshot> {
-  const workspace = await LikeC4.fromWorkspace(architectureDir, {
+export async function loadModel(directory = architectureDir): Promise<ModelSnapshot> {
+  const workspace = await LikeC4.fromWorkspace(directory, {
     throwIfInvalid: true,
     logger: false,
   });
   const model = await workspace.computedModel();
   const links: ModelLink[] = [];
+  // LikeC4 gives a link outside the workspace as a file URL and one inside it as a path
+  // relative to the workspace root; both become file URLs so the link checks see every file.
+  const resolve = (relative: string | undefined) => {
+    if (relative === undefined) return null;
+    return URL.canParse(relative) ? relative : pathToFileURL(join(directory, relative)).href;
+  };
   const collect = (owner: string, found: ReadonlyArray<{ url: string; relative?: string }>) => {
-    for (const link of found) links.push({ owner, url: link.url, resolved: link.relative ?? null });
+    for (const link of found)
+      links.push({ owner, url: link.url, resolved: resolve(link.relative) });
   };
   const elements = [...model.elements()].map((element) => {
     collect(element.id, element.links);
@@ -96,6 +105,11 @@ export async function loadModel(): Promise<ModelSnapshot> {
       metadata: relationship.getMetadata() as Metadata,
     };
   });
+  // Deployment nodes, instances, and their relationships carry links of their own.
+  for (const element of model.deployment.elements()) collect(element.id, element.links);
+  for (const relationship of model.deployment.relationships()) {
+    collect(`${relationship.source.id} -> ${relationship.target.id}`, relationship.links);
+  }
   const flows: ModelFlow[] = [];
   const journeys: ModelFlow[] = [];
   for (const view of model.views()) {

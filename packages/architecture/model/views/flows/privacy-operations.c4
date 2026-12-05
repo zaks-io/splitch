@@ -100,7 +100,7 @@ views "5 Flows / Privacy and operations" {
     title "Compromised App identity reset"
     order 4
     description """
-      The reset handler serializes the process in the App's Config Store writer. The writer records a proof for each of the seven purge stages, activates a new identity version, then releases Evaluation and Event Ingest. The last two stages remove the App's Entity tombstones and redact its privacy requests, so no subject reference survives the reset.
+      The reset handler serializes the process in the App's Config Store writer. The writer records a proof for each of the seven purge stages, activates a new identity version, then releases Evaluation and Event Ingest. The last two stages remove the App's Entity tombstones and redact the subject references and results of its Entity privacy requests. App-scoped privacy requests keep their App reference and evidence.
     """
     link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "App identity lifecycle"
 

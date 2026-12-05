@@ -106,6 +106,38 @@ export function cliRouteProblems(
   ];
 }
 
+/**
+ * `splitch use` is a meta command outside the CLI registry. It resolves its App and Environment
+ * selectors through `lookupResource`, so its operations are read from those call sites.
+ */
+export function useCommand(file: string): CliCommand {
+  const source = ts.createSourceFile(
+    file,
+    readFileSync(file, "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const operations = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "lookupResource"
+    ) {
+      const operation = node.arguments[1];
+      if (operation === undefined || !ts.isStringLiteral(operation)) {
+        throw new Error(`${file}: lookupResource must name its operation with a string literal`);
+      }
+      operations.add(operation.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  const [operationId, ...alternateOperationIds] = [...operations];
+  if (operationId === undefined) throw new Error(`${file}: splitch use resolves no operation`);
+  return { path: ["use"], operationId, alternateOperationIds };
+}
+
 function operationModules(elements: readonly ModelElement[]): Map<string, string> {
   return new Map(
     elements

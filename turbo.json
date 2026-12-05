@@ -79,6 +79,8 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/*/wrangler.jsonc",
+        "$TURBO_ROOT$/apps/*/wrangler.json",
+        "$TURBO_ROOT$/apps/*/wrangler.toml",
         "$TURBO_ROOT$/apps/*/CONTEXT.md",
         "$TURBO_ROOT$/apps/*/src/**",
         "$TURBO_ROOT$/packages/*/package.json",

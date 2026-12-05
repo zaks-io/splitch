@@ -90,9 +90,18 @@ function coverageProblems(model: ModelSnapshot): string[] {
   });
 }
 
-/** Route modules are generated partitions of their door, so the door's relationships carry their outgoing steps. */
-function backingSource(fqn: string): string {
-  return isRouteModule(fqn) ? fqn.slice(0, fqn.lastIndexOf(".")) : fqn;
+/**
+ * A relationship backs a step when it sits at the step's level or inside both ends. Route modules
+ * are generated partitions of their door, so the door's own relationships also carry their
+ * outgoing steps; a sibling route module's relationships never do.
+ */
+function backs(
+  relationship: Pick<ModelRelationship, "source" | "target">,
+  { source, target }: Pick<ModelFlowStep, "source" | "target">,
+): boolean {
+  if (!within(relationship.target, target)) return false;
+  if (within(relationship.source, source)) return true;
+  return isRouteModule(source) && relationship.source === source.slice(0, source.lastIndexOf("."));
 }
 
 /** Tinybird deletion jobs target the workspace and name the datasources they delete in metadata. */
@@ -120,13 +129,8 @@ function relationshipProblems(model: ModelSnapshot): string[] {
   return model.flows.flatMap(({ id, steps }) =>
     steps
       .filter(
-        ({ source, target, response }) =>
-          !response &&
-          !relationships.some(
-            (relationship) =>
-              within(relationship.source, backingSource(source)) &&
-              within(relationship.target, target),
-          ),
+        (step) =>
+          !step.response && !relationships.some((relationship) => backs(relationship, step)),
       )
       .map(
         ({ source, target, label }) =>
