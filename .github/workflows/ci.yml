@@ -107,6 +107,10 @@ jobs:
         run: |
           if [ "$USE_AFFECTED" = "true" ]; then
             pnpm verify:ci --affected --output-logs=new-only
+            # --affected selects packages, so a docs, Tinybird or workspace-only change never
+            # selects the architecture model that reads them. Its test hash covers those files,
+            # so this is a cache hit unless one of them changed.
+            VITEST_MAX_WORKERS=2 pnpm exec turbo run test --filter=@splitch/architecture --output-logs=new-only
           else
             pnpm verify:ci --output-logs=new-only
           fi
