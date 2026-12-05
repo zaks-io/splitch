@@ -18,53 +18,56 @@ model {
     link ../../../../apps/event-ingest-api/src/metric-event-claim-retention-backfill.ts "Claim retention backfill"
   }
 
-  splitch.analysis-api -[reads]-> splitch.tinybird.analysis_run_inputs "Read Run inputs" {
+  splitch.analysis-api.results -[reads]-> splitch.tinybird.analysis_run_inputs "Read Run inputs" {
     link ../../../../apps/analysis-api/src/results-bootstrap.ts "Run and Exposure inputs"
   }
-  splitch.analysis-api -[reads]-> splitch.tinybird.analysis_deduped_exposures "Read first-touch Exposures" {
+  splitch.analysis-api.results -[reads]-> splitch.tinybird.analysis_deduped_exposures "Read first-touch Exposures" {
     link ../../../../apps/analysis-api/src/results-bootstrap.ts "Run and Exposure inputs"
   }
-  splitch.analysis-api -[reads]-> splitch.tinybird.analysis_activation_rows "Read Activation rows" {
+  splitch.analysis-api.results -[reads]-> splitch.tinybird.analysis_activation_rows "Read Activation rows" {
     link ../../../../apps/analysis-api/src/results-downstream-rows.ts "Activation rows"
   }
-  splitch.analysis-api -[reads]-> splitch.tinybird.analysis_metric_values_batch "Read Metric values" {
+  splitch.analysis-api.results -[reads]-> splitch.tinybird.analysis_metric_values_batch "Read Metric values" {
     link ../../../../apps/analysis-api/src/results-metric-query.ts "Metric inputs"
   }
-  splitch.analysis-api -[reads]-> splitch.tinybird.analysis_pre_period_covariates_batch "Read pre-period covariates" {
+  splitch.analysis-api.results -[reads]-> splitch.tinybird.analysis_pre_period_covariates_batch "Read pre-period covariates" {
     link ../../../../apps/analysis-api/src/results-metric-query.ts "Metric inputs"
   }
-  splitch.analysis-api -[reads]-> splitch.tinybird.analysis_evaluation_usage "Read Evaluation usage" {
+  splitch.analysis-api.usage -[reads]-> splitch.tinybird.analysis_evaluation_usage "Read Evaluation usage" {
     link ../../../../apps/analysis-api/src/usage.ts "Organization usage"
   }
-  splitch.analysis-api -[reads]-> splitch.tinybird.app_audit_events "Read the App audit log" {
+  splitch.analysis-api.app-audit -[reads]-> splitch.tinybird.app_audit_events "Read the App audit log" {
     link ../../../../apps/analysis-api/src/app-audit.ts "App audit read"
   }
-  splitch.analysis-api -[reads]-> splitch.tinybird.entity_privacy_records "Read Entity records for export" {
+  splitch.analysis-api.entity-privacy -[reads]-> splitch.tinybird.entity_privacy_records "Read Entity records for export" {
     link ../../../../apps/analysis-api/src/entity-privacy.ts "Entity privacy"
   }
-  splitch.analysis-api -[reads]-> splitch.tinybird.environment_exposure_status "Read first Exposure timestamp" {
+  splitch.analysis-api.exposure-status -[reads]-> splitch.tinybird.environment_exposure_status "Read first Exposure timestamp" {
     link ../../../../apps/analysis-api/src/exposure-status.ts "Exposure status"
   }
-  splitch.analysis-api -[calls]-> splitch.tinybird.cp_deduped_exposures "Run Exposure snapshot Copy" {
+  splitch.analysis-api.dedup-snapshot -[calls]-> splitch.tinybird.cp_deduped_exposures "Run Exposure snapshot Copy" {
     link ../../../../apps/analysis-api/src/scheduled.ts "Scheduled snapshot refresh"
   }
-  splitch.analysis-api -[writes]-> splitch.tinybird.entity_deletions "Append Entity deletion cutoffs" {
+  splitch.analysis-api.entity-privacy -[writes]-> splitch.tinybird.entity_deletions "Append Entity deletion cutoffs" {
     link ../../../../apps/analysis-api/src/tinybird-entity-delete.ts "Entity deletion"
   }
-  splitch.analysis-api -[writes]-> splitch.tinybird.environment_exposure_status_deletions "Append Exposure status tombstones" {
+  splitch.analysis-api.exposure-status -[writes]-> splitch.tinybird.environment_exposure_status_deletions "Append Exposure status tombstones" {
     link ../../../../apps/analysis-api/src/tinybird-delete.ts "Exposure status deletion"
   }
-  splitch.analysis-api -[writes]-> splitch.tinybird.app_identity_generation_tombstones "Append App identity tombstones" {
+  splitch.analysis-api.app-identity-reset -[writes]-> splitch.tinybird.app_identity_generation_tombstones "Append App identity tombstones" {
     link ../../../../apps/analysis-api/src/tinybird-app-identity-reset.ts "App identity reset"
   }
 
-  splitch.control-plane-api -[reads]-> splitch.tinybird.approval_request_archives "Read Approval Request archives" {
+  splitch.control-plane-api.approvals -[reads]-> splitch.tinybird.approval_request_archives "Read Approval Request archives" {
     link ../../../../apps/control-plane-api/src/approval-archive-tinybird.ts "Archive read"
   }
-  splitch.control-plane-api -[writes]-> splitch.tinybird.audit_log "Append audit and Approval Request archive rows" {
-    link ../../../../apps/control-plane-api/src/approval-archive-tinybird.ts "Audit log append"
+  splitch.control-plane-api.audit -[writes]-> splitch.tinybird.audit_log "Append audit events" {
+    link ../../../../apps/control-plane-api/src/audit-events.ts "Audit forwarding"
   }
-  splitch.control-plane-api -[writes]-> splitch.tinybird.run_snapshots "Append Run Snapshots" {
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.tinybird.audit_log "Archive decided Approval Requests" {
+    link ../../../../apps/control-plane-api/src/approval-archive-tinybird.ts "Approval archive"
+  }
+  splitch.control-plane-api.experiments -[writes]-> splitch.tinybird.run_snapshots "Append Run Snapshots" {
     link ../../../../apps/control-plane-api/src/run-snapshot.ts "Run Snapshot append"
   }
 }

@@ -36,6 +36,6 @@ views "5 Flows / Data plane" {
     splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "write the assignment"
     customer.server.server-sdk <- splitch.evaluation-api.public-door "Resolution Details"
     splitch.queues.raw-events -> splitch.event-ingest-api.queue-consumers "batch of up to 100"
-    splitch.event-ingest-api.queue-consumers -> splitch.tinybird "gzip NDJSON microbatch into raw_events"
+    splitch.event-ingest-api.queue-consumers -> splitch.tinybird.raw_events "gzip NDJSON microbatch"
   }
 }

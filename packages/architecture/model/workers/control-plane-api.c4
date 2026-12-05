@@ -261,5 +261,4 @@ model {
     metadata { binding "INTEGRATION_DELIVERY" }
   }
 
-  splitch.control-plane-api -[writes]-> splitch.tinybird "Run Snapshots, audit events, approval archive"
 }

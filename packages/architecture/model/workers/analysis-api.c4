@@ -83,7 +83,4 @@ model {
   splitch.analysis-api.control-plane-door -> splitch.analysis-api.entity-privacy "requests Entity privacy operations"
   splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-identity-reset "purges retired App identities"
 
-  splitch.analysis-api.control-plane-door -[reads]-> splitch.tinybird "analysis pipes, scoped to the delegated App and Environment"
-  splitch.analysis-api.control-plane-door -[writes]-> splitch.tinybird "Entity and App identity deletes"
-  splitch.analysis-api.dedup-snapshot -[writes]-> splitch.tinybird "replace-mode copy job"
 }

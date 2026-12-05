@@ -88,6 +88,14 @@ function expectedAccess(): Access[] {
   });
 }
 
+// The code names the Worker that reaches a pipe or datasource, not the component; the model draws
+// these edges from components, so they are compared at the Worker.
+const checkedPerWorker = ["splitch.analysis-api", "splitch.control-plane-api"];
+
+function checkedSource(source: string): string {
+  return checkedPerWorker.find((worker) => source.startsWith(`${worker}.`)) ?? source;
+}
+
 function accessProblems(expected: readonly Access[], relationships: readonly ModelRelationship[]) {
   const format = ({
     source,
@@ -100,7 +108,9 @@ function accessProblems(expected: readonly Access[], relationships: readonly Mod
       .filter(
         ({ source, target }) => !source.startsWith(`${parent}.`) && target.startsWith(`${parent}.`),
       )
-      .map(format),
+      .map((relationship) =>
+        format({ ...relationship, source: checkedSource(relationship.source) }),
+      ),
   );
   return [
     ...[...wanted]

@@ -256,6 +256,4 @@ model {
   splitch.queues.raw-evaluations -> splitch.queues.raw-evaluations-dlq "after 7 retries"
   splitch.queues.metric-events -> splitch.queues.metric-events-dlq "after 7 retries"
   splitch.queues.metric-events-reconciliation -> splitch.queues.metric-events-reconciliation-dlq "after 7 retries"
-  splitch.event-ingest-api.queue-consumers -[writes]-> splitch.tinybird "NDJSON microbatches"
-  splitch.event-ingest-api.queue-consumers -[reads]-> splitch.tinybird "reconciliation pipes and copy jobs"
 }

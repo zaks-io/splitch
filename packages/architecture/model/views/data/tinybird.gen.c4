@@ -24,8 +24,8 @@ views "4 Data / Tinybird" {
 
   view tinybird-worker-access {
     title "Tinybird Worker access"
-    include splitch.analysis-api -> splitch.tinybird.*
-    include splitch.control-plane-api -> splitch.tinybird.*
+    include splitch.analysis-api.* -> splitch.tinybird.*
+    include splitch.control-plane-api.* -> splitch.tinybird.*
     include splitch.event-ingest-api.* -> splitch.tinybird.*
     exclude * -> * where kind is feeds
     autoLayout LeftRight
