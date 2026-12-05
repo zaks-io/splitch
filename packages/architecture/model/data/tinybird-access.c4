@@ -58,6 +58,20 @@ model {
     link ../../../../apps/analysis-api/src/tinybird-app-identity-reset.ts "App identity reset"
   }
 
+  splitch.analysis-api.app-identity-reset -[writes]-> splitch.tinybird.environment_exposure_status_deletions "Append App-wide Exposure status suppression" {
+    link ../../../../apps/analysis-api/src/tinybird-delete.ts "Exposure status suppression"
+  }
+
+  splitch.analysis-api.app-identity-reset -[reads]-> splitch.tinybird.raw_events "Verify raw Exposure and Activation rows are gone"
+  splitch.analysis-api.app-identity-reset -[reads]-> splitch.tinybird.raw_evaluations "Verify Evaluation usage rows are gone"
+  splitch.analysis-api.app-identity-reset -[reads]-> splitch.tinybird.metric_events "Verify Metric Event rows are gone"
+  splitch.analysis-api.app-identity-reset -[reads]-> splitch.tinybird.run_snapshots "Verify Run Snapshots are gone"
+  splitch.analysis-api.app-identity-reset -[reads]-> splitch.tinybird.deduped_exposures "Verify deduplicated Exposures are gone"
+  splitch.analysis-api.app-identity-reset -[reads]-> splitch.tinybird.deduped_metric_events_state "Verify deduplicated Metric Event state is gone"
+  splitch.analysis-api.app-identity-reset -[reads]-> splitch.tinybird.environment_exposure_status_state "Verify Exposure status stays empty"
+  splitch.analysis-api.app-identity-reset -[reads]-> splitch.tinybird.entity_deletions "Verify retired Entity deletion cutoffs are gone"
+  splitch.analysis-api.app-identity-reset -[reads]-> splitch.tinybird.environment_exposure_status_deletions "Verify suppression is visible and later removed"
+
   splitch.control-plane-api.approvals -[reads]-> splitch.tinybird.approval_request_archives "Read Approval Request archives" {
     link ../../../../apps/control-plane-api/src/approval-archive-tinybird.ts "Archive read"
   }

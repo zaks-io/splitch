@@ -1,157 +1,240 @@
 import ts from "typescript";
+import { calleeName, sourceProgram, visit } from "./tinybird-access-program";
+import {
+  type AccessKind,
+  type SourceAccess,
+  sourceError,
+  type Target,
+  traceTargets,
+} from "./tinybird-access-targets";
 
-export function pipeNames(file: string): string[] {
-  const names = file.matchAll(
-    /(?:\bconst \w+\s*=\s*|\.(?:readPipe|runCopyPipe)\(\s*)"([a-z_]\w*)"/g,
-  );
-  return [...names].flatMap(([, name]) => (name ? [name] : []));
-}
+const targetName = /^[a-z_]\w*$/;
+const endpoint = /\/v0\b|\bdatasources\//;
+const pipeMethods = new Map<string, AccessKind>([
+  ["readPipe", "reads"],
+  ["runCopyPipe", "calls"],
+]);
 
-/** Read the datasource argument at each direct Tinybird Events API call. */
-export function appendNames(path: string, file: string, queueDelivery = false): string[] {
-  if (!file.includes('"/v0/events"')) return [];
-  const literals = new Map(
-    [...file.matchAll(/\bconst (\w+) = "([a-z_]\w*)";/g)].map(([, name, value]) => [name, value]),
-  );
-  return [...file.matchAll(/\.searchParams\.set\("name",\s*(?:"([a-z_]\w*)"|(\w+))\)/g)].flatMap(
-    ([, literal, variable]) => {
-      const name = literal ?? literals.get(variable);
-      // The Event Ingest delivery helper receives this from the queue caller.
-      if (variable === "datasource" && queueDelivery) return [];
-      if (!name) throw new Error(`${path}: cannot resolve Tinybird append datasource ${variable}`);
-      return [name];
-    },
+function template(node: ts.StringLiteralLike | ts.TemplateExpression): string {
+  if (ts.isStringLiteralLike(node)) return node.text;
+  return (
+    node.head.text + node.templateSpans.map((span, i) => `{${i}}${span.literal.text}`).join("")
   );
 }
 
-export function queueAppendNames(files: ReadonlyMap<string, string>): string[] {
-  const raw = files
-    .get("raw-event-queue-envelope.ts")
-    ?.match(/\btype RawEventDatasource = (.+?);/s);
-  if (!raw?.[1]) throw new Error("Cannot read the RawEventDatasource union");
-  const names = raw[1].matchAll(/"(\w+)"/g);
-  const deliveryCalls = [...files.values()].flatMap((file) => [
-    ...file.matchAll(/\btinybirdDelivery\(env,\s*"(\w+)"\)/g),
-  ]);
-  const datasources = new Set<string>();
-  for (const [, name] of [...names, ...deliveryCalls]) {
-    if (name) datasources.add(name);
+function target(token: string, node: ts.Node): Target {
+  const span = /^\{(\d+)\}$/.exec(token);
+  const expression =
+    span && ts.isTemplateExpression(node)
+      ? node.templateSpans[Number(span[1])]?.expression
+      : undefined;
+  if (expression) return expression;
+  if (targetName.test(token)) return token;
+  throw sourceError(node, `cannot resolve Tinybird target ${token}`);
+}
+
+function initializer(expression: ts.Expression, checker: ts.TypeChecker): ts.Expression {
+  const symbol = checker.getSymbolAtLocation(expression);
+  const resolved =
+    symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+  const declaration = resolved?.valueDeclaration;
+  return declaration && ts.isVariableDeclaration(declaration) && declaration.initializer
+    ? declaration.initializer
+    : expression;
+}
+
+function searchParam(node: ts.Node, key: string, checker: ts.TypeChecker): ts.Expression {
+  const url = node.parent;
+  const variable = url.parent;
+  if (
+    !ts.isNewExpression(url) ||
+    url.arguments?.[0] !== node ||
+    !ts.isVariableDeclaration(variable)
+  ) {
+    throw sourceError(node, `cannot locate Tinybird ${key} query parameter`);
   }
-  return [...datasources];
-}
-
-const prefix = "/v0/datasources/";
-const deletePath = /\/v0\/datasources\/([^/]+)\/delete(?:[?#]|$)/;
-const datasourceName = /^[a-z_]\w*$/;
-
-function* nodes(root: ts.Node): Generator<ts.Node> {
-  yield root;
-  for (const child of root.getChildren()) yield* nodes(child);
-}
-
-function unreadable(node: ts.Node): Error {
-  const file = node.getSourceFile();
-  const { line } = file.getLineAndCharacterOfPosition(node.getStart());
-  return new Error(`${file.fileName}:${line + 1}: cannot resolve Tinybird deletion datasource`);
-}
-
-function deleteTarget(node: ts.Node): string | ts.Expression | undefined {
-  if (ts.isStringLiteralLike(node)) {
-    if (node.text.endsWith(prefix)) throw unreadable(node);
-    return deletePath.exec(node.text)?.[1];
-  }
-  if (!ts.isTemplateExpression(node)) return;
-
-  const text =
-    node.head.text +
-    node.templateSpans.map((span, index) => `{${index}}${span.literal.text}`).join("");
-  const name = deletePath.exec(text)?.[1];
-  if (!name && text.includes(prefix) && text.includes("/delete")) throw unreadable(node);
-  if (!name) return;
-  if (datasourceName.test(name)) return name;
-
-  const index = /^\{(\d+)\}$/.exec(name)?.[1];
-  const span = index === undefined ? undefined : node.templateSpans[Number(index)];
-  if (!span) throw unreadable(node);
-  return span.expression;
-}
-
-function literalNames(expression: ts.Expression, checker: ts.TypeChecker): string[] {
-  const type = checker.getTypeAtLocation(expression);
-  return (type.isUnion() ? type.types : [type]).map((member) => {
-    if (!member.isStringLiteral() || !datasourceName.test(member.value)) {
-      throw unreadable(expression);
-    }
-    return member.value;
+  const symbol = checker.getSymbolAtLocation(variable.name);
+  const values: ts.Expression[] = [];
+  visit(node.getSourceFile(), (child) => {
+    if (!ts.isCallExpression(child) || !ts.isPropertyAccessExpression(child.expression)) return;
+    const receiver = child.expression.expression;
+    const [name, value] = child.arguments;
+    if (
+      child.expression.name.text === "set" &&
+      ts.isPropertyAccessExpression(receiver) &&
+      receiver.name.text === "searchParams" &&
+      checker.getSymbolAtLocation(receiver.expression) === symbol &&
+      name &&
+      ts.isStringLiteralLike(name) &&
+      name.text === key &&
+      value
+    )
+      values.push(value);
   });
-}
-
-function parameterArguments(target: ts.Expression, checker: ts.TypeChecker): ts.Expression[] {
-  if (!ts.isIdentifier(target)) return [target];
-  const parameter = checker.getSymbolAtLocation(target)?.valueDeclaration;
-  if (!parameter || !ts.isParameter(parameter) || !ts.isFunctionDeclaration(parameter.parent)) {
-    return [target];
+  const [value] = values;
+  if (!value || values.length !== 1) {
+    throw sourceError(node, `expected one Tinybird ${key} query parameter`);
   }
-  const { name, parameters } = parameter.parent;
-  if (!name) throw unreadable(target);
-
-  const symbol = checker.getSymbolAtLocation(name);
-  const index = parameters.indexOf(parameter);
-  const argumentsAtCalls = [...nodes(name.getSourceFile())]
-    .filter(ts.isIdentifier)
-    .filter((node) => node !== name && checker.getSymbolAtLocation(node) === symbol)
-    .map((node) => {
-      const call = node.parent;
-      if (!ts.isCallExpression(call) || call.expression !== node || !call.arguments[index]) {
-        throw unreadable(node);
-      }
-      return call.arguments[index];
-    });
-  if (argumentsAtCalls.length === 0) throw unreadable(target);
-  return argumentsAtCalls;
+  return value;
 }
 
-function fileDeletions(file: ts.SourceFile, checker: ts.TypeChecker): string[] {
-  const targets = [...nodes(file)].flatMap((node) => {
-    const target = deleteTarget(node);
-    if (target === undefined) return [];
-    if (typeof target === "string") {
-      if (!datasourceName.test(target)) throw unreadable(node);
-      return [target];
+function sqlTarget(expression: ts.Expression, checker: ts.TypeChecker): Target {
+  const query = initializer(expression, checker);
+  if (ts.isStringLiteralLike(query) || ts.isTemplateExpression(query)) {
+    const sql = template(query).trim().replace(/;$/, "");
+    const from = /^SELECT\b[\s\S]*?\sFROM\s+(\S+)(?:\s+([\s\S]+))?$/i.exec(sql);
+    if (
+      from?.[1] &&
+      (!from[2] || /^(?:WHERE|FORMAT)\b/i.test(from[2])) &&
+      !/\b(?:FROM|JOIN|UNION)\b|;/i.test(from[2] ?? "")
+    ) {
+      return target(from[1], query);
     }
-    return parameterArguments(target, checker).flatMap((argument) =>
-      literalNames(argument, checker),
+  }
+  throw sourceError(expression, "cannot resolve Tinybird SQL FROM target");
+}
+
+interface Operation {
+  kind: AccessKind;
+  target: Target;
+  suffix?: Target;
+  description: string;
+  direct?: boolean;
+}
+
+function resourceOperation(path: string, node: ts.Node): Operation | undefined {
+  const deletion = /^\/datasources\/([^/]+)\/(?:delete|truncate)(?:[?#].*)?$/.exec(path);
+  if (deletion?.[1]) {
+    return {
+      kind: "deletes",
+      target: target(deletion[1], node),
+      description: "deletion datasource",
+    };
+  }
+
+  const pipe = /^\/pipes\/([a-z_]\w*|\{\d+\})(\.json|\/copy|\{\d+\})(?:[?#].*)?$/.exec(path);
+  if (pipe?.[1] && pipe[2]) {
+    const suffix = pipe[2].startsWith("{") ? target(pipe[2], node) : pipe[2];
+    return {
+      kind: "reads",
+      target: target(pipe[1], node),
+      suffix,
+      description: "pipe name and operation",
+    };
+  }
+
+  return undefined;
+}
+
+function apiPath(
+  node: ts.StringLiteralLike | ts.TemplateExpression,
+  checker: ts.TypeChecker,
+): string | undefined {
+  const text = template(node);
+  const v0 = text.indexOf("/v0/");
+  if (v0 >= 0) return text.slice(v0 + "/v0".length);
+  const datasource = /\bdatasources\//.exec(text);
+  if (datasource) return `/${text.slice(datasource.index)}`;
+
+  // The version path can be a separate constant, for example `${V0}/jobs/…`.
+  if (!ts.isTemplateExpression(node) || node.head.text !== "") return undefined;
+  const [base] = node.templateSpans;
+  if (!base?.literal.text.startsWith("/")) return undefined;
+  const prefix = initializer(base.expression, checker);
+  if (ts.isStringLiteralLike(prefix) && prefix.text.endsWith("/v0")) {
+    return text.slice("{0}".length);
+  }
+  return undefined;
+}
+
+function pathOperation(
+  node: ts.StringLiteralLike | ts.TemplateExpression,
+  checker: ts.TypeChecker,
+): Operation | undefined {
+  const path = apiPath(node, checker);
+  if (path === undefined) return undefined;
+  if (path === "/siteverify" || /^\/jobs(?:\/|[?#]|$)/.test(path)) return;
+  if (path === "/events") {
+    return {
+      kind: "writes",
+      target: searchParam(node, "name", checker),
+      description: "append datasource",
+    };
+  }
+  if (path === "/sql") {
+    return {
+      kind: "reads",
+      target: sqlTarget(searchParam(node, "q", checker), checker),
+      description: "SQL FROM target",
+    };
+  }
+
+  const resource = resourceOperation(path, node);
+  if (resource) return resource;
+  throw sourceError(node, `unclassified Tinybird API path ${path}`);
+}
+
+function transportOperation(node: ts.CallExpression): Operation | undefined {
+  const kind = pipeMethods.get(calleeName(node.expression) ?? "");
+  if (!kind) return;
+  const [name] = node.arguments;
+  if (!name) throw sourceError(node, "missing Tinybird pipe name argument");
+  return { kind, target: name, description: "pipe name", direct: true };
+}
+
+function pipeKind(suffix: string, node: ts.Node): AccessKind {
+  if (suffix === ".json") return "reads";
+  if (suffix === "/copy") return "calls";
+  throw sourceError(node, `unclassified Tinybird pipe operation ${suffix}`);
+}
+
+function operation(node: ts.Node, checker: ts.TypeChecker): Operation | undefined {
+  if (ts.isCallExpression(node)) return transportOperation(node);
+  if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
+    return pathOperation(node, checker);
+  }
+  return undefined;
+}
+
+export function tinybirdAccess(
+  files: ReadonlyMap<string, string>,
+  isLinked: (path: string) => boolean,
+): SourceAccess[] {
+  if (
+    ![...files.values()].some(
+      (text) => endpoint.test(text) || /\b(?:readPipe|runCopyPipe)\b/.test(text),
+    )
+  ) {
+    return [];
+  }
+  const program = sourceProgram(files);
+  const accesses = new Map<string, SourceAccess>();
+  function record(node: ts.Node, op: Operation): void {
+    const targets = traceTargets(
+      node,
+      [op.target, op.suffix],
+      op.description,
+      program,
+      isLinked,
+      op.direct === true,
     );
-  });
-  if (targets.length === 0 && file.text.includes("/delete")) throw unreadable(file);
-  return targets;
-}
-
-/** Infer literal targets from code, including tuple bindings and narrowed arguments at calls. */
-export function tinybirdDeletions(files: ReadonlyMap<string, string>): Map<string, string[]> {
-  const candidates = new Map([...files].filter(([, source]) => source.includes(prefix)));
-  if (candidates.size === 0) return new Map();
-
-  const options: ts.CompilerOptions = {
-    allowJs: true,
-    jsx: ts.JsxEmit.Preserve,
-    lib: ["lib.es2022.d.ts"],
-    noResolve: true,
-    strict: true,
-    types: [],
-  };
-  const host = ts.createCompilerHost(options);
-  const readFile = host.readFile;
-  host.readFile = (path) => candidates.get(path) ?? readFile(path);
-  const program = ts.createProgram([...candidates.keys()], options, host);
-  const checker = program.getTypeChecker();
-  return new Map(
-    [...candidates.keys()].map((path) => {
-      const file = program.getSourceFile(path);
-      if (!file || program.getSyntacticDiagnostics(file).length > 0) {
-        throw new Error(`${path}: cannot parse Tinybird deletion source`);
+    for (const { path, names } of targets) {
+      const kinds = names.suffixes?.map((suffix) => pipeKind(suffix, node)) ?? [op.kind];
+      const invalid = names.targets.find((name) => !targetName.test(name));
+      if (invalid !== undefined) {
+        throw sourceError(node, `invalid Tinybird ${op.description} ${invalid}`);
       }
-      return [path, fileDeletions(file, checker)];
-    }),
-  );
+      const events = names.targets.flatMap((name) => kinds.map((kind) => ({ path, name, kind })));
+      for (const event of events) {
+        accesses.set(JSON.stringify(event), event);
+      }
+    }
+  }
+  for (const file of program.files) {
+    visit(file, (node) => {
+      const op = operation(node, program.checker);
+      if (op) record(node, op);
+    });
+  }
+  return [...accesses.values()];
 }

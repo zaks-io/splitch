@@ -1,8 +1,7 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadTinybirdProject } from "./generators/tinybird-source";
 import {
   loadModel,
   type ModelRelationship,
@@ -10,20 +9,16 @@ import {
   metadataList,
   within,
 } from "./model";
-import {
-  appendNames,
-  pipeNames,
-  queueAppendNames,
-  tinybirdDeletions,
-} from "./tinybird-access-source";
+import { sources } from "./tinybird-access-program";
+import { tinybirdAccess } from "./tinybird-access-source";
+import type { AccessKind } from "./tinybird-access-targets";
 import { repoPath, type WorkerName, workerApps, workerNames } from "./workspace";
 
 const parent = "splitch.tinybird";
-const consumers = "splitch.event-ingest-api.queue-consumers";
 
 interface AccessTarget {
   target: string;
-  kind: "reads" | "writes" | "calls" | "deletes";
+  kind: AccessKind;
 }
 
 interface Access extends AccessTarget {
@@ -32,19 +27,6 @@ interface Access extends AccessTarget {
 
 function access(name: string, kind: AccessTarget["kind"]): AccessTarget {
   return { target: `${parent}.${name}`, kind };
-}
-
-function sources(directory: string): Map<string, string> {
-  const files = readdirSync(directory, { recursive: true, withFileTypes: true }).filter(
-    (file) =>
-      file.isFile() && /(?<!\.d)\.[cm]?[jt]sx?$/.test(file.name) && !/\btest\b/.test(file.name),
-  );
-  return new Map(
-    files.map((file) => {
-      const path = join(file.parentPath, file.name);
-      return [relative(directory, path), readFileSync(path, "utf8")];
-    }),
-  );
 }
 
 function accessOwners({ elements, links }: ModelSnapshot): Map<string, Set<string>> {
@@ -80,93 +62,19 @@ function attributeAccess(
   return { ...target, source };
 }
 
-/** Attribute the shared archive transport's reads and writes to the callers that use each operation. */
-function archiveCallers(
-  path: string,
-  target: AccessTarget,
-  files: ReadonlyMap<string, string>,
-): string[] {
-  if (path !== "approval-archive-tinybird.ts") return [path];
-  const operation = archiveOperations.get(`${target.kind} ${target.target}`);
-  if (!operation) return [path];
-  const calls = (path: string, pattern: RegExp) => pattern.test(files.get(path) ?? "");
-  const callers: string[] = [];
-  if (
-    calls("scheduled.ts", /\brunApprovalRequestArchival\(\{/) &&
-    calls("approval-archive.ts", operation.scheduled)
-  ) {
-    callers.push("scheduled.ts");
-  }
-  if (calls(operation.caller, operation.call)) {
-    callers.push(operation.caller);
-  }
-  if (callers.length === 0)
-    throw new Error(`No callers for Tinybird ${target.kind} access to ${target.target}`);
-  return callers;
-}
-
-const archiveOperations = new Map([
-  [
-    `reads ${parent}.approval_request_archives`,
-    {
-      caller: "approval-handlers.ts",
-      call: /\barchiveStore\?\.(?:get|list)\(/,
-      scheduled: /\bstore\.get\(/,
-    },
-  ],
-  [
-    `writes ${parent}.audit_log`,
-    {
-      caller: "audit-events.ts",
-      call: /\bappendAuditLogRows\(/,
-      scheduled: /\bstore\.append\(/,
-    },
-  ],
-]);
-
 function expectedWorkerAccess(
   worker: WorkerName,
   owners: ReadonlyMap<string, Set<string>>,
-  pipes: ReadonlyMap<string, AccessTarget["kind"]>,
+  files = sources(join(workerApps[worker], "src")),
 ): Access[] {
-  const directory = join(workerApps[worker], "src");
-  const files = sources(directory);
-  const deletions = tinybirdDeletions(
-    new Map([...files].map(([path, code]) => [join(directory, path), code])),
+  return tinybirdAccess(files, (path) => owners.has(path)).map(({ path, name, kind }) =>
+    attributeAccess(worker, path, access(name, kind), owners),
   );
-  const fromCode = [...files].flatMap(([path, file]) => {
-    const fullPath = join(directory, path);
-    const queueDelivery = worker === "event-ingest-api" && path === "tinybird.ts";
-    const targets = [
-      ...pipeNames(file).flatMap((name) => {
-        const kind = pipes.get(name);
-        return kind ? [access(name, kind)] : [];
-      }),
-      ...appendNames(fullPath, file, queueDelivery).map((name) => access(name, "writes")),
-      ...(deletions.get(fullPath) ?? []).map((name) => access(name, "deletes")),
-    ];
-    return targets.flatMap((target) => {
-      const callers = worker === "control-plane-api" ? archiveCallers(path, target, files) : [path];
-      return callers.map((caller) =>
-        attributeAccess(worker, join(directory, caller), target, owners),
-      );
-    });
-  });
-  if (worker !== "event-ingest-api") return fromCode;
-  return [
-    ...fromCode,
-    ...queueAppendNames(files).map((name) => ({ ...access(name, "writes"), source: consumers })),
-  ];
 }
 
 function expectedAccess(model: ModelSnapshot): Access[] {
   const owners = accessOwners(model);
-  const pipes = new Map<string, AccessTarget["kind"]>();
-  for (const { name, type } of loadTinybirdProject().pipes) {
-    if (type === "ENDPOINT") pipes.set(name, "reads");
-    if (type === "COPY") pipes.set(name, "calls");
-  }
-  return workerNames.flatMap((worker) => expectedWorkerAccess(worker, owners, pipes));
+  return workerNames.flatMap((worker) => expectedWorkerAccess(worker, owners));
 }
 
 function modeledAccess({ source, target, kind, metadata }: ModelRelationship) {
@@ -211,14 +119,27 @@ describe("Worker access to Tinybird", () => {
     expect(accessProblems(expected, model.relationships)).toEqual([]);
   });
 
+  it("credits the shared Exposure status suppression to App identity reset", () => {
+    expect(expected).toContainEqual({
+      source: "splitch.analysis-api.app-identity-reset",
+      ...access("environment_exposure_status_deletions", "writes"),
+    });
+  });
+
+  it("credits the App identity reset SQL proof to the datasources it reads", () => {
+    expect(expected).toContainEqual({
+      source: "splitch.analysis-api.app-identity-reset",
+      ...access("raw_events", "reads"),
+    });
+  });
+
   it("names an append missing from the model", () => {
-    const added = appendNames(
-      "audit-events.ts",
-      `
+    const code = `
       const url = new URL("/v0/events", apiUrl);
       url.searchParams.set("name", "another_log");
-    `,
-    ).map((name) => ({ ...access(name, "writes"), source: "splitch.control-plane-api.audit" }));
+    `;
+    const files = new Map([[join(workerApps["control-plane-api"], "src/audit-events.ts"), code]]);
+    const added = expectedWorkerAccess("control-plane-api", accessOwners(model), files);
     expect(accessProblems([...expected, ...added], model.relationships)).toEqual([
       "Missing Tinybird access: splitch.control-plane-api.audit -[writes]-> splitch.tinybird.another_log",
     ]);
@@ -258,13 +179,11 @@ describe("Worker access to Tinybird", () => {
     const path = join(workerApps["analysis-api"], "src", file);
     const original = readFileSync(path, "utf8");
     const changed = original.replace(`const ${list} = [`, `const ${list} = [${entry},`);
-    const deletions = tinybirdDeletions(new Map([[path, changed]]));
-    const owners = accessOwners(model);
-    const targets = deletions.get(path);
-    if (!targets) throw new Error(`No Tinybird deletions found in ${file}`);
-    const added = targets.map((name) =>
-      attributeAccess("analysis-api", path, access(name, "deletes"), owners),
-    );
+    const added = expectedWorkerAccess(
+      "analysis-api",
+      accessOwners(model),
+      new Map([[path, changed]]),
+    ).filter(({ kind }) => kind === "deletes");
     expect(accessProblems([...expected, ...added], model.relationships)).toEqual([
       `Missing Tinybird access: splitch.analysis-api.${component} -[deletes]-> splitch.tinybird.${datasource}`,
     ]);
@@ -282,19 +201,16 @@ describe("Worker access to Tinybird", () => {
     ]);
   });
 
-  it("rejects a delete path with a datasource that cannot be read", () => {
-    const path = join(workerApps["analysis-api"], "src/unknown-delete.ts");
-    const code = `new URL(\`/v0/datasources/\${lookupDatasource()}/delete\`, apiUrl);`;
-    expect(() => tinybirdDeletions(new Map([[path, code]]))).toThrow(
-      "unknown-delete.ts:1: cannot resolve Tinybird deletion datasource",
-    );
-  });
-
   it("names a file that accesses Tinybird without a linked component", () => {
     const path = join(workerApps["analysis-api"], "src/unlinked.ts");
-    expect(() =>
-      attributeAccess("analysis-api", path, access("raw_events", "deletes"), accessOwners(model)),
-    ).toThrow(
+    const files = new Map([
+      [
+        join(workerApps["analysis-api"], "src/tinybird-delete.ts"),
+        'export function purge() { return new URL("/v0/datasources/raw_events/delete", apiUrl); }',
+      ],
+      [path, 'import { purge } from "./tinybird-delete"; purge();'],
+    ]);
+    expect(() => expectedWorkerAccess("analysis-api", accessOwners(model), files)).toThrow(
       "apps/analysis-api/src/unlinked.ts: no linked component for Tinybird deletes access to splitch.tinybird.raw_events",
     );
   });

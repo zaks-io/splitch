@@ -158,6 +158,7 @@ model {
         ]
       }
       link ../../../../apps/control-plane-api/src/scheduled.ts "Source"
+      link ../../../../apps/control-plane-api/src/approval-archive.ts "Approval Request archival"
     }
 
     privacy-jobs-consumer = component "Privacy job consumer" {
