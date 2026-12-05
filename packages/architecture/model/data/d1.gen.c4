@@ -10,6 +10,7 @@ model {
       approval_requests = table "approval_requests" {
         #generated
         technology "D1 table"
+        summary "19 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -43,6 +44,7 @@ model {
       approval_reviews = table "approval_reviews" {
         #generated
         technology "D1 table"
+        summary "17 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -79,6 +81,7 @@ model {
       control_plane_audit_events = table "control_plane_audit_events" {
         #generated
         technology "D1 table"
+        summary "18 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -116,6 +119,7 @@ model {
       api_keys = table "api_keys" {
         #generated
         technology "D1 table"
+        summary "9 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -139,6 +143,7 @@ model {
       client_keys = table "client_keys" {
         #generated
         technology "D1 table"
+        summary "9 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -167,6 +172,7 @@ model {
       event_definition_versions = table "event_definition_versions" {
         #generated
         technology "D1 table"
+        summary "10 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -191,6 +197,7 @@ model {
       event_definitions = table "event_definitions" {
         #generated
         technology "D1 table"
+        summary "12 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -222,6 +229,7 @@ model {
       conclusion_approval_requests = table "conclusion_approval_requests" {
         #generated
         technology "D1 table"
+        summary "5 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -241,6 +249,7 @@ model {
       experiment_conclusions = table "experiment_conclusions" {
         #generated
         technology "D1 table"
+        summary "22 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -282,6 +291,7 @@ model {
       experiments = table "experiments" {
         #generated
         technology "D1 table"
+        summary "29 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -325,6 +335,7 @@ model {
       metrics = table "metrics" {
         #generated
         technology "D1 table"
+        summary "20 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -359,6 +370,7 @@ model {
       run_srm_alarms = table "run_srm_alarms" {
         #generated
         technology "D1 table"
+        summary "8 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -381,6 +393,7 @@ model {
       runs = table "runs" {
         #generated
         technology "D1 table"
+        summary "33 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -433,6 +446,7 @@ model {
       flag_change_events = table "flag_change_events" {
         #generated
         technology "D1 table"
+        summary "12 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -464,6 +478,7 @@ model {
       flag_configs = table "flag_configs" {
         #generated
         technology "D1 table"
+        summary "13 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -491,6 +506,7 @@ model {
       flags = table "flags" {
         #generated
         technology "D1 table"
+        summary "18 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -523,6 +539,7 @@ model {
       segments = table "segments" {
         #generated
         technology "D1 table"
+        summary "7 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -544,6 +561,7 @@ model {
       targeting_rules = table "targeting_rules" {
         #generated
         technology "D1 table"
+        summary "11 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -569,6 +587,7 @@ model {
       variants = table "variants" {
         #generated
         technology "D1 table"
+        summary "6 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -594,6 +613,7 @@ model {
       app_deletion_sagas = table "app_deletion_sagas" {
         #generated
         technology "D1 table"
+        summary "10 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -618,6 +638,7 @@ model {
       app_memberships = table "app_memberships" {
         #generated
         technology "D1 table"
+        summary "4 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -636,6 +657,7 @@ model {
       apps = table "apps" {
         #generated
         technology "D1 table"
+        summary "11 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -661,6 +683,7 @@ model {
       claim_consent_attempts = table "claim_consent_attempts" {
         #generated
         technology "D1 table"
+        summary "7 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -682,6 +705,7 @@ model {
       claim_idempotency = table "claim_idempotency" {
         #generated
         technology "D1 table"
+        summary "11 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -707,6 +731,7 @@ model {
       claim_verifications = table "claim_verifications" {
         #generated
         technology "D1 table"
+        summary "9 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -730,6 +755,7 @@ model {
       device_refresh_sessions = table "device_refresh_sessions" {
         #generated
         technology "D1 table"
+        summary "6 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -750,6 +776,7 @@ model {
       environments = table "environments" {
         #generated
         technology "D1 table"
+        summary "12 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -776,6 +803,7 @@ model {
       org_memberships = table "org_memberships" {
         #generated
         technology "D1 table"
+        summary "4 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -794,6 +822,7 @@ model {
       organizations = table "organizations" {
         #generated
         technology "D1 table"
+        summary "14 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -822,6 +851,7 @@ model {
       trusted_idps = table "trusted_idps" {
         #generated
         technology "D1 table"
+        summary "7 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -848,6 +878,7 @@ model {
       cloudflare_config_deliveries = table "cloudflare_config_deliveries" {
         #generated
         technology "D1 table"
+        summary "14 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -876,6 +907,7 @@ model {
       cloudflare_installations = table "cloudflare_installations" {
         #generated
         technology "D1 table"
+        summary "14 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -904,6 +936,7 @@ model {
       config_webhook_deliveries = table "config_webhook_deliveries" {
         #generated
         technology "D1 table"
+        summary "15 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -933,6 +966,7 @@ model {
       convex_installations = table "convex_installations" {
         #generated
         technology "D1 table"
+        summary "20 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -967,6 +1001,7 @@ model {
       sentry_installations = table "sentry_installations" {
         #generated
         technology "D1 table"
+        summary "17 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -1003,6 +1038,7 @@ model {
       personal_access_token_rotations = table "personal_access_token_rotations" {
         #generated
         technology "D1 table"
+        summary "10 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -1027,6 +1063,7 @@ model {
       personal_access_token_step_up_uses = table "personal_access_token_step_up_uses" {
         #generated
         technology "D1 table"
+        summary "4 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -1050,6 +1087,7 @@ model {
       personal_access_tokens = table "personal_access_tokens" {
         #generated
         technology "D1 table"
+        summary "9 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -1078,6 +1116,7 @@ model {
       entity_deletions = table "entity_deletions" {
         #generated
         technology "D1 table"
+        summary "6 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -1098,6 +1137,7 @@ model {
       privacy_jobs = table "privacy_jobs" {
         #generated
         technology "D1 table"
+        summary "17 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -1129,6 +1169,7 @@ model {
       privacy_requests = table "privacy_requests" {
         #generated
         technology "D1 table"
+        summary "17 columns"
         description '''
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |

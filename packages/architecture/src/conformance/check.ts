@@ -1,8 +1,8 @@
 import { type ModelSnapshot, metadataList, metadataValue, within } from "../model";
 import type { WorkerName } from "../workspace";
 import { bindingProblems, containerOf } from "./bindings";
-import { consumerProblems, staleQueueProblems } from "./queues";
 import type { CodeEntrypoint } from "./entrypoints";
+import { consumerProblems, staleQueueProblems } from "./queues";
 import type { DeployedWorker } from "./wrangler";
 
 export interface ConformanceInputs {

@@ -5,6 +5,7 @@ model {
   extend splitch.control-plane-api.public-door {
     routes-account = component "Account" {
       #generated
+      summary "10 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -24,6 +25,7 @@ model {
     }
     routes-analysis = component "Analysis" {
       #generated
+      summary "6 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -39,6 +41,7 @@ model {
     }
     routes-app-audit = component "App audit" {
       #generated
+      summary "1 operation"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -49,6 +52,7 @@ model {
     }
     routes-app-environment = component "App environment" {
       #generated
+      summary "9 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -67,6 +71,7 @@ model {
     }
     routes-approvals = component "Approvals" {
       #generated
+      summary "3 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -79,6 +84,7 @@ model {
     }
     routes-attention = component "Attention" {
       #generated
+      summary "1 operation"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -89,6 +95,7 @@ model {
     }
     routes-cloudflare = component "Cloudflare" {
       #generated
+      summary "2 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -100,6 +107,7 @@ model {
     }
     routes-convex = component "Convex" {
       #generated
+      summary "2 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -111,6 +119,7 @@ model {
     }
     routes-credentials = component "Credentials" {
       #generated
+      summary "6 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -126,6 +135,7 @@ model {
     }
     routes-environments = component "Environments" {
       #generated
+      summary "6 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -141,6 +151,7 @@ model {
     }
     routes-event-definitions = component "Event definitions" {
       #generated
+      summary "7 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -157,6 +168,7 @@ model {
     }
     routes-experiment-conclusions = component "Experiment conclusions" {
       #generated
+      summary "2 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -168,6 +180,7 @@ model {
     }
     routes-experiments = component "Experiments" {
       #generated
+      summary "15 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -192,6 +205,7 @@ model {
     }
     routes-flag-changes = component "Flag changes" {
       #generated
+      summary "2 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -203,6 +217,7 @@ model {
     }
     routes-flag-health = component "Flag health" {
       #generated
+      summary "2 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -214,6 +229,7 @@ model {
     }
     routes-flag-lifecycle-reads = component "Flag lifecycle reads" {
       #generated
+      summary "2 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -225,6 +241,7 @@ model {
     }
     routes-flags = component "Flags" {
       #generated
+      summary "13 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -247,6 +264,7 @@ model {
     }
     routes-integration-delivery = component "Integration delivery" {
       #generated
+      summary "1 operation"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -257,6 +275,7 @@ model {
     }
     routes-personal-access-tokens = component "Personal access tokens" {
       #generated
+      summary "6 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -272,6 +291,7 @@ model {
     }
     routes-privacy = component "Privacy" {
       #generated
+      summary "7 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -288,6 +308,7 @@ model {
     }
     routes-segments = component "Segments" {
       #generated
+      summary "5 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -302,6 +323,7 @@ model {
     }
     routes-sentry = component "Sentry" {
       #generated
+      summary "5 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -318,6 +340,7 @@ model {
   extend splitch.evaluation-api.public-door {
     routes-cloudflare = component "Cloudflare" {
       #generated
+      summary "4 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -331,6 +354,7 @@ model {
     }
     routes-convex = component "Convex" {
       #generated
+      summary "6 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -346,6 +370,7 @@ model {
     }
     routes-data-plane = component "Data plane" {
       #generated
+      summary "8 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
@@ -363,6 +388,7 @@ model {
     }
     routes-ofrep = component "Ofrep" {
       #generated
+      summary "2 operations"
       description '''
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |

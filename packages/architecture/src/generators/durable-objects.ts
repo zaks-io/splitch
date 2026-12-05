@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import ts from "typescript";
-import { cell, generatedHeader, identifier, markdown, quoted } from "../c4";
+import { cell, counted, generatedHeader, identifier, markdown, quoted } from "../c4";
 import { architectureDir, repoPath, workerApps } from "../workspace";
 import type { Generator } from "./generator";
 
@@ -153,6 +153,7 @@ function renderTable({ name, columns, indexes }: Table, path: string) {
   return [
     `    ${identifier(name)} = table ${quoted(name)} {`,
     "      #generated",
+    `      summary ${quoted(counted(columns.length, "column"))}`,
     `      description ${markdown(lines, "      ")}`,
     `      link ${path} "SQLite schema definition"`,
     "    }",

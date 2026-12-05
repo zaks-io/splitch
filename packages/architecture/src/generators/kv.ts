@@ -124,6 +124,7 @@ export const kvGenerator: Generator = {
         ...group.flatMap(({ name, key }) => [
           `    ${identifier(name)} = keyFamily ${quoted(name)} {`,
           "      #generated",
+          `      summary ${quoted(key)}`,
           `      description ${markdown([`Key pattern \`${key}\``, "", kvStorage(name).schema], "      ")}`,
           '      link ../../../contracts/src/storage-keys-kv.ts "Key builders"',
           `      link ${kvStorage(name).schemaPath ?? "../../../contracts/src/storage-schemas-kv.ts"} "Value schema"`,

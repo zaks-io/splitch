@@ -5,6 +5,7 @@ model {
   extend customer.convex.convex-component {
     assignments = table "assignments" {
       #generated
+      summary "5 fields"
       description '''
         | Field | Type | Optional |
         | --- | --- | --- |
@@ -20,6 +21,7 @@ model {
     }
     entityDeletions = table "entityDeletions" {
       #generated
+      summary "2 fields"
       description '''
         | Field | Type | Optional |
         | --- | --- | --- |
@@ -32,6 +34,7 @@ model {
     }
     evaluationClaims = table "evaluationClaims" {
       #generated
+      summary "4 fields"
       description '''
         | Field | Type | Optional |
         | --- | --- | --- |
@@ -47,6 +50,7 @@ model {
     }
     exposureOutbox = table "exposureOutbox" {
       #generated
+      summary "20 fields"
       description '''
         | Field | Type | Optional |
         | --- | --- | --- |
@@ -81,6 +85,7 @@ model {
     }
     integrations = table "integrations" {
       #generated
+      summary "24 fields"
       description '''
         | Field | Type | Optional |
         | --- | --- | --- |
@@ -115,6 +120,7 @@ model {
     }
     metricEventClaims = table "metricEventClaims" {
       #generated
+      summary "6 fields"
       description '''
         | Field | Type | Optional |
         | --- | --- | --- |
@@ -132,6 +138,7 @@ model {
     }
     metricEventOutbox = table "metricEventOutbox" {
       #generated
+      summary "15 fields"
       description '''
         | Field | Type | Optional |
         | --- | --- | --- |
@@ -160,6 +167,7 @@ model {
     }
     snapshots = table "snapshots" {
       #generated
+      summary "3 fields"
       description '''
         | Field | Type | Optional |
         | --- | --- | --- |
@@ -173,6 +181,7 @@ model {
     }
     webhookClaims = table "webhookClaims" {
       #generated
+      summary "2 fields"
       description '''
         | Field | Type | Optional |
         | --- | --- | --- |

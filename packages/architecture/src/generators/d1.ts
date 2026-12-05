@@ -4,7 +4,7 @@ import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { is } from "drizzle-orm";
 import { getTableConfig, SQLiteTable } from "drizzle-orm/sqlite-core";
-import { cell, generatedHeader, identifier, markdown, quoted } from "../c4";
+import { cell, counted, generatedHeader, identifier, markdown, quoted } from "../c4";
 import { architectureDir, repoPath } from "../workspace";
 import type { Generator } from "./generator";
 
@@ -108,6 +108,7 @@ function tableElement(module: string, config: TableConfig): string {
     `${indent}${identifier(config.name)} = table ${quoted(config.name)} {`,
     `${indent}  #generated`,
     `${indent}  technology "D1 table"`,
+    `${indent}  summary ${quoted(counted(config.columns.length, "column"))}`,
     `${indent}  description ${markdown(columnsTable(config), `${indent}  `)}`,
     `${indent}  metadata {`,
     `${indent}    table ${quoted(config.name)}`,

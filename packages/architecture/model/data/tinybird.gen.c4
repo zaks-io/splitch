@@ -5,6 +5,7 @@ model {
   extend splitch.tinybird {
     app_identity_generation_tombstones = datasource "app_identity_generation_tombstones" {
       #generated
+      summary "Permanent old-generation tombstones that keep reset App identity rows invisible after late append or Copy completion."
       description '''
         Permanent old-generation tombstones that keep reset App identity rows invisible after late append or Copy completion.
 
@@ -22,6 +23,7 @@ model {
     }
     audit_log = datasource "audit_log" {
       #generated
+      summary "18 columns"
       description '''
         | Column | Type |
         | --- | --- |
@@ -52,6 +54,7 @@ model {
     }
     deduped_exposures = datasource "deduped_exposures" {
       #generated
+      summary "13 columns"
       description '''
         | Column | Type |
         | --- | --- |
@@ -76,6 +79,7 @@ model {
     }
     deduped_metric_events_state = datasource "deduped_metric_events_state" {
       #generated
+      summary "Aggregate retry state yielding one canonical Metric Event per dedup key."
       description '''
         Aggregate retry state yielding one canonical Metric Event per dedup key.
 
@@ -101,6 +105,7 @@ model {
     }
     entity_deletions = datasource "entity_deletions" {
       #generated
+      summary "Entity deletion cutoffs committed before physical purge and consulted by every Entity analysis read."
       description '''
         Entity deletion cutoffs committed before physical purge and consulted by every Entity analysis read.
 
@@ -121,6 +126,7 @@ model {
     }
     environment_exposure_status_deletions = datasource "environment_exposure_status_deletions" {
       #generated
+      summary "Durable App and Environment tombstones that suppress late Exposure rematerialization."
       description '''
         Durable App and Environment tombstones that suppress late Exposure rematerialization.
 
@@ -136,6 +142,7 @@ model {
     }
     environment_exposure_status_state = datasource "environment_exposure_status_state" {
       #generated
+      summary "Durable earliest real Exposure timestamp per App and Environment."
       description '''
         Durable earliest real Exposure timestamp per App and Environment.
 
@@ -153,6 +160,7 @@ model {
     }
     metric_events = datasource "metric_events" {
       #generated
+      summary "Append-only raw Metric Events, separate from Exposure and Activation facts."
       description '''
         Append-only raw Metric Events, separate from Exposure and Activation facts.
 
@@ -182,6 +190,7 @@ model {
     }
     raw_evaluations = datasource "raw_evaluations" {
       #generated
+      summary "12 columns"
       description '''
         | Column | Type |
         | --- | --- |
@@ -207,6 +216,7 @@ model {
     }
     raw_events = datasource "raw_events" {
       #generated
+      summary "20 columns"
       description '''
         | Column | Type |
         | --- | --- |
@@ -240,6 +250,7 @@ model {
     }
     run_snapshots = datasource "run_snapshots" {
       #generated
+      summary "25 columns"
       description '''
         | Column | Type |
         | --- | --- |

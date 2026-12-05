@@ -5,6 +5,7 @@ model {
   extend splitch.auth-api.abuse-rate-limit {
     windows = table "windows" {
       #generated
+      summary "3 columns"
       description '''
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
@@ -18,6 +19,7 @@ model {
   extend splitch.control-plane-api.panel-delegation-replay {
     redemptions = table "redemptions" {
       #generated
+      summary "2 columns"
       description '''
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
@@ -30,6 +32,7 @@ model {
   extend splitch.event-ingest-api.ingest-admission-gate {
     admission_buckets = table "admission_buckets" {
       #generated
+      summary "4 columns"
       description '''
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
@@ -44,6 +47,7 @@ model {
   extend customer.cloudflare.splitch-state {
     _sql_schema_migrations = table "_sql_schema_migrations" {
       #generated
+      summary "2 columns"
       description '''
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
@@ -54,6 +58,7 @@ model {
     }
     assignments = table "assignments" {
       #generated
+      summary "5 columns"
       description '''
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
@@ -67,6 +72,7 @@ model {
     }
     evaluation_claims = table "evaluation_claims" {
       #generated
+      summary "4 columns"
       description '''
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
@@ -81,6 +87,7 @@ model {
     }
     exposure_outbox = table "exposure_outbox" {
       #generated
+      summary "14 columns"
       description '''
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
@@ -106,6 +113,7 @@ model {
     }
     integration = table "integration" {
       #generated
+      summary "8 columns"
       description '''
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
@@ -122,6 +130,7 @@ model {
     }
     push_claims = table "push_claims" {
       #generated
+      summary "3 columns"
       description '''
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
@@ -135,6 +144,7 @@ model {
     }
     snapshot = table "snapshot" {
       #generated
+      summary "2 columns"
       description '''
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
@@ -147,6 +157,7 @@ model {
   extend splitch.analysis-api.mcp-delegation-replay {
     claims = table "claims" {
       #generated
+      summary "2 columns"
       description '''
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
@@ -159,6 +170,7 @@ model {
   extend splitch.control-plane-api.mcp-delegation-replay {
     claims = table "claims" {
       #generated
+      summary "2 columns"
       description '''
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
@@ -171,6 +183,7 @@ model {
   extend splitch.evaluation-api.mcp-delegation-replay {
     claims = table "claims" {
       #generated
+      summary "2 columns"
       description '''
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |

@@ -1,4 +1,4 @@
-import { cell, generatedHeader, identifier, markdown, quoted } from "../c4";
+import { cell, counted, generatedHeader, identifier, markdown, quoted } from "../c4";
 import type { Generator } from "./generator";
 import { loadTinybirdProject, type TinybirdProject } from "./tinybird-source";
 
@@ -35,6 +35,9 @@ function renderDatasource({
   columns,
   engine,
 }: TinybirdProject["datasources"][number]) {
+  const [sentence] = description(text);
+  const summary =
+    sentence !== undefined && sentence.length <= 150 ? sentence : counted(columns.length, "column");
   const lines = [
     ...description(text),
     "| Column | Type |",
@@ -46,6 +49,7 @@ function renderDatasource({
   return [
     `    ${identifier(name)} = datasource ${quoted(name)} {`,
     "      #generated",
+    `      summary ${quoted(summary)}`,
     `      description ${markdown(lines, "      ")}`,
     `      link ../../../../${path} "Datasource definition"`,
     "    }",

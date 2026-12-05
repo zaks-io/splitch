@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
-import { cell, generatedHeader, identifier, markdown, quoted } from "../c4";
+import { cell, counted, generatedHeader, identifier, markdown, quoted } from "../c4";
 import { architectureDir } from "../workspace";
 import { moduleTitle } from "./d1";
 import type { Generator } from "./generator";
@@ -115,6 +115,7 @@ function renderModule({ name, routes }: RouteModule, worker: string) {
   return [
     `    ${identifier(name)} = component ${quoted(moduleTitle(name.replace(/^routes-/, "")))} {`,
     "      #generated",
+    `      summary ${quoted(counted(routes.length, "operation"))}`,
     `      description ${markdown(lines, "      ")}`,
     `      metadata { operations [${routes.map(({ operationId }) => quoted(operationId)).join(", ")}] }`,
     `      link ../../../contracts/src/routes/${name}.ts "Route contracts"`,

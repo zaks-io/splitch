@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { cell, generatedHeader, identifier, markdown, quoted } from "../c4";
+import { cell, counted, generatedHeader, identifier, markdown, quoted } from "../c4";
 import { architectureDir } from "../workspace";
 import type { Generator } from "./generator";
 
@@ -77,6 +77,7 @@ function renderTable({ tableName, documentType, indexes }: ConvexTable) {
   return [
     `    ${identifier(tableName)} = table ${quoted(tableName)} {`,
     "      #generated",
+    `      summary ${quoted(counted(Object.keys(documentType.value).length, "field"))}`,
     `      description ${markdown(lines, "      ")}`,
     '      link ../../../convex/src/component/schema.ts "Component schema"',
     "    }",
