@@ -101,7 +101,9 @@ describe("Activation reads of the Assignment Store instance", () => {
     expect(response.status).toBe(202);
     expect(fixture.writerRequests).toEqual([]);
   });
+});
 
+describe("Activation fallback for retained Assignments", () => {
   it("checks retained writers when KV misses a historical Assignment", async () => {
     const fixture = await trustedFixture();
     fixture.config.set(
@@ -123,11 +125,41 @@ describe("Activation reads of the Assignment Store instance", () => {
       expect.objectContaining({ targeting_key_hash: targetingKeyHash, run_id: "run_signup" }),
     ]);
     expect(fixture.writerRequests).toContainEqual({
-      method: "GET",
-      path: "/export",
+      method: "POST",
+      path: "/activation-winners",
       name: assignmentWriterName({ appId: METRIC_APP_ID, idType: "user", targetingKeyHash }),
     });
+    expect(fixture.writerRequests.some(({ path }) => path === "/export")).toBe(false);
   });
+
+  it("uses the old export only when the scoped reader has yet to deploy", async () => {
+    const fixture = await trustedFixture();
+    fixture.config.set(
+      activationConfigKey(METRIC_APP_ID, METRIC_ENVIRONMENT_ID),
+      activationConfig(),
+    );
+    await seedMetricEventAssignment(fixture, {
+      experimentId: "exp_signup",
+      runId: "run_signup",
+      variant: "treatment",
+      kvMirrorLags: true,
+    });
+    const writers = fixture.env.ASSIGNMENT_STORE_WRITER;
+    if (!writers) throw new Error("Expected an Assignment writer fixture");
+    fixture.env.ASSIGNMENT_STORE_WRITER = {
+      ...writers,
+      get: (id) => ({
+        fetch: (request) =>
+          request.method === "POST"
+            ? Promise.resolve(new Response(null, { status: 404 }))
+            : writers.get(id).fetch(request),
+      }),
+    };
+    expect((await sendActivation(fixture, metricEventBody())).status).toBe(202);
+    expect(fixture.writerRequests.length).toBeGreaterThan(0);
+    expect(fixture.writerRequests.every(({ path }) => path === "/export")).toBe(true);
+  });
+
   it("excludes a stale retained Assignment when its writer exports a cutoff", async () => {
     const fixture = await trustedFixture();
     fixture.config.set(

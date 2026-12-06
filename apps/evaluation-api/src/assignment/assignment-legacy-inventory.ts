@@ -10,6 +10,11 @@ import {
   parseLegacyAssignmentEntity,
 } from "./assignment-legacy-snapshot";
 import {
+  appDeletionSagaCrossedBoundary,
+  readAppDeletionSaga,
+  SAGA_DELETION_COMPLETE_KEY,
+} from "./holdover-write-app-deletion-saga-storage";
+import {
   currentInventoryIdentityVersion,
   registerAppInventoryEntity,
 } from "./holdover-write-app-inventory";
@@ -43,7 +48,13 @@ export async function importLegacyAssignmentEntity(
     idType: entity.idType,
     targetingKeyHash: entity.targetingKeyHash,
   });
-  if (registered.status !== "registered") return new Response(null, { status: 409 });
+  if (registered.status === "suppressed") {
+    const saga = await readAppDeletionSaga(storage);
+    const deletionComplete = (await storage.get<boolean>(SAGA_DELETION_COMPLETE_KEY)) === true;
+    const permanentlyFenced =
+      deletionComplete || (saga !== null && appDeletionSagaCrossedBoundary(saga));
+    return Response.json({ status: "fenced", retryRequired: !permanentlyFenced });
+  }
   return writers
     .get(writers.idFromName(assignmentWriterName(entity)))
     .fetch("https://assignment-store.local/import-legacy", {

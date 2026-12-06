@@ -5,16 +5,16 @@ import {
   type AssignmentStoreValue,
   AssignmentStoreValueSchema,
   activationConfigKey,
-  assignmentKey,
   assignmentWriterName,
   kvEnvelope,
   type MetricEventTrackRequest,
 } from "@splitch/contracts";
+import { keyVersionOf } from "@splitch/privacy";
 import type { MetricEventCredentialScope } from "./client-key-auth";
+import { type RetainedAssignments, readAssignmentMirror } from "./metric-event-assignment-mirror";
 import type { Env } from "./types";
 
 const ActivationConfigEnvelope = kvEnvelope(ActivationConfigKVSchema);
-const AssignmentEnvelope = kvEnvelope(AssignmentStoreValueSchema);
 
 /**
  * A named resolution failure, so the ingest handler can report WHICH step failed
@@ -109,7 +109,9 @@ export async function activationRows(
   let exposedBindings = exposedIn(assignments);
   if (exposedBindings.length === 0) {
     assignments = mergeRetained(
-      await withAuthoritativeAssignments(env, credential.appId, event.idType, mirrored),
+      await withAuthoritativeAssignments(env, credential.appId, event.idType, mirrored, [
+        ...new Set(bindings.map((binding) => binding.experimentId)),
+      ]),
     );
     exposedBindings = exposedIn(assignments);
   }
@@ -159,15 +161,7 @@ async function assignmentsFromMirror(
   if (!assignmentsKv) {
     throw new ActivationResolutionError("Assignment store is unavailable", "transient");
   }
-  return Promise.all(
-    identity.targetingKeyHashes.map(async (targetingKeyHash) => {
-      const raw = await assignmentsKv.get(assignmentKey(appId, idType, targetingKeyHash), "text");
-      return {
-        targetingKeyHash,
-        assignments: raw === null ? {} : AssignmentEnvelope.parse(JSON.parse(raw)).data,
-      };
-    }),
-  );
+  return readAssignmentMirror(assignmentsKv, appId, idType, identity.targetingKeyHashes);
 }
 
 /**
@@ -179,6 +173,7 @@ async function withAuthoritativeAssignments(
   appId: string,
   idType: string,
   mirrored: readonly RetainedAssignments[],
+  experimentIds: readonly string[],
 ): Promise<readonly RetainedAssignments[]> {
   const writers = env.ASSIGNMENT_STORE_WRITER;
   if (!writers) {
@@ -195,7 +190,16 @@ async function withAuthoritativeAssignments(
           }),
         ),
       );
-      const response = await writer.fetch(new Request("https://assignment-store.local/export"));
+      let response = await writer.fetch(
+        new Request("https://assignment-store.local/activation-winners", {
+          method: "POST",
+          body: JSON.stringify({ experimentIds, identityVersion: keyVersionOf(targetingKeyHash) }),
+        }),
+      );
+      // Event Ingest deploys before Evaluation. Older writers expose only the export.
+      if (response.status === 404) {
+        response = await writer.fetch(new Request("https://assignment-store.local/export"));
+      }
       if (!response.ok) {
         throw new ActivationResolutionError("Assignment store is unavailable", "transient", {
           status: response.status,
@@ -213,7 +217,7 @@ async function withAuthoritativeAssignments(
 }
 
 /**
- * `/export` crosses a Worker boundary, so its body is input, not a type. An
+ * The writer response crosses a Worker boundary, so its body is input, not a type. An
  * absent or misshapen `assignments` field means the callee's contract moved,
  * and defaulting it would report every Entity unexposed — a permanent, silent
  * wrong answer where ADR-0036 requires a loud one. A tombstone also
@@ -254,11 +258,6 @@ function mergeRetained(values: readonly RetainedAssignments[]): Record<string, L
     }
   }
   return merged;
-}
-
-interface RetainedAssignments {
-  readonly assignments: AssignmentStoreValue;
-  readonly targetingKeyHash: string;
 }
 
 interface LocatedAssignment {

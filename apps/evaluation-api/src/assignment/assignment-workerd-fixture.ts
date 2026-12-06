@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { assignmentKey, assignmentWriterName, type AssignmentStoreValue } from "@splitch/contracts";
+import { type AssignmentStoreValue, assignmentKey, assignmentWriterName } from "@splitch/contracts";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { assignmentSnapshotProofKey } from "./assignment-legacy-snapshot";
@@ -30,6 +30,10 @@ const script = build({
       import { HoldoverWriteAppInventoryDurableObject } from "./src/assignment/holdover-write-app-inventory-do";
       export class Inventory extends HoldoverWriteAppInventoryDurableObject {
         async fetch(request) {
+          if (new URL(request.url).pathname === "/__test/legacy-deleted") {
+            await this.ctx.storage.put("deletionComplete", true);
+            return new Response(null, { status: 204 });
+          }
           const response = super.fetch(request);
           if (new URL(request.url).pathname === "/begin-deletion") {
             await this.env.PROBE.fetch("https://probe/freeze-queued");
@@ -63,6 +67,7 @@ const script = build({
             await this.alarm();
             return new Response(null, { status: 204 });
           }
+          if (path === "/__test/alarm-time") return Response.json(await this.ctx.storage.getAlarm());
           return super.fetch(request);
         }
       }
@@ -188,22 +193,17 @@ export async function startAssignmentWorker(probe: Probe = {}, persistAt?: strin
       kv.get(assignmentKey(appId, idType, hash), "json") as Promise<{
         data: Record<string, unknown>;
       } | null>,
-    async readWinners(hash: string, experimentIds: string[]) {
-      return responseJson(
-        await writer(hash).fetch(
-          "https://writer/winners",
-          jsonPost({
-            identityVersion: hash.split(":")[0],
-            experimentIds,
-          }),
-        ),
-      );
+    async readWinners(hash: string, experimentIds: string[], route = "/winners") {
+      const request = jsonPost({ identityVersion: hash.split(":")[0], experimentIds });
+      return responseJson(await writer(hash).fetch(`https://writer${route}`, request));
     },
     exportWinners: (hash: string) =>
       writer(hash).fetch("https://writer/export").then(responseJson) as Promise<{
         assignments: Record<string, unknown>;
       }>,
     runAlarm: (hash: string) => writer(hash).fetch("https://writer/__test/alarm"),
+    alarmTime: (hash: string) =>
+      writer(hash).fetch("https://writer/__test/alarm-time").then(responseJson),
     async purge(hash: string, route: string, body: object) {
       return responseJson(
         await writer(hash).fetch(

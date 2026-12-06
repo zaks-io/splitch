@@ -107,6 +107,12 @@ while the preceding request is in flight. See
 [ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md) for
 timing and rollout.
 
+Activation reads the retained Entity keys through Workers KV in batches of up to 100. Each key
+still counts as a KV read. A mirror with no matching Run requires one parallel writer call per
+retained identity epoch. Each writer batch-reads the relevant Experiments and returns confirmed
+winners with its privacy fence. A cutoff also prevents a stale KV entry from supplying a missing
+winner. Event Ingest uses the older whole-Entity export only until the scoped reader deploys.
+
 ## DO scale (unlimited)
 
 Cloudflare supports millions of DOs; idle DOs hibernate with zero compute cost (bytes-at-rest only).
