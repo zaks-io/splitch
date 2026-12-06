@@ -8,17 +8,16 @@ import {
 } from "@splitch/contracts";
 import { createRepository, envScope } from "@splitch/db";
 import { applySchema, migrationStatements } from "@splitch/db/test-migrations";
-import { build } from "esbuild";
-import { Miniflare, NoOpLog } from "miniflare";
+import type { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import type { ConfigStoreWriter } from "./config-store";
 import { ids, NOW, seedConfigGraph, startSeededExperiment } from "./config-store-fixture-data";
+import { makeScripts, startRuntime, token } from "./reserved-exposure-miniflare-fixture";
 
 const scope = envScope(ids.appId, ids.environmentId);
 const experiment = { ...scope, experimentId: ids.experimentId };
 const run41 = ids.liveRunId;
 const run42 = "run_42";
-const token = "test-only-token";
 const exposure = {
   ...experiment,
   runId: run41,
@@ -42,7 +41,7 @@ it("delivers a retained first Exposure after the live Experiment changes Targeti
   const rows: Record<string, unknown>[] = [];
   try {
     const scripts = await makeScripts();
-    runtime = startRuntime(scripts, storage, rows, false);
+    runtime = startRuntime(scripts, storage, rows, false, false);
     const db = (await runtime.getD1Database("DB", "control-plane")) as unknown as D1Database;
     await applySchema(db, migrationStatements());
     await seedConfigGraph(db);
@@ -70,6 +69,13 @@ it("delivers a retained first Exposure after the live Experiment changes Targeti
     expect(
       await kv.get(experimentConfigKey(scope.appId, scope.environmentId, ids.experimentId), "json"),
     ).toMatchObject({ data: { liveRunId: run42, targetingKeyType: "workspace" } });
+    const delayed = await sendReservedExposure(runtime, {});
+    expect(delayed.status).toBe(503);
+    await expect(delayed.json()).resolves.toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      message: "Run Targeting Key type is unavailable",
+    });
+    expect(rows).toHaveLength(0);
     await runtime.dispose();
     runtime = startRuntime(scripts, storage, rows, true);
 
@@ -179,133 +185,29 @@ async function assignmentRequest(runtime: Miniflare, path: string, body: unknown
   });
 }
 
+async function sendReservedExposure(runtime: Miniflare, changes: Partial<typeof exposure>) {
+  const evaluation = await runtime.getWorker("evaluation");
+  return evaluation.fetch("https://event-ingest.local/api/internal/reserved-exposures", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+      "x-splitch-app-id": scope.appId,
+      "x-splitch-environment-id": scope.environmentId,
+    },
+    body: JSON.stringify({ ...exposure, ...changes, reservedExposureAt: exposure.exposureAt }),
+  });
+}
+
 async function expectIngestRefusal(
   runtime: Miniflare,
   changes: Partial<typeof exposure>,
   field: string,
 ) {
-  const evaluation = await runtime.getWorker("evaluation");
-  const result = await evaluation.fetch(
-    "https://event-ingest.local/api/internal/reserved-exposures",
-    {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json",
-        "x-splitch-app-id": scope.appId,
-        "x-splitch-environment-id": scope.environmentId,
-      },
-      body: JSON.stringify({ ...exposure, ...changes, reservedExposureAt: exposure.exposureAt }),
-    },
-  );
+  const result = await sendReservedExposure(runtime, changes);
   expect(result.status).toBe(400);
   await expect(result.json()).resolves.toMatchObject({
     code: "VALIDATION_ERROR",
     details: { issues: [expect.objectContaining({ path: ["body", field] })] },
-  });
-}
-
-async function makeScripts() {
-  const [evaluation, controlPlane, ingest] = await Promise.all([
-    bundle(`
-      export { AssignmentStoreDurableObjectV2 } from "../../evaluation-api/src/assignment/assignment-store-do";
-      export default { fetch(request, env) { return env.EVENT_INGEST.fetch(request); } };
-    `),
-    bundle(`
-      export { ConfigStoreDurableObject } from "./config-store-do";
-      export default { fetch() { return new Response(null, { status: 404 }); } };
-    `),
-    bundle(`
-      export { EvaluationEntrypoint, IngestAdmissionGateDurableObject } from "../../event-ingest-api/src/index";
-      export default { async queue(batch, env) {
-        for (const message of batch.messages) {
-          await env.RECORD_EXPOSURE.fetch("https://test.local/exposure", {
-            method: "POST", body: JSON.stringify(message.body.row),
-          });
-        }
-      } };
-    `),
-  ]);
-  return { evaluation, controlPlane, ingest };
-}
-
-async function bundle(contents: string) {
-  const result = await build({
-    stdin: { contents, resolveDir: join(process.cwd(), "src") },
-    bundle: true,
-    write: false,
-    format: "esm",
-    platform: "node",
-    conditions: ["production", "workerd", "worker"],
-    keepNames: true,
-    external: ["cloudflare:*", "node:*"],
-  });
-  const script = result.outputFiles[0]?.text;
-  if (!script) throw new Error("Worker fixture bundle is empty");
-  return script;
-}
-
-function startRuntime(
-  scripts: Awaited<ReturnType<typeof makeScripts>>,
-  storage: string,
-  rows: Record<string, unknown>[],
-  queueAvailable: boolean,
-) {
-  const worker = {
-    modules: true,
-    compatibilityDate: "2026-07-30",
-    compatibilityFlags: ["nodejs_compat"],
-  };
-  const bindings = { SPLITCH_EVENT_INGEST_TOKEN: token };
-  return new Miniflare({
-    log: new NoOpLog(),
-    handleRuntimeStdio(stdout, stderr) {
-      stdout.resume();
-      stderr.resume();
-    },
-    durableObjectsPersist: join(storage, "durable-objects"),
-    d1Persist: join(storage, "d1"),
-    kvPersist: join(storage, "kv"),
-    workers: [
-      {
-        ...worker,
-        name: "evaluation",
-        script: scripts.evaluation,
-        bindings,
-        kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
-        durableObjects: { ASSIGNMENT_STORE_WRITER: "AssignmentStoreDurableObjectV2" },
-        serviceBindings: { EVENT_INGEST: { name: "ingest", entrypoint: "EvaluationEntrypoint" } },
-      },
-      {
-        ...worker,
-        name: "control-plane",
-        script: scripts.controlPlane,
-        d1Databases: { DB: "control-plane" },
-        kvNamespaces: { CONFIG_STORE: "config-store" },
-        durableObjects: { CONFIG_STORE_WRITER: "ConfigStoreDurableObject" },
-      },
-      {
-        ...worker,
-        name: "ingest",
-        script: scripts.ingest,
-        bindings: { ...bindings, SPLITCH_PLATFORM_TARGET: "local" },
-        kvNamespaces: { CONFIG_STORE: "config-store" },
-        durableObjects: {
-          CONFIG_STORE_WRITER: {
-            className: "ConfigStoreDurableObject",
-            scriptName: "control-plane",
-          },
-          INGEST_ADMISSION_GATE: { className: "IngestAdmissionGateDurableObject", useSQLite: true },
-        },
-        queueProducers: queueAvailable ? { RAW_EVENTS_QUEUE: "raw-events-test" } : {},
-        queueConsumers: { "raw-events-test": { maxBatchSize: 1 } },
-        serviceBindings: {
-          async RECORD_EXPOSURE(request) {
-            rows.push((await request.json()) as Record<string, unknown>);
-            return new Response(null, { status: 204 });
-          },
-        },
-      },
-    ],
   });
 }
