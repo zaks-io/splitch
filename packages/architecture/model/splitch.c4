@@ -9,9 +9,16 @@ model {
       Feature flags and A/B experimentation on Cloudflare. Capability Workers serve the data plane
       and the control plane; Tinybird holds the append-only analytics logs.
     """
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/README.md "Domain model index"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/README.md "Platform index"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/security-model.md "Security model"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0035-security-automation-and-supply-chain-integrity-are-an-enforced-ci-contract.md "ADR-0035 · Security automation and supply-chain integrity"
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/README.md "Specification index"
     link https://github.com/zaks-io/splitch/blob/main/docs/adr/README.md "Decision index"
     link https://github.com/zaks-io/splitch/blob/main/docs/adr/0066-the-architecture-model-is-likec4-checked-against-deploy-config.md "ADR-0066 · LikeC4 conformance checks"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/agent-verification.md "Agent verification"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/local-quality-gates.md "Local quality gates"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0031-mutation-testing-is-advisory-before-it-is-a-gate.md "ADR-0031 · Advisory mutation testing"
     link https://github.com/zaks-io/splitch/blob/main/docs/architecture/references.md "Design references"
     link https://github.com/zaks-io/splitch/blob/main/docs/architecture/system-architecture.md "System architecture"
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/storage-map.md "Storage map"
@@ -26,6 +33,7 @@ model {
         script "splitch-control-panel"
         hostname "app.splitch.dev"
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/mutation-data-flow.md "Configuration mutation flow"
       link https://github.com/zaks-io/splitch/blob/main/docs/architecture/frontend-architecture.md "Frontend architecture"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/README.md "Frontend index"
       link ../../../apps/control-panel/CONTEXT.md "Context"
@@ -125,6 +133,7 @@ model {
         script "splitch-mcp-server"
         hostname "mcp.splitch.dev"
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-and-cli-surfaces.md "MCP and CLI parity"
       link ../../../apps/mcp-server/CONTEXT.md "Context"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0065-mcp-reaches-every-owner-worker-through-the-control-plane.md "ADR-0065"
     }
@@ -135,7 +144,10 @@ model {
         The command-line skin over the public control-plane client. Logs in with the device flow or
         a Personal Access Token in SPLITCH_TOKEN.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-and-cli-surfaces.md "MCP and CLI parity"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/personal-access-token-permissions.md "Personal Access Token permissions and CLI token mode"
       link ../../../apps/cli/CONTEXT.md "Context"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/sdk-release.md "Release runbook"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0023-remote-mcp-and-cli-as-parity-skins-over-a-shared-typed-client.md "ADR-0023"
     }
 
@@ -148,6 +160,7 @@ model {
       metadata {
         database "splitch-production-d1"
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/d1-and-tinybird-data-access.md "D1 and Tinybird data access"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/storage-schemas-d1.md "D1 storage schemas"
       link ../../db/src/schema/index.ts "Drizzle schema"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0018-identity-and-operational-state-in-d1-hot-validation-in-kv-audit-in-tinybird.md "ADR-0018"
@@ -156,6 +169,7 @@ model {
     kv = platformStore "Workers KV" {
       technology "Workers KV"
       description "Edge read caches projected from D1, plus session, assignment, and replay keys."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/d1-and-tinybird-data-access.md "D1 and Tinybird data access"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/storage-schemas-kv.md "KV storage schemas"
       link ../../contracts/src/storage-keys-kv.ts "Key builders"
       link ../../contracts/src/storage-schemas-kv.ts "Value schemas"
@@ -177,6 +191,7 @@ model {
         The append-only system of record for Exposures, Evaluation usage, Metric Events, Run
         Snapshots, and the audit log, with the dedup and analysis pipes over them.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/d1-and-tinybird-data-access.md "D1 and Tinybird data access"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/storage-schemas-tinybird.md "Tinybird storage schemas"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/tinybird-backup-export.md "Tinybird backup export (planned)"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0039-metric-and-web-events-use-separate-raw-datasources.md "ADR-0039 · Metric Event storage and planned Web Event storage"

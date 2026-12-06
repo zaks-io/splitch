@@ -6,9 +6,33 @@ views "2 Containers" {
       Flags locally. Follow [[view:flow-integration-delivery]] for configuration changes and
       [[view:flow-integration-exposures]] for delayed Exposures.
     """
-    include customer.server.server-sdk, customer.browser.browser-sdk
-    include customer.convex.convex-component, customer.cloudflare
+    include customer.server, customer.server.server-sdk, customer.browser, customer.browser.browser-sdk
+    include customer.convex, customer.convex.convex-component, customer.cloudflare
     include splitch.evaluation-api.public-door, splitch.control-plane-api.integration-delivery
+    autoLayout LeftRight
+  }
+
+  view customer-server of customer.server {
+    title "Customer runtimes / Customer server"
+    include *
+    autoLayout LeftRight
+  }
+
+  view customer-browser of customer.browser {
+    title "Customer runtimes / Customer web client"
+    include *
+    autoLayout LeftRight
+  }
+
+  view customer-convex of customer.convex {
+    title "Customer runtimes / Customer Convex deployment"
+    include *
+    autoLayout LeftRight
+  }
+
+  view customer-cloudflare of customer.cloudflare {
+    title "Customer runtimes / Customer Cloudflare Worker"
+    include *
     autoLayout LeftRight
   }
 

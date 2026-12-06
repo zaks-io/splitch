@@ -6,6 +6,18 @@ import { architectureDir, repoPath } from "./workspace";
 
 const ABSOLUTE_URL = /^[a-z][a-z0-9+.-]*:/i;
 
+/**
+ * Pages, without their anchors, that an element, relationship, or deployment node links. A view's
+ * link only points a reader at a page; it does not place the page in the architecture.
+ */
+export function ownedPages(links: readonly ModelLink[]): Set<string> {
+  return new Set(
+    links
+      .filter(({ owner }) => !owner.startsWith("view "))
+      .map(({ url }) => url.split("#")[0] ?? url),
+  );
+}
+
 /** Check repository links against this checkout, including the GitHub links used by the static site. */
 export function brokenLinks(links: readonly ModelLink[]): string[] {
   return links.flatMap((link) => {

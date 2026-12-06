@@ -4,7 +4,7 @@ model {
     public-door = entrypoint "Public fetch handler" {
       description """
         The default export behind api.splitch.dev: the bearer-token control-plane API, the OpenAPI
-        document, and the integration snapshot and installation routes.
+        document, and Environment-level installation list and revoke routes.
       """
       metadata {
         entrypoint "default"
@@ -48,6 +48,8 @@ model {
 
     authorization = component "Request authorization" {
       description "Verifies bearer tokens or signed delegations and resolves the actor's current membership before running a management operation."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/access-control-matrix.md "Access control matrix"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/personal-access-token-permissions.md "Personal Access Token permissions"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/multi-tenant-isolation.md "App and Organization isolation"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0054-control-plane-jwks-fetches-use-the-workers-subrequest-cache.md "ADR-0054 · JWKS subrequest caching"
       link ../../../../apps/control-plane-api/src/auth-resolver.ts "Source"
@@ -56,6 +58,8 @@ model {
 
     organization-apps = component "Organizations, Apps, and Environments" {
       description "Manages membership, App settings and deletion, and Environment creation, Policy, expiry, and teardown."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/temporary-environments.md "Temporary Environments and Sync"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0060-temporary-environments-are-expiring-scratch-environments-with-their-own-permission.md "ADR-0060 · Temporary Environments and token permissions"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/request-response-envelopes-org-app-credentials.md "Organization, App, and credential envelopes"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/organization-and-membership.md "Organization and membership"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/entities.md "Entities"
@@ -77,6 +81,10 @@ model {
 
     experiments = component "Experiments and Runs" {
       description "Creates Experiments, Starts and Ends Runs, and records Conclusions and their decision evidence."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/conclusion-and-winner-promotion.md "Conclusion and winner Promotion"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/run-lifecycle.md "Evaluation Run lifecycle"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/experiment-power-planner.md "Experiment power planner"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0047-run-inputs-reach-analysis-as-a-tinybird-run-snapshot-written-at-start.md "ADR-0047 · Run Snapshots at Start"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/run-state-machine.md "Run state machine"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/leaf-schemas-experiment.md "Experiment schema types"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/request-response-envelopes-experiment-run.md "Experiment and Run envelopes"
@@ -100,6 +108,7 @@ model {
 
     approvals = component "Approvals" {
       description "Creates Approval Requests for Policy-gated changes and records Reviews before applying or declining the proposed change."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/conclusion-and-winner-promotion.md "Conclusion and winner Promotion"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0029-environment-policy-configurable-per-change-type-confirmation-gates.md "ADR-0029 · Environment Policy and confirmation"
       link ../../../../apps/control-plane-api/src/approval-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/approval-review-application.ts "Applying a Review"
@@ -182,6 +191,7 @@ model {
           "runAuditEventRetention"
         ]
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/temporary-environments.md "Temporary Environments and Sync"
       link ../../../../apps/control-plane-api/src/scheduled.ts "Source"
       link ../../../../apps/control-plane-api/src/approval-archive.ts "Approval Request archival"
     }
@@ -209,6 +219,7 @@ model {
         class "ConfigStoreDurableObject"
         binding "CONFIG_STORE_WRITER"
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/live-updates-do.md "Live-update Durable Object"
       link ../../../../apps/control-plane-api/src/config-store-do.ts "Source"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0019-control-plane-live-updates-over-hibernating-websocket-delta-nudge-tanstack-query-store.md "ADR-0019"
     }

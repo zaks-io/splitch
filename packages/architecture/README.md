@@ -33,6 +33,8 @@ Edge labels draw their configured colors as-is rather than LikeC4's translucent 
 Start in **System context**. Open **Management clients** for the Control Panel, CLI, and MCP, or
 **Customer runtimes and SDKs** for hosted and local evaluation. **Application Workers** shows the
 Worker boundaries. **Stores by Worker** links to the D1, KV, Tinybird, Convex, and SQLite schemas.
+A Worker's public door opens into **Components / API surfaces**: its callers, its route modules
+with their endpoint tables, and the components that serve each route.
 
 For a missing Experiment result, open **Journeys / Experimenter / Watch Run results and SRM**.
 Follow the results request to **Experiment results and SRM alarms**, then the Analysis request to
@@ -61,6 +63,7 @@ stale after an edit, restart the server.
 | `model/splitch.c4`          | The `splitch` system and its containers: Workers, the CLI, and stores.     |
 | `model/clients.c4`          | How people, the CLI, and customer software reach splitch.                  |
 | `model/workers/<worker>.c4` | One Worker's entrypoints, components, Durable Objects, and bindings.       |
+| `model/workers/<worker>/`   | A large Worker's further files, such as `routes.c4` for its route modules. |
 | `model/data/`               | Store contents. `*.gen.c4` files are generated; the rest are hand-written. |
 | `model/deployment/`         | Worker, store, customer, and managed service instances by Wrangler target. |
 | `model/views/flows/`        | Data flows: how a request or a row moves through Workers and stores.       |
@@ -85,7 +88,7 @@ stale after an edit, restart the server.
 - Durable Objects carry `class`; entrypoints carry `entrypoint` (`default` for the fetch handler)
   and `methods`; containers carry `script`, `hostname`, and `cron`; queues carry their production
   `queue` name.
-- Link a spec or ADR on its owning element, relationship, or view with its GitHub `blob/main` URL.
+- Link a spec or ADR on its owning element, relationship, or deployment node with its GitHub `blob/main` URL.
   The static viewer opens the document directly. CI checks the path against this checkout.
   Relative source links resolve from the model file that declares them.
 - View folders come from the title (`"2 Containers / Workers"`) or a `views "5 Flows / Data plane"`
@@ -94,6 +97,18 @@ stale after an edit, restart the server.
 - A flow shows what happens inside splitch; a journey shows what a person or agent does and stops at
   the first splitch door. Use `alt`, `opt`, `loop`, and `try` only where the code branches, polls,
   or retries, and `notes` for a sentence of context on a step.
+- A door that serves several routes is split into `routes-*` route modules. Callers, flows, and
+  journeys name the route module, never the bare door, and each route module relates to the
+  component that serves it, so a click always leads to the code. The Control Plane and Evaluation
+  route modules are generated from the route registry, and `<worker>/routes.c4` adds their handlers
+  and endpoint specs. The Auth API's are hand-written with an `endpoints` list. A route the
+  registry does not mount, such as the Control Plane's health endpoints, sits beside the generated
+  modules as a plain child of the door.
+- Every element with children has a scoped view (`view x of element`), which LikeC4 opens when the
+  element is clicked. Use `include *` in it to show the children with their callers and dependencies.
+  When the relationships attach to the element itself, as for a KV namespace or Durable Object, also
+  `include splitch.** -> element, element -> splitch.**` so its callers appear. A broad element may
+  split its children across several scoped views; together they must show every child.
 - Markdown blocks use `"""`. `likec4 format` writes them that way, and `lint` checks it.
 
 ## Checks
@@ -111,8 +126,14 @@ stale after an edit, restart the server.
 - a Control Panel route, CLI command, CLI command group, MCP tool area, or Marketing area appears in
   no journey, or a person or the coding agent starts none;
 - a D1 table has no writer, or a route, command, or tool has no modeled area;
+- a relationship, flow step, or journey step from outside a Worker stops at a door that has route
+  modules, or a route module relates to no component of its own Worker;
+- an element with children has no scoped view, its scoped views together leave a child out, or
+  they draw none of the element's own relationships;
+- the Auth API's Hono app mounts a route that no route module lists, or a route module lists one
+  it no longer mounts;
 - a generated file is stale (run `pnpm --filter @splitch/architecture generate` and commit);
-- a spec or ADR has no diagram link, or a repository link points at a missing file;
+- a spec or ADR has no element, relationship, or deployment link (a view link alone does not count), or a repository link points at a missing file;
 - a hand-written file uses reserved language from CONTEXT.md.
 
 `lint` runs `likec4 validate`, which also rejects unknown `[[element]]` links in descriptions, and

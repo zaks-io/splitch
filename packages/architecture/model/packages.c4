@@ -3,6 +3,7 @@ model {
 
     shared-packages = library "Shared workspace packages" {
       description "Workspace libraries used by more than one Worker or exposed through the public SDK."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/sdk-release.md "Package release runbook"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/monorepo-and-toolchain.md "Monorepo and toolchain"
       link ../../../pnpm-workspace.yaml "Workspace"
 
@@ -13,6 +14,7 @@ model {
 
       control-plane-sdk = library "@splitch/control-plane-sdk" {
         description "Typed client adapters for public requests, signed Control Panel calls, and MCP delegations."
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-and-cli-surfaces.md "MCP and CLI parity"
         link ../../control-plane-sdk/package.json "Workspace package"
       }
 
@@ -25,6 +27,8 @@ model {
 
       contracts = library "@splitch/contracts" {
         description "Route contracts, validation schemas, and shared storage formats."
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/mcp-tool-derivation.md "MCP tool derivation"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/result-contracts.md "Stats engine result contracts"
         link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/README.md "Contracts index"
         link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/two-packages-topology.md "Contracts and Control Plane SDK packages"
         link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/validation-policy.md "Validation policy"
@@ -60,6 +64,10 @@ model {
 
       stats = library "@splitch/stats" {
         description "Statistical computations for Experiment planning and Run results."
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/data-contracts.md "Stats engine input contract"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/result-contracts.md "Stats engine result contracts"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/srm-and-health.md "SRM and health metrics"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/experiment-power-planner.md "Experiment power planner"
         link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/inference-engine.md "Inference engine"
         link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/variance-reduction.md "Variance reduction"
         link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/sequential-testing-mechanics.md "Sequential testing mechanics"

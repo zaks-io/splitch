@@ -51,6 +51,17 @@ export interface ModelSnapshot {
   flows: ModelFlow[];
   /** Dynamic views in the "6 Journeys" folder. */
   journeys: ModelFlow[];
+  /** Scoped element views, which the viewer opens when someone drills into their element. */
+  scopedViews: ModelScopedView[];
+}
+
+interface ModelScopedView {
+  /** The element the view opens. */
+  of: string;
+  /** Every element the view shows. */
+  nodes: string[];
+  /** How many relationships the view draws. */
+  edges: number;
 }
 
 interface DynamicView {
@@ -122,15 +133,30 @@ export async function loadModel(directory = architectureDir): Promise<ModelSnaps
   for (const relationship of model.deployment.relationships()) {
     collect(`${relationship.source.id} -> ${relationship.target.id}`, relationship.links);
   }
-  const flows: ModelFlow[] = [];
-  const journeys: ModelFlow[] = [];
-  for (const view of model.views()) {
-    collect(`view ${view.id}`, view.links);
-    if (!view.isDynamicView()) continue;
-    if (view.viewPath.startsWith("5 Flows/")) flows.push(dynamicFlow(view.$view));
-    if (view.viewPath.startsWith("6 Journeys/")) journeys.push(dynamicFlow(view.$view));
-  }
-  return { elements, relationships, links, flows, journeys };
+  const views = [...model.views()];
+  for (const view of views) collect(`view ${view.id}`, view.links);
+  const dynamicIn = (folder: string) =>
+    views.flatMap((view) =>
+      view.isDynamicView() && view.viewPath.startsWith(folder) ? [dynamicFlow(view.$view)] : [],
+    );
+  return {
+    elements,
+    relationships,
+    links,
+    flows: dynamicIn("5 Flows/"),
+    journeys: dynamicIn("6 Journeys/"),
+    scopedViews: views.flatMap((view) =>
+      view.isScopedElementView()
+        ? [
+            {
+              of: view.viewOf.id,
+              nodes: view.$view.nodes.map(({ id }) => String(id)),
+              edges: view.$view.edges.length,
+            },
+          ]
+        : [],
+    ),
+  };
 }
 
 export function metadataList(metadata: Metadata, key: string): string[] {

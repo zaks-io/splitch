@@ -55,7 +55,7 @@ views "6 Journeys / Agent" {
       navigateTo flow-run-start
     }
     end-user -> customer.server.server-sdk "encounters the Variant and performs the measured action"
-    customer.server.server-sdk -> splitch.evaluation-api.public-door "evaluates the Flag and sends the Metric Event"
+    customer.server.server-sdk -> splitch.evaluation-api.public-door.routes-data-plane "evaluates the Flag and sends the Metric Event"
     agent -> splitch.mcp-server.results "calls experiment_results_get and inspects SRM, guardrails, and decision readiness"
     splitch.mcp-server.results -> splitch.control-plane-api.mcp-door "requests the Run results" {
       navigateTo flow-experiment-results

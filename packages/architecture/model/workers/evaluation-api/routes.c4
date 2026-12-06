@@ -1,0 +1,31 @@
+model {
+  extend splitch.evaluation-api.public-door.routes-data-plane {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/public-evaluate-endpoint.md "Evaluate endpoint"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/exposure-accessor.md#peek-endpoint-shape "Peek endpoint"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/evaluate-all-endpoint.md "Evaluate-all endpoint"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/exposures-endpoint.md "Exposure Ticket redemption endpoint"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/verify-endpoint.md "Verify endpoint"
+  }
+
+  extend splitch.evaluation-api.public-door.routes-ofrep {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/ofrep-endpoint.md "Single-Flag and bulk OFREP endpoints"
+  }
+
+  extend splitch.evaluation-api.public-door.routes-cloudflare {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/cloudflare-integration-api.md "Cloudflare integration API"
+  }
+
+  extend splitch.evaluation-api.public-door.routes-convex {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/convex-integration-api.md "Convex integration API"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/convex-exposure-delivery.md "Convex Exposure delivery"
+  }
+
+  splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.evaluate "Runs evaluate, peek, and verify"
+  splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.evaluate-all "Computes evaluate-all results for the Evaluation Context"
+  splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.exposure-redemption "Redeems Exposure Tickets"
+  splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.event-delegation "Forwards track and activate to Event Ingest"
+  splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.commit-sink "Records cached Evaluation telemetry through the usage sink"
+  splitch.evaluation-api.public-door.routes-ofrep -> splitch.evaluation-api.ofrep "Handles single-Flag and bulk OFREP evaluation"
+  splitch.evaluation-api.public-door.routes-cloudflare -> splitch.evaluation-api.integration-exposures "Verifies and accepts Cloudflare Exposure batches"
+  splitch.evaluation-api.public-door.routes-convex -> splitch.evaluation-api.integration-exposures "Verifies and accepts Convex Exposure batches"
+}

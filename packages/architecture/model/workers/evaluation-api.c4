@@ -121,6 +121,7 @@ model {
         Pure assignment plus the Assignment Store client: reads holdover from KV, writes first touch
         through the Assignment Store Durable Object, and retries through the holdover write outbox.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/holdover-and-replay-policy.md "Holdover and replay policy"
       link https://github.com/zaks-io/splitch/blob/main/docs/architecture/assignment-store-seam.md "Assignment Store design"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/assignment-store-port.md "Assignment store port"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/assignment-store.md "Assignment store"
@@ -174,6 +175,7 @@ model {
         class "AssignmentStoreDurableObjectV2"
         binding "ASSIGNMENT_STORE_WRITER"
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/holdover-write-contract.md "Holdover write contract"
       link ../../../../apps/evaluation-api/src/assignment/assignment-store-do.ts "Source"
     }
 
@@ -192,6 +194,7 @@ model {
         class "HoldoverWriteOutboxDurableObject"
         binding "HOLDOVER_WRITE_OUTBOX"
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/holdover-write-contract.md "Holdover write contract"
       link ../../../../apps/evaluation-api/src/assignment/holdover-write-outbox-do.ts "Source"
     }
 
@@ -220,13 +223,6 @@ model {
 
   // Routing inside the Worker
 
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.evaluate "evaluate, peek, verify"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.evaluate-all "evaluate-all"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.exposure-redemption "exposures"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.ofrep "OFREP"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.integration-exposures "Convex and Cloudflare exposures"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.event-delegation "track, activate"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.commit-sink "cached evaluation telemetry"
   splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.evaluate "test evaluation (dry run)"
   splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.control-plane-auth "authorizes delegated callers"
   splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.entity-privacy "export, delete"

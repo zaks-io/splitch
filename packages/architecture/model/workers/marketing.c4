@@ -27,6 +27,7 @@ model {
           "docs.error.$code", "docs.sdk.$topic"
         ]
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/quickstart.md "Quickstart"
       link ../../../../apps/marketing/src/routes/docs.index.tsx "Source"
       link ../../../../apps/marketing/src/docs "Documentation source"
     }

@@ -8,6 +8,7 @@ const empty: ModelSnapshot = {
   links: [],
   flows: [],
   journeys: [],
+  scopedViews: [],
 };
 
 describe("5 Flows model coverage", () => {

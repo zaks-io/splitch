@@ -108,3 +108,11 @@ views "3 Components" {
     autoLayout LeftRight
   }
 }
+
+views "3 Components / API surfaces" {
+  view auth-api-api-surface of splitch.auth-api.public-door {
+    title "Auth API routes"
+    description "OAuth, agent identity, claim, and trusted IdP routes, with their callers and the components that serve them."
+    include *
+  }
+}

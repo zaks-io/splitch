@@ -32,6 +32,7 @@ model {
       metadata {
         routes ["auth.callback", "auth.login", "auth.logout"]
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/session-loader-isolation.md "Session validation and loader isolation"
       link ../../../../apps/control-panel/src/routes "Source"
       link ../../../../apps/control-panel/src/lib/auth/authkit.ts "Source"
     }
@@ -105,6 +106,7 @@ model {
       metadata {
         routes ["$orgSlug.$appSlug.$env.flags.$flagKey_.promote"]
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/environments-and-promotion.md "Environments and Promotion UX (superseded)"
       link ../../../../apps/control-panel/src/routes "Source"
       link ../../../../apps/control-panel/src/lib/flags/control-plane-flag-mutations.ts "Source"
     }
@@ -134,6 +136,7 @@ model {
 
     live-updates = component "Live updates" {
       description "Authorizes the browser's WebSocket and forwards it to the Environment's Config Store writer for change notices."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/websocket-lifecycle.md "WebSocket lifecycle"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/query-key-factory.md "Query key factory"
       link ../../../../apps/control-panel/src/lib/live-updates/live-update-upgrade.ts "Source"
     }
@@ -191,7 +194,7 @@ model {
   splitch.control-panel.shell -[reads]-> splitch.kv.session-store "loads the current session for navigation" {
     metadata { binding "SESSION_STORE" }
   }
-  splitch.control-panel.claim -[calls]-> splitch.auth-api.public-door "starts or verifies identity claims and submits consent"
+  splitch.control-panel.claim -[calls]-> splitch.auth-api.public-door.routes-claim "starts or verifies identity claims and submits consent"
   splitch.control-panel.claim -[writes]-> splitch.kv.session-store "tracks pending claims and refreshes sessions after transfer" {
     metadata { binding "SESSION_STORE" }
   }

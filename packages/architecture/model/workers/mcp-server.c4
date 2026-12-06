@@ -17,17 +17,21 @@ model {
 
     authentication = component "Bearer authentication" {
       description "Checks AuthKit access tokens, revocations, and Personal Access Token validity before processing an MCP request."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/access-control-matrix.md "Access control matrix"
       link ../../../../apps/mcp-server/src/mcp-authentication.ts "Source"
     }
 
     discovery = component "Prompts and resources" {
       description "Lists guided workflows and provides documentation and capability information to agents."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-discovery.md "MCP prompts and resources"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/quickstart.md "Quickstart"
       link ../../../../apps/mcp-server/src/mcp-resources.ts "Source"
       link ../../../../apps/mcp-server/src/mcp-prompts.ts "Prompts"
     }
 
     tool-dispatch = component "Tool dispatch" {
       description "Validates registered tool calls and forwards management operations as signed, operation-bound delegations."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/mcp-tool-derivation.md "MCP tool derivation"
       link ../../../../apps/mcp-server/src/mcp-tool-call.ts "Source"
       link ../../../../apps/mcp-server/src/mcp-operation-sdks.ts "Control Plane adapter"
     }
@@ -194,6 +198,7 @@ model {
       binding "CONTROL_PLANE_API"
     }
   }
-  splitch.mcp-server.authentication -[calls]-> workos "fetches AuthKit JWKS"
-  splitch.mcp-server.discovery -[calls]-> splitch.auth-api.public-door "retrieves auth.md"
+  splitch.mcp-server.authentication -[calls]-> workos "fetches AuthKit JWKS in production and shared preview"
+  splitch.mcp-server.authentication -[calls]-> splitch.auth-api.public-door.routes-discovery "fetches Auth API JWKS when no AuthKit server is configured"
+  splitch.mcp-server.discovery -[calls]-> splitch.auth-api.public-door.routes-discovery "retrieves auth.md"
 }
