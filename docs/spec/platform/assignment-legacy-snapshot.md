@@ -11,7 +11,8 @@ publication can use the complete set of durable winners.
 
 1. Approve a maintenance window for the destination namespace. Stop Assignment writers,
    including older deployed versions and legacy outbox delivery, and let in-flight writes
-   finish. Allow privacy cutoffs to take precedence over the snapshot.
+   finish. Hold Activation traffic during preparation because it reads retained winners. Allow
+   privacy cutoffs to take precedence over the snapshot.
 2. Obtain a verified complete export for the frozen `assignment:` keyspace. Use a source with a
    verifiable inventory and record its namespace, coverage point, row count, and manifest SHA256
    independently of the import process. Cloudflare documents eventual consistency for both Workers

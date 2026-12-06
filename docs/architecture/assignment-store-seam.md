@@ -147,5 +147,5 @@ The DO's first-touch must keep `get → decide → put` free of intervening non-
 or wrap it in `blockConcurrencyWhile`, so the input gate's atomicity holds. The remote write path uses the App inventory, reserves the winner and its payload at the
 Assignment Store DO, and hands off to Event Ingest. The writer checkpoints the confirmation and
 its alarm publishes the winner to KV. Legacy delivery still uses a durable holdover outbox. Activation checks
-that cannot accept a stale mirror read every retained identity map first, then consult the current
-identity's authoritative instance once when no usable Assignment was found (ADR-0007).
+that cannot accept a stale mirror read every retained identity map first. If none has a usable
+Assignment, Activation consults the retained writers in parallel (ADR-0007).
