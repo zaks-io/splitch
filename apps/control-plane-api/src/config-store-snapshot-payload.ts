@@ -69,6 +69,15 @@ export function readSnapshotBytes(sql: SqlStorage, current: StoredSnapshot): Arr
   return bytes.buffer;
 }
 
+export function clearStoredSnapshot(storage: DurableObjectStorage): void {
+  storage.transactionSync(() => {
+    storage.sql.exec("DELETE FROM environment_snapshot");
+    storage.sql.exec("DELETE FROM environment_snapshot_retry");
+    storage.sql.exec("DELETE FROM environment_snapshot_chunk");
+    storage.sql.exec("DELETE FROM environment_snapshot_pending");
+  });
+}
+
 export function storedSnapshotKey(current: StoredSnapshot): string {
   return configSnapshotKey(current.app_id, current.environment_id, current.version);
 }

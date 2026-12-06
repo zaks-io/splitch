@@ -225,4 +225,19 @@ views "5 Flows / Scheduled maintenance" {
       }
     }
   }
+
+  dynamic view flow-environment-snapshot-publication {
+    title "Environment snapshot publication recovery"
+    order 13
+    description "The minute cron visits due Flag creation and Run Start work that the writer has yet to acknowledge."
+    link ../../../../../apps/control-plane-api/src/environment-snapshot-publication-sweep.ts "Recovery source"
+
+    splitch.control-plane-api.scheduled-jobs -> splitch.d1.environment-snapshots.environment_snapshot_publications "runEnvironmentSnapshotPublicationSweep(): read a bounded page of due work"
+    loop "For each pending Environment" {
+      splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.config-store-writer "readEnvironmentVersion() with recovery enabled"
+      splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Write pending Activation bindings and the latest snapshot"
+      splitch.control-plane-api.config-store-writer -> splitch.evaluation-api.provider "Announce the Environment version"
+      splitch.control-plane-api.config-store-writer -> splitch.d1.environment-snapshots.environment_snapshot_publications "Acknowledge the completed version"
+    }
+  }
 }

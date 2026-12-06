@@ -139,6 +139,8 @@ export async function writeSnapshot(
   controlPlaneConfig: FlagConfigResult,
   revision: number,
 ): Promise<void> {
+  if (snapshot.experiment)
+    await updateActivationConfig(kv, scope, [snapshot.experiment.id], snapshot.activationBindings);
   await kv.put(
     controlPlaneFlagConfigKey(scope.appId, scope.environmentId, snapshot.flag.id),
     serializeControlPlaneFlagConfigSnapshot({
@@ -174,10 +176,6 @@ export async function writeSnapshot(
   } else if (snapshot.experiment) {
     await kv.delete(liveRunKey(scope.appId, scope.environmentId, snapshot.experiment.id));
   }
-  const experimentId = snapshot.experiment?.id;
-  if (experimentId) {
-    await updateActivationConfig(kv, scope, [experimentId], snapshot.activationBindings);
-  }
 }
 
 /**
@@ -189,7 +187,7 @@ export async function writeSnapshot(
  */
 const ACTIVATION_BINDING_WARN_COUNT = 500;
 
-async function updateActivationConfig(
+export async function updateActivationConfig(
   kv: KVNamespace,
   scope: EnvScope,
   replacedExperimentIds: readonly string[],
@@ -211,7 +209,8 @@ async function updateActivationConfig(
       bindingCount: bindings.length,
     });
   }
-  await kv.put(key, envelope(ActivationConfigEnvelope, { bindings }));
+  const payload = envelope(ActivationConfigEnvelope, { bindings });
+  if (raw !== payload) await kv.put(key, payload);
 }
 
 function parseControlPlaneFlagConfigSnapshot(raw: string): ControlPlaneFlagConfigSnapshot {

@@ -1,6 +1,7 @@
 import type { ApprovalCommit, AuditContext, EnvScope } from "@splitch/db";
 import { nowIso } from "./app-environment-model";
 import type { ConfigStoreAccess } from "./config-store-access";
+import { ENVIRONMENT_SNAPSHOT_PREFLIGHT_MS } from "./config-store-environment-snapshot-rpc";
 import { type ExperimentDeps, syncExperimentConfigFromD1 } from "./experiment-handler-shared";
 import { type ExperimentRow, json } from "./experiment-model";
 import type { PreparedStart } from "./experiment-start";
@@ -57,6 +58,11 @@ export async function commitExperimentStart(
     createdBy: actorId,
   };
   const snapshotPayload = json(runSnapshotRow(run, scope, prepared.metricQueryConfig, startedAt));
+  await configStore.armEnvironmentSnapshotPublication?.({
+    appId: scope.appId,
+    environmentId: scope.environmentId,
+    until: Date.now() + ENVIRONMENT_SNAPSHOT_PREFLIGHT_MS,
+  });
   const committed = await deps.repo.experiments.startRun(scope, {
     expectedResetId: prepared.resetId,
     ...("approval" in source ? { approval: source.approval } : { audit: source.audit }),
