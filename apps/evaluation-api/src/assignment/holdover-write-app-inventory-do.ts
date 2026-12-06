@@ -70,9 +70,10 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
   private async handleFetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "POST" && url.pathname === "/put-assignment") {
-      const appId = this.ctx.id.name;
-      if (!appId) throw new Error("App inventory Durable Object must be named");
-      return putHoldoverWriteAppAssignment(this.ctx.storage, this.env, appId, request);
+      return this.assign(request, "put");
+    }
+    if (request.method === "POST" && url.pathname === "/reserve-assignment") {
+      return this.assign(request, "reserve");
     }
     if (request.method === "POST" && url.pathname === "/begin-deletion") {
       return this.beginDeletion(request);
@@ -81,6 +82,12 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
       return this.markD1Deleted(request);
     }
     return handleHoldoverWriteAppInventoryFetch(this.ctx.storage, request);
+  }
+
+  private assign(request: Request, mode: "put" | "reserve"): Promise<Response> {
+    const appId = this.ctx.id.name;
+    if (!appId) throw new Error("App inventory Durable Object must be named");
+    return putHoldoverWriteAppAssignment(this.ctx.storage, this.env, appId, request, mode);
   }
 
   private async handleAlarm(): Promise<void> {
@@ -262,7 +269,11 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
       return planAppDeletionFinalizeStep(this.ctx.storage, appId, generationId, deleteBeforeTsMs);
     });
     if (!plan.done) {
-      await purgeAppDeletionEntityOutbox(this.env.HOLDOVER_WRITE_OUTBOX, plan.step);
+      await purgeAppDeletionEntityOutbox(
+        this.env.HOLDOVER_WRITE_OUTBOX,
+        plan.step,
+        this.env.ASSIGNMENT_STORE_WRITER,
+      );
       await this.serialized(() => checkpointAppDeletionFinalizeStep(this.ctx.storage, plan.step));
     }
     const completed = await this.serialized(async () => {

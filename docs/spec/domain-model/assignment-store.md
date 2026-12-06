@@ -14,6 +14,9 @@ The Assignment Store persists `(Experiment, idType, Targeting Key) -> (runId, Va
 AssignmentStore.getAll({ appId, idType, targetingKey, identityVersion? })
   -> Map<experimentId, { runId: string; variant: string }>
 
+AssignmentStore.getWinners({ appId, experimentIds, idType, targetingKey, identityVersion? })
+  -> { runId: string; variant: string } | null
+
 AssignmentStore.put({ appId, experimentId, idType, targetingKey, runId, variant,
                       identityVersion?, sourceCreatedAtMs? })
   -> { status: "stored" | "existing"; assignment: { runId; variant } }
@@ -26,7 +29,8 @@ AssignmentStore.putHashed({ appId, experimentId, idType, targetingKeyHash, runId
 `getAll` returns all holdovers for this Entity across every Experiment in the App in one edge-local
 read. It takes no `environmentId`: an Experiment belongs to exactly one Environment (ADR-0027), so
 `experimentId` already implies it, and the evaluate path only looks up the controlling Experiment's
-entry. Bulk resolution memoizes the read per Entity.
+entry. Bulk resolution memoizes the KV read per Entity. On an ambiguous miss, `getWinners` reads the
+winner for that Experiment from each retained identity's writer and checks for conflicts.
 
 `put` is the first-touch write with put-if-absent semantics: a second put for the same Entity and
 Experiment returns `existing` with the stored winner. `putHashed` serves Exposure Ticket redemption,
@@ -56,7 +60,8 @@ Both fields are load-bearing:
 
 | Operation                 | Substrate                                                | Why                                                                                                   |
 | ------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `getAll` (hot-path read)  | Workers KV                                               | Edge-local (~10ms hot reads), read-heavy; no DO hop on evaluate                                       |
+| `getAll`                  | Workers KV                                               | One edge-local read per retained identity epoch                                                       |
+| `getWinners`              | Durable Object per Entity                                | Checks retained epochs and ambiguous misses across the requested Experiments                          |
 | `put` (first-touch write) | Durable Object per Entity, then awaited KV write-through | Single-threaded, globally unique; atomic get-then-put-if-absent; two POPs cannot both win first-touch |
 
 DO grain: one writer per `(appId, idType, targetingKeyHash)`, storing one entry per Experiment. Every
@@ -69,14 +74,15 @@ The DO's `get → decide → put-if-absent` must execute within `blockConcurrenc
 
 ## Failure contract
 
-| Failure                                       | Behavior                                                                                                                                                                          |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Holdover write fails after the Exposure seals | Remote `evaluate` awaits `put` and returns `503`; the durably accepted Exposure is not undone. Exposure Ticket redemption also retries through the durable holdover-write outbox. |
-| KV write-through fails after DO commit        | DO is truth. The awaited write fails the request; a later `put` returns the stored winner and reasserts it in KV.                                                                 |
-| KV read misses near a Run boundary            | A miss is an empty read and may cause fresh resolution until propagation catches up. The fresh `assign()` is deterministic for the same Run.                                      |
-| KV read error or malformed record             | `AssignmentStoreError`; evaluation fails loudly and produces no Exposure decision. Conflicting retained-epoch records fail the same way.                                          |
+| Failure                                            | Behavior                                                                                                  |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Reservation fails                                  | The caller returns an error or suppresses a deleted source. No candidate Exposure is sent.                |
+| Writer delivery or acknowledgment fails            | The writer retains the winning payload and the alarm or a client retry reuses its identity and fire time. |
+| KV projection fails after ingest confirmation      | The writer retains the winner and retries projection from the confirmed state.                            |
+| KV read fails or retained identity epochs disagree | Evaluation fails before sending an Exposure.                                                              |
 
-**No distributed transaction on the hot path.** The experience (DO) and analysis (log) each self-correct independently.
+The writer owns first-touch serialization, and Event Ingest owns delivery after seal. See the
+[holdover write contract](../pipeline/holdover-write-contract.md).
 
 ## Policy boundary
 
@@ -88,8 +94,9 @@ The Assignment Store has **zero policy**. It does not:
 - Choose which Run is live
 
 All policy decisions live in evaluate orchestration. The store is dumb get/put. Exposure-pipeline
-orchestration hosted by the Evaluation Worker dispatches the decided write only after Event Ingest
-durably accepts the Exposure. (ADR-0008)
+orchestration in the Evaluation Worker supplies the Exposure candidate. The writer reserves its
+Experiment slot before Event Ingest accepts the winner. Legacy `put` continues to accept completed
+first-touch writes.
 
 ## Retention
 

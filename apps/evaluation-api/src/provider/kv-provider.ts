@@ -62,7 +62,7 @@ export class KvProvider implements Provider {
   private readonly cache = new FlagConfigCache();
   private readonly experimentSnapshots = new Map<
     string,
-    Pick<EvaluationConfigSnapshot, "experiment" | "run">
+    Pick<EvaluationConfigSnapshot, "experiment" | "run" | "runNumber">
   >();
   private readonly flagExperiments = new Map<string, string>();
   private readonly now: () => number;
@@ -130,7 +130,7 @@ export class KvProvider implements Provider {
     const key = experimentConfigKey(appId, environmentId, experimentId);
     const current = this.experimentSnapshots.get(key);
     if (current?.experiment !== null && current?.experiment !== undefined) {
-      return experimentConfigFromKV(appId, current.experiment, current.run);
+      return experimentConfigFromKV(appId, current.experiment, current.run, current.runNumber);
     }
     const experiment = await this.readBlob(
       key,
@@ -303,7 +303,7 @@ export class KvProvider implements Provider {
     if (current.experiment !== null) {
       this.experimentSnapshots.set(
         experimentConfigKey(appId, environmentId, current.experiment.id),
-        { experiment: current.experiment, run: current.run },
+        { experiment: current.experiment, run: current.run, runNumber: current.runNumber },
       );
     }
   }

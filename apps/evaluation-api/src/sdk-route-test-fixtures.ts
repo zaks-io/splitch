@@ -34,7 +34,7 @@ import { MemoryExposureRedemptionClaimStore } from "./exposure-redemption-claim"
 import type { ExposureRedemptionClaimStore } from "./exposure-redemption-claim-core";
 import { FakeKv } from "./provider/fake-kv";
 import { experimentConfigKV, flagConfigKV, runConfigKV } from "./provider/fixtures";
-import { KvProvider } from "./provider/kv-provider";
+import { KvProvider, type KvProviderOptions } from "./provider/kv-provider";
 import { stubHoldoverWriteOutboxCleanup } from "./sdk-route-binding-cleanup-fixture";
 import { stubEntityAssignmentPrivacy } from "./sdk-route-entity-privacy-fixture";
 
@@ -60,6 +60,7 @@ interface SdkRouteHarnessOptions {
   readonly evaluationUsageSink?: RecordingEvaluationUsageSink;
   readonly exposureIngestSink?: ExposureIngestSink;
   readonly exposureRedemptionClaims?: ExposureRedemptionClaimStore;
+  readonly firstExposure?: Parameters<typeof createApp>[0]["firstExposure"];
   readonly holdoverWrite?: NonNullable<Parameters<typeof createApp>[0]["holdoverWrite"]>;
   readonly flagOverrides?: Partial<FlagConfigKV>;
   readonly holdovers?: Map<string, { runId: string; variant: string }>;
@@ -67,6 +68,7 @@ interface SdkRouteHarnessOptions {
   readonly legacyClientKey?: boolean;
   /** Override Exposure Ticket issued_at for ETag-stability tests. */
   readonly ticketNow?: () => Date;
+  readonly exposureNow?: () => Date;
   readonly previousTicketKey?: string;
   readonly delegationBindings?: Parameters<typeof createApp>[0]["delegationBindings"];
   readonly rateLimiter?: RateLimiter;
@@ -76,6 +78,7 @@ interface SdkRouteHarnessOptions {
   readonly exposureSourceId?: () => string;
   readonly spans?: PerformanceSpanRecorder;
   readonly observability?: Parameters<typeof createApp>[0]["observability"];
+  readonly providerOptions?: KvProviderOptions;
 }
 
 function routeExposureSourceId(options: SdkRouteHarnessOptions): () => string {
@@ -222,8 +225,9 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
     dataPlaneAuthResolver: makeDataPlaneAuthResolver(credentialKv),
     rateLimiter: options.rateLimiter ?? allowLimiter,
     delegationBindings: options.delegationBindings,
-    provider: new KvProvider(configKv),
+    provider: new KvProvider(configKv, options.providerOptions),
     assignmentStore,
+    firstExposure: options.firstExposure,
     holdoverWrite: options.holdoverWrite,
     holdoverWriteOutboxCleanup:
       options.door === "binding" ? stubHoldoverWriteOutboxCleanup() : undefined,
@@ -232,7 +236,7 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
       saltStore,
       sourceId: routeExposureSourceId(options),
       newEventId: () => "evt-route-1",
-      now: () => new Date("2026-07-03T00:00:00.000Z"),
+      now: routeExposureTime(options),
     },
     exposureTicket: {
       saltStore,
@@ -262,6 +266,10 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
 
 function routeAssignmentStore(options: SdkRouteHarnessOptions): RecordingAssignmentStore {
   return options.assignmentStore ?? new RecordingAssignmentStore({ holdovers: options.holdovers });
+}
+
+function routeExposureTime(options: SdkRouteHarnessOptions): () => Date {
+  return options.exposureNow ?? (() => new Date("2026-07-03T00:00:00.000Z"));
 }
 
 function routeSaltStore(options: SdkRouteHarnessOptions): SaltStore {

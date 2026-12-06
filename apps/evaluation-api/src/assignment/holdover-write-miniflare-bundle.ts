@@ -10,6 +10,7 @@ import {
   resolveHoldoverWriteMiniflareOptions,
 } from "./holdover-write-miniflare-options";
 import {
+  assignmentDoSource,
   readSource,
   stripExport,
   stripImport,
@@ -69,6 +70,8 @@ function readWorkerSources() {
       ),
     ),
     inventoryEntityPort: stripImports(readSource("holdover-write-app-inventory-entity-port.ts"), [
+      "@splitch/contracts",
+      "./kv-assignment-store",
       "./holdover-write-outbox",
       "./holdover-write-app-deletion-saga-cancel",
       "./holdover-write-app-deletion-saga-finalize",
@@ -83,6 +86,7 @@ function readWorkerSources() {
       stripImport(readSource("assignment-store-input.ts"), "./assignment-store"),
     ),
     appAssignment: stripImports(readSource("holdover-write-app-assignment.ts"), [
+      "./first-exposure",
       "@splitch/privacy",
       "./assignment-store",
       "./assignment-store-input",
@@ -139,18 +143,11 @@ function readWorkerSources() {
       "./holdover-write-outbox-binding",
     ]),
     writer: stripImports(readSource("assignment-store-writer.ts"), [
+      "./first-exposure",
       "./assignment-store",
       "./app-identity-reset-fence",
     ]),
-    assignmentDo: stripIsRecordHelpers(
-      stripImports(readSource("assignment-store-do.ts"), [
-        "cloudflare:workers",
-        "./assignment-store",
-        "./app-identity-reset-fence",
-        "./assignment-store-input",
-        "./assignment-store-writer",
-      ]),
-    ),
+    assignmentDo: assignmentDoSource(),
   };
 }
 
