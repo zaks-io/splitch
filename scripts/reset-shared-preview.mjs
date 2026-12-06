@@ -10,6 +10,7 @@ import {
 const TINYBIRD_BRANCH = "shared_preview";
 const COPY_PIPE = "cp_deduped_exposures";
 const SYSTEM_D1_TABLE_PREFIXES = ["_cf_", "d1_", "sqlite_"];
+const RESET_VERSION_TABLE = "shared_preview_snapshot_version";
 const SNAPSHOT_DELETIONS = "environment_snapshot_deletions";
 const SNAPSHOT_COUNTERS = new Set([
   "environment_snapshot_totals",
@@ -55,7 +56,9 @@ export function runReset(
   const tables = listResettableD1Tables(plan, command);
   const hasSnapshotCleanup = tables.includes(SNAPSHOT_DELETIONS);
   const configVersion = hasSnapshotCleanup ? nextSnapshotVersion(plan, command, now()) : 0;
-  const clearedTables = tables.filter((table) => table !== SNAPSHOT_DELETIONS);
+  const clearedTables = tables.filter(
+    (table) => table !== SNAPSHOT_DELETIONS && table !== RESET_VERSION_TABLE,
+  );
   if (tables.length > 0) {
     command(
       "pnpm",
@@ -207,14 +210,22 @@ function d1Scalar(plan, command, sql) {
 }
 
 function nextSnapshotVersion(plan, command, now) {
-  const prior = d1Scalar(
+  const seconds = Math.floor(Date.parse(now) / 1_000);
+  if (!Number.isSafeInteger(seconds) || seconds < 0)
+    throw new Error("Invalid shared-preview reset time");
+  // Keep the floor across an interrupted reset that deleted all Environments before reseeding.
+  return d1Scalar(
     plan,
     command,
-    "SELECT coalesce(max(config_version), 0) AS value FROM environments",
+    `
+    CREATE TABLE IF NOT EXISTS ${RESET_VERSION_TABLE} (
+      singleton INTEGER PRIMARY KEY CHECK(singleton = 1), version INTEGER NOT NULL
+    );
+    INSERT INTO ${RESET_VERSION_TABLE} (singleton, version)
+    VALUES (1, max(${seconds}, (SELECT coalesce(max(config_version), 0) + 1 FROM environments)))
+    ON CONFLICT(singleton) DO UPDATE SET version = max(version + 1, excluded.version)
+    RETURNING version AS value`,
   );
-  // The smoke fixture reuses Environment IDs. Move forward across a reset and
-  // leave room in the 32-bit version component of integration delivery IDs.
-  return Math.max(prior + 1, Math.floor(Date.parse(now) / 1000));
 }
 
 function drainSnapshotCleanup(plan, command, wait) {

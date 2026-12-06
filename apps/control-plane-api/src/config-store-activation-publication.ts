@@ -8,15 +8,9 @@ export async function publishPendingActivation(
   repo: Repository,
   kv: Pick<KVNamespace, "get" | "put" | "delete">,
   scope: EnvScope,
-  version: number,
 ) {
   const pending = await repo.environmentSnapshotPublications.listPendingActivations(scope);
   if (pending.length === 0) return;
-  if (pending.some((item) => item.version > version))
-    throw new Error(
-      "config-store: Run Start superseded the Environment snapshot during publication",
-    );
-
   const bindings: ActivationBindingKV[] = [];
   for (const { experimentId } of pending) {
     const experiment = await repo.experiments.getExperiment(scope, experimentId);

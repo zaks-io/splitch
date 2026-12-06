@@ -63,6 +63,14 @@ it("fences Environment and credential creation after the reset captures its Envi
       expect(await response.json()).toMatchObject({ code: "SERVICE_UNAVAILABLE" });
       expect(await repo.identity.getEnvironmentByKey(appScope(app.id), body.key)).toBeNull();
     }
+    const mint = await request(h, "POST", `/apps/${app.id}/envs/${existing.id}/api-keys`, jwt, {
+      scopes: ["data-plane:evaluate"],
+    });
+    expect(mint.status, await mint.clone().text()).toBe(503);
+    expect(await mint.json()).toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      details: { retryAfterMs: 1_000 },
+    });
     const keyRow = newClientKey(
       { repo },
       { scope, appId: app.id, environmentId: existing.id, organizationId: app.organizationId },
