@@ -177,7 +177,7 @@ export async function createDefaultApp(h: FlagDefinitionHarness) {
   });
   expect(res.status, await res.clone().text()).toBe(200);
   return (await res.json()) as {
-    app: { id: string };
+    app: { id: string; organizationId: string };
     environments: Array<{ id: string; key: string }>;
   };
 }
