@@ -203,7 +203,7 @@ async function readActivationAssignments(
       if (confirmed === null) {
         throw new ActivationResolutionError(
           "Waiting for confirmed Activation winners from the Assignment Store",
-          "transient",
+          "not_exposed",
         );
       }
       return { targetingKeyHash: read.targetingKeyHash, assignments: confirmed };
