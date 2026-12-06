@@ -1,9 +1,16 @@
 import type { PerformanceSpanHandle } from "@splitch/observability/performance-spans";
 
 export class TinybirdReadError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
     super(message);
     this.name = "TinybirdReadError";
+  }
+
+  get invalidQuery(): boolean {
+    return this.status === 400 || this.status === 422;
   }
 }
 

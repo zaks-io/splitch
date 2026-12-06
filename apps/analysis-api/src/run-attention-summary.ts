@@ -12,13 +12,14 @@ import { isZodError } from "./results-error-response";
 import {
   AnalysisIsolationError,
   AnalysisProvenanceError,
+  ResultsForbiddenError,
   ResultsInputError,
   ResultsInsufficientDataError,
   ResultsNotFoundError,
 } from "./results-errors";
 import type { ResultsScope } from "./results-scope";
 import type { RunAttentionEvidence } from "./run-attention-evidence";
-import type { TinybirdReadTransport } from "./tinybird";
+import { TinybirdReadError, type TinybirdReadTransport } from "./tinybird";
 
 // Keep the Overview's existing threshold for multiple-assignment quarantine.
 const MULTIPLE_ASSIGNMENT_RATE_THRESHOLD = 0.01;
@@ -67,7 +68,11 @@ export async function computeRunAttention(
         expiresAt = deadline;
       },
     });
-    const stats = await StatsEngine.analyze(statsInput);
+    const stats = await StatsEngine.analyze(statsInput).catch((cause: unknown) => {
+      throw new ResultsInputError(
+        cause instanceof Error ? cause.message : "Stats Engine refused the Run inputs",
+      );
+    });
     return {
       summary: summarizeRunAttention(stats, {
         horizon: statsInput.horizon,
@@ -95,9 +100,14 @@ class RunAttentionEvidenceMovedError extends Error {}
 function refreshFailure(cause: unknown, expiresAt: number | null): RunAttentionUnavailableReason {
   if (cause instanceof RunAttentionEvidenceMovedError || cause instanceof ResultsNotFoundError)
     return "stale";
-  if (cause instanceof AnalysisProvenanceError || cause instanceof AnalysisIsolationError)
+  if (
+    cause instanceof AnalysisProvenanceError ||
+    cause instanceof AnalysisIsolationError ||
+    cause instanceof ResultsForbiddenError
+  )
     return "analysis_provenance";
   if (expiresAt !== null && expiresAt <= Date.now()) return "outcome_history_expired";
+  if (cause instanceof TinybirdReadError && cause.invalidQuery) return "invalid_analysis_inputs";
   if (cause instanceof ResultsInputError || isZodError(cause)) return "invalid_analysis_inputs";
   return "analysis_unavailable";
 }

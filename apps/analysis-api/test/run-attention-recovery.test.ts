@@ -1,4 +1,5 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { StatsEngine } from "@splitch/stats";
 import { expect, it, vi } from "vitest";
 import { APP_ID, RUN_ID } from "../src/results-test-support";
 import { NOW } from "./run-attention-fixture";
@@ -31,6 +32,27 @@ it.each(["invalid_analysis_inputs", "analysis_provenance"] as const)(
     expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(1);
   },
 );
+
+it("retains a Stats Engine refusal until the evidence changes", async () => {
+  const analyze = vi
+    .spyOn(StatsEngine, "analyze")
+    .mockRejectedValueOnce(new Error("invalid fitted input"));
+  try {
+    await read(APP_ID);
+    await runDurableObjectAlarm(stub());
+    expect((await read(APP_ID))[0]?.reading).toEqual({
+      state: "unavailable",
+      reason: "invalid_analysis_inputs",
+      retryable: false,
+    });
+    vi.setSystemTime(NOW + 61_000);
+    await read(APP_ID);
+    await runDurableObjectAlarm(stub());
+    expect(analyze).toHaveBeenCalledTimes(1);
+  } finally {
+    analyze.mockRestore();
+  }
+});
 
 it("retries a transient failure after backoff without waiting for evidence to change", async () => {
   fixture.current.faults.set(RUN_ID, "analysis_unavailable");

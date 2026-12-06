@@ -180,7 +180,7 @@ async function provePrivacyEvidence(fixture, configured, isolatedApp) {
   assert.equal(
     (await versions(APP))[RUN],
     suppressed[RUN],
-    "removing already-suppressed facts leaves the canonical evidence unchanged",
+    "removing suppressed facts leaves this ungated Run’s canonical evidence unchanged",
   );
   assert.deepEqual(await exposures(APP), []);
 

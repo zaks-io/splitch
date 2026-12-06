@@ -106,7 +106,10 @@ export function createTinybirdReadTransport(
         );
         span.setAttribute("http.response.status_code", response.status);
         if (!response.ok) {
-          throw new TinybirdReadError(`Tinybird pipe read failed with HTTP ${response.status}`);
+          throw new TinybirdReadError(
+            `Tinybird pipe read failed with HTTP ${response.status}`,
+            response.status,
+          );
         }
 
         const rows = await parseTinybirdRead(response, span);
