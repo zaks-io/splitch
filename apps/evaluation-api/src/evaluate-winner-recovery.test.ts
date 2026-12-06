@@ -45,6 +45,25 @@ it.each(["ended", "archived"] as const)(
   },
 );
 
+it.each([5_000, 3_600_000])(
+  "keeps the earliest delivery alarm with a %i ms deadline",
+  async (offset) => {
+    const { app, writer } = await harness({ interruptDelivery: () => true });
+    const alarmUrl = "https://assignment-store.local/__test/scheduled-alarm";
+    const start = Date.now();
+    const original = start + offset;
+    await writer.fetch(alarmUrl, { method: "PUT", body: JSON.stringify(original) });
+    expect((await app.request("/api/sdk/evaluate", sdkRouteInit(CLIENT_KEY))).status).toBe(503);
+    const scheduled = await (await writer.fetch(alarmUrl)).json();
+    if (offset < 30_000) {
+      expect(scheduled).toBe(original);
+    } else {
+      expect(scheduled).toBeGreaterThanOrEqual(start + 30_000);
+      expect(scheduled).toBeLessThanOrEqual(Date.now() + 30_000);
+    }
+  },
+);
+
 it("delivers each Entity's Exposure when callers reuse one billing key", async () => {
   const { app, accepted, attempts } = await harness();
   for (const targetingKey of ["one", "two"]) {

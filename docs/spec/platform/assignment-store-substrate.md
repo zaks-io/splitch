@@ -11,7 +11,7 @@ AssignmentStore:
     → Promise<Map<experimentId, { runId: string; variant: string }>>
 
   getWinners({ appId, experimentIds, idType, targetingKey, identityVersion? })
-    → Promise<{ runId, variant } | null>
+    → Promise<{ get(experimentId): { runId, variant } | undefined }>
 
   put({ appId, experimentId, idType, targetingKey, identityVersion?,
         runId, sourceCreatedAtMs, variant })
@@ -56,8 +56,7 @@ physical key. The raw Targeting Key never appears in KV key names or DO names.
 - Atomic `get → check absent → put`: the DO's input gate ensures no intervening non-storage I/O
   between get and put (use `blockConcurrencyWhile` or keep the storage access synchronous)
 - **First writer wins:** remote first touch reserves the Entity's Experiment slot and stores the
-  retry payload atomically. Legacy `put` preserves the existing winner and retries while it
-  still owns an unaccepted Exposure.
+  retry payload atomically. Legacy `put` refuses a pending Exposure. Request callers receive a retryable error. The legacy outbox owns retries up to its configured limit.
 - **Write-through to KV on commit:** after storing, the DO merges its `{ runId, variant }`
   entry into the Entity-keyed KV value (a single envelope-level `schemaVersion`) under its
   `experimentId`, so subsequent
