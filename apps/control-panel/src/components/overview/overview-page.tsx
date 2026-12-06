@@ -50,7 +50,11 @@ export function OverviewPage({
           <>
             {overview.experiments.status === "ok" && overview.experiments.unavailableRuns ? (
               <div className="lg:col-span-2">
-                <OverviewUnavailable experiments={overview.experiments} onRetry={onRetry} />
+                <OverviewUnavailable
+                  experiments={overview.experiments}
+                  onRetry={onRetry}
+                  scopeHref={scopeHref}
+                />
               </div>
             ) : null}
             <OverviewDecisionCard
