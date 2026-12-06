@@ -149,7 +149,7 @@ export const apiViewsGenerator: Generator = {
       ...(await apiSurfaces()).flatMap(({ worker }) => [
         `  view ${identifier(worker)}-api-surface of ${publicDoor(worker)} {`,
         `    title ${quoted(`${moduleTitle(worker.replace(/-api$/, ""))} API routes`)}`,
-        `    include ${publicDoor(worker)}.*`,
+        "    include *",
         "  }",
       ]),
       "}",

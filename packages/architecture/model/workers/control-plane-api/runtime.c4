@@ -50,7 +50,7 @@ model {
   splitch.control-plane-api.scheduled-jobs -[calls]-> customer.convex "checks whether the Convex deployment is live"
   splitch.control-plane-api.scheduled-jobs -[pushes]-> customer.cloudflare.splitch-state "signed configuration push in cron mode via the customer Worker"
   splitch.control-plane-api.scheduled-jobs -[pushes]-> sentry "flag change webhooks"
-  splitch.control-plane-api.authorization -[calls]-> splitch.auth-api.public-door "fetches public signing keys"
+  splitch.control-plane-api.authorization -[calls]-> splitch.auth-api.public-door.routes-discovery "fetches public signing keys"
 
   splitch.control-plane-api.config-store-writer -[reads]-> splitch.kv.session-store "checks the live-update connection's session" {
     metadata { binding "SESSION_STORE" }

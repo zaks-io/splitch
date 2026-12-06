@@ -191,7 +191,7 @@ model {
   splitch.control-panel.shell -[reads]-> splitch.kv.session-store "loads the current session for navigation" {
     metadata { binding "SESSION_STORE" }
   }
-  splitch.control-panel.claim -[calls]-> splitch.auth-api.public-door "starts or verifies identity claims and submits consent"
+  splitch.control-panel.claim -[calls]-> splitch.auth-api.public-door.routes-claim "starts or verifies identity claims and submits consent"
   splitch.control-panel.claim -[writes]-> splitch.kv.session-store "tracks pending claims and refreshes sessions after transfer" {
     metadata { binding "SESSION_STORE" }
   }

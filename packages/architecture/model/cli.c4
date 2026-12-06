@@ -163,5 +163,7 @@ model {
   splitch.cli.context -[calls]-> splitch.control-plane-api.public-door.routes-environments "resolves the selected Environment"
   splitch.cli.context -[calls]-> splitch.control-plane-api.public-door.routes-account "reads Personal Access Token capabilities"
   splitch.cli.context -[calls]-> splitch.control-plane-api.public-door "checks Control Plane health"
-  splitch.cli.login -[calls]-> splitch.auth-api.public-door "device login, refresh, and revocation"
+  splitch.cli.login -[calls]-> splitch.auth-api.public-door.routes-device-authorization "requests a device code"
+  splitch.cli.login -[calls]-> splitch.auth-api.public-door.routes-token "polls for approval and refreshes tokens"
+  splitch.cli.login -[calls]-> splitch.auth-api.public-door.routes-revocation "revokes the session at logout"
 }

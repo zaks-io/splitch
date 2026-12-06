@@ -57,9 +57,9 @@ views "6 Journeys / Agent" {
     link ../../../../../apps/auth-api/src/app.ts "Anonymous identity and claim routes"
     link ../../../../../apps/control-panel/src/lib/claims/claim-ceremony-functions.ts "Panel claim ceremony"
 
-    agent -> splitch.auth-api.public-door "requests an anonymous identity with a Turnstile token"
-    agent <- splitch.auth-api.public-door "receives a provisional Organization, starter App, and identity assertion"
-    agent -> splitch.auth-api.public-door "exchanges the identity assertion for a token scoped to MCP"
+    agent -> splitch.auth-api.public-door.routes-agent-identity "requests an anonymous identity with a Turnstile token"
+    agent <- splitch.auth-api.public-door.routes-agent-identity "receives a provisional Organization, starter App, and identity assertion"
+    agent -> splitch.auth-api.public-door.routes-token "exchanges the identity assertion for a token scoped to MCP"
     agent -> splitch.mcp-server.context "selects the starter App and its development Environment"
     alt {
       when "The signed-in Panel User is already a member of the provisional Organization" {
@@ -68,7 +68,7 @@ views "6 Journeys / Agent" {
             The `$orgSlug.claim` route requires a signed-in provisional Organization member. In the email verification path, enter the one-time password in this same form.
           """
         }
-        splitch.control-panel.claim -> splitch.auth-api.public-door "starts the claim and verifies the submitted proof" {
+        splitch.control-panel.claim -> splitch.auth-api.public-door.routes-claim "starts the claim and verifies the submitted proof" {
           notes """
             See [[view:auth-api]].
           """
@@ -76,24 +76,24 @@ views "6 Journeys / Agent" {
         human <- splitch.control-panel.claim "returns to the Control Panel or signs in again if the claim transferred membership"
       }
       else "The agent starts the claim directly" {
-        agent -> splitch.auth-api.public-door "initiates the claim with the identity assertion and the User's email"
+        agent -> splitch.auth-api.public-door.routes-claim "initiates the claim with the identity assertion and the User's email"
         alt {
           when "The email is available for verification" {
-            agent <- splitch.auth-api.public-door "receives an OTP challenge while the User gets the code by email"
-            agent -> splitch.auth-api.public-door "verifies the emailed code to claim the Organization"
+            agent <- splitch.auth-api.public-door.routes-claim "receives an OTP challenge while the User gets the code by email"
+            agent -> splitch.auth-api.public-door.routes-claim "verifies the emailed code to claim the Organization"
           }
           else "An existing verified User owns the email" {
-            agent <- splitch.auth-api.public-door "receives interaction_required and a consent link for the User"
+            agent <- splitch.auth-api.public-door.routes-claim "receives interaction_required and a consent link for the User"
             human -> splitch.control-panel.claim "signs in at the consent link and approves the account link" {
               notes """
                 The `claim.consent.$attemptId` route uses the existing User's signed-in WorkOS session and forwards the consent POST.
               """
             }
-            splitch.control-panel.claim -> splitch.auth-api.public-door "records the authenticated User's consent"
-            agent -> splitch.auth-api.public-door "retries the claim using the approved verification identifier"
+            splitch.control-panel.claim -> splitch.auth-api.public-door.routes-claim "records the authenticated User's consent"
+            agent -> splitch.auth-api.public-door.routes-claim "retries the claim using the approved verification identifier"
           }
         }
-        agent <- splitch.auth-api.public-door "receives a token for the claimed Organization at the selected resource"
+        agent <- splitch.auth-api.public-door.routes-claim "receives a token for the claimed Organization at the selected resource"
       }
     }
   }
@@ -104,12 +104,12 @@ views "6 Journeys / Agent" {
     order 40
     link ../../../../../apps/auth-api/src/app.ts "Identity endpoint"
 
-    agent -> splitch.auth-api.public-door "submits the ID-JAG identity request" {
+    agent -> splitch.auth-api.public-door.routes-agent-identity "submits the ID-JAG identity request" {
       notes """
         See [[view:auth-api]].
       """
     }
-    agent <- splitch.auth-api.public-door "receives invalid_request because ID-JAG authentication is paused"
+    agent <- splitch.auth-api.public-door.routes-agent-identity "receives invalid_request because ID-JAG authentication is paused"
     agent -> splitch.mcp-server.transport "starts the remote MCP OAuth handshake instead" {
       navigateTo journey-mcp-oauth
     }

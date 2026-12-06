@@ -3,31 +3,48 @@ views "5 Flows / Identity" {
     title "CLI device login"
     order 1
     description """
-      The CLI starts device authorization through the Auth API and polls the token endpoint while the User approves in WorkOS. Auth stores the refresh-session scope after resolving the User's current membership.
+      The CLI starts device authorization through the Auth API and polls the token endpoint while the User approves in WorkOS. Auth stores the refresh-session scope after resolving the User's current membership. Refresh re-resolves that scope, and logout revokes the WorkOS session and stamps a revocation marker.
     """
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Device authorization"
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-and-cli-surfaces.md "CLI login"
 
-    splitch.cli.login -> splitch.auth-api.public-door "POST /oauth2/device_authorization"
-    splitch.auth-api.public-door -> splitch.auth-api.device-login "authorizeDevice()"
+    splitch.cli.login -> splitch.auth-api.public-door.routes-device-authorization "POST /oauth2/device_authorization"
+    splitch.auth-api.public-door.routes-device-authorization -> splitch.auth-api.device-login "authorizeDevice()"
     splitch.auth-api.device-login -> splitch.auth-api.abuse-rate-limit "Charge the device authorization window"
     splitch.auth-api.device-login -> workos "Start WorkOS device authorization"
-    splitch.cli.login <- splitch.auth-api.public-door "Device code and verification URL"
+    splitch.cli.login <- splitch.auth-api.public-door.routes-device-authorization "Device code and verification URL"
     human -> workos "Approve the device grant"
     loop "At the server-supplied interval until approval or expiry" {
-      splitch.cli.login -> splitch.auth-api.public-door "POST /oauth2/token with device_code grant"
-      splitch.auth-api.public-door -> splitch.auth-api.device-login "exchangeDeviceCode()"
+      splitch.cli.login -> splitch.auth-api.public-door.routes-token "POST /oauth2/token with device_code grant"
+      splitch.auth-api.public-door.routes-token -> splitch.auth-api.device-login "exchangeDeviceCode()"
       splitch.auth-api.device-login -> workos "Exchange the device code"
       alt {
         when "Authorization pending" {
-          splitch.cli.login <- splitch.auth-api.public-door "authorization_pending"
+          splitch.cli.login <- splitch.auth-api.public-door.routes-token "authorization_pending"
         }
         else "Device authorized" {
           splitch.auth-api.device-login -> splitch.d1.identity.org_memberships "Resolve current Organization scope"
           splitch.auth-api.device-login -> splitch.d1.identity.device_refresh_sessions "Remember the refresh session"
-          splitch.cli.login <- splitch.auth-api.public-door "Access and refresh tokens"
+          splitch.auth-api.device-login -> splitch.auth-api.token-issuance "Mint the access token"
+          splitch.cli.login <- splitch.auth-api.public-door.routes-token "Access and refresh tokens"
         }
       }
+    }
+    opt "Access token expired" {
+      splitch.cli.login -> splitch.auth-api.public-door.routes-token "POST /oauth2/token with refresh_token grant"
+      splitch.auth-api.public-door.routes-token -> splitch.auth-api.device-login "exchangeRefreshToken()"
+      splitch.auth-api.device-login -> workos "Refresh the WorkOS session"
+      splitch.auth-api.device-login -> splitch.d1.identity.org_memberships "Resolve current Organization scope"
+      splitch.auth-api.device-login -> splitch.auth-api.token-issuance "Mint the access token"
+      splitch.cli.login <- splitch.auth-api.public-door.routes-token "Access and refresh tokens"
+    }
+    opt "splitch logout" {
+      splitch.cli.login -> splitch.auth-api.public-door.routes-revocation "POST /oauth2/revoke with the refresh token"
+      splitch.auth-api.public-door.routes-revocation -> splitch.auth-api.revocation "revokeToken()"
+      splitch.auth-api.revocation -> workos "Revoke the WorkOS session"
+      splitch.auth-api.revocation -> splitch.d1.identity.device_refresh_sessions "Forget the refresh session"
+      splitch.auth-api.revocation -> splitch.kv.session-store "Record the revocation marker for the User"
+      splitch.cli.login <- splitch.auth-api.public-door.routes-revocation "200 OK"
     }
   }
 
@@ -93,10 +110,11 @@ views "5 Flows / Identity" {
     agent <- splitch.mcp-server.public-door "401 with resource_metadata"
     agent -> splitch.mcp-server.public-door "GET /.well-known/oauth-protected-resource/mcp"
     agent <- splitch.mcp-server.public-door "Authorization server metadata URL"
-    agent -> splitch.auth-api.public-door "GET /.well-known/oauth-authorization-server and /auth.md"
-    splitch.auth-api.public-door -> splitch.auth-api.oauth-discovery "Return Auth API discovery"
-    agent -> splitch.auth-api.public-door "POST /oauth2/token for the MCP resource"
-    agent <- splitch.auth-api.public-door "Access token for the MCP resource"
+    agent -> splitch.auth-api.public-door.routes-discovery "GET /.well-known/oauth-authorization-server and /auth.md"
+    splitch.auth-api.public-door.routes-discovery -> splitch.auth-api.oauth-discovery "Return Auth API discovery"
+    agent -> splitch.auth-api.public-door.routes-token "POST /oauth2/token for the MCP resource"
+    splitch.auth-api.public-door.routes-token -> splitch.auth-api.token-issuance "Exchange the identity assertion for an MCP-bound token"
+    agent <- splitch.auth-api.public-door.routes-token "Access token for the MCP resource"
     agent -> splitch.mcp-server.public-door "POST /mcp initialize, then tools/call"
     splitch.mcp-server.public-door -> splitch.mcp-server.transport "Route Streamable HTTP"
     splitch.mcp-server.transport -> splitch.mcp-server.authentication "Authenticate the bearer"
@@ -144,11 +162,11 @@ views "5 Flows / Identity" {
     """
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Session revocation"
 
-    workos -> splitch.auth-api.public-door "POST /agent/event/notify"
-    splitch.auth-api.public-door -> splitch.auth-api.revocation "Process the security event token"
+    workos -> splitch.auth-api.public-door.routes-security-events "POST /agent/event/notify"
+    splitch.auth-api.public-door.routes-security-events -> splitch.auth-api.revocation "Process the security event token"
     splitch.auth-api.revocation -> workos "Verify against WorkOS signing keys"
     splitch.auth-api.revocation -> splitch.kv.jti-cache "Record the security event receipt once"
-    workos <- splitch.auth-api.public-door "Notification acknowledged"
+    workos <- splitch.auth-api.public-door.routes-security-events "Notification acknowledged"
   }
 
   dynamic view flow-marketing-discovery {

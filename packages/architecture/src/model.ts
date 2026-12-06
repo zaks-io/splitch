@@ -51,6 +51,8 @@ export interface ModelSnapshot {
   flows: ModelFlow[];
   /** Dynamic views in the "6 Journeys" folder. */
   journeys: ModelFlow[];
+  /** Elements that own a scoped element view, so the viewer can drill into them. */
+  viewScopes: string[];
 }
 
 interface DynamicView {
@@ -122,15 +124,20 @@ export async function loadModel(directory = architectureDir): Promise<ModelSnaps
   for (const relationship of model.deployment.relationships()) {
     collect(`${relationship.source.id} -> ${relationship.target.id}`, relationship.links);
   }
-  const flows: ModelFlow[] = [];
-  const journeys: ModelFlow[] = [];
-  for (const view of model.views()) {
-    collect(`view ${view.id}`, view.links);
-    if (!view.isDynamicView()) continue;
-    if (view.viewPath.startsWith("5 Flows/")) flows.push(dynamicFlow(view.$view));
-    if (view.viewPath.startsWith("6 Journeys/")) journeys.push(dynamicFlow(view.$view));
-  }
-  return { elements, relationships, links, flows, journeys };
+  const views = [...model.views()];
+  for (const view of views) collect(`view ${view.id}`, view.links);
+  const dynamicIn = (folder: string) =>
+    views.flatMap((view) =>
+      view.isDynamicView() && view.viewPath.startsWith(folder) ? [dynamicFlow(view.$view)] : [],
+    );
+  return {
+    elements,
+    relationships,
+    links,
+    flows: dynamicIn("5 Flows/"),
+    journeys: dynamicIn("6 Journeys/"),
+    viewScopes: views.flatMap((view) => (view.isScopedElementView() ? [view.viewOf.id] : [])),
+  };
 }
 
 export function metadataList(metadata: Metadata, key: string): string[] {

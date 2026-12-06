@@ -195,5 +195,5 @@ model {
     }
   }
   splitch.mcp-server.authentication -[calls]-> workos "fetches AuthKit JWKS"
-  splitch.mcp-server.discovery -[calls]-> splitch.auth-api.public-door "retrieves auth.md"
+  splitch.mcp-server.discovery -[calls]-> splitch.auth-api.public-door.routes-discovery "retrieves auth.md"
 }

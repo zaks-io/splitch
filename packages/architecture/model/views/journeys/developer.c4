@@ -64,19 +64,19 @@ views "6 Journeys / Developer" {
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-and-cli-surfaces.md "CLI and MCP authentication"
 
     developer -> splitch.cli.login "runs splitch login"
-    splitch.cli.login -> splitch.auth-api.public-door "requests a device code" {
+    splitch.cli.login -> splitch.auth-api.public-door.routes-device-authorization "requests a device code" {
       navigateTo flow-cli-device-login
     }
     developer <- splitch.cli.login "gets the verification URL and user code"
     developer -> workos "opens the verification URL, signs in, and approves the device"
     loop "While device approval is pending" {
-      splitch.cli.login -> splitch.auth-api.public-door "polls for device approval"
+      splitch.cli.login -> splitch.auth-api.public-door.routes-token "polls for device approval"
     }
     developer <- splitch.cli.login "gets confirmation that the session is stored"
     developer -> splitch.cli.context "runs splitch context to inspect the signed-in identity"
     opt "When finished with the device session" {
       developer -> splitch.cli.login "runs splitch logout"
-      splitch.cli.login -> splitch.auth-api.public-door "revokes the session"
+      splitch.cli.login -> splitch.auth-api.public-door.routes-revocation "revokes the session"
     }
   }
 
