@@ -20,6 +20,8 @@ type Probe = {
   beforePut?: () => Promise<void>;
   onFreezeQueued?: () => void;
   failPut?: (attempt: number) => boolean;
+  failProofRead?: boolean;
+  failFirstDelete?: boolean;
 };
 
 const script = build({
@@ -45,12 +47,20 @@ const script = build({
       export class Writer extends AssignmentStoreDurableObjectV2 {
         constructor(ctx, env) {
           const kv = env.ASSIGNMENTS_KV;
+          let failDelete = env.FAIL_FIRST_DELETE;
           super(ctx, { ...env, ASSIGNMENTS_KV: {
             async get(key) {
+              if (env.FAIL_PROOF_READ && key.startsWith("assignment-legacy-proof:")) throw new Error("Test readiness read failed");
               if (env.STALE_ASSIGNMENT_READS && key.startsWith("assignment:")) return null;
               return kv.get(key);
             },
-            delete: (key) => kv.delete(key),
+            async delete(key) {
+              if (failDelete) {
+                failDelete = false;
+                throw new Error("Test KV deletion failed");
+              }
+              return kv.delete(key);
+            },
             async put(key, value) {
               const response = await env.PROBE.fetch("https://probe/put", {
                 method: "POST", body: JSON.stringify({ at: Date.now() }),
@@ -102,6 +112,8 @@ export async function startAssignmentWorker(probe: Probe = {}, persistAt?: strin
     },
     bindings: {
       SPLITCH_EVENT_INGEST_TOKEN: ["fixture", "ingest"].join("-"),
+      FAIL_PROOF_READ: probe.failProofRead ?? false,
+      FAIL_FIRST_DELETE: probe.failFirstDelete ?? false,
       STALE_ASSIGNMENT_READS: probe.staleAssignmentReads ?? false,
       ASSIGNMENT_LEGACY_STATE: probe.legacyState ?? fixtureState,
     },
