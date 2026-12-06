@@ -108,6 +108,13 @@ at Start.
 UNIQUE constraint: `(experiment_id, salt)` — salt unique per Experiment.
 UNIQUE constraint: `(experiment_id, run_number)` — run numbers are dense and unique per Experiment.
 
+### `run_start_resets`
+
+One row per App that has undergone an identity reset. The App foreign key cascades on deletion.
+The row records the latest reset ID and whether reset currently blocks Run Start. Both Start
+paths compare the ID from preparation in the same D1 batch that consumes the draft. The reset
+sets the block while ending Runs and clearing pending deliveries, and releases it after purge.
+
 ### `run_snapshot_deliveries`
 
 Each guarded Start inserts the exact serialized Tinybird Run Snapshot in the same D1 batch as the

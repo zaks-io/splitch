@@ -45,6 +45,7 @@ export type StartRunInput = {
     NonNullableFields<Required<Pick<RunInsert, "analysisVersion" | "plannedDurationDays">>>;
   endedAt: string;
   snapshotPayload: string;
+  expectedResetId: string | null;
   updatedAt: string;
   updatedBy?: string | null;
   approval?: ApprovalCommit;

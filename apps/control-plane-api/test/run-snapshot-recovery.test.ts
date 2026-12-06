@@ -124,8 +124,7 @@ it.each(doors)(
       await entered.promise;
       const leased = await deliveryRow(d1, ref.runId);
       expect(leased.attempt).toBe(2);
-      const fetch = vi.fn(async (_: RequestInfo | URL, init?: RequestInit) => {
-        expect(init?.body).toBe(original.payload);
+      const fetch = vi.fn<typeof globalThis.fetch>(async () => {
         // A successful status with no acknowledged row must leave the retry queued.
         return Response.json({});
       });
@@ -139,6 +138,7 @@ it.each(doors)(
       expect(fetch).not.toHaveBeenCalled();
       await Promise.all([restart(START + 2 * MINUTE), restart(START + 2 * MINUTE)]);
       expect(fetch).toHaveBeenCalledOnce();
+      expect(fetch.mock.calls[0]?.[1]?.body).toBe(original.payload);
       const next = await deliveryRow(d1, ref.runId);
       expect(next).toMatchObject({
         attempt: 3,

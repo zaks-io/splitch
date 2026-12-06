@@ -197,6 +197,7 @@ describe("remaining applied D1 schema", () => {
         "privacy_requests",
         "run_snapshot_deliveries",
         "run_srm_alarms",
+        "run_start_resets",
         "runs",
         "segments",
         "sentry_installations",

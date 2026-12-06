@@ -59,7 +59,10 @@ function schemaGraph() {
       // A self-reference imposes no ordering between separate DELETE statements.
       parents.delete(table);
       parents.delete(undefined);
-      graph.set(table, { hasAppId: /text\("app_id"\)/.test(block), parents });
+      const cascadeParents = [
+        ...block.matchAll(/references\(\(\)\s*=>\s*(\w+)\.\w+,\s*\{\s*onDelete:\s*"cascade"/g),
+      ].map(([, variable]) => tableOfVariable.get(variable));
+      graph.set(table, { hasAppId: /text\("app_id"\)/.test(block), parents, cascadeParents });
     }
   }
   return graph;
@@ -76,7 +79,10 @@ test("cleanup deletes from every app_id table in the Drizzle schema", () => {
   const sql = buildCleanupSql();
   const schemaTables = appScopedSchemaTables();
   assert.ok(schemaTables.length > 0, "schema parse found no app_id tables");
+  const graph = schemaGraph();
   for (const table of schemaTables) {
+    if (graph.get(table).cascadeParents.some((parent) => sql.includes(`DELETE FROM ${parent} `)))
+      continue;
     assert.match(
       sql,
       new RegExp(`DELETE FROM ${table} `),
