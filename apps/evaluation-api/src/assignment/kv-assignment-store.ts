@@ -1,4 +1,5 @@
-import { assignmentWriterName } from "@splitch/contracts";
+import { AssignmentStoreEntrySchema, assignmentWriterName } from "@splitch/contracts";
+import { type AssignmentWinnerInput, EvaluatePathError } from "@splitch/evaluation-core";
 import { keyVersionOf, type SaltStore } from "@splitch/privacy";
 import {
   type AssignmentIdentity,
@@ -10,6 +11,7 @@ import {
   type AssignmentStoreLogger,
   type AssignmentStorePutResult,
   assignmentValueToMap,
+  type HashedAssignmentWinnerInput,
   hashedAssignmentIdentity,
   mergeRetainedAssignmentValues,
   readAssignmentValue,
@@ -45,6 +47,35 @@ export class KvAssignmentStore implements AssignmentStore {
     return assignmentValueToMap(mergeRetainedAssignmentValues(values));
   }
 
+  async getWinner(input: AssignmentWinnerInput): Promise<AssignmentStoreEntry | null> {
+    const identities = await retainedAssignmentIdentities(this.saltStore, input);
+    const winners = await Promise.all(
+      identities.map(async ({ targetingKeyHash }) => {
+        const winner = await this.getWinnerByHash({ ...input, targetingKeyHash });
+        return winner === null ? {} : { [input.experimentId]: winner };
+      }),
+    );
+    return mergeRetainedAssignmentValues(winners)[input.experimentId] ?? null;
+  }
+
+  async getWinnerByHash(input: HashedAssignmentWinnerInput): Promise<AssignmentStoreEntry | null> {
+    try {
+      const stub = this.writerStub(input);
+      const url = new URL("https://assignment-store.local/winner");
+      url.searchParams.set("experimentId", input.experimentId);
+      url.searchParams.set("identityVersion", keyVersionOf(input.targetingKeyHash));
+      const response = await stub.fetch(url.toString());
+      if (!response.ok) throw new Error(`Assignment winner read returned ${response.status}`);
+      return AssignmentStoreEntrySchema.nullable().parse(await response.json());
+    } catch (cause) {
+      throw new EvaluatePathError(
+        "Assignment winner is temporarily unavailable",
+        "SERVICE_UNAVAILABLE",
+        { cause },
+      );
+    }
+  }
+
   async put(input: AssignmentPutInput): Promise<AssignmentStorePutResult> {
     const existing = (await this.getAll(input)).get(input.experimentId);
     if (existing !== undefined) {
@@ -78,9 +109,7 @@ export class KvAssignmentStore implements AssignmentStore {
         identityVersion: input.identityVersion,
       });
     }
-    const name = assignmentWriterName(input);
-    const id = this.writerNamespace.idFromName(name);
-    const stub = this.writerNamespace.get(id);
+    const stub = this.writerStub(input);
 
     const response = await stub.fetch("https://assignment-store.local/put", {
       method: "POST",
@@ -102,6 +131,10 @@ export class KvAssignmentStore implements AssignmentStore {
     }
 
     return parsePutResult(await response.json());
+  }
+
+  private writerStub(input: Parameters<typeof assignmentWriterName>[0]): AssignmentWriterStub {
+    return this.writerNamespace.get(this.writerNamespace.idFromName(assignmentWriterName(input)));
   }
 }
 

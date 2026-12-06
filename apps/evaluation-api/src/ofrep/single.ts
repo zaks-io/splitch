@@ -80,6 +80,11 @@ async function completeOfrepEvaluate(
   if (output.result.kind === "error" && output.result.errorCode === "FLAG_NOT_FOUND") {
     return ofrepFlagNotFound(flagKey);
   }
+  if (output.result.kind === "error" && output.result.errorCode === "SERVICE_UNAVAILABLE") {
+    return renderError(errorResponse("SERVICE_UNAVAILABLE", output.result.errorMessage), {
+      requestId,
+    });
+  }
   if (provider.flag === null) {
     return ofrepServerError("flag config was not resolved");
   }

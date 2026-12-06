@@ -40,6 +40,7 @@ export interface EvaluationFlagConfigSnapshot {
   experiment: ExperimentConfigKV | null;
   flag: FlagConfigKV;
   run: RunConfigKV | null;
+  runNumber: number | null;
   version: number;
 }
 

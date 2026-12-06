@@ -91,9 +91,9 @@ ExposureBatchResponse {
 ```
 
 `deduplicated` means this `exposureId` was already durably accepted — the ack a re-flush expects.
-`suppressed` means Entity/App deletion cutoff owned the slot — **not** holdover completion; the
-SDK drops the queue item the same way as `accepted`/`deduplicated` (no retry), but callers must
-not treat it as a successful Assignment Store write.
+`suppressed` means a deletion cutoff or an existing Assignment prevented the ticket from
+completing. The SDK drops the queue item without retrying. Only `accepted` and `deduplicated`
+confirm successful redemption.
 
 ## Redemption semantics
 
@@ -102,10 +102,13 @@ For each accepted item, in order:
 ```
 1. Verify MAC (current or previous ticketKey) and TTL      -> EXPOSURE_TICKET_INVALID / _EXPIRED
 2. Verify ticket tenant == credential tenant               -> EXPOSURE_TICKET_INVALID
-3. Seal the canonical Exposure payload in the Event Ingest raw_events outbox
+3. For a new claim on a later or legacy Ticket, read the writer for the signed Entity hash.
+   A different Run or Variant suppresses the item. A read failure asks the SDK to retry.
+   A signed first-Run marker lets the Worker skip the extra read.
+4. Seal the canonical Exposure payload in the Event Ingest raw_events outbox
    (field-for-field the table in exposure-accessor.md; exposure_at = server_received_at = now;
     event_id = exposureId; dedup_key derived from the canonical row identity)
-4. Await Assignment Store holdover-write ownership on the Evaluation Worker:
+5. Await Assignment Store holdover-write ownership on the Evaluation Worker:
    seal durable outbox ownership for the ticket, then attempt putIfAbsent → KV
    write-through inline. Ownership or KV-complete success may ack; transport /
    ownership failure rejects so the SDK retains the queue item. Exhausted
@@ -194,8 +197,8 @@ canonical registry) — do not invent a parallel code.
 - **Failure contract:** batch gate failure → whole-request error envelope, zero rows; item
   failure → per-item `rejected` + code, siblings unaffected; transient item rejection
   (`SERVICE_UNAVAILABLE`) → SDK retries with the same `exposureId`; deterministic item
-  rejection → SDK drops after a loud log; deletion cutoff → per-item `suppressed` (drop,
-  not success); nothing is ever silently dropped (ADR-0036)
+  rejection → SDK drops after a loud log; deletion cutoff or a conflicting Assignment winner
+  → per-item `suppressed` (ADR-0036)
 
 ## Sources
 

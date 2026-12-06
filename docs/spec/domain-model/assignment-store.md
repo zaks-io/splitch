@@ -14,6 +14,9 @@ The Assignment Store persists `(Experiment, idType, Targeting Key) -> (runId, Va
 AssignmentStore.getAll({ appId, idType, targetingKey, identityVersion? })
   -> Map<experimentId, { runId: string; variant: string }>
 
+AssignmentStore.getWinner({ appId, experimentId, idType, targetingKey, identityVersion? })
+  -> { runId: string; variant: string } | null
+
 AssignmentStore.put({ appId, experimentId, idType, targetingKey, runId, variant,
                       identityVersion?, sourceCreatedAtMs? })
   -> { status: "stored" | "existing"; assignment: { runId; variant } }
@@ -26,7 +29,8 @@ AssignmentStore.putHashed({ appId, experimentId, idType, targetingKeyHash, runId
 `getAll` returns all holdovers for this Entity across every Experiment in the App in one edge-local
 read. It takes no `environmentId`: an Experiment belongs to exactly one Environment (ADR-0027), so
 `experimentId` already implies it, and the evaluate path only looks up the controlling Experiment's
-entry. Bulk resolution memoizes the read per Entity.
+entry. Bulk resolution memoizes the KV read per Entity. On an ambiguous miss, `getWinner` reads the
+winner for that Experiment from each retained identity's writer and checks for conflicts.
 
 `put` is the first-touch write with put-if-absent semantics: a second put for the same Entity and
 Experiment returns `existing` with the stored winner. `putHashed` serves Exposure Ticket redemption,
@@ -56,7 +60,8 @@ Both fields are load-bearing:
 
 | Operation                 | Substrate                                                | Why                                                                                                   |
 | ------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `getAll` (hot-path read)  | Workers KV                                               | Edge-local (~10ms hot reads), read-heavy; no DO hop on evaluate                                       |
+| `getAll`                  | Workers KV                                               | One edge-local read per retained identity epoch                                                       |
+| `getWinner`               | Durable Object per Entity                                | Checks a KV miss on a later or unknown Run                                                            |
 | `put` (first-touch write) | Durable Object per Entity, then awaited KV write-through | Single-threaded, globally unique; atomic get-then-put-if-absent; two POPs cannot both win first-touch |
 
 DO grain: one writer per `(appId, idType, targetingKeyHash)`, storing one entry per Experiment. Every
@@ -73,10 +78,11 @@ The DO's `get → decide → put-if-absent` must execute within `blockConcurrenc
 | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Holdover write fails after the Exposure seals | Remote `evaluate` awaits `put` and returns `503`; the durably accepted Exposure is not undone. Exposure Ticket redemption also retries through the durable holdover-write outbox. |
 | KV write-through fails after DO commit        | DO is truth. The awaited write fails the request; a later `put` returns the stored winner and reasserts it in KV.                                                                 |
-| KV read misses near a Run boundary            | A miss is an empty read and may cause fresh resolution until propagation catches up. The fresh `assign()` is deterministic for the same Run.                                      |
+| KV misses on a later or unknown Run           | The Worker reads the durable winner before serving a Variant or sealing an Exposure. An unavailable winner read fails the Evaluation.                                             |
 | KV read error or malformed record             | `AssignmentStoreError`; evaluation fails loudly and produces no Exposure decision. Conflicting retained-epoch records fail the same way.                                          |
 
-**No distributed transaction on the hot path.** The experience (DO) and analysis (log) each self-correct independently.
+The lookup and the Event Ingest seal are separate operations. See the
+[Run-boundary KV window](../evaluation/holdover-and-replay-policy.md#run-boundary-kv-window).
 
 ## Policy boundary
 

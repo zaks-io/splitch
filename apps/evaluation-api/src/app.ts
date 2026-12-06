@@ -2,13 +2,14 @@ import type { PerformanceSpanRecorder } from "@splitch/observability/performance
 import type { AuthResolver, RateLimiter, RegistrarDeps } from "@splitch/worker-runtime";
 import { createRegistrar } from "@splitch/worker-runtime";
 import { Hono } from "hono";
-import type { HoldoverWriteCoordinator } from "./assignment/holdover-write-outbox";
-import { DirectHoldoverWriteCoordinator } from "./assignment/holdover-write-outbox";
+import type { AssignmentStore } from "./assignment/assignment-store";
 import {
   type EntityAssignmentPrivacyHandlerDeps,
   makeEntityAssignmentPrivacyDeleteHandler,
   makeEntityAssignmentPrivacyExportHandler,
 } from "./assignment/entity-assignment-privacy-handler";
+import type { HoldoverWriteCoordinator } from "./assignment/holdover-write-outbox";
+import { DirectHoldoverWriteCoordinator } from "./assignment/holdover-write-outbox";
 import {
   type HoldoverWriteOutboxCleanupDeps,
   makeHoldoverWriteOutboxCleanupHandler,
@@ -25,13 +26,13 @@ import type { EvaluatePathDeps } from "./evaluate/evaluate-path";
 import type { ExposureAssemblyDeps } from "./evaluate/exposure-assembly";
 import type { MintExposureTicketDeps } from "./evaluate/exposure-ticket";
 import { makeEvaluateAllHandler } from "./evaluate-all";
-import { makeOfrepEvaluateBulkHandler } from "./ofrep/bulk";
-import { makeOfrepEvaluateHandler } from "./ofrep/single";
 import type { EvaluationCommitSink } from "./evaluation-commit-sink";
 import type { EvaluationUsageSink } from "./evaluation-usage-sink";
 import type { ExposureIngestSink } from "./exposure-redemption";
 import type { ExposureRedemptionClaimStore } from "./exposure-redemption-claim-core";
 import { makeExposuresHandler } from "./exposures";
+import { makeOfrepEvaluateBulkHandler } from "./ofrep/bulk";
+import { makeOfrepEvaluateHandler } from "./ofrep/single";
 import { makePeekHandler } from "./peek";
 import { evaluationRoute } from "./routes";
 import { makeTestEvaluationHandler } from "./test-evaluation";
@@ -53,6 +54,7 @@ import { makeVerifyHandler } from "./verify";
 export type EvaluationDoor = "public" | "binding";
 
 export interface AppDeps extends EvaluatePathDeps {
+  assignmentStore: AssignmentStore;
   door: EvaluationDoor;
   authResolver: AuthResolver;
   dataPlaneAuthResolver: AuthResolver;
@@ -146,6 +148,7 @@ export function createApp(deps: AppDeps): Hono {
     app,
     evaluationRoute("sdk_exposures"),
     makeExposuresHandler({
+      getAssignmentWinner: deps.assignmentStore.getWinnerByHash?.bind(deps.assignmentStore),
       holdoverWrite:
         deps.holdoverWrite ?? new DirectHoldoverWriteCoordinator(deps.assignmentStore, deps.logger),
       exposureIngestSink: deps.exposureIngestSink,

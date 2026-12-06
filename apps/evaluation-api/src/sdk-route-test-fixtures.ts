@@ -34,7 +34,7 @@ import { MemoryExposureRedemptionClaimStore } from "./exposure-redemption-claim"
 import type { ExposureRedemptionClaimStore } from "./exposure-redemption-claim-core";
 import { FakeKv } from "./provider/fake-kv";
 import { experimentConfigKV, flagConfigKV, runConfigKV } from "./provider/fixtures";
-import { KvProvider } from "./provider/kv-provider";
+import { KvProvider, type KvProviderOptions } from "./provider/kv-provider";
 import { stubHoldoverWriteOutboxCleanup } from "./sdk-route-binding-cleanup-fixture";
 import { stubEntityAssignmentPrivacy } from "./sdk-route-entity-privacy-fixture";
 
@@ -76,6 +76,7 @@ interface SdkRouteHarnessOptions {
   readonly exposureSourceId?: () => string;
   readonly spans?: PerformanceSpanRecorder;
   readonly observability?: Parameters<typeof createApp>[0]["observability"];
+  readonly providerOptions?: KvProviderOptions;
 }
 
 function routeExposureSourceId(options: SdkRouteHarnessOptions): () => string {
@@ -222,7 +223,7 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
     dataPlaneAuthResolver: makeDataPlaneAuthResolver(credentialKv),
     rateLimiter: options.rateLimiter ?? allowLimiter,
     delegationBindings: options.delegationBindings,
-    provider: new KvProvider(configKv),
+    provider: new KvProvider(configKv, options.providerOptions),
     assignmentStore,
     holdoverWrite: options.holdoverWrite,
     holdoverWriteOutboxCleanup:

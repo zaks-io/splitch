@@ -9,7 +9,8 @@ The pipeline drives the Assignment Store write. This document specifies the trig
 | Experience (what the Entity sees on the next request) | Durable Object → KV        | DO is truth                    |
 | Analysis (what the denominator counts)                | `raw_events` → dedup query | Raw log + dedup query is truth |
 
-The two can momentarily disagree (the DO write guesses first-touch; the batch dedup confirms it later). That is fine — the DO governs what a returning Entity _sees_, never what analysis _counts_.
+The writer records which Run owns the Entity's Assignment. The Evaluation Worker uses the winner
+to decide whether to seal a fresh Exposure. Analysis counts the resulting raw facts.
 
 ## DO key structure
 
@@ -46,9 +47,11 @@ The DO executes `get → decide → put` atomically (no intervening non-storage 
 
 ## Write-through to KV
 
-After a successful `putIfAbsent`, the DO writes `(run_id, variant)` to the Entity-level Workers KV blob under its Experiment entry. All subsequent evaluate calls from any POP read KV directly (no DO hop on the hot path, ADR-0009).
-
-KV propagation window: up to ~60s. During this window, a cross-POP evaluate may miss the holdover and recompute `assign()`. For a new Entity, `assign()` is deterministic (ADR-0001), so the same Variant is computed and the miss is cosmetic. For an Entity held over across a Run boundary, the miss resolves under the new Run and seals a new-Run Exposure before `put` reports the earlier winner, so the Entity can count in both Runs (ADR-0064, SPL-812).
+After a successful `putIfAbsent`, the DO writes the winner to the Entity's KV blob. KV hits
+replay the winner directly. A miss on a later Run or a Run with an unknown number reads the
+writer before Exposure assembly. An existing winner is replayed even if KV has yet to catch up.
+A known first Run skips the lookup. See
+[ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md).
 
 ## Timing in the hot path
 
@@ -59,7 +62,9 @@ validation of the captured App identity generation.
 
 ```
 evaluate() call
-  ├── Read KV for holdover (cache hit → replay, cache miss → assign())
+  ├── Read KV for holdover
+  ├── On an ambiguous miss, read the writer before selecting the Variant
+  ├── Replay a winner with usage only, or resolve the live Run on a confirmed miss
   ├── On fresh Exposure: synchronously seal retry-stable row in Event Ingest raw_events outbox
   │     └── Fail Evaluation before Assignment Store write if durable seal fails
   ├── After durable seal, if KV miss → call App Assignment authority → writer DO → KV
@@ -72,7 +77,8 @@ evaluate() call
 **`POST /api/sdk/exposures` (ticket redemption):** the Worker **awaits** durable holdover-write
 outbox ownership and attempts the writer inline before acknowledging the item. HTTP success for
 `accepted` means ownership sealed and either KV-complete or owned for Durable Object alarm retry —
-never “ack then maybe write.” Deletion cutoff returns `suppressed` instead of `accepted`.
+never “ack then maybe write.” A deletion cutoff returns `suppressed`. A later or legacy Ticket is also suppressed when the
+writer returns a different Run or Variant before ingest.
 
 The SDK caller of `evaluate` waits for durable Exposure ownership, not Queue publication or
 Tinybird. The outbox retries Queue publication until it succeeds. On the evaluate path the
@@ -85,19 +91,20 @@ prevents a successful holdover write from suppressing the only retry of an unacc
 
 ## Failure contract
 
-| Failure                                          | Effect on experience                      | Effect on analysis                         | Recovery                                                                      |
-| ------------------------------------------------ | ----------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------- |
-| DO/KV write fails on evaluate                    | Evaluation fails before success           | Durable Exposure remains retry-stable      | Application retries with the same explicit Evaluation idempotency key         |
-| DO/KV write fails after exposures ownership seal | SDK may still see `accepted` once owned   | None                                       | Holdover-write outbox Durable Object alarms retry until KV-complete or poison |
-| Exposures ownership seal fails                   | Item `rejected` (`SERVICE_UNAVAILABLE`)   | Exposure row may already be sealed         | SDK retries same `exposureId`                                                 |
-| Exposures retries exhausted (poisoned)           | Item `rejected` (`INTERNAL_SERVER_ERROR`) | None                                       | Fail loud; no silent ack                                                      |
-| Entity/App deletion cutoff                       | Item `suppressed` (not success)           | Stale Assignment Store writes stopped      | Post-`delete_before_ts` ensures remain allowed                                |
-| KV write-through fails (after DO write succeeds) | KV miss for ~60s                          | None                                       | Self-healing on evaluate; exposures outbox retries until complete             |
-| Durable Exposure outbox seal fails               | Evaluation fails; no holdover is written  | No accepted Exposure                       | Application retries with the same explicit Evaluation idempotency key         |
-| Queue publication fails after outbox seal        | Experience unaffected                     | Analysis availability is delayed           | Durable outbox retries Queue publication                                      |
-| Tinybird `429`/`500`/`503` after queue handoff   | Experience unaffected                     | Analysis availability is delayed           | Bounded queue retry with the same row and stable dedup key                    |
-| Tinybird `422` after queue handoff               | Experience unaffected                     | Raw/derived commit is indeterminate        | Durable scoped reconciliation; no ordinary retry                              |
-| Permanent Tinybird failure or quarantine         | Experience unaffected                     | Analysis unavailable until operator repair | Durable DLQ transfer, alert, and manual replay only                           |
+| Failure                                          | Effect on experience                                             | Effect on analysis                         | Recovery                                                                      |
+| ------------------------------------------------ | ---------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------- |
+| DO/KV write fails on evaluate                    | Evaluation fails before success                                  | Durable Exposure remains retry-stable      | Application retries with the same explicit Evaluation idempotency key         |
+| DO/KV write fails after exposures ownership seal | SDK may still see `accepted` once owned                          | None                                       | Holdover-write outbox Durable Object alarms retry until KV-complete or poison |
+| Exposures ownership seal fails                   | Item `rejected` (`SERVICE_UNAVAILABLE`)                          | Exposure row may already be sealed         | SDK retries same `exposureId`                                                 |
+| Exposures retries exhausted (poisoned)           | Item `rejected` (`INTERNAL_SERVER_ERROR`)                        | None                                       | Fail loud; no silent ack                                                      |
+| Entity/App deletion cutoff                       | Item `suppressed` (not success)                                  | Stale Assignment Store writes stopped      | Post-`delete_before_ts` ensures remain allowed                                |
+| KV write-through fails after DO commit           | Later-Run evaluations can replay the durable winner              | The durable Exposure remains accepted      | A later put reasserts KV. The ticket outbox retries until complete.           |
+| Winner read fails on ambiguous miss              | Evaluation returns an error, or ticket redemption requests retry | No new Exposure                            | Retry the Evaluation or the same ticket                                       |
+| Durable Exposure outbox seal fails               | Evaluation fails; no holdover is written                         | No accepted Exposure                       | Application retries with the same explicit Evaluation idempotency key         |
+| Queue publication fails after outbox seal        | Experience unaffected                                            | Analysis availability is delayed           | Durable outbox retries Queue publication                                      |
+| Tinybird `429`/`500`/`503` after queue handoff   | Experience unaffected                                            | Analysis availability is delayed           | Bounded queue retry with the same row and stable dedup key                    |
+| Tinybird `422` after queue handoff               | Experience unaffected                                            | Raw/derived commit is indeterminate        | Durable scoped reconciliation; no ordinary retry                              |
+| Permanent Tinybird failure or quarantine         | Experience unaffected                                            | Analysis unavailable until operator repair | Durable DLQ transfer, alert, and manual replay only                           |
 
 There is no distributed transaction across Tinybird and Assignment Store. Evaluate-path DO/KV
 propagation failures fail the Evaluation. An application retry uses the same explicit idempotency key.
@@ -160,6 +167,6 @@ transaction.
 
 - [ADR-0005](../../adr/0005-exposure-dedup-first-touch-pipeline-authoritative.md) — pipeline drives holdover put
 - [ADR-0009](../../adr/0009-assignment-store-substrate-kv-read-do-write.md) — KV read, get-then-put-if-absent atomicity, ~60s propagation window
-- [ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md) — App-scoped interface, one writer per Entity, Run-boundary window caveat (SPL-812)
+- [ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md) — App-scoped interface, one writer per Entity, winner lookup on ambiguous misses
 - [ADR-0006](../../adr/0006-run-boundary-sticky-experience-counted-in-old-run.md) — holdover Entity keeps prior Run's Variant
 - [ADR-0043](../../adr/0043-event-ingest-will-use-durable-queue-backed-tinybird-microbatches.md) — queue-backed Tinybird delivery and recovery contract

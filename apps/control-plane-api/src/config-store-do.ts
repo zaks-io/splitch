@@ -54,6 +54,7 @@ export class ConfigStoreDurableObject
           flag: snapshot.flag,
           experiment: snapshot.experiment,
           run: snapshot.run,
+          runNumber: snapshot.runNumber,
           version: snapshot.version,
         };
   }

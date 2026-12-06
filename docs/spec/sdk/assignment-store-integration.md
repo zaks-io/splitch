@@ -10,13 +10,15 @@ Objects directly.
 interface AssignmentStore:
   getAll({ appId, idType, targetingKey, identityVersion? })
     -> Promise<Map<experimentId: string, { runId: string; variant: string }>>
+  getWinner({ appId, experimentId, idType, targetingKey, identityVersion? })
+    -> Promise<{ runId, variant } | null>
   put({ appId, experimentId, idType, targetingKey, runId, variant,
         identityVersion?, sourceCreatedAtMs? }) -> Promise<{ status, assignment }>
   putHashed({ appId, experimentId, idType, targetingKeyHash, runId, variant,
               identityVersion?, sourceCreatedAtMs? }) -> Promise<{ status, assignment }>
 ```
 
-The evaluate policy calls only `getAll`. Exposure-pipeline orchestration hosted by the Evaluation Worker calls
+The evaluate policy calls `getAll`, then `getWinner` for an ambiguous miss. The Evaluation Worker calls
 `put` after Event Ingest durably accepts the Exposure; the per-Entity Durable Object resolves concurrent
 apparent first-touch writes (ADR-0064). The SDK never accesses the store, and Event Ingest never owns this call.
 
@@ -43,9 +45,10 @@ The Worker executes in this order for every `evaluate` call:
 5. held = AssignmentStore.getAll({appId, idType: validatedIdType, targetingKey})
    [KV read, edge-local, all experiments]
 
-6. if experimentId in held:
-     variant = held[experimentId].variant      // holdover: replay prior Variant
-     // no Exposure fires, no Assignment Store write: already counted under held[experimentId].runId
+6. winner = held[experimentId]
+   If absent and the Run number is later than one or unknown, read the writer for the winner.
+   if winner exists:
+     variant = winner.variant     // replay the prior Variant and skip the Exposure
    else:
      variant = assign(liveRun, targetingKey)        // pure hash (ADR-0001)
      // Atomically seal Evaluation claim + retry-stable Exposure in Event Ingest outbox
@@ -73,12 +76,12 @@ provided; the Worker validates it matches the Experiment's pinned idType and ret
 
 ## Holdover invariants
 
-- **Replay, no re-compute:** holdover always returns `held[exp].variant` verbatim.
+- **Replay, no re-compute:** holdover always returns `winner.variant` verbatim.
   `assign()` is never called for a holdover Entity. This is correct even if the new Run's
   assignment config differs — the holdover Entity keeps its prior Variant (sticky experience,
   ADR-0006).
 - **No new Exposure for holdovers:** the pipeline must NOT fire a new Exposure for a
-  holdover read. The holdover Entity is still counted under `held[exp].runId` (its original
+  holdover read. The holdover Entity is still counted under `winner.runId` (its original
   Run), not the live Run. The holdover is invisible to the new Run's analysis denominator.
 - **No Assignment Store write on holdover read:** the Worker does not call `put` for a
   holdover. The entry already exists; the DO's `putIfAbsent` would be a no-op anyway, but
@@ -91,19 +94,16 @@ The evaluate path returns `reason: ERROR` with `INTERNAL_SERVER_ERROR`, logs the
 produces no Exposure decision. It never treats a failed production KV read as an empty holdover map.
 Conflicting records across retained identity epochs fail the same way.
 
-A KV miss is different: it returns an empty map and allows the normal new-Entity path. The shared
+A KV miss leaves the Experiment out of the map. Later Runs check the writer before treating the Entity as fresh. The shared
 evaluator still warns and falls through for an untyped error from another adapter; production
 `KvAssignmentStore` wraps infrastructure and parse failures in the typed error.
 
 ## Transient boundary window (ADR-0009, ADR-0064)
 
-For up to ~60s after a Run-boundary first-touch write (DO → KV write-through), a concurrent
-cross-POP read may miss the holdover in KV and compute a fresh `assign()`. Because `assign()`
-is deterministic within one frozen Run (ADR-0001), same-Run repeats agree. Across a Run boundary,
-a returning Entity may temporarily receive a fresh Variant instead of its prior one, and its
-Exposure can count in the new Run (SPL-812). See the propagation window in
-[holdover-and-replay-policy.md](../evaluation/holdover-and-replay-policy.md); different Runs are not
-guaranteed to produce the same Variant.
+The winner lookup protects an Assignment already stored by the writer during KV propagation.
+Bulk SDK and OFREP prefetch use the same lookup and omit the Exposure Ticket when they replay
+a winner. Redemption suppresses a later or legacy Ticket that disagrees with the existing
+winner. See [the Run-boundary policy](../evaluation/holdover-and-replay-policy.md#run-boundary-kv-window).
 
 ## Write path: not SDK's concern
 
@@ -118,11 +118,8 @@ evaluate() → atomically seal Evaluation claim + Exposure outbox
 The SDK client is not involved in this write path. The Evaluation Worker reads holdovers via
 `getAll` and establishes them through Exposure
 orchestration. An Assignment Store failure after the Exposure seal returns `503 SERVICE_UNAVAILABLE`;
-the accepted Exposure remains durable. Even after a successful KV write, there is a lag before the
-holdover is readable at other POPs (the DO to KV propagation). During this lag,
-a second evaluate call from a different POP may re-compute `assign()` (new Entity path) and
-fire a second raw Exposure — both raw Exposures resolve to first-touch in the pipeline.
-The sticky experience converges once KV propagates.
+the accepted Exposure remains durable. Later-Run lookups can still replay a winner that the writer committed before a KV write-through
+failed. Event Ingest still owns any Exposure it already accepted.
 
 ## Seam boundary
 

@@ -3,7 +3,7 @@ views "5 Flows / Data plane" {
     title "Single Flag evaluation and commit"
     order 1
     description """
-      The single-Flag SDK route accepts a Client Key. Evaluation seals the usage row and any fresh Exposure before committing first-touch holdover.
+      The single-Flag SDK route accepts a Client Key. An ambiguous Assignment miss checks the writer before Evaluation seals usage and any fresh Exposure. The first-touch write follows durable ingest acceptance.
     """
     link ../../../../../docs/spec/sdk/public-evaluate-endpoint.md "SDK evaluate"
     link ../../../../../docs/spec/evaluation/holdover-and-replay-policy.md "Holdover and replay"
@@ -14,9 +14,14 @@ views "5 Flows / Data plane" {
     splitch.evaluation-api.credential-auth -> splitch.kv.credential-store "Get credential and revocation"
     splitch.evaluation-api.evaluate -> splitch.evaluation-api.rate-limiter "limit()"
     splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider "Resolve Flag and Run configuration"
-    splitch.evaluation-api.provider -> splitch.kv.config-store "Get serving configuration"
+    opt "Flag Configuration cache miss" {
+      splitch.evaluation-api.provider -> splitch.control-plane-api.config-store-writer "readFlagConfigForEvaluation() including the Run number"
+    }
     splitch.evaluation-api.evaluate -> splitch.evaluation-api.assignment "Resolve Assignment"
     splitch.evaluation-api.assignment -> splitch.kv.assignments "Get the Entity's holdover"
+    opt "KV miss on a later or unknown Run" {
+      splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "Read the durable winner before resolving the Variant"
+    }
     splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "Write Evaluation usage and any Exposure"
     splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door "POST /api/internal/evaluation-commits" {
       navigateTo flow-evaluation-commit-delivery
@@ -47,6 +52,9 @@ views "5 Flows / Data plane" {
     splitch.evaluation-api.provider -> splitch.kv.config-store "Read serving configuration"
     splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.assignment "Resolve each Flag for the Evaluation Context"
     splitch.evaluation-api.assignment -> splitch.kv.assignments "Read holdover when applicable"
+    opt "KV miss on a later or unknown Run" {
+      splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "Replay any winner without minting a Ticket"
+    }
     alt {
       when "If-None-Match matches the computed ETag" {
         customer.browser.browser-sdk <- splitch.evaluation-api.public-door.routes-data-plane "304"
@@ -105,6 +113,9 @@ views "5 Flows / Data plane" {
     splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "POST /claim"
     alt {
       when "Claim acquired" {
+        opt "Later or legacy Ticket" {
+          splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.assignment-store-writer "Check for a conflicting winner before ingest"
+        }
         splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api.evaluation-door "POST /api/internal/exposures"
         splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.exposure-ingest "Validate and assemble the Exposure"
         splitch.event-ingest-api.exposure-ingest -> splitch.kv.config-store "Load Run scope"

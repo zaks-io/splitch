@@ -8,10 +8,12 @@ import {
   ProviderError,
 } from "./errors";
 import type {
+  AssignmentStoreEntry,
   BaselineRolloutEvaluateResult,
   EvaluatePathDeps,
   EvaluatePathInput,
   EvaluateResult,
+  ExperimentConfig,
   ExposureDecision,
   FlagConfig,
   FreshAssignmentEvaluateResult,
@@ -42,19 +44,7 @@ export async function evaluatePath(
         "VALIDATION_ERROR",
       );
     }
-    let held: Map<string, { runId: string; variant: string }>;
-    try {
-      held = await deps.assignmentStore.getAll({
-        appId: input.appId,
-        idType: input.evaluationContext.idType,
-        targetingKey: input.evaluationContext.targetingKey,
-      });
-    } catch (cause) {
-      if (cause instanceof AssignmentStoreError) throw cause;
-      deps.logger?.warn("assignment_store_get_all_failed", { cause });
-      held = new Map();
-    }
-    const holdover = held.get(flag.experimentId);
+    const holdover = await resolveHoldover(input, flag.experimentId, experiment, deps);
     if (holdover) {
       return {
         kind: "holdover_replay",
@@ -72,6 +62,36 @@ export async function evaluatePath(
   } catch (cause) {
     return errorResult(defaultVariant, cause, deps.logger);
   }
+}
+
+async function resolveHoldover(
+  input: EvaluatePathInput,
+  experimentId: string,
+  experiment: ExperimentConfig,
+  deps: EvaluatePathDeps,
+): Promise<AssignmentStoreEntry | null> {
+  const identity = {
+    appId: input.appId,
+    idType: input.evaluationContext.idType,
+    targetingKey: input.evaluationContext.targetingKey,
+  };
+  let cached: AssignmentStoreEntry | undefined;
+  try {
+    cached = (await deps.assignmentStore.getAll(identity)).get(experimentId);
+  } catch (cause) {
+    if (cause instanceof AssignmentStoreError) throw cause;
+    deps.logger?.warn("assignment_store_get_all_failed", { cause });
+  }
+  if (cached !== undefined) return cached;
+  if (!mayHoldPriorRunAssignment(experiment)) return null;
+  return (await deps.assignmentStore.getWinner?.({ ...identity, experimentId })) ?? null;
+}
+
+function mayHoldPriorRunAssignment(experiment: ExperimentConfig): boolean {
+  if (experiment.liveRun === null)
+    return experiment.status === "ended" || experiment.status === "archived";
+  // A legacy snapshot without an ordinal may have a predecessor.
+  return experiment.liveRun.runNumber !== 1;
 }
 
 function evaluateFlagOnly(
@@ -96,7 +116,7 @@ function evaluateLiveRun(
 ): FreshAssignmentEvaluateResult | RuleMatchEvaluateResult | NoMatchEvaluateResult {
   const rules = [...run.targetingRules].sort((a, b) => a.priority - b.priority);
   if (rules.length === 0)
-    return fresh(input, experimentId, run.runId, assign(run, input.evaluationContext.targetingKey));
+    return fresh(input, experimentId, run, assign(run, input.evaluationContext.targetingKey));
   for (const rule of rules) {
     const match = evaluateTargetingRule(input, flag, experimentId, run, rule, logger);
     if (match) return match;
@@ -107,7 +127,7 @@ function evaluateLiveRun(
     reason: { type: "no_match_default" },
     experimentId,
     liveRunId: run.runId,
-    exposure: exposure(input, experimentId, run.runId, flag.defaultVariant),
+    exposure: exposure(input, experimentId, run, flag.defaultVariant),
   };
 }
 
@@ -144,9 +164,7 @@ function evaluateTargetingRule(
     ...(experimentId === null ? {} : { experimentId }),
     liveRunId: run?.runId ?? null,
     exposure:
-      experimentId === null || run === null
-        ? null
-        : exposure(input, experimentId, run.runId, variant),
+      experimentId === null || run === null ? null : exposure(input, experimentId, run, variant),
   };
 }
 
@@ -192,7 +210,7 @@ function unmatchedResult(
 function fresh(
   input: EvaluatePathInput,
   experimentId: string,
-  runId: string,
+  run: RunConfig,
   variant: string,
 ): FreshAssignmentEvaluateResult {
   return {
@@ -200,15 +218,15 @@ function fresh(
     variant,
     reason: { type: "fresh_assignment" },
     experimentId,
-    liveRunId: runId,
-    exposure: exposure(input, experimentId, runId, variant),
+    liveRunId: run.runId,
+    exposure: exposure(input, experimentId, run, variant),
   };
 }
 
 function exposure(
   input: EvaluatePathInput,
   experimentId: string,
-  runId: string,
+  run: RunConfig,
   variant: string,
 ): ExposureDecision {
   return {
@@ -217,7 +235,8 @@ function exposure(
     experimentId,
     flagKey: input.flagKey,
     idType: input.evaluationContext.idType,
-    liveRunId: runId,
+    liveRunId: run.runId,
+    ...(run.runNumber === undefined ? {} : { runNumber: run.runNumber }),
     targetingKey: input.evaluationContext.targetingKey,
     variant,
   };

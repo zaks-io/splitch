@@ -5,17 +5,15 @@
 writer and consistency-window guarantee in
 [ADR-0009](./0009-assignment-store-substrate-kv-read-do-write.md)
 
-ADR-0008's core stands: the Assignment Store is dumb storage, and the evaluate path owns holdover,
-replay, and write policy. ADR-0009's read half stands: `getAll` reads holdovers from Workers KV
-only, with no Assignment Store Durable Object on the read path. (Evaluate can still read the App
-identity authority to load an identity lease, per
-[ADR-0057](./0057-evaluation-hot-path-uses-identity-leases-and-a-usage-outbox.md); that is not the
-Assignment Store.) Two decisions change.
+The evaluate path owns holdover, replay, and write policy. `getAll` reads holdovers from Workers
+KV. The App identity authority supplies identity leases per
+[ADR-0057](./0057-evaluation-hot-path-uses-identity-leases-and-a-usage-outbox.md).
 
 **The interface is App-scoped and reports the write outcome.**
 
 ```
 getAll({appId, idType, targetingKey})                  -> Map<experimentId, {runId, variant}>
+getWinner({appId, experimentId, idType, targetingKey})  -> {runId, variant} | null
 put({appId, experimentId, idType, targetingKey, runId, variant, sourceCreatedAtMs})
                                                        -> {status: 'stored' | 'existing', assignment}
 putHashed({appId, experimentId, idType, targetingKeyHash, runId, variant, sourceCreatedAtMs})
@@ -60,13 +58,21 @@ ADR-0009's input-gate rule still applies: no non-storage I/O between the writer'
 - **The App inventory object, not the per-Entity writer, is the current write ceiling.** It serializes
   all of one App's first-touch writes. SPL-799 replaces that with ADR-0056's readers-writer section
   and coalesces KV publication per Entity.
-- **ADR-0009's "no Run's dataset is ever corrupted" is withdrawn.** A stale KV read is still harmless
-  for a new Entity, because `assign()` is deterministic. For an Entity held over across a Run
-  boundary it is not: evaluate can seal an Exposure under the new Run before `put` returns the earlier
-  Run's winner, and that result is discarded, so the Entity can count in both Runs' denominators
-  against [ADR-0006](./0006-run-boundary-sticky-experience-counted-in-old-run.md). SPL-812 tracks the
-  fix. Until it lands, the store guarantees exactly one first-touch winner per Entity and Experiment,
-  not a clean Run dataset.
+- **A KV miss can hide an existing winner (SPL-812).** Before resolving a miss on a later Run, the
+  Evaluation Worker reads the per-Entity writer for each retained identity epoch. It replays an existing
+  winner and seals usage without an Exposure. Bulk SDK and OFREP prefetch likewise return the winner
+  without an Exposure Ticket. Redemption checks a later or legacy Ticket against the writer for its
+  signed identity before ingest. A Ticket that disagrees with the winner is suppressed.
+- **Cost.** KV hits and first touches on a known first Run skip the winner lookup. The internal
+  Config Store snapshot includes the Run number from the D1 row it already loads. Unknown Run numbers,
+  including KV-only Run blobs and older Config Store responses, take the conservative path. A miss
+  on that path adds one parallel set of writer round-trips, one per retained epoch. Ticket redemption
+  adds one writer round-trip for a later or legacy Ticket.
+- **The check observes durable winners.** If an older Run's first touch is still in flight and has not
+  reached writer storage when the read runs, the two requests can both proceed to ingest. The
+  winner check and Event Ingest seal are separate operations. A fresh request still seals before
+  writing its Assignment so an ingest failure leaves it eligible to retry with the same key.
 - **A failed write fails loud.** Inline evaluate writes after the Exposure is accepted and returns
-  `503 SERVICE_UNAVAILABLE` when the write or its KV write-through fails, so a retry re-sends the
-  Exposure. Ticket redemption retries from a durable holdover outbox.
+  `503 SERVICE_UNAVAILABLE` when the write or its KV write-through fails. A retry can reuse the
+  idempotency key. If the writer already has the winner, the later-Run lookup can replay it because
+  Event Ingest already owns the Exposure. Ticket redemption retries from a durable holdover outbox.

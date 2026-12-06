@@ -6,7 +6,7 @@ import {
   CURRENT_KV_SCHEMA_VERSION,
   kvEnvelope,
 } from "@splitch/contracts";
-import { AssignmentStoreError } from "@splitch/evaluation-core";
+import { AssignmentStoreError, type AssignmentStoreReader } from "@splitch/evaluation-core";
 import {
   computeRetainedTargetingKeyHashes,
   computeTargetingKeyHash,
@@ -40,7 +40,13 @@ export interface HashedAssignmentPutInput {
   variant: string;
 }
 
-export interface AssignmentStore {
+export type HashedAssignmentWinnerInput = Pick<
+  HashedAssignmentPutInput,
+  "appId" | "experimentId" | "idType" | "targetingKeyHash"
+>;
+
+export interface AssignmentStore extends AssignmentStoreReader {
+  getWinnerByHash?(input: HashedAssignmentWinnerInput): Promise<AssignmentStoreEntry | null>;
   getAll(input: AssignmentIdentity): Promise<Map<string, AssignmentStoreEntry>>;
   put(input: AssignmentPutInput): Promise<AssignmentStorePutResult>;
   /**

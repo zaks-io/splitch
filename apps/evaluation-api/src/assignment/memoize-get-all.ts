@@ -11,6 +11,7 @@ export function memoizeGetAll(store: AssignmentStore): AssignmentStore {
     value: ReturnType<AssignmentStore["getAll"]>;
   } | null = null;
   return {
+    getWinner: store.getWinner?.bind(store),
     getAll(input) {
       const key = `${input.appId}\0${input.idType}\0${input.targetingKey}\0${input.identityVersion ?? ""}`;
       if (cached?.key === key) return cached.value;

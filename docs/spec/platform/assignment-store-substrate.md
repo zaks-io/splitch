@@ -10,6 +10,9 @@ AssignmentStore:
   getAll({ appId, idType, targetingKey, identityVersion? })
     → Promise<Map<experimentId, { runId: string; variant: string }>>
 
+  getWinner({ appId, experimentId, idType, targetingKey, identityVersion? })
+    → Promise<{ runId, variant } | null>
+
   put({ appId, experimentId, idType, targetingKey, identityVersion?,
         runId, sourceCreatedAtMs, variant })
     → Promise<{ status: 'stored' | 'existing'; assignment: { runId, variant } }>
@@ -20,7 +23,7 @@ AssignmentStore:
 ```
 
 `getAll` returns all stored holdovers for this Entity across all Experiments in one call. The map
-key is `experimentId` (string). A missing entry means no holdover — new Entity.
+key is `experimentId` (string). A missing entry means KV has no visible holdover for that Experiment.
 
 `idType` is explicit in both key and call signature even when an Experiment pins one Entity type.
 It is a cheap guard against Targeting Key _value_ collisions across Entity types (a `session` id
@@ -43,8 +46,8 @@ physical key. The raw Targeting Key never appears in KV key names or DO names.
   Zod-validated on read)
 - Latency: ~10ms edge-local (read from nearest POP replica)
 - Consistency: eventually consistent; up to ~60s propagation lag across POPs
-- **No Assignment Store DO read-fallback on evaluate.** Holdover reads use KV. Privacy identity
-  authority and config reads use their own DOs independently.
+- Evaluation starts with KV. It asks the writer for the Experiment's winner on an ambiguous miss.
+  Privacy identity authority and configuration use their own Durable Objects.
 
 ### `put` → per-Entity Durable Object
 
@@ -85,23 +88,16 @@ consistency window means "up to ~60s before all POPs see the winner's Variant."
 
 ## Consistency window
 
-For up to ~60s after a DO write-through, cross-POP reads may miss the holdover in KV and recompute
-`assign()` instead of replaying. This is bounded to:
-`returning Entity × live Run boundary × cross-POP × within ~60s propagation window`.
+KV can lag a writer commit by up to about 60 seconds across POPs. On a KV miss on a later
+Run or a Run with an unknown number, Evaluation reads the winner in the per-Entity writer for each
+retained identity epoch. A winner yields its Variant with no new Exposure. KV hits and misses on
+a known first Run skip the extra round-trip. A winner read failure returns an error before any
+Exposure can be sealed.
 
-For new Entities it cannot produce wrong behavior: `assign()` is deterministic, so a KV miss
-produces the identical Variant the DO just stored.
-
-For an Entity held over across a Run boundary it can. Evaluate resolves fresh under the new Run and
-seals that Exposure before `put` returns the earlier Run's winner as `existing`, and the result is
-discarded. The Entity sees the new Run's Variant once and can count in both Runs' denominators,
-against ADR-0006. ADR-0064 withdrew ADR-0009's "no Run dataset is ever corrupted"; SPL-812 tracks the
-fix. Until it lands, the store guarantees one first-touch winner per Entity and Experiment, not a
-clean Run dataset.
-
-**No DO read-fallback on KV miss.** A KV miss is the normal case for every new Entity. Paying a
-DO round-trip on the common path is the wrong trade for the new-Entity case (ADR-0009). SPL-812's
-fix keeps that hop off the new-Entity path unless an ADR accepts its measured cost.
+The lookup reads the winner when it is already durable. Two first touches that overlap before
+either reaches writer storage can both pass the read. The write still happens after ingest,
+so a failed Exposure seal cannot create a holdover. See
+[ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md).
 
 ## DO scale (unlimited)
 

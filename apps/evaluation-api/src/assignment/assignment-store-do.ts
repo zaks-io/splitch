@@ -11,6 +11,21 @@ export interface AssignmentStoreEnv {
 export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStoreEnv> {
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/winner") {
+      const experimentId = url.searchParams.get("experimentId");
+      const identityVersion = url.searchParams.get("identityVersion");
+      if (!experimentId || !identityVersion) {
+        return Response.json(
+          { error: "Experiment and identity generation are required" },
+          { status: 400 },
+        );
+      }
+      return Response.json(
+        await this.ctx.blockConcurrencyWhile(() =>
+          this.writer().getWinner(experimentId, identityVersion),
+        ),
+      );
+    }
     if (request.method === "GET" && url.pathname === "/export") {
       return Response.json(
         await this.ctx.blockConcurrencyWhile(() => this.writer().exportEntity()),

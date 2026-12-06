@@ -58,14 +58,21 @@ export class AssignmentStoreWriter {
     void waitUntil;
   }
 
+  async getWinner(
+    experimentId: string,
+    identityVersion: string,
+  ): Promise<AssignmentStoreEntry | null> {
+    await this.assertIdentityVersion(identityVersion);
+    const winner = await this.storage.get<StoredAssignment>(`${STORAGE_KEY_PREFIX}${experimentId}`);
+    return winner === undefined ? null : entryFrom(winner);
+  }
+
   async put(input: HashedAssignmentPutInput): Promise<AssignmentStorePutResult> {
     if (input.sourceCreatedAtMs === undefined || !Number.isFinite(input.sourceCreatedAtMs)) {
       throw new Error("assignment-store: sourceCreatedAtMs is required");
     }
     const identityVersion = input.identityVersion ?? keyVersionOf(input.targetingKeyHash);
-    if (await isAppIdentityVersionReset(this.storage, identityVersion)) {
-      throw new Error("assignment-store: App identity generation was reset");
-    }
+    await this.assertIdentityVersion(identityVersion);
     const cutoff = await this.storage.get<EntityDeletionCutoff>(ENTITY_DELETION_CUTOFF_KEY);
     if (cutoff !== undefined && input.sourceCreatedAtMs <= cutoff.deleteBeforeTsMs) {
       throw new Error("assignment-store: Assignment predates Entity deletion cutoff");
@@ -144,6 +151,12 @@ export class AssignmentStoreWriter {
         (await readAppIdentityResetFence(this.storage)).length > 0,
       proof: "assignment-do-winners-exported-v1",
     };
+  }
+
+  private async assertIdentityVersion(identityVersion: string): Promise<void> {
+    if (await isAppIdentityVersionReset(this.storage, identityVersion)) {
+      throw new Error("assignment-store: App identity generation was reset");
+    }
   }
 
   private async writeThrough(input: HashedAssignmentPutInput): Promise<void> {

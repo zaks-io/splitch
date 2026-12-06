@@ -10,6 +10,7 @@ import type {
 
 export type RunConfig = {
   runId: string;
+  runNumber?: number;
   salt: string;
   allocation: Record<string, number>;
   variantSet: Variant[];
@@ -56,6 +57,14 @@ export interface AssignmentStoreEntry {
   variant: string;
 }
 
+export interface AssignmentWinnerInput {
+  appId: string;
+  experimentId: string;
+  idType: string;
+  targetingKey: string;
+  identityVersion?: string;
+}
+
 export interface AssignmentStoreReader {
   getAll(input: {
     appId: string;
@@ -63,6 +72,8 @@ export interface AssignmentStoreReader {
     targetingKey: string;
     identityVersion?: string;
   }): Promise<Map<string, AssignmentStoreEntry>>;
+  /** Authoritative lookup when a KV miss could hide an existing winner. */
+  getWinner?(input: AssignmentWinnerInput): Promise<AssignmentStoreEntry | null>;
   put(input: {
     appId: string;
     experimentId: string;
@@ -105,6 +116,7 @@ export interface ExposureDecision {
   flagKey: string;
   idType: string;
   liveRunId: string;
+  runNumber?: number;
   targetingKey: string;
   variant: string;
 }

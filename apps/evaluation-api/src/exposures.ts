@@ -10,6 +10,7 @@ import {
   appIdentityAdmissionValidationError,
   tryAdmitAppIdentity,
 } from "./app-identity-traffic";
+import type { AssignmentStore } from "./assignment/assignment-store";
 import type { HoldoverWriteCoordinator } from "./assignment/holdover-write-outbox";
 import { errorCauseChain } from "./error-cause-chain";
 import { type AssembledExposure, assembleExposureFromTicket } from "./evaluate/exposure-assembly";
@@ -27,11 +28,13 @@ import {
   type RedemptionClaimContext,
   rejected,
   releaseClaimQuietly,
+  revalidateTicketAssignment,
   verifyTicketForScope,
 } from "./exposures-helpers";
 import { type CredentialScope, credentialScope, exposureBatchBody } from "./exposures-request";
 
 interface ExposuresRouteDeps {
+  readonly getAssignmentWinner?: AssignmentStore["getWinnerByHash"];
   readonly holdoverWrite: HoldoverWriteCoordinator;
   readonly exposureIngestSink: ExposureIngestSink;
   readonly exposureRedemptionClaims: ExposureRedemptionClaimStore;
@@ -178,6 +181,13 @@ async function sealIngestAndConfirm(
   admission: AppIdentityAdmission,
   deps: ExposuresRouteDeps,
 ): Promise<ExposureBatchResult> {
+  const assignmentFault = await revalidateTicketAssignment(
+    ticket,
+    item.exposureId,
+    claimInput,
+    deps,
+  );
+  if (assignmentFault !== null) return assignmentFault;
   const prepared = await assembleClaimedExposure(item, ticket, claimInput, admission, deps);
   if (!prepared.ok) return prepared.result;
 
