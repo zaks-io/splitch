@@ -207,7 +207,7 @@ model {
   splitch.event-ingest-api.exposure-ingest -[reads]-> splitch.kv.config-store "validates the Experiment and Run" {
     metadata { binding "CONFIG_STORE" }
   }
-  splitch.event-ingest-api.activation -[reads]-> splitch.kv.assignments "assignments for Activation" {
+  splitch.event-ingest-api.activation -[reads]-> splitch.kv.assignments "legacy Assignment projections during writer rollout" {
     metadata { binding "ASSIGNMENTS_KV" }
   }
   splitch.event-ingest-api.exposure-ingest -[rpc]-> splitch.control-plane-api.config-store-writer "checks the Targeting Key type frozen for a retained Run" {

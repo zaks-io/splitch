@@ -1,4 +1,7 @@
+import { DeliveryResetLock } from "@splitch/privacy";
 import { DurableObject } from "cloudflare:workers";
+import { importLegacyAssignmentEntity } from "./assignment-legacy-inventory";
+import { type AssignmentSnapshotEnv, assignmentSnapshotReady } from "./assignment-legacy-snapshot";
 import type { AssignmentKv } from "./assignment-store";
 import {
   type HoldoverWriteAppAssignmentEnv,
@@ -24,7 +27,6 @@ import {
   prepareHoldoverWriteAppIdentityReset,
 } from "./holdover-write-app-identity-reset";
 import type { HoldoverWriteAppInventoryNamespace } from "./holdover-write-app-inventory";
-import { activateAppInventoryIdentityVersion } from "./holdover-write-app-inventory";
 import {
   purgeAppDeletionEntityOutbox,
   resumeAppDeletionEntityAlarms,
@@ -32,7 +34,9 @@ import {
 import { handleHoldoverWriteAppInventoryFetch } from "./holdover-write-app-inventory-fetch";
 import type { HoldoverWriteOutboxNamespace } from "./holdover-write-outbox";
 
-export interface HoldoverWriteAppInventoryEnv extends HoldoverWriteAppAssignmentEnv {
+export interface HoldoverWriteAppInventoryEnv
+  extends HoldoverWriteAppAssignmentEnv,
+    AssignmentSnapshotEnv {
   ASSIGNMENTS_KV: AssignmentKv;
   HOLDOVER_WRITE_OUTBOX?: HoldoverWriteOutboxNamespace;
   HOLDOVER_WRITE_APP_INVENTORY?: HoldoverWriteAppInventoryNamespace;
@@ -42,56 +46,64 @@ const SAGA_RETRY_DELAY_MS = 1_000;
 
 /**
  * One Durable Object per App: indexes Entity holdover-write outboxes and owns
- * the durable App deletion saga (prepare → finalize / cancel). Storage
- * transitions serialize under short critical sections; child Entity DO calls
- * run outside them so Entity → App registration cannot form a two-DO cycle.
+ * the durable App deletion saga (prepare → finalize / cancel). Assignment writer calls
+ * share admission. The legacy Entity outboxes call back into this inventory,
+ * so saga calls to those outboxes stay outside the exclusive section.
  */
 export class HoldoverWriteAppInventoryDurableObject extends DurableObject<HoldoverWriteAppInventoryEnv> {
-  private sagaSection = Promise.resolve();
+  private readonly lock = new DeliveryResetLock();
 
   override async fetch(request: Request): Promise<Response> {
-    const url = new URL(request.url);
-    if (request.method === "POST" && url.pathname === "/cancel-deletion") {
-      return this.cancelDeletion(request);
+    const { pathname } = new URL(request.url);
+    switch (`${request.method} ${pathname}`) {
+      case "POST /import-legacy":
+        return this.lock.shared(() =>
+          importLegacyAssignmentEntity(request, this.ctx.id.name, this.ctx.storage, this.env),
+        );
+      case "POST /put-assignment":
+        return this.lock.shared(() => this.assign(request, "put"));
+      case "POST /reserve-assignment":
+        return this.lock.shared(() => this.assign(request, "reserve"));
+      case "POST /register":
+      case "GET /suppressed":
+        return this.lock.shared(() => this.inventory(request));
+      case "GET /status":
+      case "POST /mark-entity-purged":
+        return this.lock.exclusive(() => this.inventory(request));
+      case "POST /begin-deletion":
+        return this.lock.exclusive(() => this.beginDeletion(request));
+      case "POST /mark-d1-deleted":
+        return this.lock.exclusive(() => this.markD1Deleted(request));
+      case "POST /cancel-deletion":
+        return this.cancelDeletion(request);
+      case "POST /complete-identity-reset":
+        return this.completeIdentityReset(request);
+      case "POST /finalize-deletion":
+        return this.finalizeDeletion(request);
+      default:
+        return new Response("not found", { status: 404 });
     }
-    if (request.method === "POST" && url.pathname === "/complete-identity-reset") {
-      return this.completeIdentityReset(request);
-    }
-    if (request.method === "POST" && url.pathname === "/finalize-deletion") {
-      return this.finalizeDeletion(request);
-    }
-    return this.serialized(() => this.handleFetch(request));
   }
 
   override async alarm(): Promise<void> {
     await this.handleAlarm();
   }
 
-  private async handleFetch(request: Request): Promise<Response> {
-    const url = new URL(request.url);
-    if (request.method === "POST" && url.pathname === "/put-assignment") {
-      return this.assign(request, "put");
-    }
-    if (request.method === "POST" && url.pathname === "/reserve-assignment") {
-      return this.assign(request, "reserve");
-    }
-    if (request.method === "POST" && url.pathname === "/begin-deletion") {
-      return this.beginDeletion(request);
-    }
-    if (request.method === "POST" && url.pathname === "/mark-d1-deleted") {
-      return this.markD1Deleted(request);
-    }
+  private inventory(request: Request): Promise<Response> {
     return handleHoldoverWriteAppInventoryFetch(this.ctx.storage, request);
   }
 
-  private assign(request: Request, mode: "put" | "reserve"): Promise<Response> {
+  private async assign(request: Request, mode: "put" | "reserve"): Promise<Response> {
+    if (!(await assignmentSnapshotReady(this.env))) {
+      return Response.json({ error: "Assignment legacy snapshot is unverified" }, { status: 503 });
+    }
     const appId = this.ctx.id.name;
     if (!appId) throw new Error("App inventory Durable Object must be named");
     return putHoldoverWriteAppAssignment(this.ctx.storage, this.env, appId, request, mode);
   }
 
   private async handleAlarm(): Promise<void> {
-    const saga = await this.serialized(() => readAppDeletionSaga(this.ctx.storage));
+    const saga = await this.lock.exclusive(() => readAppDeletionSaga(this.ctx.storage));
     if (saga === null) return;
     if (saga.phase === "preparing" || saga.phase === "canceling") {
       await this.advanceCancel(saga.appId, saga.generationId);
@@ -105,7 +117,7 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
   }
 
   private async clearInertAlarm(saga: HoldoverWriteAppDeletionSaga): Promise<void> {
-    await this.serialized(async () => {
+    await this.lock.exclusive(async () => {
       const current = await readAppDeletionSaga(this.ctx.storage);
       if (current?.generationId === saga.generationId && current.phase === saga.phase) {
         await this.ctx.storage.deleteAlarm();
@@ -171,10 +183,7 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
       this.ctx.storage,
       request,
       this.ctx.id.name,
-      (identityVersion) =>
-        this.serialized(() =>
-          activateAppInventoryIdentityVersion(this.ctx.storage, identityVersion),
-        ),
+      (run) => this.lock.exclusive(run),
       (appId, resetId) => this.advanceCancel(appId, resetId),
     );
   }
@@ -224,7 +233,7 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
   }
 
   private async advanceCancel(appId: string, generationId: string | null) {
-    const plan = await this.serialized(async () => {
+    const plan = await this.lock.exclusive(async () => {
       const current = await readAppDeletionSaga(this.ctx.storage);
       if (
         current !== null &&
@@ -244,9 +253,9 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
     const step = plan.step;
     if (step) {
       await resumeAppDeletionEntityAlarms(this.env.HOLDOVER_WRITE_OUTBOX, step);
-      await this.serialized(() => checkpointAppDeletionCancelStep(this.ctx.storage, step));
+      await this.lock.exclusive(() => checkpointAppDeletionCancelStep(this.ctx.storage, step));
     }
-    return this.serialized(async () => {
+    return this.lock.exclusive(async () => {
       const saga = await readAppDeletionSaga(this.ctx.storage);
       const done = !plan.cancelled ? plan.done : saga === null;
       if (saga === null && plan.cancelled) await this.ctx.storage.deleteAlarm();
@@ -264,7 +273,7 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
     generationId: string | null,
     deleteBeforeTsMs?: number,
   ): Promise<{ readonly done: boolean }> {
-    const plan = await this.serialized(async () => {
+    const plan = await this.lock.exclusive(async () => {
       await this.armRetry();
       return planAppDeletionFinalizeStep(this.ctx.storage, appId, generationId, deleteBeforeTsMs);
     });
@@ -274,9 +283,11 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
         plan.step,
         this.env.ASSIGNMENT_STORE_WRITER,
       );
-      await this.serialized(() => checkpointAppDeletionFinalizeStep(this.ctx.storage, plan.step));
+      await this.lock.exclusive(() =>
+        checkpointAppDeletionFinalizeStep(this.ctx.storage, plan.step),
+      );
     }
-    const completed = await this.serialized(async () => {
+    const completed = await this.lock.exclusive(async () => {
       const saga = await readAppDeletionSaga(this.ctx.storage);
       const done = saga?.phase === "completed";
       if (done) await this.ctx.storage.deleteAlarm();
@@ -287,19 +298,5 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
 
   private armRetry(): Promise<void> {
     return this.ctx.storage.setAlarm(Date.now() + SAGA_RETRY_DELAY_MS);
-  }
-
-  private async serialized<T>(closure: () => Promise<T>): Promise<T> {
-    const prior = this.sagaSection;
-    let release: () => void = () => undefined;
-    this.sagaSection = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await prior;
-    try {
-      return await closure();
-    } finally {
-      release();
-    }
   }
 }

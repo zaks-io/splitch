@@ -38,7 +38,7 @@ views "5 Flows / Data plane / Event delivery" {
     title "Activation intake"
     order 2
     description """
-      Activation uses the Metric Event intake path and resolves the current Activation bindings. It checks authoritative Assignment state before claiming the Metric Event with any matching Exposure-backed Activation rows.
+      Activation uses the Metric Event intake path and resolves the current Activation bindings. It reads confirmed winners for all bound Experiments from the retained Assignment writers before claiming the Metric Event.
     """
     link ../../../../../docs/spec/domain-model/activation-event.md "Activation Event"
     link ../../../../../docs/spec/pipeline/activation-gate-query-contract.md "Activation gate"
@@ -52,8 +52,10 @@ views "5 Flows / Data plane / Event delivery" {
     }
     splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.activation "Resolve matching Activation rows for a new event"
     splitch.event-ingest-api.activation -> splitch.kv.config-store "Read Activation bindings"
-    splitch.event-ingest-api.activation -> splitch.kv.assignments "Find candidate holdover Assignments"
-    splitch.event-ingest-api.activation -> splitch.evaluation-api.assignment-store-writer "Export current Assignment state"
+    splitch.event-ingest-api.activation -> splitch.evaluation-api.assignment-store-writer "Read confirmed winners for all bound Experiments"
+    opt "Older writer exposes only the whole-Entity export" {
+      splitch.event-ingest-api.activation -> splitch.kv.assignments "Check the legacy projection against the writer export and privacy fence"
+    }
     splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.ingest-admission-gate "Charge Metric Event and Activation capacity"
     splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.metric-event-outbox "Seal the event and matching Activation rows together"
     splitch.event-ingest-api.metric-event-outbox -> splitch.queues.metric-events "Send the Metric Event"

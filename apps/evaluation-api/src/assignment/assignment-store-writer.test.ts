@@ -1,6 +1,6 @@
 import { assignmentKey } from "@splitch/contracts";
 import { computeTargetingKeyHash, makeDerivedSaltStore } from "@splitch/privacy";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serializeAssignmentValue } from "./assignment-store";
 import {
   basePut,
@@ -190,9 +190,27 @@ describe("InMemoryAssignmentStore retained epochs", () => {
 });
 
 describe("AssignmentStoreWriter", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function makeWriter(storage: MapStorage, kv: RecordingKv) {
+    return new AssignmentStoreWriter(
+      storage,
+      kv,
+      (run) => run(),
+      async (retryAt) => {
+        vi.setSystemTime(retryAt);
+      },
+    );
+  }
+
   it("rejects stale retries after deletion and accepts post-cutoff assignments", async () => {
     const kv = new RecordingKv();
-    const writer = new AssignmentStoreWriter(new MapStorage(), kv, () => undefined);
+    const writer = makeWriter(new MapStorage(), kv);
     const input = { ...basePut, targetingKeyHash: "v1:hash-deleted" };
     await writer.put(input);
 
@@ -213,7 +231,7 @@ describe("AssignmentStoreWriter", () => {
 
   it("write-through merges the stored winner into the Entity KV value before put returns", async () => {
     const kv = new RecordingKv();
-    const writer = new AssignmentStoreWriter(new MapStorage(), kv, () => undefined);
+    const writer = makeWriter(new MapStorage(), kv);
 
     await expect(writer.put({ ...basePut, targetingKeyHash: "v1:hash-a" })).resolves.toMatchObject({
       status: "stored",
@@ -227,11 +245,37 @@ describe("AssignmentStoreWriter", () => {
     });
   });
 
+  it("preserves a KV-only holdover after preparation when publishing a later Run and a sibling Experiment", async () => {
+    const targetingKeyHash = "v1:historical";
+    const key = assignmentKey(basePut.appId, basePut.idType, targetingKeyHash);
+    const historical = { runId: "prior-run", variant: "treatment" };
+    const kv = new RecordingKv().putRaw(
+      key,
+      serializeAssignmentValue({ [basePut.experimentId]: historical }),
+    );
+    const writer = makeWriter(new MapStorage(), kv);
+
+    await writer.importLegacy(
+      { ...basePut, targetingKeyHash },
+      { [basePut.experimentId]: historical },
+    );
+    await expect(writer.put({ ...basePut, targetingKeyHash })).resolves.toEqual({
+      status: "existing",
+      assignment: historical,
+    });
+    await writer.put({ ...basePut, targetingKeyHash, experimentId: "sibling" });
+
+    expect(JSON.parse(kv.raw(key) as string).data).toEqual({
+      [basePut.experimentId]: historical,
+      sibling: { runId: basePut.runId, variant: basePut.variant },
+    });
+  });
+
   it("keeps per-experiment winners under one per-entity writer", async () => {
     // The writer DO is per ENTITY; the same instance serializes first-touch
     // puts for different Experiments without clobbering the shared KV blob.
     const kv = new RecordingKv();
-    const writer = new AssignmentStoreWriter(new MapStorage(), kv, () => undefined);
+    const writer = makeWriter(new MapStorage(), kv);
 
     await writer.put({ ...basePut, targetingKeyHash: "v1:hash-a" });
     await writer.put({
@@ -252,7 +296,7 @@ describe("AssignmentStoreWriter", () => {
     const key = assignmentKey("app-A", "user", "v1:hash-a");
     const kv = new RecordingKv({ failPuts: true });
     const storage = new MapStorage();
-    const writer = new AssignmentStoreWriter(storage, kv, () => undefined);
+    const writer = makeWriter(storage, kv);
 
     // First put: DO storage commits, awaited KV write-through fails — put rejects
     // so callers (outbox) own retry instead of treating HTTP 200 as KV-complete.
@@ -286,7 +330,7 @@ describe("AssignmentStoreWriter", () => {
       key,
       serializeAssignmentValue({ "exp-old": { runId: "run-old", variant: "old" } }),
     );
-    const writer = new AssignmentStoreWriter(new MapStorage(), kv, () => undefined);
+    const writer = makeWriter(new MapStorage(), kv);
 
     await expect(writer.put({ ...basePut, targetingKeyHash: "v1:hash-a" })).rejects.toThrow(
       "forced KV put failure",

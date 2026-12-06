@@ -1,6 +1,6 @@
 import type { SaltStore } from "@splitch/privacy";
 import type { AssignmentKv, AssignmentPutInput, AssignmentStoreLogger } from "./assignment-store";
-import type { AssignmentWriterStorage } from "./assignment-store-writer";
+import type { AssignmentWriterStorage } from "./assignment-winner-storage";
 import type { AssignmentWriterNamespace } from "./kv-assignment-store";
 
 export const RAW_TARGETING_KEY = "alice@example.com";
@@ -134,6 +134,23 @@ export class RecordingWriterNamespace implements AssignmentWriterNamespace {
 
 export class MapStorage implements AssignmentWriterStorage {
   private readonly values = new Map<string, unknown>();
+  private alarm: number | null = null;
+
+  transaction<T>(run: (transaction: this) => Promise<T>): Promise<T> {
+    return run(this);
+  }
+
+  async getAlarm(): Promise<number | null> {
+    return this.alarm;
+  }
+
+  async setAlarm(timestamp: number | Date): Promise<void> {
+    this.alarm = Number(timestamp);
+  }
+
+  async deleteAlarm(): Promise<void> {
+    this.alarm = null;
+  }
 
   get<T>(key: string): Promise<T | undefined>;
   get<T>(keys: string[]): Promise<Map<string, T>>;

@@ -2,10 +2,7 @@ import { assignmentWriterName } from "@splitch/contracts";
 import { keyVersionOf } from "@splitch/privacy";
 import { parseHashedAssignmentPut } from "./assignment-store-input";
 import { firstExposureAssignment, parseFirstExposureInput } from "./first-exposure";
-import {
-  admitAppInventoryAssignment,
-  type HoldoverWriteAppInventoryStorage,
-} from "./holdover-write-app-inventory";
+import { admitAppInventoryAssignment } from "./holdover-write-app-inventory";
 import type { AssignmentWriterNamespace } from "./kv-assignment-store";
 
 export interface HoldoverWriteAppAssignmentEnv {
@@ -13,7 +10,7 @@ export interface HoldoverWriteAppAssignmentEnv {
 }
 
 export async function putHoldoverWriteAppAssignment(
-  storage: HoldoverWriteAppInventoryStorage,
+  storage: DurableObjectStorage,
   env: HoldoverWriteAppAssignmentEnv,
   appId: string,
   request: Request,
@@ -31,10 +28,12 @@ export async function putHoldoverWriteAppAssignment(
   if (keyVersionOf(input.targetingKeyHash) !== input.identityVersion) {
     return Response.json({ error: "Assignment identity generation mismatch" }, { status: 409 });
   }
-  const admission = await admitAppInventoryAssignment(
-    storage,
-    { idType: input.idType, targetingKeyHash: input.targetingKeyHash },
-    input.identityVersion,
+  const admission = await storage.transaction((transaction) =>
+    admitAppInventoryAssignment(
+      transaction,
+      { idType: input.idType, targetingKeyHash: input.targetingKeyHash },
+      input.identityVersion,
+    ),
   );
   if (admission.status !== "registered") {
     if (mode === "reserve") return Response.json({ status: "suppressed" });
