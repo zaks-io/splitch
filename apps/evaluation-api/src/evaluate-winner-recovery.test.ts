@@ -111,12 +111,11 @@ it("skips the active writer during bulk prefetch on an unconditional first Run",
 });
 
 it("serves healthy Flags in both bulk routes while a sibling's first Exposure is pending", async () => {
-  const { app, configKv, attempts } = await harness({ interruptDelivery: () => true });
   const sibling = "healthy";
-  configKv.put(
-    flagConfigKey(APP_ID, ENVIRONMENT_ID, sibling),
-    flagConfigKV({ key: sibling, experimentId: `exp-${sibling}` }),
-  );
+  const { app, attempts } = await harness({
+    interruptDelivery: () => true,
+    extraFlagKeys: [sibling],
+  });
   const first = await app.request("/api/sdk/evaluate", sdkRouteInit(CLIENT_KEY));
   expect(first.status).toBe(503);
   const sdk = await app.request("/api/sdk/evaluate-all", evaluateAllRouteInit(CLIENT_KEY));

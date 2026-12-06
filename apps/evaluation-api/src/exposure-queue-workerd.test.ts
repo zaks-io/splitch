@@ -11,7 +11,7 @@ import {
 } from "@splitch/contracts";
 import { computeTargetingKeyHash, keyVersionOf } from "@splitch/privacy";
 import { expect, it, vi } from "vitest";
-import { exposureQueueWorkers, queueNames } from "./exposure-queue-workerd-fixture";
+import { dispatch, exposureQueueWorkers, queueNames } from "./exposure-queue-workerd-fixture";
 import { EXPOSURE_ID_A, EXPOSURE_ID_B, exposuresInit } from "./exposures-test-fixtures";
 import { makeEnvSaltStore } from "./local-salt-store";
 import { ofrepInit } from "./ofrep/public-shapes";
@@ -101,8 +101,10 @@ it("awaits one actual Queue send, retries the same Exposure ID, and routes all 1
         "/writer/reserve",
         "/writer/deliver",
       ]);
-      expect(await assignments.get(assignmentKey(APP_ID, "user", targetingKeyHash))).toContain(
-        "run-42",
+      await vi.waitFor(async () =>
+        expect(await assignments.get(assignmentKey(APP_ID, "user", targetingKeyHash))).toContain(
+          "run-42",
+        ),
       );
       await vi.waitFor(() => expect(delivered).toContainEqual({ queue: expectedQueue, eventId }));
     }
@@ -154,9 +156,11 @@ it("recovers a historical reservation against the frozen Run's Entity type", asy
     expect(attempts).toHaveLength(2);
     expect(new Set(attempts).size).toBe(1);
     const assignments = await runtime.getKVNamespace("ASSIGNMENTS_KV", "evaluation");
-    expect(
-      await assignments.get(assignmentKey(APP_ID, identity.idType, targetingKeyHash)),
-    ).toContain("run-42");
+    await vi.waitFor(async () =>
+      expect(
+        await assignments.get(assignmentKey(APP_ID, identity.idType, targetingKeyHash)),
+      ).toContain("run-42"),
+    );
     expect(seen.some((event) => event.startsWith("/consumed/splitch-raw-evaluations"))).toBe(false);
   } finally {
     await runtime.dispose();
@@ -293,16 +297,4 @@ async function keyForShard(shard: number, targetingKeyHash: string) {
     if (exposureQueueShard(eventId) === shard) return { idempotencyKey, eventId };
   }
   throw new Error(`Fixture cannot generate an Exposure ID for shard ${shard}`);
-}
-
-function dispatch(
-  runtime: Awaited<ReturnType<typeof exposureQueueWorkers>>,
-  path: string,
-  init: RequestInit,
-) {
-  return runtime.dispatchFetch(`http://localhost${path}`, {
-    method: init.method,
-    headers: Object.fromEntries(new Headers(init.headers)),
-    body: String(init.body),
-  });
 }

@@ -1,6 +1,7 @@
 import {
   apiKeyCacheKey,
   clientKeyCacheKey,
+  configSnapshotKey,
   EXPOSURE_QUEUE_SHARD_COUNT,
   experimentConfigKey,
   exposureQueueBinding,
@@ -37,7 +38,7 @@ export async function exposureQueueWorkers({ observe, append }: ExposureWorkerOp
   const [evaluation, ingest] = await Promise.all([
     bundle(`
       import { DurableObject } from "cloudflare:workers";
-      import { experimentConfigKey, flagConfigKey, runConfigKey } from "@splitch/contracts";
+      import { CONFIG_SNAPSHOT_VERSION_HEADER, runConfigKey } from "@splitch/contracts";
       import { AssignmentStoreDurableObjectV2, HoldoverWriteAppInventoryDurableObject, ExposureRedemptionClaimDurableObject } from "./src/index";
       export { default, HoldoverWriteOutboxDurableObject } from "./src/index";
 
@@ -88,24 +89,14 @@ export async function exposureQueueWorkers({ observe, append }: ExposureWorkerOp
           await this.env.OBSERVER.fetch("https://observe.test/config/subscribe");
           const [client, server] = Object.values(new WebSocketPair());
           this.ctx.acceptWebSocket(server);
-          return new Response(null, { status: 101, webSocket: client });
+          return new Response(null, { status: 101, headers: { [CONFIG_SNAPSHOT_VERSION_HEADER]: "1" }, webSocket: client });
         }
         async readRunTargetingKeyType(appId, environmentId, experimentId, runId) {
           await this.env.OBSERVER.fetch("https://observe.test/config/frozen-run-identity");
           const entry = await this.env.CONFIG_STORE.get(runConfigKey(appId, environmentId, runId), "json");
           return entry?.data.experimentId === experimentId ? "user" : null;
         }
-        async readFlagConfigForEvaluation({ appId, environmentId, flagKey }) {
-          await this.env.OBSERVER.fetch("https://observe.test/config/snapshot");
-          const kv = this.env.CONFIG_STORE;
-          const flag = (await kv.get(flagConfigKey(appId, environmentId, flagKey), "json"))?.data;
-          if (!flag) return null;
-          const experiment = (await kv.get(experimentConfigKey(appId, environmentId, flag.experimentId), "json"))?.data;
-          const run = experiment?.liveRunId
-            ? (await kv.get(runConfigKey(appId, environmentId, experiment.liveRunId), "json"))?.data
-            : null;
-          return { flag, experiment, run, runNumber: 1, version: 1 };
-        }
+
       }
     `),
     bundle(`
@@ -250,15 +241,30 @@ export async function exposureQueueWorkers({ observe, append }: ExposureWorkerOp
       await credentials.put(key, credential);
     }
     const config = await runtime.getKVNamespace("CONFIG_STORE", "evaluation");
-    for (const key of [
-      flagConfigKey(APP_ID, ENVIRONMENT_ID, FLAG_KEY),
-      experimentConfigKey(APP_ID, ENVIRONMENT_ID, EXPERIMENT_ID),
-      runConfigKey(APP_ID, ENVIRONMENT_ID, "run-42"),
-    ]) {
-      const value = await fixture.configKv.get(key);
-      if (!value) throw new Error("Missing fixture configuration");
-      await config.put(key, value);
-    }
+    const [flag, experiment, run] = await Promise.all(
+      [
+        flagConfigKey(APP_ID, ENVIRONMENT_ID, FLAG_KEY),
+        experimentConfigKey(APP_ID, ENVIRONMENT_ID, EXPERIMENT_ID),
+        runConfigKey(APP_ID, ENVIRONMENT_ID, "run-42"),
+      ].map(async (key) => {
+        const value = await fixture.configKv.get(key);
+        if (!value) throw new Error("Missing fixture configuration");
+        await config.put(key, value);
+        return JSON.parse(value).data;
+      }),
+    );
+    await config.put(
+      configSnapshotKey(APP_ID, ENVIRONMENT_ID, 1),
+      JSON.stringify({
+        schemaVersion: 1,
+        appId: APP_ID,
+        environmentId: ENVIRONMENT_ID,
+        environmentVersion: 1,
+        flags: [flag],
+        experiments: [experiment],
+        runs: [{ ...run, runNumber: 1 }],
+      }),
+    );
     return runtime;
   } catch (error) {
     await runtime.dispose();
@@ -279,4 +285,16 @@ async function bundle(contents: string): Promise<string> {
   const script = result.outputFiles[0]?.text;
   if (!script) throw new Error("workerd fixture bundle is unavailable");
   return script;
+}
+
+export function dispatch(
+  runtime: Awaited<ReturnType<typeof exposureQueueWorkers>>,
+  path: string,
+  init: RequestInit,
+) {
+  return runtime.dispatchFetch(`http://localhost${path}`, {
+    method: init.method,
+    headers: Object.fromEntries(new Headers(init.headers)),
+    body: String(init.body),
+  });
 }
