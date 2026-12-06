@@ -18,6 +18,8 @@ interface UsageQueue {
 }
 
 type UsageFlushFaultReporter = (code: string, detail: Record<string, unknown>) => void;
+// Leave time for the fault reporter inside the request's 30-second waitUntil window.
+const FLUSH_BUDGET_MS = 15_000;
 
 type UsageGroup = { scope: FlushScope; rows: Map<string, UsageRow> };
 
@@ -82,9 +84,10 @@ export class EvaluationUsageCounter {
     if (groups !== this.groups) return;
     this.groups = new Map();
     this.flushDueAt = 0;
+    const deadline = Date.now() + FLUSH_BUDGET_MS;
     await Promise.all(
       [...groups.values()].map(({ scope, rows }) =>
-        flushGroup(scope, rows.values(), queue, reportFault),
+        flushGroup(scope, rows.values(), queue, reportFault, deadline),
       ),
     );
   }
@@ -95,6 +98,7 @@ async function flushGroup(
   rows: Iterable<UsageRow>,
   queue: UsageQueue | undefined,
   reportFault: UsageFlushFaultReporter,
+  deadline: number,
 ): Promise<void> {
   const encoder = new TextEncoder();
   let message = newFlush(scope);
@@ -110,14 +114,14 @@ async function flushGroup(
       (message.rows.length > 0 && bytes + rowBytes + 1 > EVALUATION_USAGE_FLUSH_MAX_BYTES) ||
       message.rows.length === EVALUATION_USAGE_FLUSH_MAX_ROWS
     ) {
-      await sendFlush(queue, message, reportFault);
+      await sendFlush(queue, message, reportFault, deadline);
       message = newFlush(scope);
       bytes = overhead;
     }
     bytes += rowBytes + (message.rows.length === 0 ? 0 : 1);
     message.rows.push(row);
   }
-  if (message.rows.length > 0) await sendFlush(queue, message, reportFault);
+  if (message.rows.length > 0) await sendFlush(queue, message, reportFault, deadline);
 }
 
 function newFlush(scope: FlushScope): EvaluationUsageFlush {
@@ -128,17 +132,34 @@ async function sendFlush(
   queue: UsageQueue | undefined,
   message: EvaluationUsageFlush,
   reportFault: UsageFlushFaultReporter,
+  deadline: number,
 ): Promise<void> {
   const evaluationCount = message.rows.reduce((count, row) => count + row.evaluationCount, 0);
   if (queue === undefined) {
     logLostCount(reportFault, message, evaluationCount, "queue_binding_unavailable");
     return;
   }
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    logLostCount(reportFault, message, evaluationCount, "flush_deadline_before_send");
+    return;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), remaining);
+  });
   try {
-    await queue.send(message, { contentType: "json" });
+    const outcome = await Promise.race([
+      queue.send(message, { contentType: "json" }).then(() => "accepted"),
+      timeout,
+    ]);
+    if (outcome === "timeout")
+      logLostCount(reportFault, message, evaluationCount, "queue_ack_timeout");
   } catch {
     // A rejected send can mean the Queue accepted the message and lost the acknowledgment.
     logLostCount(reportFault, message, evaluationCount, "queue_send_failed");
+  } finally {
+    clearTimeout(timer);
   }
 }
 

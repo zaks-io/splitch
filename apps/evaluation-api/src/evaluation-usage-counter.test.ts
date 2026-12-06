@@ -203,6 +203,44 @@ describe("Evaluation usage flush boundaries", () => {
   });
 });
 
+it("reports all affected counts before waitUntil expires when a Queue send never settles", async () => {
+  const meter = usageCounter();
+  const request = new Request("https://worker.test");
+  let acknowledge!: () => void;
+  meter.send.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      acknowledge = resolve;
+    }),
+  );
+  for (let i = 0; i < 130; i++) {
+    meter.record(scope, { identityVersion: "v1" }, request, { ...row, flagKey: `flag-${i}` });
+  }
+  await vi.advanceTimersByTimeAsync(16_000);
+  await Promise.all(meter.pending);
+  expect(meter.send).toHaveBeenCalledTimes(1);
+  const [sent] = meter.messages();
+  expect(meter.reportFault).toHaveBeenCalledWith(
+    "evaluation_usage_flush_failed",
+    expect.objectContaining({
+      reason: "queue_ack_timeout",
+      flushId: sent?.flushId,
+      lostEvaluationCount: 128,
+    }),
+  );
+  expect(meter.reportFault).toHaveBeenCalledWith(
+    "evaluation_usage_flush_failed",
+    expect.objectContaining({
+      reason: "flush_deadline_before_send",
+      lostEvaluationCount: 2,
+    }),
+  );
+  acknowledge();
+  meter.record(scope, { identityVersion: "v1" }, request, row);
+  await meter.flush();
+  expect(meter.send).toHaveBeenCalledTimes(2);
+  expect(meter.reportFault).toHaveBeenCalledTimes(2);
+});
+
 function usageCounter() {
   const counter = new EvaluationUsageCounter();
   const send = vi.fn(async (_message: EvaluationUsageFlush) => {});
