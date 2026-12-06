@@ -13,6 +13,7 @@ type LogoSlotProps = SVGProps<SVGSVGElement>;
  * LikeC4 renders both logo slots and shows one by viewport width, setting `display` on the element
  * that carries its data attribute. Only those attributes carry over from the SVG props the slots
  * receive, and the wordmark's own layout sits one level down so it never overrides that toggle.
+ * Each slot reads as one image named "splitch", since the wordmark's divider splits its text.
  */
 function Slot({ props, children }: { props: LogoSlotProps; children: ReactNode }) {
   const toggles = Object.fromEntries(
@@ -20,15 +21,17 @@ function Slot({ props, children }: { props: LogoSlotProps; children: ReactNode }
   );
   return (
     <span {...toggles}>
-      <span className="splitch-logo">{children}</span>
+      <span aria-label="splitch" className="splitch-logo" role="img">
+        {children}
+      </span>
     </span>
   );
 }
 
-function Mark({ alt }: { alt: string }) {
+function Mark() {
   return (
     <img
-      alt={alt}
+      alt=""
       className="splitch-logo__mark"
       height={MARK_HEIGHT}
       src={MARK_SRC}
@@ -41,9 +44,9 @@ function Mark({ alt }: { alt: string }) {
 export function BrandLogo(props: LogoSlotProps) {
   return (
     <Slot props={props}>
-      <Mark alt="" />
+      <Mark />
       split
-      <span aria-hidden="true" className="splitch-logo__divider" />
+      <span className="splitch-logo__divider" />
       ch
     </Slot>
   );
@@ -53,7 +56,7 @@ export function BrandLogo(props: LogoSlotProps) {
 export function BrandLogoIcon(props: LogoSlotProps) {
   return (
     <Slot props={props}>
-      <Mark alt="splitch" />
+      <Mark />
     </Slot>
   );
 }

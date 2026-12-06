@@ -38,8 +38,9 @@ denominator, **First-touch Exposure deduplication** shows the relationship betwe
 Each diagram's details contain its linked specs or decisions where applicable.
 
 Specs describe the intended contract. For example, Web Analytics capture and backup export have
-design documents. Their links are labeled as planned. The deployment views describe the checked-in
-Wrangler targets.
+design documents. Their links are labeled as planned. The deployment views describe the Wrangler
+targets of the Worker apps; this site's own Worker documents the system rather than being part of it,
+so the model leaves it out.
 
 The Deployment views show each Wrangler target, its Cloudflare runtime and stores, and the customer
 and external services it connects to. Worker instances inherit their logical bindings.

@@ -1,4 +1,5 @@
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import appConfig from "../../likec4.app.config";
 
@@ -34,18 +35,60 @@ export function brandHtml(html: string, title: string): { html: string; replaced
   };
 }
 
-function brandBuild(): void {
-  const outDir = new URL("../../dist/", import.meta.url);
-  const title = appConfig.title;
-  if (title === undefined) throw new Error("likec4.app.config.ts sets no title");
-  const replacedIcons = new Set<string>();
-  for (const page of ["index.html", "404.html"]) {
-    const path = fileURLToPath(new URL(page, outDir));
-    const branded = brandHtml(readFileSync(path, "utf8"), title);
-    writeFileSync(path, branded.html);
-    replacedIcons.add(branded.replacedIcon);
-  }
-  for (const icon of replacedIcons) rmSync(fileURLToPath(new URL(icon, outDir)));
+/**
+ * Served for any path with no file, at any depth, so it links only absolute URLs and carries its
+ * own styles. LikeC4's 404.html is the app shell, whose relative asset URLs break below the root.
+ */
+export function notFoundPage(title: string): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Page not found · ${title}</title>
+    <link rel="icon" href="/favicon.ico" sizes="32x32">
+    <style>
+      :root { color-scheme: light dark; font-family: "Inter Variable", "Inter", system-ui, sans-serif; }
+      body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 1rem;
+        padding: 2rem; background: #f8f9fb; color: #111419; text-align: center; }
+      h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
+      p { margin: 0; color: #4b5563; }
+      a { color: #1e4fb8; font-weight: 600; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #0a0c10; color: #f8f9fb; }
+        p { color: #7c8492; }
+        a { color: #4f86e8; }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Page not found</h1>
+    <p>The diagrams all live under the site root.</p>
+    <p><a href="/">Back to ${title}</a></p>
+  </body>
+</html>
+`;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) brandBuild();
+/**
+ * Brands the site LikeC4 wrote to `outDir`. LikeC4 copies its own favicon.ico after `publicDir`,
+ * so public/ is copied again on top of the build.
+ */
+export function brandBuild(outDir: string, publicDir: string, title: string): void {
+  const indexPath = join(outDir, "index.html");
+  const index = brandHtml(readFileSync(indexPath, "utf8"), title);
+  writeFileSync(indexPath, index.html);
+  rmSync(join(outDir, index.replacedIcon));
+  writeFileSync(join(outDir, "404.html"), notFoundPage(title));
+  cpSync(publicDir, outDir, { recursive: true });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const title = appConfig.title;
+  if (title === undefined) throw new Error("likec4.app.config.ts sets no title");
+  brandBuild(
+    fileURLToPath(new URL("../../dist/", import.meta.url)),
+    fileURLToPath(new URL("../../public/", import.meta.url)),
+    title,
+  );
+}
