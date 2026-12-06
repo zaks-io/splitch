@@ -57,7 +57,7 @@ export class KvAssignmentStore implements AssignmentStore, FirstExposureCoordina
     return assignmentValueToMap(mergeRetainedAssignmentValues(values));
   }
 
-  async getWinners(input: AssignmentWinnerInput): Promise<Map<string, AssignmentStoreEntry>> {
+  async getWinners(input: AssignmentWinnerInput) {
     const identities = await retainedAssignmentIdentities(this.saltStore, input);
     // A remote first touch checks the active epoch when it reserves the winner.
     const candidates = input.retainedEpochsOnly
@@ -82,7 +82,15 @@ export class KvAssignmentStore implements AssignmentStore, FirstExposureCoordina
           return AssignmentStoreValueSchema.parse(await response.json());
         }),
       );
-      return assignmentValueToMap(mergeRetainedAssignmentValues(winners));
+      return {
+        get(experimentId: string) {
+          const scoped = winners.map((epoch) => {
+            const entry = epoch[experimentId];
+            return entry ? { [experimentId]: entry } : {};
+          });
+          return mergeRetainedAssignmentValues(scoped)[experimentId];
+        },
+      };
     } catch (cause) {
       throw new EvaluatePathError(
         "Assignment winner is temporarily unavailable",

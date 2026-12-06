@@ -92,7 +92,7 @@ async function resolveHoldover(
     ...identity,
     experimentIds: [experimentId],
     retainedEpochsOnly: unconditional && run.runNumber === 1,
-    canReserve: unconditional,
+    canReserve: run !== null,
   });
   return winners?.get(experimentId) ?? null;
 }

@@ -13,7 +13,7 @@ KV. The App identity authority supplies identity leases per
 
 ```
 getAll({appId, idType, targetingKey})                  -> Map<experimentId, {runId, variant}>
-getWinner({appId, experimentId, idType, targetingKey})  -> {runId, variant} | null
+getWinners({appId, experimentIds, idType, targetingKey})  -> lookup by Experiment ID
 put({appId, experimentId, idType, targetingKey, runId, variant, sourceCreatedAtMs})
                                                        -> {status: 'stored' | 'existing', assignment}
 putHashed({appId, experimentId, idType, targetingKeyHash, runId, variant, sourceCreatedAtMs})
@@ -81,7 +81,7 @@ ADR-0009's input-gate rule still applies: no non-storage I/O between the writer'
   KV hits avoid the reservation and delivery calls.
 - **Bulk prefetch stays read-only.** On a later or unknown Run, a KV miss can read a reserved
   winner and omit the Ticket. The Run number comes from the internal Config Store snapshot.
-  Bulk reads the requested Experiments together once per retained identity epoch. A Ticket minted before a winner exists can later lose the
+  Bulk groups the requested Experiments by whether their lookup needs the active identity epoch. A Ticket minted before a winner exists can later lose the
   claim during redemption.
 
 - **Existing records and older callers.** A legacy writer row is a committed winner. Old

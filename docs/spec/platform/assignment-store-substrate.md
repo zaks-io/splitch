@@ -10,7 +10,7 @@ AssignmentStore:
   getAll({ appId, idType, targetingKey, identityVersion? })
     → Promise<Map<experimentId, { runId: string; variant: string }>>
 
-  getWinner({ appId, experimentId, idType, targetingKey, identityVersion? })
+  getWinners({ appId, experimentIds, idType, targetingKey, identityVersion? })
     → Promise<{ runId, variant } | null>
 
   put({ appId, experimentId, idType, targetingKey, identityVersion?,
