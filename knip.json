@@ -47,6 +47,7 @@
       "ignoreDependencies": ["@splitch/control-plane-sdk", "@splitch/evaluation-core"]
     },
     "packages/architecture": {
+      "entry": ["src/site/customization.tsx"],
       "ignoreDependencies": ["@splitch/cloudflare"]
     },
     "packages/convex": {

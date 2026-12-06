@@ -41,6 +41,7 @@ const WRANGLER_CONFIGS = [
   "apps/event-ingest-api/wrangler.jsonc",
   "apps/marketing/wrangler.jsonc",
   MCP_WRANGLER_CONFIG,
+  "packages/architecture/wrangler.jsonc",
   "packages/cloudflare/wrangler.jsonc",
   "packages/db/wrangler.jsonc",
 ];

@@ -9,7 +9,7 @@ changes affect your users, like comparing feedback on a cheaper model against th
 use today. Built for agents: once authenticated and set up, your coding agent can manage
 Flags and Experiments through the CLI.
 
-[splitch.dev](https://splitch.dev) · [Quickstart](https://splitch.dev/quickstart) · [Docs](https://splitch.dev/docs) · [Control panel](https://app.splitch.dev) · [llms.txt](https://splitch.dev/llms.txt)
+[splitch.dev](https://splitch.dev) · [Quickstart](https://splitch.dev/quickstart) · [Docs](https://splitch.dev/docs) · [Control panel](https://app.splitch.dev) · [Architecture](https://specs.splitch.dev) · [llms.txt](https://splitch.dev/llms.txt)
 
 [![CI](https://github.com/zaks-io/splitch/actions/workflows/ci.yml/badge.svg)](https://github.com/zaks-io/splitch/actions/workflows/ci.yml)
 [![npm @splitch/sdk](https://img.shields.io/npm/v/@splitch/sdk.svg?label=%40splitch%2Fsdk)](https://www.npmjs.com/package/@splitch/sdk)

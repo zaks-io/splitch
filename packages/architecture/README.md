@@ -13,9 +13,20 @@ pnpm --filter @splitch/architecture dev   # live preview with hot reload
 pnpm --filter @splitch/architecture build # static site in dist/, served from any path
 ```
 
-CI uploads the static site as the `architecture-site` artifact on runs that build it. Unzip it and
-serve the folder with any static server; browsers will not run it from `file://`. Specification and ADR links open the document on GitHub's `main` branch.
-Relative implementation links open in the checkout with the LikeC4 VS Code extension.
+The production deploy publishes `main` to <https://specs.splitch.dev> as a static-assets Worker
+(`wrangler.jsonc`). It redeploys when this package or the shared toolchain changes, not when a
+Worker app it checks does. When a pull request changes the model or a Worker it is checked
+against, CI builds the site and uploads it as the `architecture-site` artifact. Unzip it and serve
+the folder with any static server; browsers will not run it from `file://`. Specification and
+ADR links open the document on GitHub's `main` branch. Relative implementation links open in the
+checkout with the LikeC4 VS Code extension.
+
+The site wears the splitch brand. Diagram colors are `color` declarations in
+`model/specification.c4`, refined with text and relationship values in `likec4.config.json`.
+`likec4.app.config.ts` points LikeC4 at `src/site/`, which supplies the logo, fonts, and chrome
+tokens; `src/site/brand-html.ts` then swaps LikeC4's favicon and page title in the built HTML.
+Edge labels draw their configured colors as-is rather than LikeC4's translucent blend, and
+`src/site/palette.test.ts` holds every diagram color's text at WCAG AA (4.5:1).
 
 ## Trace a request
 
@@ -30,8 +41,9 @@ denominator, **First-touch Exposure deduplication** shows the relationship betwe
 Each diagram's details contain its linked specs or decisions where applicable.
 
 Specs describe the intended contract. For example, Web Analytics capture and backup export have
-design documents. Their links are labeled as planned. The deployment views describe the checked-in
-Wrangler targets.
+design documents. Their links are labeled as planned. The deployment views describe the Wrangler
+targets of the Worker apps; this site's own Worker documents the system rather than being part of it,
+so the model leaves it out.
 
 The Deployment views show each Wrangler target, its Cloudflare runtime and stores, and the customer
 and external services it connects to. Worker instances inherit their logical bindings.
@@ -56,6 +68,8 @@ stale after an edit, restart the server.
 | `model/views/deployment.c4` | Local, shared preview, and production deployment diagrams.                 |
 | `model/views/`              | Views only, foldered by number in reading order.                           |
 | `src/generators/`           | Generators for `*.gen.c4` files.                                           |
+| `src/site/`                 | The site's brand: logo, fonts, chrome tokens, and the HTML post-build.     |
+| `public/`                   | Brand icons from `pnpm brand:assets` and the security `_headers`.          |
 | `src/conformance/`          | The check against wrangler config and Worker entrypoints.                  |
 
 `model/workers/evaluation-api.c4` is the worked example: copy its shape for a new Worker.
