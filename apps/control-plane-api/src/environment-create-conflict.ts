@@ -9,6 +9,20 @@ export function environmentCreateConflict(
   let current = cause;
   while (current instanceof Error) {
     if (
+      /^(D1_ERROR: )?APP_IDENTITY_RESET_IN_PROGRESS(?:: SQLITE_CONSTRAINT\b|$)/.test(
+        current.message,
+      )
+    ) {
+      return renderError(
+        {
+          code: "SERVICE_UNAVAILABLE",
+          message: "Retry Environment creation after the App identity reset",
+          details: { retryAfterMs: 1_000 },
+        },
+        { requestId },
+      );
+    }
+    if (
       /UNIQUE constraint failed: environments\.app_id, environments\.key(?:\b|$)/.test(
         current.message,
       )

@@ -18,6 +18,7 @@ it("re-arms retirement and clears healthy keys when one KV delete fails", async 
     const store = new EnvironmentSnapshots(
       ctx.storage,
       {
+        get: env.CONFIG_STORE.get.bind(env.CONFIG_STORE),
         put: env.CONFIG_STORE.put.bind(env.CONFIG_STORE),
         async delete(key) {
           if (key === "blocked") throw new Error("KV unavailable");

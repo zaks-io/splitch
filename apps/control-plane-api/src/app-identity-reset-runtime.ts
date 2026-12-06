@@ -47,6 +47,9 @@ export function productionAppIdentityResetPurgers(
           "UPDATE environments SET config_version = config_version + 1 WHERE app_id = ?",
         ).bind(appId),
         env.DB.prepare("DELETE FROM run_snapshot_deliveries WHERE app_id = ?").bind(appId),
+        env.DB.prepare("DELETE FROM environment_snapshot_publications WHERE app_id = ?").bind(
+          appId,
+        ),
       ]);
       const rows = await environmentRows();
       for (const environment of rows) {

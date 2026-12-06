@@ -109,7 +109,7 @@ export async function initializeFlagConfigsForEnvironment(
   if (flags.length) await deps.configStore?.refreshEnvironmentSnapshot?.(appId, environmentId);
 }
 
-async function inProvisioningBatches<T>(
+export async function inProvisioningBatches<T>(
   values: readonly T[],
   provision: (value: T) => Promise<void>,
 ): Promise<void> {

@@ -167,7 +167,7 @@ model {
 
     environment-snapshots = dataDomain "Environment snapshots" {
       #generated
-      description "environment_snapshot_deletions, environment_snapshot_flag_sizes, environment_snapshot_totals"
+      description "environment_snapshot_deletions, environment_snapshot_flag_sizes, environment_snapshot_publications, environment_snapshot_totals"
 
       environment_snapshot_deletions = table "environment_snapshot_deletions" {
         #generated
@@ -202,6 +202,27 @@ model {
         """
         metadata {
           table "environment_snapshot_flag_sizes"
+          source "packages/db/src/schema/environment-snapshots.ts"
+        }
+        link ../../../db/src/schema/environment-snapshots.ts "Drizzle schema"
+      }
+
+      environment_snapshot_publications = table "environment_snapshot_publications" {
+        #generated
+        technology "D1 table"
+        summary "6 columns"
+        description """
+          | Column | Type | Nullable | Default | Key |
+          | --- | --- | --- | --- | --- |
+          | app_id | text | no |  | PK |
+          | environment_id | text | no |  | PK, FK environments.id |
+          | target_id | text | no |  | PK |
+          | kind | text (environment, experiment) | no |  | PK |
+          | version | integer | no |  |  |
+          | due_at | integer | no | yes |  |
+        """
+        metadata {
+          table "environment_snapshot_publications"
           source "packages/db/src/schema/environment-snapshots.ts"
         }
         link ../../../db/src/schema/environment-snapshots.ts "Drizzle schema"
@@ -1318,6 +1339,7 @@ model {
   splitch.d1.credentials.client_keys -[references]-> splitch.d1.identity.apps "app_id"
   splitch.d1.credentials.client_keys -[references]-> splitch.d1.identity.environments "environment_id"
   splitch.d1.environment-snapshots.environment_snapshot_flag_sizes -[references]-> splitch.d1.identity.environments "environment_id"
+  splitch.d1.environment-snapshots.environment_snapshot_publications -[references]-> splitch.d1.identity.environments "environment_id"
   splitch.d1.environment-snapshots.environment_snapshot_totals -[references]-> splitch.d1.identity.environments "environment_id"
   splitch.d1.event-definitions.event_definition_versions -[references]-> splitch.d1.identity.apps "app_id"
   splitch.d1.event-definitions.event_definition_versions -[references]-> splitch.d1.event-definitions.event_definitions "event_definition_id"

@@ -124,6 +124,8 @@ Rules:
   old-epoch `entity_deletions` rows and rewrites Entity `privacy_requests.subject_ref` hash arrays to
   `redacted:app-identity-reset`. The reset includes anonymous Web Events because their Web Session
   pseudonyms use the same key. No old-epoch identity-bearing row may remain.
+- The D1 reset fence blocks Environment creation and SDK credential issuance before the reset
+  lists Environments. It stays closed through the Evaluation and Event Ingest release steps.
 - The replacement key starts a new identity epoch only after every store-specific purge checkpoint
   passes. The App requires explicit credential re-issuance before Evaluation or ingest resumes.
 - Entity export/delete computes the stable `targeting_key_hash` for the active identity epoch and
