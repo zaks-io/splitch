@@ -136,17 +136,17 @@ writes with privacy reset.
 
 ### The consistency window
 
-An Assignment can be missing in a POP's KV replica for up to about 60 seconds after the writer
-commits it. With a later or unknown Run number, the Worker checks the writer before resolving a
-miss. It replays an existing winner and skips the Exposure. A known first Run and any KV hit
-keep the existing round-trip count. The read can only see winners already in durable storage.
-See [ADR-0064](../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md).
+An Assignment can be missing in a POP's KV replica after the writer commits it. Exposing remote
+calls reserve at the writer before ingest even on Run 1. Bulk prefetch can read the winner from
+the writer on a later-Run miss without taking the reservation. The writer retains pending delivery
+data until Event Ingest confirms it. See
+[ADR-0064](../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md).
 
 ### Implementation correctness rule (not re-litigable)
 
 The DO's first-touch must keep `get → decide → put` free of intervening non-storage I/O (e.g. `fetch()`),
-or wrap it in `blockConcurrencyWhile`, so the input gate's atomicity holds. The write path follows durable Event Ingest acceptance, then the
-App inventory, Assignment Store DO, and awaited KV write-through. Exposure Ticket redemption also
-uses a durable holdover outbox. Activation checks
+or wrap it in `blockConcurrencyWhile`, so the input gate's atomicity holds. The remote write path uses the App inventory, reserves the winner and its payload at the
+Assignment Store DO, hands off to Event Ingest, and writes through to KV after confirmation.
+Legacy delivery still uses a durable holdover outbox. Activation checks
 that cannot accept a stale mirror read every retained identity map first, then consult the current
 identity's authoritative instance once when no usable Assignment was found (ADR-0007).

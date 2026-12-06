@@ -46,7 +46,6 @@ export type HashedAssignmentWinnerInput = Pick<
 >;
 
 export interface AssignmentStore extends AssignmentStoreReader {
-  getWinnerByHash?(input: HashedAssignmentWinnerInput): Promise<AssignmentStoreEntry | null>;
   getAll(input: AssignmentIdentity): Promise<Map<string, AssignmentStoreEntry>>;
   put(input: AssignmentPutInput): Promise<AssignmentStorePutResult>;
   /**

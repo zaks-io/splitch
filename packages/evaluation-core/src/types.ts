@@ -63,6 +63,7 @@ export interface AssignmentWinnerInput {
   idType: string;
   targetingKey: string;
   identityVersion?: string;
+  retainedEpochsOnly?: boolean;
 }
 
 export interface AssignmentStoreReader {
@@ -116,7 +117,6 @@ export interface ExposureDecision {
   flagKey: string;
   idType: string;
   liveRunId: string;
-  runNumber?: number;
   targetingKey: string;
   variant: string;
 }

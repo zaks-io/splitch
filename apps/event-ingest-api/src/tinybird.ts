@@ -30,13 +30,18 @@ export async function exposureEvent(
   scope: CredentialScope,
   runScope: RunScope,
   env: Env,
+  reserved = false,
 ): Promise<Outcome<ExposureEvent>> {
   const now = new Date(Date.now()).toISOString();
   const eventId = stringField(payload, "eventId");
   const eventType = stringField(payload, "type");
+  const reservedAt = reserved ? validExposureTimestamp(payload.reservedExposureAt) : now;
   const sourceId = stringValue(payload.sourceId) ?? env.SPLITCH_SOURCE_ID;
   if (!eventId.ok) return eventId;
   if (!eventType.ok) return eventType;
+  if (reservedAt === null) {
+    return { ok: false, error: invalidEvaluationUsageField("reservedExposureAt") };
+  }
   if (!sourceId && env.SPLITCH_PLATFORM_TARGET !== "local") {
     return { ok: false, error: serviceUnavailable("Exposure source identity is unavailable") };
   }
@@ -48,7 +53,7 @@ export async function exposureEvent(
     runId: runScope.runId,
     idType: runScope.idType,
     sourceId: sourceId ?? "local",
-    exposureAt: now,
+    exposureAt: reservedAt,
     serverReceivedAt: now,
     dedupKey: await exposureDedupKey(
       payload,
@@ -78,6 +83,12 @@ export async function exposureEvent(
   }
 
   return { ok: true, value: parsed.data };
+}
+
+function validExposureTimestamp(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value ? value : null;
 }
 
 export function toTinybirdRow(event: ExposureEvent, payload: Payload): Record<string, unknown> {

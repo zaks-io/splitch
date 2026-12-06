@@ -3,7 +3,7 @@ views "5 Flows / Data plane" {
     title "Single Flag evaluation and commit"
     order 1
     description """
-      The single-Flag SDK route accepts a Client Key. An ambiguous Assignment miss checks the writer before Evaluation seals usage and any fresh Exposure. The first-touch write follows durable ingest acceptance.
+      The single-Flag SDK route accepts a Client Key. A remote first touch reserves the winner and its Exposure at the Entity writer. The writer confirms ingest before it writes the Assignment through to KV.
     """
     link ../../../../../docs/spec/sdk/public-evaluate-endpoint.md "SDK evaluate"
     link ../../../../../docs/spec/evaluation/holdover-and-replay-policy.md "Holdover and replay"
@@ -22,15 +22,20 @@ views "5 Flows / Data plane" {
     opt "KV miss on a later or unknown Run" {
       splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "Read the durable winner before resolving the Variant"
     }
-    splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "Write Evaluation usage and any Exposure"
-    splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door "POST /api/internal/evaluation-commits" {
-      navigateTo flow-evaluation-commit-delivery
+    opt "Exposure candidate, including on the first Run" {
+      splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory "POST /reserve-assignment"
+      splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "Reserve the winner and delivery"
+      opt "Winner needs delivery or KV projection" {
+        splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "POST /deliver"
+        splitch.evaluation-api.assignment-store-writer -> splitch.event-ingest-api.evaluation-door "POST /api/internal/reserved-evaluation-commits" {
+          navigateTo flow-evaluation-commit-delivery
+        }
+        splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Write the confirmed winner to KV"
+      }
     }
-    splitch.evaluation-api.commit-sink <- splitch.event-ingest-api.evaluation-door "Durable commit accepted"
-    opt "Fresh Exposure" {
-      splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory "Check the App identity and submit first-touch holdover"
-      splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "POST /put"
-      splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Put Assignment"
+    opt "Usage due without an Exposure" {
+      splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "Seal usage only"
+      splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door "POST /api/internal/evaluation-commits"
     }
     customer.server.server-sdk <- splitch.evaluation-api.public-door.routes-data-plane "Resolution Details"
   }
@@ -102,7 +107,7 @@ views "5 Flows / Data plane" {
     title "Exposure Ticket redemption"
     order 4
     description """
-      On the first local read, the browser can redeem an Exposure Ticket in a batch. A durable claim prevents concurrent redemptions from sending the same Exposure twice, and the holdover write can resume after ingest succeeds.
+      On the first local read, the browser can redeem an Exposure Ticket in a batch. A durable claim prevents concurrent redemptions from sending the same Exposure twice, and the Entity writer reserves one winning Exposure across Run boundaries.
     """
     link ../../../../../docs/spec/sdk/exposures-endpoint.md "Exposure Tickets"
     link ../../../../../docs/spec/pipeline/holdover-write-contract.md "Holdover writes"
@@ -113,22 +118,23 @@ views "5 Flows / Data plane" {
     splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "POST /claim"
     alt {
       when "Claim acquired" {
-        opt "Later or legacy Ticket" {
-          splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.assignment-store-writer "Check for a conflicting winner before ingest"
+        splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.assignment "Submit the signed Exposure candidate"
+        splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory "POST /reserve-assignment"
+        splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "Reserve the winner and delivery"
+        opt "Winner needs delivery or KV projection" {
+          splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "POST /deliver"
+          splitch.evaluation-api.assignment-store-writer -> splitch.event-ingest-api.evaluation-door "POST /api/internal/reserved-exposures"
+          splitch.event-ingest-api.exposure-ingest -> splitch.queues.raw-events "Enqueue the reserved Exposure"
+          splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Write the confirmed winner to KV"
         }
-        splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api.evaluation-door "POST /api/internal/exposures"
-        splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.exposure-ingest "Validate and assemble the Exposure"
-        splitch.event-ingest-api.exposure-ingest -> splitch.kv.config-store "Load Run scope"
-        splitch.event-ingest-api.exposure-ingest -> splitch.event-ingest-api.ingest-admission-gate "Reserve Exposure capacity"
-        splitch.event-ingest-api.exposure-ingest -> splitch.queues.raw-events "Enqueue Exposure"
-        splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "POST /markSealed, then /acknowledge"
+        splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "Confirm the winner's Ticket"
       }
       else "Claim already sealed" {
         splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "POST /acknowledge when needed"
+        splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.holdover-write-outbox "Complete legacy holdover when needed" {
+          navigateTo flow-holdover-retry
+        }
       }
-    }
-    splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.holdover-write-outbox "Ensure holdover" {
-      navigateTo flow-holdover-retry
     }
     customer.browser.browser-sdk <- splitch.evaluation-api.public-door.routes-data-plane "Per-Ticket outcomes"
   }

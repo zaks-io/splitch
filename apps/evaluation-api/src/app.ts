@@ -8,6 +8,7 @@ import {
   makeEntityAssignmentPrivacyDeleteHandler,
   makeEntityAssignmentPrivacyExportHandler,
 } from "./assignment/entity-assignment-privacy-handler";
+import type { FirstExposureCoordinator } from "./assignment/first-exposure";
 import type { HoldoverWriteCoordinator } from "./assignment/holdover-write-outbox";
 import { DirectHoldoverWriteCoordinator } from "./assignment/holdover-write-outbox";
 import {
@@ -55,6 +56,7 @@ export type EvaluationDoor = "public" | "binding";
 
 export interface AppDeps extends EvaluatePathDeps {
   assignmentStore: AssignmentStore;
+  firstExposure?: FirstExposureCoordinator;
   door: EvaluationDoor;
   authResolver: AuthResolver;
   dataPlaneAuthResolver: AuthResolver;
@@ -148,7 +150,7 @@ export function createApp(deps: AppDeps): Hono {
     app,
     evaluationRoute("sdk_exposures"),
     makeExposuresHandler({
-      getAssignmentWinner: deps.assignmentStore.getWinnerByHash?.bind(deps.assignmentStore),
+      firstExposure: deps.firstExposure,
       holdoverWrite:
         deps.holdoverWrite ?? new DirectHoldoverWriteCoordinator(deps.assignmentStore, deps.logger),
       exposureIngestSink: deps.exposureIngestSink,

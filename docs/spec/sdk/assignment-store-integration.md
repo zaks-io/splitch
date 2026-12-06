@@ -18,9 +18,9 @@ interface AssignmentStore:
               identityVersion?, sourceCreatedAtMs? }) -> Promise<{ status, assignment }>
 ```
 
-The evaluate policy calls `getAll`, then `getWinner` for an ambiguous miss. The Evaluation Worker calls
-`put` after Event Ingest durably accepts the Exposure; the per-Entity Durable Object resolves concurrent
-apparent first-touch writes (ADR-0064). The SDK never accesses the store, and Event Ingest never owns this call.
+The Worker reads KV and may read the writer on a later or unknown Run. Every exposing remote
+request reserves at the writer before Event Ingest. The writer keeps the first-touch payload
+until it confirms delivery and projects the Assignment. The SDK uses the same HTTP routes.
 
 `getAll` is a **per-Entity batch read**: its logical key is `(appId, idType, targetingKey)` — note it
 does **not** take `experimentId`. One round-trip returns every Experiment's holdover for this
@@ -32,34 +32,13 @@ writes share a serializer so their read-merge-writes cannot overwrite the same K
 Assignment Store derives `targetingKeyHash` before touching KV or Durable Objects. Ticket
 redemption calls `putHashed` because a ticket contains only the pseudonym, never the raw key.
 
-## Evaluate-path ordering (no superposition)
+## Evaluate-path ordering
 
-The Worker executes in this order for every `evaluate` call:
-
-```
-1. Validate credential (Client Key or API Key via KV)
-2. Load Provider Flag Configuration for `flagKey` (version-aware cache; committed changes
-   propagate within five seconds)
-3. Determine if flagKey is controlled by a live Experiment; get experimentId and liveRunId
-4. Validate request idType against the Experiment's pinned idType
-5. held = AssignmentStore.getAll({appId, idType: validatedIdType, targetingKey})
-   [KV read, edge-local, all experiments]
-
-6. winner = held[experimentId]
-   If absent and the Run number is later than one or unknown, read the writer for the winner.
-   if winner exists:
-     variant = winner.variant     // replay the prior Variant and skip the Exposure
-   else:
-     variant = assign(liveRun, targetingKey)        // pure hash (ADR-0001)
-     // Atomically seal Evaluation claim + retry-stable Exposure in Event Ingest outbox
-     // Seal failure returns fail-loud and performs no Assignment Store write
-7. For a fresh Exposure, await AssignmentStore.put → durable first-touch winner → KV write-through
-   Return VariantValue only after the write and identity revalidation succeed
-```
-
-Each step has exactly one outcome — no superposition. The holdover branch returns the prior
-Variant without re-computing `assign()`, preserving sticky experience across Run boundaries
-even if the new Run's salt differs.
+The Worker validates the credential and identity generation, loads Flag and Run configuration,
+and checks KV for an Assignment. A writer lookup can recover a previous winner when KV misses.
+If resolution may expose, the writer reserves the candidate and its delivery before Event Ingest.
+Only the reserved Exposure is sent. A competing request serves the winning Variant. The writer
+finishes delivery on a retry or alarm and publishes the confirmed Assignment to KV.
 
 ## idType cardinality: why it is a required request field
 
@@ -98,38 +77,15 @@ A KV miss leaves the Experiment out of the map. Later Runs check the writer befo
 evaluator still warns and falls through for an untyped error from another adapter; production
 `KvAssignmentStore` wraps infrastructure and parse failures in the typed error.
 
-## Transient boundary window (ADR-0009, ADR-0064)
+## Run boundaries and retries
 
-The winner lookup protects an Assignment already stored by the writer during KV propagation.
-Bulk SDK and OFREP prefetch use the same lookup and omit the Exposure Ticket when they replay
-a winner. Redemption suppresses a later or legacy Ticket that disagrees with the existing
-winner. See [the Run-boundary policy](../evaluation/holdover-and-replay-policy.md#run-boundary-kv-window).
+The first-touch authority protects a concurrent Run transition even when neither POP has a
+KV entry yet. Bulk SDK and OFREP prefetch never reserve. A Ticket redeemed after another
+request wins the slot can return `suppressed`. No SDK contract fields change.
 
-## Write path: not SDK's concern
-
-The `put` call that creates holdover entries flows:
-
-```
-evaluate() → atomically seal Evaluation claim + Exposure outbox
-           → await AssignmentStore.put → durable winner + KV write-through → return success
-           → Queue/Tinybird delivery proceeds asynchronously
-```
-
-The SDK client is not involved in this write path. The Evaluation Worker reads holdovers via
-`getAll` and establishes them through Exposure
-orchestration. An Assignment Store failure after the Exposure seal returns `503 SERVICE_UNAVAILABLE`;
-the accepted Exposure remains durable. Later-Run lookups can still replay a winner that the writer committed before a KV write-through
-failed. Event Ingest still owns any Exposure it already accepted.
-
-## Seam boundary
-
-- **Port:** `AssignmentStore.getAll({ appId, idType, targetingKey }) -> Promise<Map<experimentId, {runId, variant}>>`
-- **Left side:** the evaluate Worker (consumer)
-- **Right side:** Workers KV (read replica of first-touch records)
-- **Failure contract:** KV read/parse failure → fail-loud error and no Exposure; missing entry →
-  normal new-Entity path
-- **Deletion test:** passes — KV is the real read adapter; an in-memory map (test fake) is
-  the test-time substitute; both implement the same `getAll` interface
+The writer can recover an interrupted handoff independently of the SDK retry. The SDK can
+also retry with the same Evaluation idempotency key or Exposure identity. See
+[ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md).
 
 ## Sources
 

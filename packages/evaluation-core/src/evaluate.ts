@@ -236,7 +236,6 @@ function exposure(
     flagKey: input.flagKey,
     idType: input.evaluationContext.idType,
     liveRunId: run.runId,
-    ...(run.runNumber === undefined ? {} : { runNumber: run.runNumber }),
     targetingKey: input.evaluationContext.targetingKey,
     variant,
   };

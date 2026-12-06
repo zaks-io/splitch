@@ -71,6 +71,7 @@ export async function appIdentityAdmissionValidationError(
 export function admittedAssignmentStore(
   store: AssignmentStoreReader,
   admission: AppIdentityAdmission,
+  retainedEpochsOnly?: boolean,
 ): AssignmentStoreReader {
   const readWinner = store.getWinner?.bind(store);
   return {
@@ -83,7 +84,11 @@ export function admittedAssignmentStore(
         ? undefined
         : (input) =>
             guardedAssignmentCall(admission, input, () =>
-              readWinner({ ...input, identityVersion: admission.identityVersion }),
+              readWinner({
+                ...input,
+                identityVersion: admission.identityVersion,
+                retainedEpochsOnly,
+              }),
             ),
     put: (input) =>
       guardedAssignmentCall(admission, input, () =>

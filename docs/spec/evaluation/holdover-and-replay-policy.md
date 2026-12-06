@@ -52,16 +52,16 @@ This is a load-bearing implementation invariant. The pipeline must enforce it:
 - If the pipeline ever fires an Exposure for a holdover with the new `runId`, that Entity
   would appear in two Runs' denominators — a silent analysis corruption. Fail-loud if detected.
 
-## Run-boundary KV window
+## Run-boundary resolution
 
 For up to about 60 seconds after a writer commit, a cross-POP read can miss the holdover in KV.
-The Evaluation Worker checks the authoritative writer on misses for later Runs or unknown Run
-numbers, then replays any winner it finds before Exposure assembly or ticket minting. A known
-first Run has no earlier Assignment, so its miss goes directly to resolution.
+For remote single-Flag Evaluation and Ticket redemption, every Exposure candidate, including one
+from the first Run, contends for the same per-Entity Experiment slot. Only the reserved payload
+reaches ingest. An inline Evaluation replays the winning Variant after the writer confirms
+delivery. A competing Ticket returns `suppressed`.
 
-This check covers a prior Assignment that was already durable when the Worker read the writer.
-An older first touch still in flight can finish between the lookup and Event Ingest accepting
-the new Exposure. See
+Bulk prefetch can check the winner before minting on a later or unknown Run. It makes no
+reservation, so a Ticket minted before first touch can later lose. See
 [ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md).
 
 ## Sources

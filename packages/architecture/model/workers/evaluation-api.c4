@@ -237,8 +237,8 @@ model {
   splitch.evaluation-api.event-delegation -> splitch.evaluation-api.credential-auth "authorizes the key"
   splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.assignment "records holdover"
   splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-outbox "retries holdover writes"
-  splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "checks the winner on an ambiguous KV miss"
-  splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.assignment-store-writer "checks the winner for a later or legacy Ticket"
+  splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "reads and delivers the reserved winner"
+  splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.assignment "submits the signed Exposure candidate"
   splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory "submits first-touch writes after the App identity check"
   splitch.evaluation-api.entity-privacy -> splitch.evaluation-api.assignment-store-writer "deletes an Entity's assignments"
   splitch.evaluation-api.entity-privacy -> splitch.evaluation-api.holdover-write-outbox "drops pending writes"
@@ -276,6 +276,11 @@ model {
   splitch.evaluation-api.provider -[rpc]-> splitch.control-plane-api.config-store-writer "configuration snapshots, update notices, App identity" {
     metadata {
       binding "CONFIG_STORE_WRITER"
+    }
+  }
+  splitch.evaluation-api.assignment-store-writer -[rpc]-> splitch.event-ingest-api.evaluation-door "delivers the winning first Exposure" {
+    metadata {
+      binding "EVENT_INGEST"
     }
   }
   splitch.evaluation-api.commit-sink -[rpc]-> splitch.event-ingest-api.evaluation-door "evaluation commits and usage" {

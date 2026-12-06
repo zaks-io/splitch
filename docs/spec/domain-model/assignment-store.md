@@ -74,15 +74,15 @@ The DO's `get → decide → put-if-absent` must execute within `blockConcurrenc
 
 ## Failure contract
 
-| Failure                                       | Behavior                                                                                                                                                                          |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Holdover write fails after the Exposure seals | Remote `evaluate` awaits `put` and returns `503`; the durably accepted Exposure is not undone. Exposure Ticket redemption also retries through the durable holdover-write outbox. |
-| KV write-through fails after DO commit        | DO is truth. The awaited write fails the request; a later `put` returns the stored winner and reasserts it in KV.                                                                 |
-| KV misses on a later or unknown Run           | The Worker reads the durable winner before serving a Variant or sealing an Exposure. An unavailable winner read fails the Evaluation.                                             |
-| KV read error or malformed record             | `AssignmentStoreError`; evaluation fails loudly and produces no Exposure decision. Conflicting retained-epoch records fail the same way.                                          |
+| Failure                                            | Behavior                                                                                                  |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Reservation fails                                  | The caller returns an error or suppresses a deleted source. No candidate Exposure is sent.                |
+| Writer delivery or acknowledgment fails            | The writer retains the winning payload and the alarm or a client retry reuses its identity and fire time. |
+| KV projection fails after ingest confirmation      | The writer retains the winner and retries projection from the confirmed state.                            |
+| KV read fails or retained identity epochs disagree | Evaluation fails before sending an Exposure.                                                              |
 
-The lookup and the Event Ingest seal are separate operations. See the
-[Run-boundary KV window](../evaluation/holdover-and-replay-policy.md#run-boundary-kv-window).
+The writer owns first-touch serialization, and Event Ingest owns delivery after seal. See the
+[holdover write contract](../pipeline/holdover-write-contract.md).
 
 ## Policy boundary
 
@@ -94,8 +94,9 @@ The Assignment Store has **zero policy**. It does not:
 - Choose which Run is live
 
 All policy decisions live in evaluate orchestration. The store is dumb get/put. Exposure-pipeline
-orchestration hosted by the Evaluation Worker dispatches the decided write only after Event Ingest
-durably accepts the Exposure. (ADR-0008)
+orchestration in the Evaluation Worker supplies the Exposure candidate. The writer reserves its
+Experiment slot before Event Ingest accepts the winner. Legacy `put` continues to accept completed
+first-touch writes.
 
 ## Retention
 

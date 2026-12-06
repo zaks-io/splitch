@@ -58,21 +58,43 @@ ADR-0009's input-gate rule still applies: no non-storage I/O between the writer'
 - **The App inventory object, not the per-Entity writer, is the current write ceiling.** It serializes
   all of one App's first-touch writes. SPL-799 replaces that with ADR-0056's readers-writer section
   and coalesces KV publication per Entity.
-- **A KV miss can hide an existing winner (SPL-812).** Before resolving a miss on a later Run, the
-  Evaluation Worker reads the per-Entity writer for each retained identity epoch. It replays an existing
-  winner and seals usage without an Exposure. Bulk SDK and OFREP prefetch likewise return the winner
-  without an Exposure Ticket. Redemption checks a later or legacy Ticket against the writer for its
-  signed identity before ingest. A Ticket that disagrees with the winner is suppressed.
-- **Cost.** KV hits and first touches on a known first Run skip the winner lookup. The internal
-  Config Store snapshot includes the Run number from the D1 row it already loads. Unknown Run numbers,
-  including KV-only Run blobs and older Config Store responses, take the conservative path. A miss
-  on that path adds one parallel set of writer round-trips, one per retained epoch. Ticket redemption
-  adds one writer round-trip for a later or legacy Ticket.
-- **The check observes durable winners.** If an older Run's first touch is still in flight and has not
-  reached writer storage when the read runs, the two requests can both proceed to ingest. The
-  winner check and Event Ingest seal are separate operations. A fresh request still seals before
-  writing its Assignment so an ingest failure leaves it eligible to retry with the same key.
-- **A failed write fails loud.** Inline evaluate writes after the Exposure is accepted and returns
-  `503 SERVICE_UNAVAILABLE` when the write or its KV write-through fails. A retry can reuse the
-  idempotency key. If the writer already has the winner, the later-Run lookup can replay it because
-  Event Ingest already owns the Exposure. Ticket redemption retries from a durable holdover outbox.
+- **Remote first touch reserves the Assignment and its delivery together.** SDK and OFREP single
+  Evaluation and Exposure Ticket redemption reserve through the existing App inventory and
+  per-Entity writer. The writer serializes the claim per Experiment and stores the winning
+  Exposure payload with the Assignment. Every later contender drains that same payload. An
+  inline Evaluation serves the winning Variant. A competing Ticket is suppressed because the
+  browser may have already returned its precomputed Variant.
+- **A claim survives interrupted delivery.** The writer arms its alarm before persisting a
+  reservation. Delivery stays pending until Event Ingest confirms the reserved Exposure. The
+  writer checkpoints that confirmation and publishes the Assignment to KV. Inline retries or the
+  alarm can finish a pending seal or a failed KV projection. The exact Exposure identity and
+  fire time survive acknowledgment loss. Event Ingest retains its existing combined usage/Exposure
+  idempotency. An ambiguous ticket queue handoff can retransmit the same dedup key.
+- **First Run also reserves.** Run 2 can start while Run 1 waits for its ingest response. Both
+  must use the same claim. The first-Run regression measured two direct Assignment calls
+  (`/reserve-assignment`, `/deliver`) compared with one before (`/put-assignment`). The
+  inventory forwards one writer call in both cases. Success waits for one additional writer
+  round-trip, durable alarm registration, delivery checkpoints, and one App suppression KV check. The delivery
+  call now includes the existing ingest handoff. This is a call-count measurement in Miniflare.
+  KV hits avoid the reservation and delivery calls.
+- **Bulk prefetch stays read-only.** On a later or unknown Run, a KV miss can read a reserved
+  winner and omit the Ticket. The Run number comes from the internal Config Store snapshot.
+  A known first Run skips that read. A Ticket minted before a winner exists can later lose the
+  claim during redemption.
+
+- **Existing records and older callers.** A legacy writer row is a committed winner. Old
+  internal `/put` callers retain put-if-absent behavior and retry if a reservation is pending.
+  Already-sealed redemption claims resume through the previous holdover outbox. Convex and
+  Cloudflare local stores still make their own first-touch decision before forwarding their
+  Exposure. Their caller contract is independent of remote reservation.
+
+## Rollout
+
+Deploy Event Ingest's reserved routes before switching Evaluation traffic to the new Worker.
+The reserved routes attest the event identity and original fire time. An older Event Ingest
+returns a routing error on those paths and the writer retains the pending payload for retry.
+The remote guarantee applies once requests and old write-behind work using the previous
+Exposure-before-Assignment ordering have drained. Older SDKs can keep sending the existing SDK
+requests and Tickets. Old Evaluation Worker code does not understand pending writer records.
+Once reservations exist, roll back with a build that retains the reservation reader and
+delivery protocol. Keep the reserved ingest routes available while any reservations are pending.

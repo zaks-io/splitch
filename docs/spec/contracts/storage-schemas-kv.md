@@ -274,7 +274,8 @@ Written at first-touch Exposure (NOT at assignment time). `runId` is stamped fro
 fire-time, so holdovers keep their original Run attribution across Run boundaries.
 
 The Durable Object id is derived from the per-Entity writer key. Its `putIfAbsent` is atomic per
-Experiment. On an ambiguous KV miss, Evaluation checks the writer before sealing any Exposure.
+Experiment. An exposing remote request reserves the slot and its retry payload before ingest.
+Only the confirmed winner is published to KV.
 See [assignment-store-substrate.md](../platform/assignment-store-substrate.md#consistency-window).
 
 ## Sources

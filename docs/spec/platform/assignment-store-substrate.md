@@ -55,8 +55,9 @@ physical key. The raw Targeting Key never appears in KV key names or DO names.
 - One DO per Entity serializes every Experiment entry merged into that Entity's KV value
 - Atomic `get → check absent → put`: the DO's input gate ensures no intervening non-storage I/O
   between get and put (use `blockConcurrencyWhile` or keep the storage access synchronous)
-- **First writer wins:** if the Experiment winner already exists, `put` preserves it and
-  reasserts its KV projection before returning `existing`
+- **First writer wins:** remote first touch reserves the Entity's Experiment slot and stores the
+  retry payload atomically. Legacy `put` preserves the existing winner and retries while it
+  still owns an unaccepted Exposure.
 - **Write-through to KV on commit:** after storing, the DO merges its `{ runId, variant }`
   entry into the Entity-keyed KV value (a single envelope-level `schemaVersion`) under its
   `experimentId`, so subsequent
@@ -75,29 +76,21 @@ This is distinct from the KV consistency window: the DO is the serialization poi
 read-replica. The DO's durability guarantee means "exactly one true first-touch winner." KV's
 consistency window means "up to ~60s before all POPs see the winner's Variant."
 
-## DO write failure contract
-
-- **DO winner persists, KV write-through fails:** `put` rejects. The winner remains durable and a
-  retry reasserts that same winner into KV before returning success. Write-through is awaited,
-  including when the winner already exists; it is not fire-and-forget.
-- **DO `put` fails:** the Exposure may already be durably accepted by Event Ingest. Remote
-  `evaluate` returns `503 SERVICE_UNAVAILABLE` instead of claiming a successful Assignment commit.
-  Exposure Ticket and trusted-adapter paths use the durable holdover-write outbox, with bounded
-  alarm retries and an observable poisoned state. See
-  [holdover-write-contract.md](../pipeline/holdover-write-contract.md).
-
 ## Consistency window
 
-KV can lag a writer commit by up to about 60 seconds across POPs. On a KV miss on a later
-Run or a Run with an unknown number, Evaluation reads the winner in the per-Entity writer for each
-retained identity epoch. A winner yields its Variant with no new Exposure. KV hits and misses on
-a known first Run skip the extra round-trip. A winner read failure returns an error before any
-Exposure can be sealed.
+A first touch on SDK or OFREP single Evaluation, or Exposure Ticket redemption, reserves
+the Assignment and its delivery before ingest. The writer replays the reserved payload
+on request retry or alarm. A reservation does not publish to KV until ingest confirms the
+Exposure. A failed KV write remains recoverable without ingesting again, because the writer
+checkpoints the confirmed seal first. The App inventory admits and indexes the writer before
+the reservation. Entity deletion and App reset purge pending records with the Assignment.
 
-The lookup reads the winner when it is already durable. Two first touches that overlap before
-either reaches writer storage can both pass the read. The write still happens after ingest,
-so a failed Exposure seal cannot create a holdover. See
-[ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md).
+KV can lag a writer commit. On a miss in a later or unknown Run, remote read-only resolution
+checks the writer. An existing winner yields its Variant and no Ticket. A confirmed KV hit
+skips the writer. Any live Run can reserve first touch because a subsequent Run can start
+while the preceding request is in flight. See
+[ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md) for
+timing and rollout.
 
 ## DO scale (unlimited)
 

@@ -60,6 +60,7 @@ interface SdkRouteHarnessOptions {
   readonly evaluationUsageSink?: RecordingEvaluationUsageSink;
   readonly exposureIngestSink?: ExposureIngestSink;
   readonly exposureRedemptionClaims?: ExposureRedemptionClaimStore;
+  readonly firstExposure?: Parameters<typeof createApp>[0]["firstExposure"];
   readonly holdoverWrite?: NonNullable<Parameters<typeof createApp>[0]["holdoverWrite"]>;
   readonly flagOverrides?: Partial<FlagConfigKV>;
   readonly holdovers?: Map<string, { runId: string; variant: string }>;
@@ -67,6 +68,7 @@ interface SdkRouteHarnessOptions {
   readonly legacyClientKey?: boolean;
   /** Override Exposure Ticket issued_at for ETag-stability tests. */
   readonly ticketNow?: () => Date;
+  readonly exposureNow?: () => Date;
   readonly previousTicketKey?: string;
   readonly delegationBindings?: Parameters<typeof createApp>[0]["delegationBindings"];
   readonly rateLimiter?: RateLimiter;
@@ -225,6 +227,7 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
     delegationBindings: options.delegationBindings,
     provider: new KvProvider(configKv, options.providerOptions),
     assignmentStore,
+    firstExposure: options.firstExposure,
     holdoverWrite: options.holdoverWrite,
     holdoverWriteOutboxCleanup:
       options.door === "binding" ? stubHoldoverWriteOutboxCleanup() : undefined,
@@ -233,7 +236,7 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
       saltStore,
       sourceId: routeExposureSourceId(options),
       newEventId: () => "evt-route-1",
-      now: () => new Date("2026-07-03T00:00:00.000Z"),
+      now: routeExposureTime(options),
     },
     exposureTicket: {
       saltStore,
@@ -263,6 +266,10 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
 
 function routeAssignmentStore(options: SdkRouteHarnessOptions): RecordingAssignmentStore {
   return options.assignmentStore ?? new RecordingAssignmentStore({ holdovers: options.holdovers });
+}
+
+function routeExposureTime(options: SdkRouteHarnessOptions): () => Date {
+  return options.exposureNow ?? (() => new Date("2026-07-03T00:00:00.000Z"));
 }
 
 function routeSaltStore(options: SdkRouteHarnessOptions): SaltStore {

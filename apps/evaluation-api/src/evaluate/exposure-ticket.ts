@@ -26,7 +26,6 @@ export interface ExposureTicketPayload {
   readonly environment_id: string;
   readonly experiment_id: string;
   readonly run_id: string;
-  readonly first_run?: true;
   readonly flag_key: string;
   readonly variant: string;
   readonly id_type: string;
@@ -84,7 +83,6 @@ export async function mintExposureTicketWithIdentity(
     environment_id: exposure.environmentId,
     experiment_id: exposure.experimentId,
     run_id: exposure.liveRunId,
-    ...(exposure.runNumber === 1 ? { first_run: true } : {}),
     flag_key: exposure.flagKey,
     variant: exposure.variant,
     id_type: exposure.idType,
@@ -230,7 +228,6 @@ function decodePayload(encoded: string): ExposureTicketPayload | null {
       environment_id: record.environment_id as string,
       experiment_id: record.experiment_id as string,
       run_id: record.run_id as string,
-      ...(record.first_run === true ? { first_run: true } : {}),
       flag_key: record.flag_key as string,
       variant: record.variant as string,
       id_type: record.id_type as string,

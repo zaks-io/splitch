@@ -144,11 +144,11 @@ describe("Evaluation Worker service bindings", () => {
 function routedInternalPaths(): Set<string> {
   const source = stripComments(
     readFileSync(
-      fileURLToPath(new URL("../../event-ingest-api/src/index.ts", import.meta.url)),
+      fileURLToPath(new URL("../../event-ingest-api/src/internal-routes.ts", import.meta.url)),
       "utf8",
     ),
   );
-  const start = source.indexOf("const internalRoutes");
+  const start = source.indexOf("export const internalRoutes");
   const end = source.indexOf("\n};", start);
   if (start === -1 || end === -1) throw new Error("event-ingest-api has no internalRoutes table");
   const paths = new Set<string>();
@@ -168,7 +168,7 @@ function internalSinkPaths(): readonly string[] {
     .map((file) => readFileSync(`${sinkDir}${file}`, "utf8"));
   const paths = new Set(
     sources
-      .flatMap((source) => [...source.matchAll(/new URL\("(\/api\/internal\/[^"]+)"/g)])
+      .flatMap((source) => [...stripComments(source).matchAll(/"(\/api\/internal\/[a-z-]+)"/g)])
       .flatMap(([, path]) => (path ? [path] : [])),
   );
   expect(paths.size).toBeGreaterThan(1);

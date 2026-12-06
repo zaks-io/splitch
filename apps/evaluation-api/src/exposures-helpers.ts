@@ -1,7 +1,9 @@
 import type { ErrorCode, ExposureBatchResult } from "@splitch/contracts";
 import { RETRYABLE_EXPOSURE_REJECTION_CODE } from "@splitch/contracts";
-import type { AppIdentityAdmission } from "./app-identity-traffic";
-import type { AssignmentStore } from "./assignment/assignment-store";
+import {
+  type AppIdentityAdmission,
+  appIdentityAdmissionValidationError,
+} from "./app-identity-traffic";
 import type { HoldoverWriteCoordinator } from "./assignment/holdover-write-outbox";
 import { errorCauseChain } from "./error-cause-chain";
 import {
@@ -10,10 +12,7 @@ import {
   verifyExposureTicket,
 } from "./evaluate/exposure-ticket";
 import { rejectClaimStoreFault } from "./exposure-claim-fault";
-import type {
-  ExposureRedemptionClaimInput,
-  ExposureRedemptionClaimStore,
-} from "./exposure-redemption-claim-core";
+import type { ExposureRedemptionClaimInput } from "./exposure-redemption-claim-core";
 import type { CredentialScope } from "./exposures-request";
 
 export type RedemptionClaimContext = ExposureRedemptionClaimInput & { readonly requestId: string };
@@ -103,39 +102,6 @@ export async function releaseClaimQuietly(
   }
 }
 
-export async function revalidateTicketAssignment(
-  ticket: ExposureTicketPayload,
-  exposureId: string,
-  claimInput: RedemptionClaimContext,
-  deps: {
-    readonly getAssignmentWinner?: AssignmentStore["getWinnerByHash"];
-    readonly exposureRedemptionClaims: ExposureRedemptionClaimStore;
-    readonly logger?: { error(message: string, detail: unknown): void };
-  },
-): Promise<ExposureBatchResult | null> {
-  if (ticket.first_run === true || deps.getAssignmentWinner === undefined) return null;
-  try {
-    const winner = await deps.getAssignmentWinner({
-      appId: claimInput.appId,
-      experimentId: ticket.experiment_id,
-      idType: ticket.id_type,
-      targetingKeyHash: ticket.targeting_key_hash,
-    });
-    if (winner === null || (winner.runId === ticket.run_id && winner.variant === ticket.variant)) {
-      return null;
-    }
-    await releaseClaimQuietly(claimInput, deps);
-    return { exposureId, status: "suppressed", code: null };
-  } catch (cause) {
-    await releaseClaimQuietly(claimInput, deps);
-    deps.logger?.error("exposure_ticket_assignment_read_failed", {
-      exposureId,
-      causeChain: errorCauseChain(cause),
-    });
-    return rejected(exposureId, RETRYABLE_EXPOSURE_REJECTION_CODE);
-  }
-}
-
 /**
  * Completes the Assignment Store holdover or durably owns retry before the
  * caller may report `accepted` (SPL-346). Returns a transient rejection when
@@ -207,4 +173,13 @@ export async function ensureHoldoverWrite(
     });
     return rejected(exposureId, RETRYABLE_EXPOSURE_REJECTION_CODE);
   }
+}
+
+export async function staleExposure(
+  exposureId: string,
+  admission: AppIdentityAdmission,
+): Promise<ExposureBatchResult | null> {
+  return (await appIdentityAdmissionValidationError(admission)) === null
+    ? null
+    : rejected(exposureId, RETRYABLE_EXPOSURE_REJECTION_CODE);
 }

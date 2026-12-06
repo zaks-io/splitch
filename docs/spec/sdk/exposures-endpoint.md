@@ -2,9 +2,9 @@
 
 The write half of the ADR-0048 decoupling. A payload-backed client reports that an Entity actually
 encountered its assigned Variant by **redeeming the Exposure Ticket** that
-[`evaluate-all`](./evaluate-all-endpoint.md) issued for that Flag. The Worker verifies the ticket,
-seals the canonical Exposure — identical payload to the one `evaluate` seals inline
-([exposure-accessor.md](./exposure-accessor.md)) — and then triggers the Assignment Store `put`.
+[`evaluate-all`](./evaluate-all-endpoint.md) issued for that Flag. The Worker verifies the ticket and
+tries to reserve its canonical Exposure at the Assignment writer. The writer delivers the winning
+payload using the same Exposure fields as inline `evaluate` ([exposure-accessor.md](./exposure-accessor.md)).
 Every Exposure-relevant field is derived from the **verified ticket**, never from client assertion:
 a client cannot claim a Variant it was not assigned.
 
@@ -102,23 +102,17 @@ For each accepted item, in order:
 ```
 1. Verify MAC (current or previous ticketKey) and TTL      -> EXPOSURE_TICKET_INVALID / _EXPIRED
 2. Verify ticket tenant == credential tenant               -> EXPOSURE_TICKET_INVALID
-3. For a new claim on a later or legacy Ticket, read the writer for the signed Entity hash.
-   A different Run or Variant suppresses the item. A read failure asks the SDK to retry.
-   A signed first-Run marker lets the Worker skip the extra read.
-4. Seal the canonical Exposure payload in the Event Ingest raw_events outbox
-   (field-for-field the table in exposure-accessor.md; exposure_at = server_received_at = now;
-    event_id = exposureId; dedup_key derived from the canonical row identity)
-5. Await Assignment Store holdover-write ownership on the Evaluation Worker:
-   seal durable outbox ownership for the ticket, then attempt putIfAbsent → KV
-   write-through inline. Ownership or KV-complete success may ack; transport /
-   ownership failure rejects so the SDK retains the queue item. Exhausted
-   retries fail loud (`INTERNAL_SERVER_ERROR`). Deletion cutoff returns
-   per-item `suppressed` (not `accepted`).
+3. For a new claim, reserve the Entity and Experiment slot with the signed Run and Variant.
+   A competing reservation returns `suppressed`. A deletion cutoff also suppresses the item.
+4. Deliver the stored Exposure. The writer can retry the original payload after a crash or
+   ambiguous acknowledgment. It publishes the Assignment to KV after ingest confirms the payload.
+5. Seal and acknowledge the redemption claim. Already-sealed claims from earlier Workers
+   can still resume through the legacy holdover-write outbox.
 ```
 
-Ingest-write failure rejects the item loud and performs no Assignment Store write.
-Confirm/acknowledge claim-store faults still schedule the holdover Assignment Store
-write before returning `rejected` (the Exposure row already committed). Per-item
+An Ingest-write failure returns a retryable rejection. The reservation owns the original payload
+and its alarm. A claim-store fault after ingest can retry confirmation without generating a
+new Exposure identity. Per-item
 rejection codes fall into two classes the SDK must distinguish:
 
 | Class         | Codes                                                                                                                                                      | SDK behavior                                           |
@@ -186,9 +180,8 @@ canonical registry) — do not invent a parallel code.
 
 ## Seam contract
 
-- **Port:** `redeemExposures(credential, items) -> per-item results` — side effect: canonical
-  Exposure seal + awaited Assignment Store holdover-write ownership (inline put attempt,
-  durable outbox retry on failure), per accepted item
+- **Port:** `redeemExposures(credential, items) -> per-item results`. The writer confirms the
+  winning Exposure handoff and the Assignment projection before the item can succeed.
 - **Left side:** the browser client's exposure queue ([browser-client.md](./browser-client.md));
   any SDK holding redeemable tickets
 - **Right side:** Evaluation Worker (owner of the Exposure pipeline seam and Assignment Store

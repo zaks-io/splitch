@@ -17,6 +17,13 @@ import {
   readAssignmentValue,
   retainedAssignmentIdentities,
 } from "./assignment-store";
+import {
+  type FirstExposureCoordinator,
+  type FirstExposureInput,
+  type FirstExposureResult,
+  firstExposureAssignment,
+  parseFirstExposureReservation,
+} from "./first-exposure";
 import type { HoldoverWriteAppInventoryNamespace } from "./holdover-write-app-inventory";
 import { DurableHoldoverWriteAppInventoryClient } from "./holdover-write-app-inventory-client";
 
@@ -29,7 +36,7 @@ interface AssignmentWriterStub {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
 }
 
-export class KvAssignmentStore implements AssignmentStore {
+export class KvAssignmentStore implements AssignmentStore, FirstExposureCoordinator {
   constructor(
     private readonly kv: AssignmentKv,
     private readonly writerNamespace: AssignmentWriterNamespace,
@@ -49,8 +56,14 @@ export class KvAssignmentStore implements AssignmentStore {
 
   async getWinner(input: AssignmentWinnerInput): Promise<AssignmentStoreEntry | null> {
     const identities = await retainedAssignmentIdentities(this.saltStore, input);
+    // A remote first touch checks the active epoch when it reserves the winner.
+    const candidates = input.retainedEpochsOnly
+      ? identities.filter(
+          ({ targetingKeyHash }) => keyVersionOf(targetingKeyHash) !== input.identityVersion,
+        )
+      : identities;
     const winners = await Promise.all(
-      identities.map(async ({ targetingKeyHash }) => {
+      candidates.map(async ({ targetingKeyHash }) => {
         const winner = await this.getWinnerByHash({ ...input, targetingKeyHash });
         return winner === null ? {} : { [input.experimentId]: winner };
       }),
@@ -58,7 +71,9 @@ export class KvAssignmentStore implements AssignmentStore {
     return mergeRetainedAssignmentValues(winners)[input.experimentId] ?? null;
   }
 
-  async getWinnerByHash(input: HashedAssignmentWinnerInput): Promise<AssignmentStoreEntry | null> {
+  private async getWinnerByHash(
+    input: HashedAssignmentWinnerInput,
+  ): Promise<AssignmentStoreEntry | null> {
     try {
       const stub = this.writerStub(input);
       const url = new URL("https://assignment-store.local/winner");
@@ -74,6 +89,37 @@ export class KvAssignmentStore implements AssignmentStore {
         { cause },
       );
     }
+  }
+
+  async commit(input: FirstExposureInput): Promise<FirstExposureResult> {
+    if (this.appInventory === undefined) throw new Error("Assignment inventory is required");
+    const assignment = firstExposureAssignment(input);
+    const inventory = new DurableHoldoverWriteAppInventoryClient(this.appInventory);
+    const reservation = parseFirstExposureReservation(
+      await inventory.reserveAssignment(assignment.appId, input),
+    );
+    if (reservation.status === "suppressed") return reservation;
+    if (reservation.pending) {
+      if (reservation.receipt === null) throw new Error("Pending Exposure receipt is required");
+      const response = await this.writerStub(assignment).fetch(
+        "https://assignment-store.local/deliver",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            experimentId: assignment.experimentId,
+            receipt: reservation.receipt,
+          }),
+        },
+      );
+      if (!response.ok) throw new Error(`First Exposure delivery returned HTTP ${response.status}`);
+      const delivered = AssignmentStoreEntrySchema.nullable().parse(await response.json());
+      if (delivered === null) return { status: "suppressed" };
+    }
+    return {
+      status: reservation.owned ? "committed" : "replayed",
+      assignment: reservation.assignment,
+    };
   }
 
   async put(input: AssignmentPutInput): Promise<AssignmentStorePutResult> {
