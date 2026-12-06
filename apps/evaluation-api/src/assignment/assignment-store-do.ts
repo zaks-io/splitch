@@ -1,7 +1,14 @@
+import { assignmentWriterName } from "@splitch/contracts";
 import { DurableObject } from "cloudflare:workers";
 import type { EvaluationApiEnv } from "../env";
 import { makeHttpExposureIngestSink } from "../exposure-redemption";
 import { requireDestroyedIdentityVersions } from "./app-identity-reset-fence";
+import {
+  type AssignmentSnapshotEnv,
+  assignmentSnapshotPreparing,
+  parseLegacyAssignmentEntity,
+  requireAssignmentSnapshot,
+} from "./assignment-legacy-snapshot";
 import { armAssignmentAlarm } from "./assignment-projection";
 import type { AssignmentKv } from "./assignment-store";
 import { parseHashedAssignmentPut } from "./assignment-store-input";
@@ -16,9 +23,10 @@ import { appHoldoverWriteSuppressKey } from "./holdover-write-outbox-core";
 
 export interface AssignmentStoreEnv
   extends Pick<
-    EvaluationApiEnv,
-    "EVENT_INGEST_URL" | "EVENT_INGEST" | "SPLITCH_EVENT_INGEST_TOKEN"
-  > {
+      EvaluationApiEnv,
+      "EVENT_INGEST_URL" | "EVENT_INGEST" | "SPLITCH_EVENT_INGEST_TOKEN"
+    >,
+    AssignmentSnapshotEnv {
   ASSIGNMENTS_KV: AssignmentKv;
 }
 
@@ -54,9 +62,7 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
       );
     }
     return Response.json(
-      await this.ctx.blockConcurrencyWhile(() =>
-        this.writer().getWinners(experimentIds, identityVersion),
-      ),
+      await this.exclusive(() => this.writer().getWinners(experimentIds, identityVersion)),
     );
   }
 
@@ -99,6 +105,7 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
   }
 
   private async post(path: string, request: Request): Promise<Response> {
+    if (path === "/import-legacy") return this.importLegacy(request);
     if (path === "/reserve") return this.reserve(request);
     if (path === "/deliver") return this.deliver(request);
     if (path === "/put") {
@@ -110,6 +117,17 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
       return Response.json({ error: "not found" }, { status: 404 });
     }
     return this.delete(path, (await request.json()) as Record<string, unknown>);
+  }
+
+  private async importLegacy(request: Request): Promise<Response> {
+    if (!assignmentSnapshotPreparing(this.env)) return new Response(null, { status: 404 });
+    const { assignments, ...identity } = parseLegacyAssignmentEntity(await request.json());
+    if (this.ctx.id.name !== assignmentWriterName(identity)) {
+      return new Response(null, { status: 400 });
+    }
+    return Response.json(
+      await this.exclusive(() => this.writer().importLegacy(identity, assignments)),
+    );
   }
 
   private async reserve(request: Request): Promise<Response> {
@@ -196,8 +214,12 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
   }
 
   private writer(): AssignmentStoreWriter {
-    return new AssignmentStoreWriter(this.ctx.storage, this.env.ASSIGNMENTS_KV, (run) =>
-      this.exclusive(run),
+    return new AssignmentStoreWriter(
+      this.ctx.storage,
+      this.env.ASSIGNMENTS_KV,
+      (run) => this.exclusive(run),
+      undefined,
+      () => requireAssignmentSnapshot(this.env),
     );
   }
 

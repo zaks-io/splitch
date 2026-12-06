@@ -28,6 +28,8 @@ views "5 Flows / Data plane" {
       opt "Winner needs delivery" {
         splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "POST /deliver"
         splitch.evaluation-api.assignment-store-writer -> splitch.event-ingest-api.evaluation-door "POST /api/internal/reserved-exposures"
+      }
+      opt "KV publication pending" {
         splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Alarm writes the confirmed Assignments for this Entity"
       }
     }
@@ -123,6 +125,8 @@ views "5 Flows / Data plane" {
           splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "POST /deliver"
           splitch.evaluation-api.assignment-store-writer -> splitch.event-ingest-api.evaluation-door "POST /api/internal/reserved-exposures"
           splitch.event-ingest-api.exposure-ingest -> splitch.queues.raw-events "Enqueue the reserved Exposure"
+        }
+        opt "KV publication pending" {
           splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Alarm writes the confirmed Assignments for this Entity"
         }
         splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "Confirm the winner's Ticket"

@@ -245,7 +245,7 @@ describe("AssignmentStoreWriter", () => {
     });
   });
 
-  it("preserves a KV-only holdover when publishing a later Run and a sibling Experiment", async () => {
+  it("preserves a KV-only holdover after preparation when publishing a later Run and a sibling Experiment", async () => {
     const targetingKeyHash = "v1:historical";
     const key = assignmentKey(basePut.appId, basePut.idType, targetingKeyHash);
     const historical = { runId: "prior-run", variant: "treatment" };
@@ -255,7 +255,14 @@ describe("AssignmentStoreWriter", () => {
     );
     const writer = makeWriter(new MapStorage(), kv);
 
-    await writer.put({ ...basePut, targetingKeyHash });
+    await writer.importLegacy(
+      { ...basePut, targetingKeyHash },
+      { [basePut.experimentId]: historical },
+    );
+    await expect(writer.put({ ...basePut, targetingKeyHash })).resolves.toEqual({
+      status: "existing",
+      assignment: historical,
+    });
     await writer.put({ ...basePut, targetingKeyHash, experimentId: "sibling" });
 
     expect(JSON.parse(kv.raw(key) as string).data).toEqual({

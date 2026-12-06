@@ -93,6 +93,10 @@ ADR-0009's input-gate rule still applies: no non-storage I/O between the writer'
 
 ## Rollout
 
+[Prepare and verify the legacy Assignment snapshot](../spec/platform/assignment-legacy-snapshot.md)
+before enabling the coalesced writer. Keep imported winners and pending publication checkpoints
+available to any rollback build.
+
 Deploy Event Ingest's reserved Exposure route before switching Evaluation traffic to the new Worker.
 The reserved route attests the event identity and original fire time. An older Event Ingest
 returns a routing error on that path and the writer retains the pending payload for retry.

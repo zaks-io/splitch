@@ -1,7 +1,6 @@
 import {
   type AssignmentKv,
   type AssignmentStoreValue,
-  readAssignmentValue,
   serializeAssignmentValue,
 } from "./assignment-store";
 
@@ -22,11 +21,6 @@ interface ProjectionState {
   readonly version: number;
   readonly published: number;
   readonly notBefore: number;
-}
-
-export interface AssignmentProjectionValue {
-  readonly winners: AssignmentStoreValue;
-  readonly fenced: boolean;
 }
 
 export async function armAssignmentAlarm(storage: AlarmStorage, due: number): Promise<void> {
@@ -71,7 +65,7 @@ export class AssignmentProjection {
    * never be followed by an in-flight write of its old value.
    */
   async flush(
-    read: () => Promise<AssignmentProjectionValue>,
+    read: () => Promise<AssignmentStoreValue>,
     version?: number,
   ): Promise<number | undefined> {
     const state = await this.state();
@@ -89,49 +83,28 @@ export class AssignmentProjection {
     return undefined;
   }
 
-  private async publish(
-    state: ProjectionState,
-    { winners, fenced }: AssignmentProjectionValue,
-  ): Promise<void> {
-    // KV-only winners from the retired writer remain visible until a privacy cutoff.
-    const previous = fenced ? {} : await readAssignmentValue(this.kv, state.key);
-    const next = { ...winners, ...previous };
-    let notBefore = state.notBefore;
-    if (fenced || !sameAssignments(previous, next)) {
-      // Persist the rate limit before I/O. A retry after a lost acknowledgment uses this slot.
-      await armAssignmentAlarm(this.storage, Date.now() + PROJECTION_RETRY_MS);
-      await this.storage.put<ProjectionState>(PROJECTION_KEY, {
-        ...state,
-        notBefore: Date.now() + KV_WRITE_INTERVAL_MS,
-      });
-      if (Object.keys(next).length === 0) {
-        if (!this.kv.delete)
-          throw new Error("assignment-store: Assignment KV delete is unavailable");
-        await this.kv.delete(state.key);
-      } else {
-        await this.kv.put(state.key, serializeAssignmentValue(next));
-      }
-      notBefore = Date.now() + KV_WRITE_INTERVAL_MS;
+  private async publish(state: ProjectionState, winners: AssignmentStoreValue): Promise<void> {
+    // A KV read can miss or return a partial history. The verified snapshot and
+    // current winners share durable storage, so publication needs no KV read.
+    await armAssignmentAlarm(this.storage, Date.now() + PROJECTION_RETRY_MS);
+    await this.storage.put<ProjectionState>(PROJECTION_KEY, {
+      ...state,
+      notBefore: Date.now() + KV_WRITE_INTERVAL_MS,
+    });
+    if (Object.keys(winners).length === 0) {
+      if (!this.kv.delete) throw new Error("assignment-store: Assignment KV delete is unavailable");
+      await this.kv.delete(state.key);
+    } else {
+      await this.kv.put(state.key, serializeAssignmentValue(winners));
     }
     await this.storage.put<ProjectionState>(PROJECTION_KEY, {
       ...state,
       published: state.version,
-      notBefore,
+      notBefore: Date.now() + KV_WRITE_INTERVAL_MS,
     });
   }
 
   private state(): Promise<ProjectionState | undefined> {
     return this.storage.get<ProjectionState>(PROJECTION_KEY);
   }
-}
-
-function sameAssignments(previous: AssignmentStoreValue, next: AssignmentStoreValue): boolean {
-  const entries = Object.entries(next);
-  return (
-    Object.keys(previous).length === entries.length &&
-    entries.every(
-      ([id, value]) =>
-        previous[id]?.runId === value.runId && previous[id]?.variant === value.variant,
-    )
-  );
 }

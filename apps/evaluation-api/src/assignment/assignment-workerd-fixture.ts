@@ -1,7 +1,9 @@
 import { join } from "node:path";
-import { assignmentKey, assignmentWriterName } from "@splitch/contracts";
+import { assignmentKey, assignmentWriterName, type AssignmentStoreValue } from "@splitch/contracts";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
+import { assignmentSnapshotProofKey } from "./assignment-legacy-snapshot";
+import { serializeAssignmentValue } from "./assignment-store";
 import { type FirstExposureInput, parseFirstExposureReservation } from "./first-exposure";
 import type { HoldoverWriteAppInventoryNamespace } from "./holdover-write-app-inventory";
 import { DurableHoldoverWriteAppInventoryClient } from "./holdover-write-app-inventory-client";
@@ -12,6 +14,8 @@ export const cutoff = 1_000;
 
 type Reservation = ReturnType<typeof parseFirstExposureReservation>;
 type Probe = {
+  staleAssignmentReads?: boolean;
+  legacyState?: string;
   beforeReserve?: () => Promise<void>;
   beforePut?: () => Promise<void>;
   onFreezeQueued?: () => void;
@@ -38,7 +42,10 @@ const script = build({
         constructor(ctx, env) {
           const kv = env.ASSIGNMENTS_KV;
           super(ctx, { ...env, ASSIGNMENTS_KV: {
-            get: (key) => kv.get(key),
+            async get(key) {
+              if (env.STALE_ASSIGNMENT_READS && key.startsWith("assignment:")) return null;
+              return kv.get(key);
+            },
             delete: (key) => kv.delete(key),
             async put(key, value) {
               const response = await env.PROBE.fetch("https://probe/put", {
@@ -69,6 +76,7 @@ const script = build({
 });
 
 export async function startAssignmentWorker(probe: Probe = {}, persistAt?: string) {
+  const fixtureState = `ready:${"0".repeat(64)}`;
   const projectionAttempts: number[] = [];
   let delivered = 0;
   const output = (await script).outputFiles[0];
@@ -87,7 +95,11 @@ export async function startAssignmentWorker(probe: Probe = {}, persistAt?: strin
       HOLDOVER_WRITE_APP_INVENTORY: { className: "Inventory" },
       HOLDOVER_WRITE_OUTBOX: { className: "HoldoverWriteOutboxDurableObject" },
     },
-    bindings: { SPLITCH_EVENT_INGEST_TOKEN: ["fixture", "ingest"].join("-") },
+    bindings: {
+      SPLITCH_EVENT_INGEST_TOKEN: ["fixture", "ingest"].join("-"),
+      STALE_ASSIGNMENT_READS: probe.staleAssignmentReads ?? false,
+      ASSIGNMENT_LEGACY_STATE: probe.legacyState ?? fixtureState,
+    },
     serviceBindings: {
       PROBE: async (request: Pick<Request, "url" | "json">) => {
         const path = new URL(request.url).pathname;
@@ -125,6 +137,8 @@ export async function startAssignmentWorker(probe: Probe = {}, persistAt?: strin
   );
   const inventoryStub = inventories.get(inventories.idFromName(appId));
   const kv = await worker.getKVNamespace("ASSIGNMENTS_KV");
+  if (probe.legacyState === undefined)
+    await kv.put(assignmentSnapshotProofKey(fixtureState), fixtureState);
   function writer(hash: string) {
     return writers.get(
       writers.idFromName(assignmentWriterName({ appId, idType, targetingKeyHash: hash })),
@@ -148,8 +162,23 @@ export async function startAssignmentWorker(probe: Probe = {}, persistAt?: strin
     dispose: () => worker.dispose(),
     inventory,
     inventoryStub,
+    proofKv: kv,
+    inventoryNamespace: inventories as unknown as HoldoverWriteAppInventoryNamespace,
     reserve,
     deliver,
+    seedLegacy: (hash: string, value: AssignmentStoreValue) =>
+      kv.put(assignmentKey(appId, idType, hash), serializeAssignmentValue(value)),
+    legacyPut: (hash: string, experimentId: string) =>
+      inventory.putAssignment({
+        appId,
+        idType,
+        targetingKeyHash: hash,
+        identityVersion: hash.split(":")[0] ?? "",
+        experimentId,
+        runId: "run-later",
+        variant: "treatment",
+        sourceCreatedAtMs: cutoff + 1,
+      }),
     firstTouch: async (input: FirstExposureInput) => deliver(input, await reserve(input)),
     projectionAttempts,
     get delivered() {
@@ -159,6 +188,17 @@ export async function startAssignmentWorker(probe: Probe = {}, persistAt?: strin
       kv.get(assignmentKey(appId, idType, hash), "json") as Promise<{
         data: Record<string, unknown>;
       } | null>,
+    async readWinners(hash: string, experimentIds: string[]) {
+      return responseJson(
+        await writer(hash).fetch(
+          "https://writer/winners",
+          jsonPost({
+            identityVersion: hash.split(":")[0],
+            experimentIds,
+          }),
+        ),
+      );
+    },
     exportWinners: (hash: string) =>
       writer(hash).fetch("https://writer/export").then(responseJson) as Promise<{
         assignments: Record<string, unknown>;

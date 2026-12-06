@@ -1,5 +1,7 @@
 import { DeliveryResetLock } from "@splitch/privacy";
 import { DurableObject } from "cloudflare:workers";
+import { importLegacyAssignmentEntity } from "./assignment-legacy-inventory";
+import { type AssignmentSnapshotEnv, assignmentSnapshotReady } from "./assignment-legacy-snapshot";
 import type { AssignmentKv } from "./assignment-store";
 import {
   type HoldoverWriteAppAssignmentEnv,
@@ -32,7 +34,9 @@ import {
 import { handleHoldoverWriteAppInventoryFetch } from "./holdover-write-app-inventory-fetch";
 import type { HoldoverWriteOutboxNamespace } from "./holdover-write-outbox";
 
-export interface HoldoverWriteAppInventoryEnv extends HoldoverWriteAppAssignmentEnv {
+export interface HoldoverWriteAppInventoryEnv
+  extends HoldoverWriteAppAssignmentEnv,
+    AssignmentSnapshotEnv {
   ASSIGNMENTS_KV: AssignmentKv;
   HOLDOVER_WRITE_OUTBOX?: HoldoverWriteOutboxNamespace;
   HOLDOVER_WRITE_APP_INVENTORY?: HoldoverWriteAppInventoryNamespace;
@@ -52,6 +56,10 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
   override async fetch(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
     switch (`${request.method} ${pathname}`) {
+      case "POST /import-legacy":
+        return this.lock.shared(() =>
+          importLegacyAssignmentEntity(request, this.ctx.id.name, this.ctx.storage, this.env),
+        );
       case "POST /put-assignment":
         return this.lock.shared(() => this.assign(request, "put"));
       case "POST /reserve-assignment":
@@ -85,7 +93,10 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
     return handleHoldoverWriteAppInventoryFetch(this.ctx.storage, request);
   }
 
-  private assign(request: Request, mode: "put" | "reserve"): Promise<Response> {
+  private async assign(request: Request, mode: "put" | "reserve"): Promise<Response> {
+    if (!(await assignmentSnapshotReady(this.env))) {
+      return Response.json({ error: "Assignment legacy snapshot is unverified" }, { status: 503 });
+    }
     const appId = this.ctx.id.name;
     if (!appId) throw new Error("App inventory Durable Object must be named");
     return putHoldoverWriteAppAssignment(this.ctx.storage, this.env, appId, request, mode);

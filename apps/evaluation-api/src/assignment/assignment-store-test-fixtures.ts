@@ -1,6 +1,6 @@
 import type { SaltStore } from "@splitch/privacy";
 import type { AssignmentKv, AssignmentPutInput, AssignmentStoreLogger } from "./assignment-store";
-import type { AssignmentWriterStorage } from "./assignment-store-writer";
+import type { AssignmentWriterStorage } from "./assignment-winner-storage";
 import type { AssignmentWriterNamespace } from "./kv-assignment-store";
 
 export const RAW_TARGETING_KEY = "alice@example.com";

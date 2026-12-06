@@ -49,13 +49,45 @@ function advanceToAlarm(at) {
 `;
 }
 
+export function assignmentLegacyInventorySource(): string {
+  return stripExport(
+    stripImports(readSource("assignment-legacy-inventory.ts"), [
+      "@splitch/contracts",
+      "@splitch/privacy",
+      "./assignment-legacy-snapshot",
+      "./holdover-write-app-inventory",
+      "./kv-assignment-store",
+    ]),
+  );
+}
+
 export function assignmentProjectionSource(): string {
-  return stripExport(stripImport(readSource("assignment-projection.ts"), "./assignment-store"));
+  return [
+    stripImports(readSource("assignment-winner-storage.ts"), [
+      "./assignment-store",
+      "./first-exposure",
+    ]),
+    stripImports(readSource("assignment-legacy-snapshot.ts"), [
+      "@splitch/contracts",
+      "./assignment-store",
+    ]),
+    stripImports(readSource("assignment-legacy-import.ts"), [
+      "@splitch/privacy",
+      "./assignment-store",
+      "./assignment-legacy-snapshot",
+      "./assignment-winner-storage",
+    ]),
+    stripImport(readSource("assignment-projection.ts"), "./assignment-store"),
+  ]
+    .map(stripExport)
+    .join("\n");
 }
 
 export function assignmentDoSource(): string {
   return stripIsRecordHelpers(
     stripImports(readSource("assignment-store-do.ts"), [
+      "@splitch/contracts",
+      "./assignment-legacy-snapshot",
       "cloudflare:workers",
       "../env",
       "../evaluation-commit-sink",

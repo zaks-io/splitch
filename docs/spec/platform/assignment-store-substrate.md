@@ -64,6 +64,12 @@ physical key. The raw Targeting Key never appears in KV key names or DO names.
   the write. New winners for the same Entity can join the next publication. Legacy `put` waits
   for that publication before acknowledging completion.
 
+Before hosted activation, import KV-only winners from the
+[verified legacy Assignment snapshot](./assignment-legacy-snapshot.md). This lets an Entity
+writer resolve an absent slot and publish a complete value using durable storage. Imported
+winners keep the original Run and Variant. An Entity cutoff treats the missing source timestamp
+as historical and purges the imported row.
+
 The App inventory durably registers each writer under a shared section. Distinct Entities
 can proceed concurrently after admission. App identity reset, deletion and inventory snapshots
 take the writer-preferred exclusive section, which drains admitted writer calls. The writer

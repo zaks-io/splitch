@@ -11,6 +11,7 @@ import {
 } from "./holdover-write-miniflare-options";
 import {
   assignmentDoSource,
+  assignmentLegacyInventorySource,
   assignmentProjectionSource,
   assignmentTestClock,
   firstExposureModule,
@@ -89,9 +90,9 @@ function readWorkerSources() {
       stripImport(readSource("assignment-store-input.ts"), "./assignment-store"),
     ),
     appAssignment: stripImports(readSource("holdover-write-app-assignment.ts"), [
+      "./assignment-legacy-snapshot",
       "./first-exposure",
       "@splitch/privacy",
-      "./assignment-store",
       "./assignment-store-input",
       "./holdover-write-app-inventory",
       "./kv-assignment-store",
@@ -99,6 +100,8 @@ function readWorkerSources() {
     inventoryDo: stripImports(readSource("holdover-write-app-inventory-do.ts"), [
       "@splitch/privacy",
       "cloudflare:workers",
+      "./assignment-legacy-inventory",
+      "./assignment-legacy-snapshot",
       "./assignment-store",
       "./holdover-write-app-assignment",
       "./holdover-write-app-inventory",
@@ -149,6 +152,9 @@ function readWorkerSources() {
     writer: stripImports(readSource("assignment-store-writer.ts"), [
       "./first-exposure",
       "./assignment-store",
+      "./assignment-legacy-import",
+      "./assignment-legacy-snapshot",
+      "./assignment-winner-storage",
       "./assignment-projection",
       "./app-identity-reset-fence",
     ]),
@@ -233,6 +239,7 @@ ${stripExport(inventoryEntityPort)}
 ${stripExport(identityReset)}
 ${stripExport(assignmentInput)}
 ${stripExport(appAssignment)}
+${assignmentLegacyInventorySource()}
 ${stripExport(readSource("../../../../packages/privacy/src/delivery-reset-lock.ts"))}
 ${inventoryDo}
 ${stripExport(core)}

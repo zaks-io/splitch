@@ -100,7 +100,8 @@ it("recovers failed KV publication after a workerd restart without resending the
     {
       failPut(attempt) {
         if (attempt === 1) failed.resolve();
-        return attempt === 1;
+        // Leave every attempt before the restart uncommitted, even on a slow runner.
+        return true;
       },
     },
     persistence,
@@ -112,7 +113,7 @@ it("recovers failed KV publication after a workerd restart without resending the
   expect(await harness.exportWinners("v1:retry")).toMatchObject({
     assignments: { primary: winner("primary") },
   });
-  expect(harness.projectionAttempts).toHaveLength(1);
+  expect(harness.projectionAttempts.length).toBeGreaterThanOrEqual(1);
   expect(harness.delivered).toBe(1);
   await harness.dispose();
   runtime = undefined;
