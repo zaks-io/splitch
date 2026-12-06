@@ -30,34 +30,6 @@ describe("attention rollup Analysis fan-out bounds", { timeout: ATTENTION_TEST_T
     expect(ENVIRONMENT_FANOUT_LIMIT).toBe(200);
   });
 
-  // Exercised at the exact boundary. `> LIMIT` and `>= LIMIT` disagree only on
-  // the limit itself, so testing 202-vs-refused would pass for either.
-  it("reads 200 running Experiments in one batch", async () => {
-    const repo = repository();
-    // Two running Experiments already exist (dev + prod), so seed 198.
-    await seedRunningExperiments(repo, QA_ENVIRONMENT_ID, 198);
-    const fetch = vi.fn(async (request: Request) => {
-      expect(new URL(request.url).pathname).toBe(`/internal/apps/${ids.appId}/run-attention`);
-      const { runs } = (await request.json()) as { runs: unknown[] };
-      expect(runs).toHaveLength(200);
-      return Response.json({
-        appId: ids.appId,
-        items: runs.map((run) => ({ run, reading: readySummary() })),
-      });
-    });
-    const app = harness(createRunAttentionReader({ fetch }), authFor(ids.appId, USER_ID));
-    const poll = () =>
-      app.request(`/apps/${ids.appId}/attention-rollup`, {
-        headers: { authorization: "Bearer valid" },
-      });
-
-    const first = await poll();
-    const second = await poll();
-    expect([first.status, second.status]).toEqual([200, 200]);
-    expect(await second.json()).toEqual(await first.json());
-    expect(fetch).toHaveBeenCalledTimes(2);
-  });
-
   it("refuses the 201st Analysis read instead of truncating", async () => {
     const repo = repository();
     await seedRunningExperiments(repo, QA_ENVIRONMENT_ID, 199);
@@ -199,3 +171,74 @@ describe("attention rollup Analysis fan-out bounds", { timeout: ATTENTION_TEST_T
     expect(response.headers.get("retry-after")).toBeNull();
   });
 });
+
+// Exercised at the exact boundary. `> LIMIT` and `>= LIMIT` disagree only on
+// the limit itself, so testing 202-vs-refused would pass for either.
+it(
+  "reads 200 running Experiments in one batch",
+  async () => {
+    const repo = repository();
+    // Two running Experiments already exist (dev + prod), so seed 198.
+    await seedRunningExperiments(repo, QA_ENVIRONMENT_ID, 198);
+    let incompleteEnvironment: string | undefined;
+    const fetch = vi.fn(async (request: Request) => {
+      expect(new URL(request.url).pathname).toBe(`/internal/apps/${ids.appId}/run-attention`);
+      const { runs } = (await request.json()) as { runs: Array<{ environmentId: string }> };
+      expect(runs).toHaveLength(200);
+      const unavailableIndex = runs.findIndex((run) => run.environmentId === incompleteEnvironment);
+      return Response.json({
+        appId: ids.appId,
+        items: runs.map((run, index) => ({
+          run,
+          reading:
+            index === unavailableIndex
+              ? { state: "unavailable", reason: "analysis_provenance", retryable: false }
+              : readySummary({
+                  srm:
+                    index === 1 ||
+                    (incompleteEnvironment === QA_ENVIRONMENT_ID && index === unavailableIndex + 1),
+                }),
+        })),
+      });
+    });
+    const app = harness(createRunAttentionReader({ fetch }), authFor(ids.appId, USER_ID));
+    const poll = () =>
+      app.request(`/apps/${ids.appId}/attention-rollup`, {
+        headers: { authorization: "Bearer valid" },
+      });
+
+    const first = await poll();
+    const second = await poll();
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(await second.json()).toEqual(await first.json());
+    expect(fetch).toHaveBeenCalledTimes(2);
+    incompleteEnvironment = ids.devEnvironmentId;
+    const incomplete = await poll();
+    expect(incomplete.status).toBe(200);
+    await expect(incomplete.json()).resolves.toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({ state: "attention", srm: true }),
+        expect.objectContaining({
+          state: "unavailable",
+          unavailableRuns: [
+            expect.objectContaining({ reason: "analysis_provenance", retryable: false }),
+          ],
+        }),
+      ]),
+    });
+    incompleteEnvironment = QA_ENVIRONMENT_ID;
+    const mixed = await poll();
+    expect(mixed.status).toBe(200);
+    await expect(mixed.json()).resolves.toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({
+          environmentId: QA_ENVIRONMENT_ID,
+          state: "attention",
+          srm: true,
+          unavailableRuns: [expect.objectContaining({ reason: "analysis_provenance" })],
+        }),
+      ]),
+    });
+  },
+  ATTENTION_TEST_TIMEOUT,
+);

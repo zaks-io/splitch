@@ -69,7 +69,7 @@ function zodOrInputIssues(
   }));
 }
 
-function isZodError(cause: unknown): cause is ZodLikeError {
+export function isZodError(cause: unknown): cause is ZodLikeError {
   return (
     typeof cause === "object" &&
     cause !== null &&

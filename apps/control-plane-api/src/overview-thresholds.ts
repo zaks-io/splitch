@@ -1,4 +1,4 @@
-import { LIST_READ_LIMIT } from "@splitch/contracts";
+import { LIST_READ_LIMIT, RUN_ATTENTION_BATCH_LIMIT } from "@splitch/contracts";
 
 /**
  * Every tunable the App Overview classifies against, in one place — plus the read
@@ -60,10 +60,5 @@ export const FLAG_CHANGE_READ_LIMIT = 50;
  */
 export const FLAG_LIST_READ_LIMIT = LIST_READ_LIMIT;
 
-/**
- * Hard ceiling on Analysis reads for one Overview. This is a single Environment,
- * so it sits well under the App-wide rollup budget. Past it the Experiment
- * section reports itself unavailable and non-retryable rather than being
- * truncated, because a truncated attention list renders as "nothing to do".
- */
-export const OVERVIEW_ANALYSIS_READ_LIMIT = 50;
+/** Overview uses the same bounded batch as App attention. */
+export const OVERVIEW_ANALYSIS_READ_LIMIT = RUN_ATTENTION_BATCH_LIMIT;

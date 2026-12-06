@@ -2,8 +2,8 @@ import {
   AppAttentionRollupResponseSchema,
   type EnvironmentAttentionRollup,
   RUN_ATTENTION_BATCH_LIMIT,
+  type RunAttentionReading,
   type RunAttentionRef,
-  type RunAttentionSummary,
 } from "@splitch/contracts";
 import { appScope, envScope, type Repository } from "@splitch/db";
 import type { HandlerArgs } from "@splitch/worker-runtime";
@@ -235,28 +235,45 @@ async function rollupPlans(
   const items: EnvironmentAttentionRollup[] = [];
   let offset = 0;
   for (const plan of plans) {
-    const available = results
-      .slice(offset, offset + plan.reads.length)
-      .filter((result) => result.state === "ready");
+    const readings = results.slice(offset, offset + plan.reads.length);
     offset += plan.reads.length;
-    items.push(attentionFor(plan.environmentId, available));
+    items.push(attentionFor(plan, readings));
   }
   return items;
 }
 
 function attentionFor(
-  environmentId: string,
-  available: Extract<RunAttentionSummary, { state: "ready" }>[],
+  plan: EnvironmentPlan,
+  readings: RunAttentionReading[],
 ): EnvironmentAttentionRollup {
-  if (available.length === 0) {
-    return { environmentId, state: "no_data", srm: false, guardrail: false };
+  if (readings.length !== plan.reads.length) {
+    throw new ExperimentIntegrityError("App Run attention batch is incomplete");
   }
-  const srm = available.some((summary) => summary.srm);
-  const guardrail = available.some((summary) => summary.guardrail);
-  return {
-    environmentId,
-    state: srm || guardrail ? "attention" : "clear",
-    srm,
-    guardrail,
-  };
+  const available = readings.filter((reading) => reading.state === "ready");
+  const srm = available.some((reading) => reading.srm);
+  const guardrail = available.some((reading) => reading.guardrail);
+  const unavailableRuns = plan.reads.flatMap((run, index) => {
+    const reading = readings[index];
+    return reading?.state === "unavailable"
+      ? [
+          {
+            experimentId: run.experimentId,
+            runId: run.runId,
+            reason: reading.reason,
+            retryable: reading.retryable,
+          },
+        ]
+      : [];
+  });
+  const health = { environmentId: plan.environmentId, srm, guardrail };
+  const [first, ...rest] = unavailableRuns;
+  if (first) {
+    return {
+      ...health,
+      state: srm || guardrail ? "attention" : "unavailable",
+      unavailableRuns: [first, ...rest],
+    };
+  }
+  if (srm || guardrail) return { ...health, state: "attention" };
+  return { ...health, state: available.length ? "clear" : "no_data" };
 }

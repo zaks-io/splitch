@@ -7,9 +7,11 @@ export {
   RunAttentionBatchRequestSchema,
   type RunAttentionBatchResponse,
   RunAttentionBatchResponseSchema,
+  type RunAttentionReading,
+  RunAttentionReadingSchema,
   type RunAttentionRef,
   type RunAttentionSummary,
-  RunAttentionSummarySchema,
+  type RunAttentionUnavailableReason,
   runAttentionKey,
   srmFiring,
 } from "../run-attention";

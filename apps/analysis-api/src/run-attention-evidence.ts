@@ -8,13 +8,14 @@ import { rowObject, stringField } from "./results-row-fields";
 import { type TinybirdReadTransport, tinybirdDateTime64 } from "./tinybird";
 
 // Change this when the summary projection or the interpretation of its evidence changes.
-const SUMMARY_VERSION = 1;
+const SUMMARY_VERSION = 2;
 
 export interface RunAttentionEvidence {
   key: string;
   dataWatermark: string | null;
   configHash: string;
   analysisVersion: string | null;
+  supported: boolean;
 }
 
 export async function readRunAttentionEvidence(
@@ -48,8 +49,7 @@ export async function readRunAttentionEvidence(
     }
     const dataWatermark = nullableString(row, "data_watermark");
     const analysisVersion = nullableString(row, "analysis_version");
-    if (analysisVersion !== null && !SUPPORTED_ANALYSIS_VERSIONS.includes(analysisVersion))
-      continue;
+
     const configHash = stringField(row, "config_hash");
     evidence.set(key, {
       key: JSON.stringify([
@@ -60,6 +60,7 @@ export async function readRunAttentionEvidence(
       ]),
       dataWatermark,
       analysisVersion,
+      supported: analysisVersion === null || SUPPORTED_ANALYSIS_VERSIONS.includes(analysisVersion),
       configHash,
     });
   }

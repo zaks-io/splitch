@@ -1,8 +1,8 @@
 import {
   getRoute,
   RunAttentionBatchResponseSchema,
+  type RunAttentionReading,
   type RunAttentionRef,
-  type RunAttentionSummary,
   runAttentionKey,
 } from "@splitch/contracts";
 import type { PerformanceSpanRecorder } from "@splitch/observability/performance-spans";
@@ -11,12 +11,12 @@ import { fetchAnalysis } from "./analysis-binding";
 import { ExperimentIntegrityError } from "./attention-rollup-errors";
 
 export interface RunAttentionReader {
-  /** Summary order matches request order. An unavailable Run fails the batch. */
+  /** Readings match request order. The batch fails on transport or provenance faults. */
   read(
     appId: string,
     runs: readonly RunAttentionRef[],
     actorId: string,
-  ): Promise<RunAttentionSummary[]>;
+  ): Promise<RunAttentionReading[]>;
 }
 
 export const unavailableRunAttention: RunAttentionReader = {
@@ -80,7 +80,7 @@ function decodeRunAttention(
   appId: string,
   runs: readonly RunAttentionRef[],
   payload: unknown,
-): RunAttentionSummary[] {
+): RunAttentionReading[] {
   const parsed = RunAttentionBatchResponseSchema.safeParse(payload);
   if (!parsed.success) throw new AnalysisAttentionUnavailableError(parsed.error);
   const batch = parsed.data;
@@ -94,11 +94,7 @@ function decodeRunAttention(
       "Analysis returned Run attention outside the requested batch",
     );
   }
-  return batch.items.map(({ reading }) => {
-    if (reading.state === "unavailable")
-      throw new AnalysisAttentionUnavailableError(reading.reason);
-    return reading;
-  });
+  return batch.items.map(({ reading }) => reading);
 }
 
 export class AnalysisAttentionUnavailableError extends Error {

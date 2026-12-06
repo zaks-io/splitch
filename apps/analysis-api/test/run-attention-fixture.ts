@@ -13,6 +13,11 @@ export class TinybirdFixture {
   readonly versions = new Map<string, string>();
   readonly configs = new Map<string, Config>();
   readonly missing = new Set<string>();
+  readonly faults = new Map<
+    string,
+    "analysis_provenance" | "invalid_analysis_inputs" | "analysis_unavailable"
+  >();
+  pauseEvidence: (() => Promise<void>) | undefined;
   private deleted = false;
   private privacyVersion = "retained";
   pauseInputs: (() => Promise<void>) | undefined;
@@ -28,7 +33,9 @@ export class TinybirdFixture {
       init?.method === "POST" ? new URLSearchParams(String(init.body)) : url.searchParams;
     const appId = required(params, "app_id");
     if (pipe === "analysis_run_attention_evidence") {
-      return this.evidenceResponse(appId, required(params, "run_keys"));
+      const response = this.evidenceResponse(appId, required(params, "run_keys"));
+      await this.pauseEvidence?.();
+      return response;
     }
     if (pipe === "analysis_run_inputs") await this.pauseInputs?.();
     return this.resultsResponse(pipe, appId, required(params, "run_id"));
@@ -88,12 +95,26 @@ export class TinybirdFixture {
       run_id: runId,
     }));
     if (pipe === "analysis_run_inputs") {
-      const fields = runFields(this.config(appId, runId));
-      return Response.json({ data: rows.map((row) => ({ ...row, ...fields })) });
+      return this.runInputs(appId, runId, rows);
     }
     const data =
       pipe === "analysis_deduped_exposures" ? rows.map((row) => ({ ...row, app_id: appId })) : rows;
     return Response.json({ data });
+  }
+
+  private runInputs(appId: string, runId: string, rows: Record<string, unknown>[]) {
+    const fields = runFields(this.config(appId, runId));
+    const data = rows.map((row) => ({ ...row, ...fields }));
+    switch (this.faults.get(runId)) {
+      case "analysis_unavailable":
+        return new Response(null, { status: 503 });
+      case "analysis_provenance":
+        return Response.json({ data: data.map((row) => ({ ...row, run_id: "wrong_run" })) });
+      case "invalid_analysis_inputs":
+        return Response.json({ data: [...data, ...data] });
+      default:
+        return Response.json({ data });
+    }
   }
 
   private config(appId: string, runId: string): Config {

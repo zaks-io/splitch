@@ -1,12 +1,21 @@
 import {
   guardrailBreached,
+  type RunAttentionReading,
   type RunAttentionSummary,
+  type RunAttentionUnavailableReason,
   type StatsOutput,
   srmFiring,
 } from "@splitch/contracts";
 import { lockedFamilyMembers, StatsEngine } from "@splitch/stats";
 import { readResultsComputationFromTinybird } from "./results";
-import { ResultsInputError, ResultsInsufficientDataError } from "./results-errors";
+import { isZodError } from "./results-error-response";
+import {
+  AnalysisIsolationError,
+  AnalysisProvenanceError,
+  ResultsInputError,
+  ResultsInsufficientDataError,
+  ResultsNotFoundError,
+} from "./results-errors";
 import type { ResultsScope } from "./results-scope";
 import type { RunAttentionEvidence } from "./run-attention-evidence";
 import type { TinybirdReadTransport } from "./tinybird";
@@ -38,7 +47,7 @@ export async function computeRunAttention(
   scope: ResultsScope,
   readAt: number,
   expected: RunAttentionEvidence,
-): Promise<{ summary: RunAttentionSummary; expiresAt: number | null }> {
+): Promise<{ summary: RunAttentionReading; expiresAt: number | null }> {
   let expiresAt: number | null = null;
   try {
     const { statsInput } = await readResultsComputationFromTinybird(tinybird, scope, {
@@ -51,7 +60,7 @@ export async function computeRunAttention(
           analysisVersion !== expected.analysisVersion ||
           cutoff !== expectedCutoff
         ) {
-          throw new ResultsInputError("Run evidence moved before the attention computation");
+          throw new RunAttentionEvidenceMovedError();
         }
       },
       onOutcomeExpiry: (deadline) => {
@@ -70,6 +79,35 @@ export async function computeRunAttention(
     if (cause instanceof ResultsInsufficientDataError) {
       return { summary: { state: "no_data" }, expiresAt };
     }
-    throw cause;
+    const reason = refreshFailure(cause, expiresAt);
+    console.warn("Run attention refresh refused", {
+      appId: scope.appId,
+      runId: scope.runId,
+      reason,
+      error: cause instanceof Error ? cause.name : "unknown",
+    });
+    return { summary: unavailableRunAttention(reason), expiresAt };
   }
+}
+
+class RunAttentionEvidenceMovedError extends Error {}
+
+function refreshFailure(cause: unknown, expiresAt: number | null): RunAttentionUnavailableReason {
+  if (cause instanceof RunAttentionEvidenceMovedError || cause instanceof ResultsNotFoundError)
+    return "stale";
+  if (cause instanceof AnalysisProvenanceError || cause instanceof AnalysisIsolationError)
+    return "analysis_provenance";
+  if (expiresAt !== null && expiresAt <= Date.now()) return "outcome_history_expired";
+  if (cause instanceof ResultsInputError || isZodError(cause)) return "invalid_analysis_inputs";
+  return "analysis_unavailable";
+}
+
+export function unavailableRunAttention(
+  reason: RunAttentionUnavailableReason,
+): Extract<RunAttentionReading, { state: "unavailable" }> {
+  return {
+    state: "unavailable",
+    reason,
+    retryable: reason === "missing" || reason === "stale" || reason === "analysis_unavailable",
+  };
 }

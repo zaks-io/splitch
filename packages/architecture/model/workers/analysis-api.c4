@@ -31,7 +31,7 @@ model {
     }
 
     run-attention = durableObject "App Run attention" {
-      description "Checks an App's Run evidence in one batch, stores current health and decision flags in SQLite, and refreshes missing or stale summaries in batches of four on alarms."
+      description "Checks an App's Run evidence in one batch. Returns health, decision flags, or per-Run unavailability. Alarms refresh four Runs at a time and retry deterministic refusals when the Run evidence changes."
       metadata {
         class "AppRunAttentionDurableObject"
         binding "APP_RUN_ATTENTION"
@@ -100,6 +100,9 @@ model {
     metadata { binding "APP_RUN_ATTENTION" }
   }
   splitch.analysis-api.app-identity-reset -[rpc]-> splitch.analysis-api.run-attention "Clears summaries and invalidates queued work" {
+    metadata { binding "APP_RUN_ATTENTION" }
+  }
+  splitch.analysis-api.entity-privacy -[rpc]-> splitch.analysis-api.run-attention "Invalidates in-flight evidence reads after a privacy mutation" {
     metadata { binding "APP_RUN_ATTENTION" }
   }
   splitch.analysis-api.run-attention -> splitch.analysis-api.results "Computes Run statistics on refresh"

@@ -2,8 +2,8 @@ import type { ErrorResponse } from "@splitch/contracts";
 import { type HandlerArgs, renderError } from "@splitch/worker-runtime";
 import {
   decodeEntityPrivacyCursor,
-  encodeEntityPrivacyCursor,
   type EntityPrivacyCursor,
+  encodeEntityPrivacyCursor,
 } from "./entity-privacy-cursor";
 import { booleanField, rowObject, stringField } from "./results-row-fields";
 import { TinybirdReadError, type TinybirdReadTransport } from "./tinybird";
@@ -24,6 +24,7 @@ const ENTITY_PRIVACY_PAGE_MAX_LIMIT = 100;
 export interface EntityPrivacyDeps {
   tinybird: TinybirdReadTransport;
   tinybirdDelete: TinybirdDeleteTransport;
+  invalidateRunAttention?: (appId: string) => Promise<void>;
 }
 
 export function makeEntityPrivacyHandler(
@@ -41,8 +42,11 @@ export function makeEntityPrivacyHandler(
           ? deps.tinybirdDelete.suppressEntity
           : deps.tinybirdDelete.deleteEntity;
       if (!mutate) throw new TinybirdDeleteError("Tinybird Entity privacy adapter is unavailable");
-      const proofs = await mutate(scope);
-      return Response.json(identityResult(scope, proofs));
+      try {
+        return Response.json(identityResult(scope, await mutate(scope)));
+      } finally {
+        await deps.invalidateRunAttention?.(scope.appId);
+      }
     } catch (cause) {
       return renderError(entityPrivacyError(cause), { requestId });
     }

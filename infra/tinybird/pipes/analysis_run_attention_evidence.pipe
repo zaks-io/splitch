@@ -32,7 +32,7 @@ SQL >
         snapshots.config_hash AS config_hash,
         snapshots.analysis_version AS analysis_version,
         snapshots.started_at AS started_at,
-        snapshots.snapshot_at AS snapshot_at,
+        snapshots.activation_metric_id IS NOT NULL AND snapshots.activation_metric_id != '' AS activation_gated,
         snapshots.metric_query_config AS metric_query_config,
         cutoffs.cutoff AS cutoff,
         toString(cityHash64(tuple(
@@ -48,62 +48,132 @@ SQL >
     LEFT JOIN snapshot_cutoffs AS cutoffs ON cutoffs.environment_id = snapshots.environment_id
     WHERE snapshots.app_id = {{ String(app_id) }}
         AND (snapshots.environment_id, snapshots.experiment_id, snapshots.run_id) IN (SELECT run_key FROM requested)
-    ORDER BY snapshots.snapshot_at DESC
+    ORDER BY snapshots.started_at DESC, snapshots.snapshot_at DESC
     LIMIT 1 BY snapshots.environment_id, snapshots.experiment_id, snapshots.run_id
 
-NODE snapshot_revisions
+NODE entity_cutoffs
 SQL >
     %
+    SELECT id_type, entity_family_hash, max(delete_before_ts) AS delete_before_ts
+    FROM entity_deletions
+    WHERE app_id = {{ String(app_id) }}
+    GROUP BY id_type, entity_family_hash
+
+NODE retired_generations
+SQL >
+    %
+    SELECT DISTINCT targeting_key_version
+    FROM app_identity_generation_tombstones
+    WHERE app_id = {{ String(app_id) }}
+
+NODE snapshot_layer
+SQL >
+    %
+    SELECT
+        rows.environment_id AS environment_id, rows.experiment_id AS experiment_id, rows.run_id AS run_id,
+        rows.id_type AS id_type, rows.entity_family_hash AS entity_family_hash,
+        rows.targeting_key_hash AS targeting_key_hash, rows.variant AS variant,
+        rows.first_exposure_ts AS encounter_ts, rows.first_ingest_ts AS first_ingest_ts,
+        rows.activation_ingest_ts AS activation_ingest_ts
+    FROM deduped_exposures AS rows
+    LEFT JOIN entity_cutoffs AS deleted
+        ON rows.id_type = deleted.id_type AND rows.entity_family_hash = deleted.entity_family_hash
+    WHERE rows.app_id = {{ String(app_id) }}
+        AND (rows.environment_id, rows.experiment_id, rows.run_id) IN (SELECT run_key FROM requested)
+        AND splitByChar(':', rows.targeting_key_hash)[1] NOT IN (SELECT targeting_key_version FROM retired_generations)
+        AND (deleted.delete_before_ts IS NULL OR rows.first_exposure_ts > deleted.delete_before_ts)
+
+NODE raw_tail
+SQL >
+    %
+    SELECT
+        events.environment_id AS environment_id, events.experiment_id AS experiment_id, events.run_id AS run_id,
+        events.id_type AS id_type, events.entity_family_hash AS entity_family_hash,
+        argMin(events.targeting_key_hash, events.exposure_at) AS targeting_key_hash,
+        if(countIf(isNull(events.variant)) > 0 OR countDistinct(events.variant) > 1,
+            '__multiple__', max(assumeNotNull(events.variant))) AS variant,
+        min(events.exposure_at) AS encounter_ts, min(events.ingest_ts) AS first_ingest_ts,
+        toDateTime64('1970-01-01 00:00:00', 3, 'UTC') AS activation_ingest_ts
+    FROM raw_events AS events
+    INNER JOIN runs ON (events.environment_id, events.experiment_id, events.run_id) =
+        (runs.environment_id, runs.experiment_id, runs.run_id)
+    LEFT JOIN entity_cutoffs AS deleted
+        ON events.id_type = deleted.id_type AND events.entity_family_hash = deleted.entity_family_hash
+    WHERE events.app_id = {{ String(app_id) }}
+        AND (events.environment_id, events.experiment_id, events.run_id) IN (SELECT run_key FROM requested)
+        AND events.type = 'exposure'
+        -- Results pins both sides of the tail at the same inclusive Environment cutoff.
+        -- Without a snapshot watermark Results reads the entire raw Exposure population.
+        AND (runs.cutoff IS NULL OR events.ingest_ts = runs.cutoff)
+        AND splitByChar(':', events.targeting_key_hash)[1] NOT IN (SELECT targeting_key_version FROM retired_generations)
+        AND (deleted.delete_before_ts IS NULL OR events.server_received_at > deleted.delete_before_ts)
+    GROUP BY events.environment_id, events.experiment_id, events.run_id, events.id_type, events.entity_family_hash
+
+NODE canonical_exposure_evidence
+SQL >
+    SELECT
+        environment_id, experiment_id, run_id, id_type, entity_family_hash,
+        argMin(targeting_key_hash, encounter_ts) AS targeting_key_hash,
+        if(countDistinct(variant) > 1, '__multiple__', max(variant)) AS variant,
+        min(encounter_ts) AS first_exposure_ts, min(first_ingest_ts) AS first_ingest_ts,
+        greatest(max(activation_ingest_ts), toDateTime64(0, 3, 'UTC')) AS activation_ingest_ts
+    FROM (SELECT * FROM snapshot_layer UNION ALL SELECT * FROM raw_tail)
+    GROUP BY environment_id, experiment_id, run_id, id_type, entity_family_hash
+
+NODE exposure_revisions
+SQL >
     SELECT environment_id, experiment_id, run_id, count() AS rows, sum(cityHash64(tuple(
         id_type, entity_family_hash, targeting_key_hash, variant,
         first_exposure_ts, first_ingest_ts, activation_ingest_ts
     ))) AS fingerprint
-    FROM deduped_exposures
-    WHERE app_id = {{ String(app_id) }}
-        AND (environment_id, experiment_id, run_id) IN (SELECT run_key FROM requested)
+    FROM canonical_exposure_evidence
     GROUP BY environment_id, experiment_id, run_id
 
-NODE exposure_revisions
+NODE activation_revisions
 SQL >
     %
     SELECT
-        events.environment_id AS environment_id,
-        events.experiment_id AS experiment_id,
-        events.run_id AS run_id,
-        count() AS rows,
-        sum(cityHash64(tuple(events.dedup_key, events.type, events.variant,
+        events.environment_id AS environment_id, events.experiment_id AS experiment_id, events.run_id AS run_id,
+        count() AS rows, sum(cityHash64(tuple(events.dedup_key, events.type, events.variant,
             events.entity_family_hash, events.targeting_key_hash, events.id_type, events.counterfactual,
-            events.exposure_at, events.activation_ts, events.server_received_at, events.ingest_ts,
-            -- Results joins the inclusive raw Exposure tail to the snapshot. Mark
-            -- tail membership separately because gated Runs also read older raw facts.
-            events.type = 'exposure' AND (runs.cutoff IS NULL OR events.ingest_ts = runs.cutoff)
+            events.exposure_at, events.activation_ts, events.server_received_at, events.ingest_ts
         ))) AS fingerprint
     FROM raw_events AS events
     INNER JOIN runs ON (events.environment_id, events.experiment_id, events.run_id) =
         (runs.environment_id, runs.experiment_id, runs.run_id)
     WHERE events.app_id = {{ String(app_id) }}
-        AND (events.environment_id, events.experiment_id, events.run_id) IN (SELECT run_key FROM requested)
+        -- The gated Analysis paths inspect historical raw Exposure and Activation facts.
+        AND (events.environment_id, events.experiment_id, events.run_id) IN (
+            SELECT environment_id, experiment_id, run_id FROM runs WHERE activation_gated
+        )
         AND events.type IN ('exposure', 'activation')
         AND (runs.cutoff IS NULL OR events.ingest_ts <= runs.cutoff)
+        AND splitByChar(':', events.targeting_key_hash)[1] NOT IN (SELECT targeting_key_version FROM retired_generations)
     GROUP BY events.environment_id, events.experiment_id, events.run_id
 
-NODE metric_bindings
+NODE distinct_metric_bindings
 SQL >
     SELECT
-        environment_id, experiment_id, run_id, cutoff, started_at,
-        arrayFilter(id -> id != '', arrayDistinct(arrayFlatten(arrayMap(
-            config -> [
-                JSONExtractString(config, 'event_definition_id'),
-                JSONExtractString(config, 'numerator', 'event_definition_id'),
-                JSONExtractString(config, 'denominator', 'event_definition_id')
-            ],
-            JSONExtractArrayRaw(metric_query_config)
-        )))) AS definitions,
-        arrayMax(arrayMap(
+        environment_id, experiment_id, run_id, cutoff,
+        subtractMilliseconds(started_at, arrayMax(arrayMap(
             config -> JSONExtractUInt(config, 'cuped_lookback_ms'),
-            JSONExtractArrayRaw(metric_query_config)
-        )) AS lookback_ms
+            arrayFilter(config -> JSONExtractString(config, 'metric_type') != 'ratio',
+                JSONExtractArrayRaw(metric_query_config))
+        ))) AS from_ts,
+        event_definition_id
     FROM runs
+    ARRAY JOIN arrayFilter(id -> id != '', arrayDistinct(arrayFlatten(arrayMap(
+        config -> [
+            JSONExtractString(config, 'event_definition_id'),
+            JSONExtractString(config, 'numerator', 'event_definition_id'),
+            JSONExtractString(config, 'denominator', 'event_definition_id')
+        ],
+        JSONExtractArrayRaw(metric_query_config)
+    )))) AS event_definition_id
+
+NODE metric_scan_floor
+SQL >
+    SELECT minOrNull(toDate(from_ts)) AS earliest_event_date FROM distinct_metric_bindings
 
 NODE canonical_metric_evidence
 SQL >
@@ -121,12 +191,20 @@ SQL >
         events.dedup_key AS dedup_key,
         argMinMerge(events.canonical_state) AS fact
     FROM deduped_metric_events_state AS events
-    INNER JOIN metric_bindings AS bindings ON events.environment_id = bindings.environment_id
+    INNER JOIN distinct_metric_bindings AS bindings
+        ON events.environment_id = bindings.environment_id AND events.event_definition_id = bindings.event_definition_id
+    LEFT JOIN entity_cutoffs AS deleted
+        ON events.id_type = deleted.id_type AND events.entity_family_hash = deleted.entity_family_hash
     WHERE events.app_id = {{ String(app_id) }}
-        AND events.environment_id IN (SELECT run_key.1 FROM requested)
-        AND has(bindings.definitions, events.event_definition_id)
-        AND events.server_received_at >= subtractMilliseconds(bindings.started_at, bindings.lookback_ms)
+        AND (events.environment_id, events.event_definition_id) IN (
+            SELECT environment_id, event_definition_id FROM distinct_metric_bindings
+        )
+        AND events.event_date >= (SELECT earliest_event_date FROM metric_scan_floor)
+        AND events.event_date <= toDate(subtractMilliseconds({{ DateTime64(read_at) }}, 1))
+        AND events.server_received_at >= bindings.from_ts
         AND events.server_received_at < {{ DateTime64(read_at) }}
+        AND splitByChar(':', events.targeting_key_hash)[1] NOT IN (SELECT targeting_key_version FROM retired_generations)
+        AND (deleted.delete_before_ts IS NULL OR events.server_received_at > deleted.delete_before_ts)
     GROUP BY
         bindings.environment_id, bindings.experiment_id, bindings.run_id, bindings.cutoff,
         events.event_definition_id, events.id_type, events.targeting_key_hash,
@@ -143,16 +221,13 @@ SQL >
 
 NODE privacy_revision
 SQL >
-    %
     SELECT toString(sum(fingerprint)) AS fingerprint
     FROM (
-        SELECT cityHash64(tuple(id_type, entity_family_hash, targeting_key_hash, delete_before_ts)) AS fingerprint
-        FROM entity_deletions
-        WHERE app_id = {{ String(app_id) }}
+        SELECT cityHash64(tuple(id_type, entity_family_hash, delete_before_ts)) AS fingerprint
+        FROM entity_cutoffs
         UNION ALL
-        SELECT cityHash64(tuple(targeting_key_version, reset_id)) AS fingerprint
-        FROM app_identity_generation_tombstones
-        WHERE app_id = {{ String(app_id) }}
+        SELECT cityHash64(tuple(targeting_key_version)) AS fingerprint
+        FROM retired_generations
     )
 
 NODE evidence
@@ -171,15 +246,15 @@ SQL >
                 config -> JSONExtractString(config, 'metric_type') = 'retention',
                 JSONExtractArrayRaw(runs.metric_query_config)
             ), runs.cutoff, NULL),
-            snapshots.rows, snapshots.fingerprint,
+            activations.rows, activations.fingerprint,
             exposures.rows, exposures.fingerprint,
             metrics.rows, metrics.fingerprint,
             privacy.fingerprint
         ))) AS evidence_version
     FROM runs
-    LEFT JOIN snapshot_revisions AS snapshots
+    LEFT JOIN activation_revisions AS activations
         ON (runs.environment_id, runs.experiment_id, runs.run_id) =
-            (snapshots.environment_id, snapshots.experiment_id, snapshots.run_id)
+            (activations.environment_id, activations.experiment_id, activations.run_id)
     LEFT JOIN exposure_revisions AS exposures
         ON (runs.environment_id, runs.experiment_id, runs.run_id) =
             (exposures.environment_id, exposures.experiment_id, exposures.run_id)

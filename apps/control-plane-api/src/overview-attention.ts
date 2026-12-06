@@ -4,19 +4,21 @@ import type {
   OverviewExperiments,
   OverviewFailingExperiment,
   OverviewFailureReason,
+  RunAttentionReading,
   RunAttentionSummary,
 } from "@splitch/contracts";
 
 type OverviewExperimentRef = Extract<OverviewExperiments, { status: "ok" }>["noData"][number];
 
 export interface OverviewExperimentReading extends OverviewExperimentRef {
-  summary: RunAttentionSummary;
+  summary: RunAttentionReading;
 }
 
 export interface OverviewClassification {
   needingDecision: OverviewDecisionExperiment[];
   failing: OverviewFailingExperiment[];
   noData: OverviewExperimentRef[];
+  unavailableRuns?: NonNullable<Extract<OverviewExperiments, { status: "ok" }>["unavailableRuns"]>;
 }
 
 /**
@@ -33,6 +35,7 @@ export function classifyOverviewExperiments(
   const needingDecision: OverviewDecisionExperiment[] = [];
   const failing: OverviewFailingExperiment[] = [];
   const noData: OverviewExperimentRef[] = [];
+  const unavailableRuns: NonNullable<OverviewClassification["unavailableRuns"]>[number][] = [];
   for (const reading of readings) {
     const ref = { id: reading.id, name: reading.name, runId: reading.runId };
     const { summary } = reading;
@@ -40,12 +43,22 @@ export function classifyOverviewExperiments(
       noData.push(ref);
       continue;
     }
+    if (summary.state === "unavailable") {
+      unavailableRuns.push({ ...ref, reason: summary.reason, retryable: summary.retryable });
+      continue;
+    }
     const decision = decisionReasons(summary);
     if (decision.length > 0) needingDecision.push({ ...ref, reasons: asNonEmpty(decision) });
     const failure = failureReasons(summary);
     if (failure.length > 0) failing.push({ ...ref, reasons: asNonEmpty(failure) });
   }
-  return { needingDecision, failing, noData };
+  const [first, ...rest] = unavailableRuns;
+  return {
+    needingDecision,
+    failing,
+    noData,
+    ...(first ? { unavailableRuns: [first, ...rest] } : {}),
+  };
 }
 
 type ReadySummary = Extract<RunAttentionSummary, { state: "ready" }>;

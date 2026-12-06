@@ -109,7 +109,7 @@ Auth: App member.
 ### `GET /apps/{app_id}/attention-rollup`
 
 Returns the minimal Environment-explicit SRM and Guardrail attention contract for the App:
-`{ appId, items: [{ environmentId, state: "no_data" | "clear" | "attention", srm, guardrail }] }`.
+`{ appId, items: [{ environmentId, state: "no_data" | "clear" | "attention" | "unavailable", srm, guardrail, unavailableRuns? }] }`.
 Only current running Experiments contribute. `no_data` is distinct from a measured `clear` result;
 neither state may carry an SRM or Guardrail failure flag. An Environment with any firing SRM or
 breached Guardrail is `attention`, with the exact reason boolean set. Analysis read failures return
@@ -117,10 +117,17 @@ breached Guardrail is `attention`, with the exact reason boolean set. Analysis r
 as the Experiment list health signal, so the two surfaces cannot disagree about whether a Run is
 firing.
 
-An Environment with no running Experiments, or whose running Runs all have a current
-`no_data` summary, reports `no_data`. A missing or stale summary makes the request
-`SERVICE_UNAVAILABLE`. When all summaries are current, the rollup reports the health of
-the Runs with measured Results.
+An Environment with no running Experiments, or whose running Runs all return
+`no_data`, reports `no_data`. A Run whose snapshot has yet to arrive also returns
+`no_data`. If some Run summaries are unavailable, the item includes `unavailableRuns`
+with each affected Experiment and Run, its reason, and whether retrying can help.
+Confirmed SRM or Guardrail breaches still produce `attention`. Otherwise an incomplete
+item reports `unavailable`. Complete items keep their existing shape. A failure of the
+Analysis binding still returns `SERVICE_UNAVAILABLE`.
+
+The Panel Overview uses the same 200-Run batch limit within one Environment. A partial read
+retains known decisions, failures, and collecting Runs, and reports unavailable Runs alongside
+them.
 
 Temporary Environments are excluded before planning, from the 200-Environment budget, and from
 returned items. They cannot host Experiments and never affect attention in permanent Environments.

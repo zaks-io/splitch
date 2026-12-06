@@ -1,17 +1,21 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   type RunAttentionBatchResponse,
+  type RunAttentionReading,
+  RunAttentionReadingSchema,
   type RunAttentionRef,
-  RunAttentionSummarySchema,
   runAttentionKey,
 } from "@splitch/contracts";
 import type { AnalysisWorkerEnv } from "./env";
-import { readRunAttentionEvidence } from "./run-attention-evidence";
-import { computeRunAttention } from "./run-attention-summary";
+import { type RunAttentionEvidence, readRunAttentionEvidence } from "./run-attention-evidence";
+import { computeRunAttention, unavailableRunAttention } from "./run-attention-summary";
 import { createTinybirdReadTransport } from "./tinybird";
 
 const ALARM_BATCH_SIZE = 4;
 const NEXT_BATCH_MS = 1_000;
+// Only share requests admitted before Tinybird observes the App. Later requests
+// must see any privacy mutation committed while an earlier probe was in flight.
+const PROBE_JOIN_MS = 5;
 const RETRY_MS = 30_000;
 const OBSERVATION_LEASE_MS = 60 * 60 * 1_000;
 
@@ -29,6 +33,8 @@ type StoredRun = {
 export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEnv> {
   private readonly sql = this.ctx.storage.sql;
   private refreshing = false;
+  private evidenceEpoch = 0;
+  private readonly probes = new Map<string, Promise<Map<string, RunAttentionEvidence>>>();
   private readonly tinybird = createTinybirdReadTransport(this.env);
 
   constructor(ctx: DurableObjectState, env: AnalysisWorkerEnv) {
@@ -51,8 +57,9 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
     this.sql.exec("INSERT OR IGNORE INTO app (slot, app_id) VALUES (1, ?)", appId);
     const identity = this.sql.exec<{ app_id: string }>("SELECT app_id FROM app").one();
     if (identity.app_id !== appId) throw new Error("Run attention App scope mismatch");
-    const readAt = Date.now();
-    const evidence = await readRunAttentionEvidence(this.tinybird, appId, runs, readAt);
+    const epoch = this.evidenceEpoch;
+    const evidence = await this.probe(appId, runs, epoch);
+    if (epoch !== this.evidenceEpoch) return staleBatch(appId, runs);
     const now = Date.now();
     const keys = runs.map(runAttentionKey);
     const stored = new Map(
@@ -68,21 +75,40 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
     const items = runs.map((run) => {
       const key = runAttentionKey(run);
       const entry = stored.get(key);
-      const version = evidence.get(key)?.key;
-      this.observe(key, entry, version, now);
-      return { run, reading: readSummary(entry, version, now) };
+      const current = evidence.get(key);
+      this.observe(key, entry, current, now);
+      return { run, reading: readSummary(entry, current, now) };
     });
     await this.schedule();
-    return { appId, items };
+    return epoch === this.evidenceEpoch ? { appId, items } : staleBatch(appId, runs);
+  }
+
+  private probe(appId: string, runs: RunAttentionRef[], epoch: number) {
+    const key = JSON.stringify([epoch, runs.map(runAttentionKey).sort()]);
+    const existing = this.probes.get(key);
+    if (existing) return existing;
+    const result = new Promise<void>((resolve) => setTimeout(resolve, PROBE_JOIN_MS)).then(() => {
+      this.probes.delete(key);
+      return readRunAttentionEvidence(this.tinybird, appId, runs, Date.now());
+    });
+    this.probes.set(key, result);
+    this.ctx.waitUntil(
+      result.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+    return result;
   }
 
   private observe(
     key: string,
     entry: StoredRun | undefined,
-    version: string | undefined,
+    current: RunAttentionEvidence | undefined,
     now: number,
   ): void {
-    const pending = version === undefined || entry?.evidence !== version;
+    if (!current?.supported) return;
+    const pending = entry?.evidence !== current.key;
     if (!pending && entry.observed_until > now + OBSERVATION_LEASE_MS / 2) return;
     this.sql.exec(
       `INSERT INTO runs (run_key, ticket, observed_until, next_attempt) VALUES (?, ?, ?, ?)
@@ -95,7 +121,13 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
     );
   }
 
+  invalidateEvidence(): void {
+    // Fence reads already in flight when the privacy mutation completes.
+    this.evidenceEpoch += 1;
+  }
+
   async reset(): Promise<void> {
+    this.invalidateEvidence();
     // An in-flight alarm can update only the ticket it claimed. Re-enrollment
     // after reset gets a new ticket even if the same Run and evidence return.
     this.sql.exec("DELETE FROM runs");
@@ -133,29 +165,28 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
   }
 
   private async refresh(jobs: StoredRun[], readAt: number): Promise<void> {
+    const epoch = this.evidenceEpoch;
     const { app_id: appId } = this.sql.exec<{ app_id: string }>("SELECT app_id FROM app").one();
     const runs = jobs.map(({ run_key }) => refFromKey(run_key));
     const before = await readRunAttentionEvidence(this.tinybird, appId, runs, readAt);
+    if (epoch !== this.evidenceEpoch) return;
     const computed = await Promise.all(
       jobs.map(async (job) => {
-        const run = refFromKey(job.run_key);
         const expected = before.get(job.run_key);
-        if (!expected) return null;
-        if (job.evidence === expected.key) return { job, expected, computed: null };
-        try {
-          return {
-            job,
-            expected,
-            computed: await computeRunAttention(this.tinybird, { appId, ...run }, readAt, expected),
-          };
-        } catch (cause) {
-          console.error("Run attention refresh failed", {
-            appId,
-            runId: run.runId,
-            error: cause instanceof Error ? cause.name : "unknown",
-          });
+        if (!expected?.supported) {
+          this.sql.exec("DELETE FROM runs WHERE ticket = ?", job.ticket);
           return null;
         }
+        if (job.evidence === expected.key && !retryableSummary(job.summary)) {
+          this.sql.exec("UPDATE runs SET next_attempt = NULL WHERE ticket = ?", job.ticket);
+          return null;
+        }
+        const run = refFromKey(job.run_key);
+        return {
+          job,
+          expected,
+          value: await computeRunAttention(this.tinybird, { appId, ...run }, readAt, expected),
+        };
       }),
     );
     const completed = computed.filter((result) => result !== null);
@@ -167,22 +198,24 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
       completed.map(({ job }) => refFromKey(job.run_key)),
       Date.now(),
     );
-    for (const result of completed) {
-      const { job, expected, computed: value } = result;
+    if (epoch !== this.evidenceEpoch) return;
+    for (const { job, expected, value } of completed) {
       if (after.get(job.run_key)?.key !== expected.key) continue;
-      if (!value) {
-        this.sql.exec("UPDATE runs SET next_attempt = NULL WHERE ticket = ?", job.ticket);
-      } else {
-        this.sql.exec(
-          `UPDATE runs SET evidence = ?, expires_at = ?, summary = ?, next_attempt = NULL
-           WHERE ticket = ? AND observed_until > ?`,
-          expected.key,
-          value.expiresAt,
-          JSON.stringify(value.summary),
-          job.ticket,
-          Date.now(),
-        );
-      }
+      const publishedAt = Date.now();
+      const retryAt =
+        value.summary.state === "unavailable" && value.summary.retryable
+          ? publishedAt + RETRY_MS
+          : null;
+      this.sql.exec(
+        `UPDATE runs SET evidence = ?, expires_at = ?, summary = ?, next_attempt = ?
+         WHERE ticket = ? AND observed_until > ?`,
+        expected.key,
+        value.expiresAt,
+        JSON.stringify(value.summary),
+        retryAt,
+        job.ticket,
+        publishedAt,
+      );
     }
   }
 
@@ -203,16 +236,28 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
   }
 }
 
+function staleBatch(appId: string, runs: RunAttentionRef[]): RunAttentionBatchResponse {
+  return { appId, items: runs.map((run) => ({ run, reading: unavailableRunAttention("stale") })) };
+}
+
 function readSummary(
   entry: StoredRun | undefined,
-  version: string | undefined,
+  current: RunAttentionEvidence | undefined,
   now: number,
-): RunAttentionBatchResponse["items"][number]["reading"] {
-  if (!entry?.summary) return { state: "unavailable", reason: "missing" };
-  if (entry.evidence !== version || (entry.expires_at !== null && entry.expires_at <= now)) {
-    return { state: "unavailable", reason: "stale" };
-  }
-  return RunAttentionSummarySchema.parse(JSON.parse(entry.summary));
+): RunAttentionReading {
+  if (!current) return { state: "no_data" };
+  if (!current.supported) return unavailableRunAttention("unsupported_analysis_version");
+  if (!entry?.summary) return unavailableRunAttention("missing");
+  if (entry.evidence !== current.key) return unavailableRunAttention("stale");
+  if (entry.expires_at !== null && entry.expires_at <= now)
+    return unavailableRunAttention("outcome_history_expired");
+  return RunAttentionReadingSchema.parse(JSON.parse(entry.summary));
+}
+
+function retryableSummary(summary: string | null): boolean {
+  if (!summary) return false;
+  const parsed = RunAttentionReadingSchema.parse(JSON.parse(summary));
+  return parsed.state === "unavailable" && parsed.retryable;
 }
 
 function refFromKey(key: string): RunAttentionRef {

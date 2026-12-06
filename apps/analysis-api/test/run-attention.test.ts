@@ -1,8 +1,8 @@
-import { reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { env, exports as worker } from "cloudflare:workers";
-import { getRoute, RunAttentionBatchResponseSchema } from "@splitch/contracts";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { exports as worker } from "cloudflare:workers";
+import { getRoute } from "@splitch/contracts";
 import { delegatedRequest } from "@splitch/worker-runtime";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   APP_ID,
   ENVIRONMENT_ID,
@@ -10,14 +10,15 @@ import {
   OTHER_APP_ID,
   RUN_ID,
 } from "../src/results-test-support";
-import { NOW, shift, TinybirdFixture, WATERMARK } from "./run-attention-fixture";
+import { NOW, shift, WATERMARK } from "./run-attention-fixture";
+import { read, setupRunAttention, stub } from "./run-attention-harness";
 
 const RUN = { environmentId: ENVIRONMENT_ID, experimentId: EXPERIMENT_ID, runId: RUN_ID };
 const route = getRoute("analysis_run_attention_batch");
 if (!route) throw new Error("Missing Run attention route");
 const attentionRoute = route;
 
-let tinybird: TinybirdFixture;
+const fixture = setupRunAttention();
 
 function request(
   appId: string,
@@ -38,29 +39,6 @@ function request(
   );
 }
 
-async function read(appId: string, runs: (typeof RUN)[] = [RUN]) {
-  const response = await worker.ControlPlaneEntrypoint.fetch(request(appId, runs));
-  expect(response.status).toBe(200);
-  return RunAttentionBatchResponseSchema.parse(await response.json()).items;
-}
-
-function stub(appId = APP_ID) {
-  return env.APP_RUN_ATTENTION.getByName(appId);
-}
-
-beforeEach(() => {
-  tinybird = new TinybirdFixture();
-  vi.stubGlobal("fetch", tinybird.fetch);
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(NOW);
-});
-
-afterEach(async () => {
-  await reset();
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-});
-
 it("blocks direct public access and enforces delegated App and Environment scope", async () => {
   const publicResponse = await worker.default.fetch(request(APP_ID, [RUN]));
   expect(publicResponse.status).toBe(404);
@@ -70,7 +48,7 @@ it("blocks direct public access and enforces delegated App and Environment scope
     request(APP_ID, [RUN], APP_ID, "env_wrong"),
   );
   expect(wrongEnvironment.status).toBe(403);
-  expect(tinybird.calls).toEqual([]);
+  expect(fixture.current.calls).toEqual([]);
 });
 
 it("bounds production to four Runs per alarm and reads 200 unchanged summaries without computing Results", async () => {
@@ -83,69 +61,101 @@ it("bounds production to four Runs per alarm and reads 200 unchanged summaries w
   expect(
     initial.every(({ reading }) => reading.state === "unavailable" && reading.reason === "missing"),
   ).toBe(true);
-  expect(tinybird.calls).toEqual(["analysis_run_attention_evidence"]);
+  expect(fixture.current.calls).toEqual(["analysis_run_attention_evidence"]);
 
   await expect(runDurableObjectAlarm(stub())).resolves.toBe(true);
-  expect(tinybird.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(4);
+  expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(4);
   for (let batch = 1; batch < 50; batch += 1) await runDurableObjectAlarm(stub());
 
-  tinybird.calls.length = 0;
+  fixture.current.calls.length = 0;
   const first = await read(APP_ID, runs);
   expect(first).toHaveLength(200);
   expect(first.every(({ reading }) => reading.state === "ready")).toBe(true);
   expect(await read(APP_ID, runs)).toEqual(first);
-  expect(tinybird.calls).toEqual([
+  expect(fixture.current.calls).toEqual([
     "analysis_run_attention_evidence",
     "analysis_run_attention_evidence",
   ]);
+  const [changed, absent, unsupported] = runs;
+  if (!changed || !absent || !unsupported) throw new Error("Missing Run fixture");
+  fixture.current.versions.set(changed.runId, "moved-with-bad-input");
+  fixture.current.faults.set(changed.runId, "invalid_analysis_inputs");
+  fixture.current.missing.add(absent.runId);
+  fixture.current.configs.set(unsupported.runId, { hash: "unsupported", version: "analysis-v999" });
+  const partial = (await read(APP_ID, runs)).map(({ reading }) => reading.state);
+  expect(partial.slice(0, 3)).toEqual(["unavailable", "no_data", "unavailable"]);
+  expect(partial.slice(3)).toEqual(Array(197).fill("ready"));
+  await runDurableObjectAlarm(stub());
+  const degraded = await read(APP_ID, runs);
+  expect(degraded[0]?.reading).toEqual({
+    state: "unavailable",
+    reason: "invalid_analysis_inputs",
+    retryable: false,
+  });
+  expect(degraded[2]?.reading).toEqual({
+    state: "unavailable",
+    reason: "unsupported_analysis_version",
+    retryable: false,
+  });
+  expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(1);
 });
 
 it("recovers a missing snapshot and recomputes only the Run whose evidence or config moved", async () => {
   const runs = [RUN, { ...RUN, runId: "run_other" }];
-  tinybird.missing.add(RUN_ID);
+  fixture.current.missing.add(RUN_ID);
   await read(APP_ID, runs);
   await runDurableObjectAlarm(stub());
   expect((await read(APP_ID, runs)).map(({ reading }) => reading.state)).toEqual([
-    "unavailable",
+    "no_data",
     "ready",
   ]);
-  tinybird.missing.delete(RUN_ID);
-  vi.setSystemTime(NOW + 31_000);
+  fixture.current.missing.delete(RUN_ID);
+  expect((await read(APP_ID, runs))[0]?.reading).toMatchObject({
+    state: "unavailable",
+    reason: "missing",
+    retryable: true,
+  });
   await runDurableObjectAlarm(stub());
   expect((await read(APP_ID, runs)).map(({ reading }) => reading.state)).toEqual([
     "ready",
     "ready",
   ]);
 
-  tinybird.calls.length = 0;
-  tinybird.versions.set(RUN_ID, "late-fact-at-same-cutoff");
+  fixture.current.calls.length = 0;
+  fixture.current.versions.set(RUN_ID, "late-fact-at-same-cutoff");
   expect((await read(APP_ID, runs))[0]?.reading).toEqual({
     state: "unavailable",
     reason: "stale",
+    retryable: true,
   });
   await runDurableObjectAlarm(stub());
   expect((await read(APP_ID, runs))[0]?.reading.state).toBe("ready");
-  expect(tinybird.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(1);
+  expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(1);
 
-  tinybird.configs.set(RUN_ID, { hash: `sha256:${"b".repeat(64)}`, version: "analysis-v2" });
+  fixture.current.configs.set(RUN_ID, { hash: `sha256:${"b".repeat(64)}`, version: "analysis-v2" });
   expect((await read(APP_ID, runs))[0]?.reading).toEqual({
     state: "unavailable",
     reason: "stale",
+    retryable: true,
   });
   await runDurableObjectAlarm(stub());
   expect((await read(APP_ID, runs))[0]?.reading.state).toBe("ready");
-  expect(tinybird.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(2);
+  expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(2);
 });
 
 it("revalidates evidence before publishing a computed summary", async () => {
   await read(APP_ID);
-  tinybird.pauseInputs = async () => {
-    tinybird.versions.set(RUN_ID, "arrived-while-computing");
+  fixture.current.pauseInputs = async () => {
+    fixture.current.versions.set(RUN_ID, "arrived-while-computing");
   };
   await runDurableObjectAlarm(stub());
-  expect((await read(APP_ID))[0]?.reading).toEqual({ state: "unavailable", reason: "missing" });
+  expect((await read(APP_ID))[0]?.reading).toEqual({
+    state: "unavailable",
+    reason: "missing",
+    retryable: true,
+  });
 
-  tinybird.pauseInputs = undefined;
+  fixture.current.pauseInputs = undefined;
   vi.setSystemTime(NOW + 31_000);
   await runDurableObjectAlarm(stub());
   expect((await read(APP_ID))[0]?.reading.state).toBe("ready");
@@ -158,7 +168,11 @@ it("expires a warmed summary at the same wall-clock boundary as Results", async 
   await runDurableObjectAlarm(stub());
   expect((await read(APP_ID))[0]?.reading.state).toBe("ready");
   vi.setSystemTime(boundary);
-  expect((await read(APP_ID))[0]?.reading).toEqual({ state: "unavailable", reason: "stale" });
+  expect((await read(APP_ID))[0]?.reading).toEqual({
+    state: "unavailable",
+    reason: "outcome_history_expired",
+    retryable: false,
+  });
 });
 
 it("fails closed on Entity suppression and physical deletion until it has a fresh summary", async () => {
@@ -196,7 +210,11 @@ it("fails closed on Entity suppression and physical deletion until it has a fres
       ),
     );
     expect(response.status).toBe(200);
-    expect((await read(APP_ID))[0]?.reading).toEqual({ state: "unavailable", reason: "stale" });
+    expect((await read(APP_ID))[0]?.reading).toEqual({
+      state: "unavailable",
+      reason: "stale",
+      retryable: true,
+    });
     await runDurableObjectAlarm(stub());
   }
   expect((await read(APP_ID))[0]?.reading).toEqual({ state: "no_data" });
@@ -209,15 +227,16 @@ it("keeps colliding Run references in separate App stores and rejects a queued p
   expect((await read(OTHER_APP_ID))[0]?.reading).toEqual({
     state: "unavailable",
     reason: "missing",
+    retryable: true,
   });
   await runDurableObjectAlarm(stub(OTHER_APP_ID));
 
-  tinybird.versions.set(RUN_ID, "pending");
+  fixture.current.versions.set(RUN_ID, "pending");
   await read(APP_ID);
   await runInDurableObject(stub(), async (instance) => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    tinybird.pauseInputs = () => {
+    fixture.current.pauseInputs = () => {
       entered.resolve();
       return release.promise;
     };
@@ -229,14 +248,22 @@ it("keeps colliding Run references in separate App stores and rejects a queued p
     } finally {
       release.resolve();
       await queued;
-      tinybird.pauseInputs = undefined;
+      fixture.current.pauseInputs = undefined;
     }
   });
-  expect((await read(APP_ID))[0]?.reading).toEqual({ state: "unavailable", reason: "missing" });
+  expect((await read(APP_ID))[0]?.reading).toEqual({
+    state: "unavailable",
+    reason: "missing",
+    retryable: true,
+  });
 
   await runDurableObjectAlarm(stub());
   expect((await read(APP_ID))[0]?.reading.state).toBe("ready");
   await worker.ControlPlaneEntrypoint.purgeAppIdentityAnalytics(APP_ID, ["app-v1"], "reset_1");
-  expect((await read(APP_ID))[0]?.reading).toEqual({ state: "unavailable", reason: "missing" });
+  expect((await read(APP_ID))[0]?.reading).toEqual({
+    state: "unavailable",
+    reason: "missing",
+    retryable: true,
+  });
   expect((await read(OTHER_APP_ID))[0]?.reading.state).toBe("ready");
 });

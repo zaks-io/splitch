@@ -13,12 +13,14 @@ export function OverviewUnavailable({
   experiments,
   onRetry,
 }: {
-  experiments: Extract<OverviewExperiments, { status: "unavailable" }>;
+  experiments: OverviewExperiments;
   onRetry: () => void;
 }) {
-  const copy = experimentsUnavailableCopy(experiments);
+  const copy = unavailableCopy(experiments);
+  if (!copy) return null;
+  const reason = experiments.status === "ok" ? "partial" : experiments.reason;
   return (
-    <div data-overview-state="unavailable" data-overview-reason={experiments.reason}>
+    <div data-overview-state="unavailable" data-overview-reason={reason}>
       <WidgetErrorState
         className="border-none bg-transparent p-0"
         description={copy.description}
@@ -39,4 +41,16 @@ export function OverviewUnavailable({
       />
     </div>
   );
+}
+
+function unavailableCopy(experiments: OverviewExperiments) {
+  if (experiments.status === "unavailable") return experimentsUnavailableCopy(experiments);
+  const runs = experiments.unavailableRuns;
+  if (!runs) return null;
+  const count = runs.length;
+  return {
+    title: "Some Experiment results are unavailable",
+    description: `Attention is unknown for ${count} ${count === 1 ? "Run" : "Runs"}.`,
+    retryable: runs.some((run) => run.retryable),
+  };
 }

@@ -1,0 +1,93 @@
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { expect, it, vi } from "vitest";
+import { APP_ID, RUN_ID } from "../src/results-test-support";
+import { NOW } from "./run-attention-fixture";
+import { RUN, read, setupRunAttention, stub } from "./run-attention-harness";
+
+const fixture = setupRunAttention();
+
+it.each(["invalid_analysis_inputs", "analysis_provenance"] as const)(
+  "refreshes healthy Runs and retries %s only when evidence changes",
+  async (reason) => {
+    const runs = [RUN, { ...RUN, runId: "healthy_run" }];
+    fixture.current.faults.set(RUN_ID, reason);
+    await read(APP_ID, runs);
+    await runDurableObjectAlarm(stub());
+    const readings = await read(APP_ID, runs);
+    expect(readings[0]?.reading).toEqual({ state: "unavailable", reason, retryable: false });
+    expect(readings[1]?.reading.state).toBe("ready");
+
+    fixture.current.calls.length = 0;
+    vi.setSystemTime(NOW + 61_000);
+    await read(APP_ID, runs);
+    await runDurableObjectAlarm(stub());
+    expect(fixture.current.calls).not.toContain("analysis_run_inputs");
+
+    fixture.current.faults.delete(RUN_ID);
+    fixture.current.versions.set(RUN_ID, "repaired");
+    await read(APP_ID, runs);
+    await runDurableObjectAlarm(stub());
+    expect((await read(APP_ID, runs))[0]?.reading.state).toBe("ready");
+    expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(1);
+  },
+);
+
+it("retries a transient failure after backoff without waiting for evidence to change", async () => {
+  fixture.current.faults.set(RUN_ID, "analysis_unavailable");
+  await read(APP_ID);
+  await runDurableObjectAlarm(stub());
+  expect((await read(APP_ID))[0]?.reading).toEqual({
+    state: "unavailable",
+    reason: "analysis_unavailable",
+    retryable: true,
+  });
+  fixture.current.faults.delete(RUN_ID);
+  fixture.current.calls.length = 0;
+  vi.setSystemTime(NOW + 31_000);
+  await runDurableObjectAlarm(stub());
+  expect((await read(APP_ID))[0]?.reading.state).toBe("ready");
+  expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(1);
+});
+
+it("shares an undispatched probe for identical scope", async () => {
+  await read(APP_ID);
+  await runDurableObjectAlarm(stub());
+  fixture.current.calls.length = 0;
+  await runInDurableObject(stub(), async (instance) => {
+    const [a, b] = await Promise.all([instance.read(APP_ID, [RUN]), instance.read(APP_ID, [RUN])]);
+    expect(a).toEqual(b);
+    expect(fixture.current.calls).toEqual(["analysis_run_attention_evidence"]);
+  });
+});
+
+it("fences a pre-suppression response while an independent reader sees the privacy change", async () => {
+  await read(APP_ID);
+  await runDurableObjectAlarm(stub());
+  fixture.current.calls.length = 0;
+  await runInDurableObject(stub(), async (instance) => {
+    const dispatched = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    fixture.current.pauseEvidence = () => {
+      dispatched.resolve();
+      return release.promise;
+    };
+    const earlier = instance.read(APP_ID, [RUN]);
+    const stale = { state: "unavailable", reason: "stale", retryable: true };
+    try {
+      await dispatched.promise;
+      // Tinybird's first response already contains the pre-mutation revision.
+      fixture.current.pauseEvidence = undefined;
+      fixture.current.versions.set(RUN_ID, "suppression-committed");
+      const later = await instance.read(APP_ID, [RUN]);
+      expect(later.items[0]?.reading).toEqual(stale);
+      expect(fixture.current.calls).toEqual([
+        "analysis_run_attention_evidence",
+        "analysis_run_attention_evidence",
+      ]);
+    } finally {
+      instance.invalidateEvidence();
+      release.resolve();
+      expect((await earlier).items[0]?.reading).toEqual(stale);
+    }
+  });
+});

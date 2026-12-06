@@ -58,32 +58,6 @@ describe("attention rollup Organization isolation", { timeout: ATTENTION_TEST_TI
     expect(scopes.some((scope) => scope.appId === other.appId)).toBe(false);
   });
 
-  it.each(["missing", "stale"] as const)(
-    "returns SERVICE_UNAVAILABLE for a %s Run summary",
-    async (reason) => {
-      const app = harness(
-        createRunAttentionReader({
-          fetch: async (request) => {
-            const { runs } = (await request.json()) as { runs: Array<{ runId: string }> };
-            return Response.json({
-              appId: ids.appId,
-              items: runs.map((run, index) => ({
-                run,
-                reading: index === 0 ? { state: "unavailable", reason } : readySummary(),
-              })),
-            });
-          },
-        }),
-        authFor(ids.appId, USER_ID),
-      );
-      const response = await app.request(`/apps/${ids.appId}/attention-rollup`, {
-        headers: { authorization: "Bearer valid" },
-      });
-      expect(response.status).toBe(503);
-      await expect(response.json()).resolves.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
-    },
-  );
-
   it("fails loud when the analysis boundary is unavailable", async () => {
     const app = harness(
       createRunAttentionReader({ fetch: async () => new Response(null, { status: 503 }) }),
@@ -189,3 +163,51 @@ describe("attention rollup Organization isolation", { timeout: ATTENTION_TEST_TI
     expect(read).not.toHaveBeenCalled();
   });
 });
+
+it.each(["missing", "stale"] as const)(
+  "isolates a %s Run summary from another Environment",
+  async (reason) => {
+    const app = harness(
+      createRunAttentionReader({
+        fetch: async (request) => {
+          const { runs } = (await request.json()) as { runs: Array<{ runId: string }> };
+          return Response.json({
+            appId: ids.appId,
+            items: runs.map((run, index) => ({
+              run,
+              reading:
+                index === 0
+                  ? { state: "unavailable", reason, retryable: true }
+                  : readySummary({ srm: true }),
+            })),
+          });
+        },
+      }),
+      authFor(ids.appId, USER_ID),
+    );
+    const response = await app.request(`/apps/${ids.appId}/attention-rollup`, {
+      headers: { authorization: "Bearer valid" },
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      items: expect.arrayContaining([
+        {
+          environmentId: ids.devEnvironmentId,
+          state: "unavailable",
+          srm: false,
+          guardrail: false,
+          unavailableRuns: [
+            {
+              experimentId: "exp_attention_dev",
+              runId: "run_attention_dev",
+              reason,
+              retryable: true,
+            },
+          ],
+        },
+        { environmentId: ids.environmentId, state: "attention", srm: true, guardrail: false },
+      ]),
+    });
+  },
+  ATTENTION_TEST_TIMEOUT,
+);

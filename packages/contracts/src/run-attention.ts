@@ -22,7 +22,7 @@ export const RunAttentionBatchRequestSchema = z.strictObject({
     .refine((runs) => new Set(runs.map(runAttentionKey)).size === runs.length, "Duplicate Run"),
 });
 
-export const RunAttentionSummarySchema = z.discriminatedUnion("state", [
+const RunAttentionSummarySchema = z.discriminatedUnion("state", [
   z.strictObject({ state: z.literal("no_data") }),
   z.strictObject({
     state: z.literal("ready"),
@@ -35,19 +35,35 @@ export const RunAttentionSummarySchema = z.discriminatedUnion("state", [
 ]);
 export type RunAttentionSummary = z.infer<typeof RunAttentionSummarySchema>;
 
+const RunAttentionUnavailableReasonSchema = z.enum([
+  "missing",
+  "stale",
+  "unsupported_analysis_version",
+  "invalid_analysis_inputs",
+  "analysis_provenance",
+  "outcome_history_expired",
+  "analysis_unavailable",
+]);
+export type RunAttentionUnavailableReason = z.infer<typeof RunAttentionUnavailableReasonSchema>;
+
+export const RunAttentionUnavailableSchema = z.strictObject({
+  reason: RunAttentionUnavailableReasonSchema,
+  retryable: z.boolean(),
+});
+
+export const RunAttentionReadingSchema = z.union([
+  RunAttentionSummarySchema,
+  RunAttentionUnavailableSchema.extend({ state: z.literal("unavailable") }),
+]);
+export type RunAttentionReading = z.infer<typeof RunAttentionReadingSchema>;
+
 export const RunAttentionBatchResponseSchema = z.strictObject({
   appId: z.string().min(1),
   items: z
     .array(
       z.strictObject({
         run: RunAttentionRefSchema,
-        reading: z.union([
-          RunAttentionSummarySchema,
-          z.strictObject({
-            state: z.literal("unavailable"),
-            reason: z.enum(["missing", "stale"]),
-          }),
-        ]),
+        reading: RunAttentionReadingSchema,
       }),
     )
     .max(RUN_ATTENTION_BATCH_LIMIT),

@@ -48,7 +48,12 @@ async function proveQueuedEvidence(fixture) {
     "queued fact newer than the Results cutoff is not visible",
   );
 
-  await append("raw_events", { ...raw, dedup_key: "attention-at-cutoff", ingest_ts: cutoff });
+  await append("raw_events", {
+    ...raw,
+    variant: "treatment",
+    dedup_key: "attention-at-cutoff",
+    ingest_ts: cutoff,
+  });
   const atCutoff = await versions(APP);
   assert.notEqual(
     atCutoff[RUN],
@@ -100,6 +105,23 @@ async function proveQueuedEvidence(fixture) {
     await versions(APP),
     withMetric,
     "a later physical retry leaves canonical Metric evidence unchanged",
+  );
+
+  await append("metric_events", {
+    ...metric,
+    dedup_key: "attention-at-upper-bound",
+    server_received_at: readAt,
+    ingest_ts: nextCutoff,
+  });
+  await append("metric_events", {
+    ...metric,
+    dedup_key: "attention-unbound",
+    event_definition_id: "event_other_definition",
+  });
+  assert.deepEqual(
+    await versions(APP),
+    withMetric,
+    "the exact read-time boundary and unbound Event Definitions exclude these Metric Events",
   );
 
   await append("run_snapshots", {
@@ -155,10 +177,10 @@ async function provePrivacyEvidence(fixture, configured, isolatedApp) {
     ],
     cwd,
   );
-  assert.notEqual(
+  assert.equal(
     (await versions(APP))[RUN],
     suppressed[RUN],
-    "physical deletion revises evidence",
+    "removing already-suppressed facts leaves the canonical evidence unchanged",
   );
   assert.deepEqual(await exposures(APP), []);
 

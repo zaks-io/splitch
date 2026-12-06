@@ -93,10 +93,19 @@ export class ControlPlaneEntrypoint extends WorkerEntrypoint<AnalysisWorkerEnv> 
     destroyedVersions: readonly string[],
     resetId: string,
   ): Promise<string> {
-    const proof = await deleteAppIdentityData(this.env, appId, destroyedVersions, resetId);
-    await appRunAttention(this.env, appId).reset();
-    return proof;
+    return purgeAppIdentityAnalytics(this.env, appId, destroyedVersions, resetId);
   }
+}
+
+async function purgeAppIdentityAnalytics(
+  env: AnalysisWorkerEnv,
+  appId: string,
+  destroyedVersions: readonly string[],
+  resetId: string,
+): Promise<string> {
+  const proof = await deleteAppIdentityData(env, appId, destroyedVersions, resetId);
+  await appRunAttention(env, appId).reset();
+  return proof;
 }
 
 type AnalysisRequestAuthority = { kind: "control-plane"; identity: DelegatedIdentity };
@@ -112,6 +121,7 @@ async function handleRequest(
     authResolver: requestAuthResolver(authority),
     rateLimiter: allowLimiter,
     runAttention: (appId) => appRunAttention(env, appId),
+    invalidateRunAttention: (appId) => appRunAttention(env, appId).invalidateEvidence(),
     tinybird: createTinybirdReadTransport(env),
     tinybirdDelete: createTinybirdDeleteTransport(env),
     platformTarget: env.SPLITCH_PLATFORM_TARGET,

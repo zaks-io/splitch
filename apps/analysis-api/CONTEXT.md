@@ -27,9 +27,17 @@ wall-clock deadline as Results. An Entity suppression or App identity tombstone 
 evidence even if the underlying fact rows have yet to be physically removed.
 
 Each App's Durable Object owns the SQLite summaries and alarm. A poll enrolls missing or stale
-Runs for recovery. The alarm processes at most four Runs per invocation and retries interrupted or
-failed work during the one-hour observation lease. It rechecks evidence before committing. App
-identity reset clears the summaries and invalidates work that started before the reset.
+Runs for recovery. The alarm processes at most four Runs per invocation. It retries transient failures during the
+one-hour observation lease and records deterministic input or provenance refusals until evidence
+changes. A missing Run Snapshot is a collecting Run. An unsupported Analysis version is reported
+as unavailable without scheduling computation. The alarm rechecks evidence before committing.
+App identity reset clears summaries and invalidates older work.
+
+Analysis coalesces identical App and Run sets for five milliseconds before dispatching the evidence
+query. Requests arriving after dispatch get a new probe, so later requests observe committed privacy
+changes. Entity suppression and deletion also invalidate in-flight reads and refreshes before the
+privacy operation returns. The query still scans scoped facts. The Analysis trace records Tinybird
+rows read, bytes read, and elapsed time when the provider reports them.
 
 ## Metric terms
 

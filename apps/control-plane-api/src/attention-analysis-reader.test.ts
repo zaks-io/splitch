@@ -70,15 +70,17 @@ describe("Analysis Run attention batch reader", () => {
     );
   });
 
-  it.each(["missing", "stale"] as const)("refuses typed %s as unknown", async (reason) => {
+  it.each(["missing", "stale"] as const)("retains typed %s in the batch", async (reason) => {
     const reader = createRunAttentionReader({
       fetch: async () =>
         Response.json({
           appId: APP,
-          items: [{ run: RUN, reading: { state: "unavailable", reason } }],
+          items: [{ run: RUN, reading: { state: "unavailable", reason, retryable: true } }],
         }),
     });
-    await expect(reader.read(APP, [RUN], ACTOR)).rejects.toMatchObject({ detail: reason });
+    await expect(reader.read(APP, [RUN], ACTOR)).resolves.toEqual([
+      { state: "unavailable", reason, retryable: true },
+    ]);
   });
 
   it.each([
