@@ -1,4 +1,10 @@
-import { EVALUATION_USAGE_FLUSH_KIND, type EvaluationUsageFlush } from "@splitch/contracts";
+import {
+  EVALUATION_USAGE_FLUSH_KIND,
+  type EvaluationUsageFlush,
+  exposureQueueShard,
+  RAW_EVENT_QUEUE_MAX_MESSAGE_BYTES,
+} from "@splitch/contracts";
+import { identityVersionForRow, rowIdentity } from "./entity-metric-privacy";
 import { parseEvaluationUsageFlush } from "./evaluation-usage-flush";
 import type { Env } from "./types";
 
@@ -17,11 +23,13 @@ export interface RawEventDelivery {
   readonly row: Record<string, unknown>;
   readonly rows: readonly Record<string, unknown>[];
   readonly flush?: EvaluationUsageFlush;
+  readonly exposure?: { readonly shard: number; readonly privacyCutoffAt: string };
 }
 
 export function parseRawQueueMessage(
   message: Message<Record<string, unknown>>,
   datasource: RawEventDatasource,
+  exposureShard?: number,
 ): RawEventDelivery {
   const deliveryId = `queue:${datasource}:${message.id}`;
   if (datasource === "raw_evaluations" && message.body.kind === EVALUATION_USAGE_FLUSH_KIND) {
@@ -33,11 +41,26 @@ export function parseRawQueueMessage(
   if (queued.datasource !== datasource) {
     throw new Error(`${queued.datasource} envelope arrived on ${datasource} queue`);
   }
-  return { message, datasource, row: queued.row, rows: [queued.row], deliveryId };
+  const item = { message, datasource, row: queued.row, rows: [queued.row], deliveryId };
+  if (exposureShard === undefined) return item;
+  const { privacyCutoffAt } = queued;
+  const { event_id: eventId, dedup_key: dedupKey, type } = queued.row;
+  if (
+    typeof privacyCutoffAt !== "string" ||
+    !Number.isFinite(Date.parse(privacyCutoffAt)) ||
+    type !== "exposure" ||
+    typeof eventId !== "string" ||
+    dedupKey !== `sha256:${eventId}` ||
+    exposureQueueShard(eventId) !== exposureShard
+  ) {
+    throw new Error("Sharded Exposure queue envelope is invalid");
+  }
+  rowIdentity(queued.row);
+  identityVersionForRow(queued.row);
+  return { ...item, exposure: { shard: exposureShard, privacyCutoffAt } };
 }
 
-/** Leaves enough Queue-message headroom for the original row plus failure metadata in the DLQ. */
-export const RAW_EVENT_QUEUE_MAX_MESSAGE_BYTES = 64_000;
+export { RAW_EVENT_QUEUE_MAX_MESSAGE_BYTES };
 
 export async function enqueueRawEvent(
   env: Env,

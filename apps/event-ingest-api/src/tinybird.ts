@@ -31,19 +31,14 @@ export async function exposureEvent(
   runScope: RunScope,
   env: Env,
   reserved = false,
+  sharded = false,
 ): Promise<Outcome<ExposureEvent>> {
   const now = new Date(Date.now()).toISOString();
-  const eventId = stringField(payload, "eventId");
-  const eventType = stringField(payload, "type");
-  const reservedAt = reserved ? validExposureTimestamp(payload.reservedExposureAt) : now;
-  const sourceId = stringValue(payload.sourceId) ?? env.SPLITCH_SOURCE_ID;
-  if (!eventId.ok) return eventId;
-  if (!eventType.ok) return eventType;
-  if (reservedAt === null) {
-    return { ok: false, error: invalidEvaluationUsageField("reservedExposureAt") };
-  }
-  if (!sourceId && env.SPLITCH_PLATFORM_TARGET !== "local") {
-    return { ok: false, error: serviceUnavailable("Exposure source identity is unavailable") };
+  const fields = readExposureDeliveryFields(payload, env, now, reserved);
+  if (!fields.ok) return fields;
+  const { eventId, eventType, exposureAt, sourceId } = fields.value;
+  if (sharded && (!/^[a-f0-9]{64}$/u.test(eventId) || eventType !== "exposure")) {
+    return { ok: false, error: invalidEvaluationUsageField("eventId") };
   }
 
   const candidate = {
@@ -52,17 +47,12 @@ export async function exposureEvent(
     environmentId: scope.environmentId,
     runId: runScope.runId,
     idType: runScope.idType,
-    sourceId: sourceId ?? "local",
-    exposureAt: reservedAt,
+    sourceId,
+    exposureAt,
     serverReceivedAt: now,
-    dedupKey: await exposureDedupKey(
-      payload,
-      scope.appId,
-      runScope,
-      eventId.value,
-      eventType.value,
-      sourceId ?? "local",
-    ),
+    dedupKey: sharded
+      ? `sha256:${eventId}`
+      : await exposureDedupKey(payload, scope.appId, runScope, eventId, eventType, sourceId),
   };
   const parsed = ExposureEventSchema.safeParse(candidate);
 
@@ -83,6 +73,35 @@ export async function exposureEvent(
   }
 
   return { ok: true, value: parsed.data };
+}
+
+function readExposureDeliveryFields(
+  payload: Payload,
+  env: Env,
+  now: string,
+  reserved: boolean,
+): Outcome<{ eventId: string; eventType: string; exposureAt: string; sourceId: string }> {
+  const eventId = stringField(payload, "eventId");
+  if (!eventId.ok) return eventId;
+  const eventType = stringField(payload, "type");
+  if (!eventType.ok) return eventType;
+  const exposureAt = reserved ? validExposureTimestamp(payload.reservedExposureAt) : now;
+  if (exposureAt === null) {
+    return { ok: false, error: invalidEvaluationUsageField("reservedExposureAt") };
+  }
+  const sourceId = stringValue(payload.sourceId) ?? env.SPLITCH_SOURCE_ID;
+  if (!sourceId && env.SPLITCH_PLATFORM_TARGET !== "local") {
+    return { ok: false, error: serviceUnavailable("Exposure source identity is unavailable") };
+  }
+  return {
+    ok: true,
+    value: {
+      eventId: eventId.value,
+      eventType: eventType.value,
+      exposureAt,
+      sourceId: sourceId ?? "local",
+    },
+  };
 }
 
 function validExposureTimestamp(value: unknown): string | null {

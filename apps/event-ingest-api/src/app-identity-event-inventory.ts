@@ -14,7 +14,7 @@ import {
 } from "./raw-event-delivery-permit";
 import type { Env } from "./types";
 
-const APP_ENTITY_PREFIX = "privacy:app-entity:";
+export const APP_ENTITY_PREFIX = "privacy:app-entity:";
 const APP_EVALUATION_PREFIX = "privacy:app-evaluation:";
 const LEGACY_EVALUATION_PAGE_SIZE = 100;
 const APP_RESET_SUPPRESSION_KEY = "privacy:app-reset-suppression";
@@ -177,7 +177,7 @@ export async function completeAppIdentityDeliveryReset(
 }
 
 export async function admitVersion(
-  storage: DurableObjectStorage,
+  storage: DurableObjectStorage | DurableObjectTransaction,
   identityVersion: string,
 ): Promise<boolean> {
   if ((await storage.get(APP_RESET_SUPPRESSION_KEY)) !== undefined) return false;

@@ -80,7 +80,7 @@ describe("Convex server Exposure verification", () => {
     });
     expect(sink.writes).toHaveLength(1);
     expect(sink.writes[0]).toMatchObject({
-      eventId: EXPOSURE_ID,
+      eventId: expect.stringMatching(/^[a-f0-9]{64}$/u),
       exposureAt: "2026-08-25T12:00:00.000Z",
       sourceId: `convex:${INSTALLATION_ID}`,
       variantName: "treatment",

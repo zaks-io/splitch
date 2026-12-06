@@ -72,6 +72,13 @@ async function redeemOne(
   const stale = await staleExposure(item.exposureId, admission);
   if (stale !== null) return stale;
 
+  if (deps.firstExposure !== undefined) {
+    return completeReservedExposure(item, verified.payload, admission, {
+      ...deps,
+      firstExposure: deps.firstExposure,
+    });
+  }
+
   const fingerprint = await ticketFingerprint(item.exposureTicket);
   const claimInput = {
     requestId,
@@ -180,13 +187,6 @@ async function sealIngestAndConfirm(
 ): Promise<ExposureBatchResult> {
   const prepared = await assembleClaimedExposure(item, ticket, claimInput, admission, deps);
   if (!prepared.ok) return prepared.result;
-  if (deps.firstExposure !== undefined) {
-    return completeReservedExposure(prepared.exposure, ticket, claimInput, admission, {
-      ...deps,
-      firstExposure: deps.firstExposure,
-    });
-  }
-
   const ingestFailure = await ingestExposure(
     prepared.exposure,
     item.exposureId,

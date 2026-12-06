@@ -13,7 +13,8 @@ import type { MetricEventClaimRetentionBackfillNamespace } from "./metric-event-
 import type { MetricEventOutboxNamespace } from "./metric-event-outbox-client";
 import type { MetricEventRateLimitNamespace } from "./metric-event-rate-limit";
 
-interface WorkerProtocolBindings {
+interface WorkerProtocolBindings
+  extends Partial<Record<`RAW_EVENTS_DLQ_${number}`, Queue<Record<string, unknown>>>> {
   ASSIGNMENTS_KV?: KVNamespace;
   /**
    * The Assignment Store instance that owns an Entity's Assignments. It commits

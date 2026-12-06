@@ -34,9 +34,13 @@ export function requiredIdentity(
 export async function handleIngest(
   request: Request,
   env: Env,
-  reserved = false,
+  mode: "legacy" | "reserved" | "admission" = "legacy",
 ): Promise<Response> {
-  const timing = createIngestPhaseTiming(env, { route: "internal_exposure", stream: "raw_events" });
+  const reserved = mode !== "legacy";
+  const timing = createIngestPhaseTiming(env, {
+    route: mode === "admission" ? "internal_exposure_admission" : "internal_exposure",
+    stream: "raw_events",
+  });
   const credential = await timing.measure("auth", () => credentialScope(request, env));
   if (!credential.ok) return timedResponse(timing, renderError(credential.error));
 
@@ -61,7 +65,14 @@ export async function handleIngest(
   if (!runScope.ok) return timedResponse(timing, renderError(runScope.error));
 
   const event = await timing.measure("event", () =>
-    exposureEvent(payload.value, credential.value, runScope.value, env, reserved),
+    exposureEvent(
+      payload.value,
+      credential.value,
+      runScope.value,
+      env,
+      reserved,
+      mode === "admission",
+    ),
   );
   if (!event.ok) return timedResponse(timing, renderError(event.error));
   const row = await timing.measure("row", () => toTinybirdRow(event.value, payload.value));
@@ -78,6 +89,11 @@ export async function handleIngest(
     ),
   );
   if (denied) return timedResponse(timing, denied);
+
+  if (mode === "admission") {
+    timing.emit("accepted", { serializedBytes: ingestAdmissionCost([row]).byteCost });
+    return Response.json(row);
+  }
 
   try {
     await timing.measure("queue", () => enqueueRawEvent(env, "raw_events", row));

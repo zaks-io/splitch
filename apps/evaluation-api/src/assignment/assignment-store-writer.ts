@@ -72,10 +72,11 @@ export class AssignmentStoreWriter {
   async getWinners(
     experimentIds: readonly string[],
     identityVersion: string,
-  ): Promise<AssignmentStoreValue> {
+  ): Promise<{ winners: AssignmentStoreValue; pendingExperimentIds: string[] }> {
     await this.assertIdentityVersion(identityVersion);
     const keys = experimentIds.map((id) => `${STORAGE_KEY_PREFIX}${id}`);
     const winners: AssignmentStoreValue = {};
+    const pendingExperimentIds: string[] = [];
     // Durable Object Storage accepts at most 128 keys per get.
     for (let offset = 0; offset < keys.length; offset += 128) {
       const rows = await this.storage.get<StoredAssignment>(keys.slice(offset, offset + 128));
@@ -83,9 +84,10 @@ export class AssignmentStoreWriter {
         if (key !== `${STORAGE_KEY_PREFIX}${row.experimentId}`)
           throw new Error("Invalid stored Assignment identity");
         winners[row.experimentId] = entryFrom(row);
+        if (row.firstExposure?.delivery) pendingExperimentIds.push(row.experimentId);
       }
     }
-    return winners;
+    return { winners, pendingExperimentIds };
   }
 
   async put(input: HashedAssignmentPutInput): Promise<AssignmentStorePutResult> {

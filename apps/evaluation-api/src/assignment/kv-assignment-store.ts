@@ -14,6 +14,7 @@ import {
   AssignmentStoreError,
   type AssignmentStoreLogger,
   type AssignmentStorePutResult,
+  type AssignmentStoreValue,
   assignmentValueToMap,
   hashedAssignmentIdentity,
   mergeRetainedAssignmentValues,
@@ -75,18 +76,25 @@ export class KvAssignmentStore implements AssignmentStore, FirstExposureCoordina
               method: "POST",
               body: JSON.stringify({
                 experimentIds: input.experimentIds,
+                includePending: true,
                 identityVersion: keyVersionOf(targetingKeyHash),
               }),
             },
           );
           if (!response.ok) throw new Error(`Assignment winner read returned ${response.status}`);
-          return AssignmentStoreValueSchema.parse(await response.json());
+          return readWinnerSnapshot(await response.json());
         }),
       );
       return {
         get(experimentId: string) {
+          if (winners.some((epoch) => epoch.pendingExperimentIds.has(experimentId))) {
+            throw new EvaluatePathError(
+              "First Exposure delivery is pending",
+              "SERVICE_UNAVAILABLE",
+            );
+          }
           const scoped = winners.map((epoch) => {
-            const entry = epoch[experimentId];
+            const entry = epoch.winners[experimentId];
             return entry ? { [experimentId]: entry } : {};
           });
           return mergeRetainedAssignmentValues(scoped)[experimentId];
@@ -231,4 +239,29 @@ function parsePutResult(value: unknown): AssignmentStorePutResult {
   }
 
   return { status, assignment: { runId: assignment.runId, variant: assignment.variant } };
+}
+
+function readWinnerSnapshot(value: unknown): {
+  winners: AssignmentStoreValue;
+  pendingExperimentIds: ReadonlySet<string>;
+} {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    value.kind === "assignment-winners-v2"
+  ) {
+    const { winners, pendingExperimentIds } = value as Record<string, unknown>;
+    if (
+      !Array.isArray(pendingExperimentIds) ||
+      pendingExperimentIds.some((id) => typeof id !== "string")
+    ) {
+      throw new Error("Assignment winner snapshot has invalid pending Experiment IDs");
+    }
+    return {
+      winners: AssignmentStoreValueSchema.parse(winners),
+      pendingExperimentIds: new Set(pendingExperimentIds),
+    };
+  }
+  return { winners: AssignmentStoreValueSchema.parse(value), pendingExperimentIds: new Set() };
 }

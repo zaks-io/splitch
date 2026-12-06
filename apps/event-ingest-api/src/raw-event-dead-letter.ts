@@ -63,8 +63,14 @@ export function rawFailureChunks<T extends RawEventFailureSource>(
 export function requiredRawEventDeadLetterQueue(
   env: Env,
   datasource: RawEventDatasource,
+  exposureShard?: number,
 ): Queue<Record<string, unknown>> {
-  const queue = datasource === "raw_events" ? env.RAW_EVENTS_DLQ : env.RAW_EVALUATIONS_DLQ;
+  const queue =
+    exposureShard !== undefined
+      ? env[`RAW_EVENTS_DLQ_${exposureShard}`]
+      : datasource === "raw_events"
+        ? env.RAW_EVENTS_DLQ
+        : env.RAW_EVALUATIONS_DLQ;
   if (!queue) throw new Error(`${datasource} dead-letter queue binding is unavailable`);
   return queue;
 }
