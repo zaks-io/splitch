@@ -97,6 +97,37 @@ it("retries a transient Tinybird failure without blocking App reset after settle
   }
 }, 15_000);
 
+it("releases the App permit when a terminal Exposure cannot reach its shard DLQ", async () => {
+  const calls: string[] = [];
+  const runtime = await exposureQueueWorkers({
+    async observe(event) {
+      calls.push(event);
+      return new Response(null, { status: 204 });
+    },
+    // This fixture has real shard producers and no DLQ binding. A permanent refusal
+    // must therefore retry the handoff while preserving its terminal marker.
+    async append() {
+      return new Response(null, { status: 400 });
+    },
+  });
+  try {
+    const queue = await runtime.getQueueProducer(exposureQueueBinding(0), "evaluation");
+    await queue.send(exposureMessage("4"));
+    await vi.waitFor(() => expect(calls).toContain("/privacy/complete-exposure-batch"));
+    expect(calls).toContain("/privacy/mark-raw-outcome");
+    expect(calls).not.toContain("/privacy/mark-raw-transferred");
+    const ns = await runtime.getDurableObjectNamespace("ENTITY_METRIC_PRIVACY", "ingest");
+    const app = ns.get(ns.idFromName(`${APP_ID}:app-identity-inventory`));
+    const reset = await app.fetch("https://entity-privacy.local/reset-app", {
+      method: "POST",
+      body: JSON.stringify({ appId: APP_ID, resetId: "dlq-outage", currentVersion: "v1" }),
+    });
+    expect(reset.status, await reset.text()).toBe(200);
+  } finally {
+    await runtime.dispose();
+  }
+}, 15_000);
+
 function exposureMessage(identity: string) {
   const eventId = identity.padStart(64, "0");
   const timestamp = new Date().toISOString();
