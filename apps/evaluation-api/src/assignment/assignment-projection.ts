@@ -95,7 +95,7 @@ export class AssignmentProjection {
   ): Promise<void> {
     // KV-only winners from the retired writer remain visible until a privacy cutoff.
     const previous = fenced ? {} : await readAssignmentValue(this.kv, state.key);
-    const next = { ...previous, ...winners };
+    const next = { ...winners, ...previous };
     let notBefore = state.notBefore;
     if (fenced || !sameAssignments(previous, next)) {
       // Persist the rate limit before I/O. A retry after a lost acknowledgment uses this slot.

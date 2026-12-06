@@ -245,6 +245,25 @@ describe("AssignmentStoreWriter", () => {
     });
   });
 
+  it("preserves a KV-only holdover when publishing a later Run and a sibling Experiment", async () => {
+    const targetingKeyHash = "v1:historical";
+    const key = assignmentKey(basePut.appId, basePut.idType, targetingKeyHash);
+    const historical = { runId: "prior-run", variant: "treatment" };
+    const kv = new RecordingKv().putRaw(
+      key,
+      serializeAssignmentValue({ [basePut.experimentId]: historical }),
+    );
+    const writer = makeWriter(new MapStorage(), kv);
+
+    await writer.put({ ...basePut, targetingKeyHash });
+    await writer.put({ ...basePut, targetingKeyHash, experimentId: "sibling" });
+
+    expect(JSON.parse(kv.raw(key) as string).data).toEqual({
+      [basePut.experimentId]: historical,
+      sibling: { runId: basePut.runId, variant: basePut.variant },
+    });
+  });
+
   it("keeps per-experiment winners under one per-entity writer", async () => {
     // The writer DO is per ENTITY; the same instance serializes first-touch
     // puts for different Experiments without clobbering the shared KV blob.
