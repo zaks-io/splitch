@@ -24,6 +24,10 @@ model {
 
     results = component "Experiment results" {
       description "Computes Experiment Run results from the Run Snapshot, deduplicated Exposures, and Metric Events. Applies the Analysis version and Run commitments."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/activation-gate-query-contract.md "Activation gate query contract"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/data-contracts.md "Stats engine input contract"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/result-contracts.md "Stats engine result contracts"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/srm-and-health.md "SRM and health metrics"
       link https://github.com/zaks-io/splitch/blob/main/docs/architecture/metric-analysis-seam.md "Metric analysis design"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/decision-diagnostics.md "Decision diagnostics"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/dimension-slicing.md "Dimension slicing"
