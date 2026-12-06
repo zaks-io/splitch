@@ -1,5 +1,5 @@
 views {
-  view packages of splitch {
+  view packages of splitch.shared-packages {
     title "2 Containers / Shared packages"
     description "Direct workspace dependencies shared by the Workers and CLI."
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/local-quality-gates.md "Local quality gates"
