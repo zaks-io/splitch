@@ -117,24 +117,22 @@ breached Guardrail is `attention`, with the exact reason boolean set. Analysis r
 as the Experiment list health signal, so the two surfaces cannot disagree about whether a Run is
 firing.
 
-An Environment whose running Experiments have no Analysis results at all is `no_data`. An
-Environment that mixes readable and unreadable results reports on the results it has, so a
-partially-snapshotted Environment with no firing signal reads `clear` rather than `no_data`. This is
-deliberate: `attention` must never be missed, and per-Run detail belongs to the Experiment list, not
-to a per-Environment rollup. `no_data` therefore means "nothing measurable here", not "everything
-here was measured".
+An Environment with no running Experiments, or whose running Runs all have a current
+`no_data` summary, reports `no_data`. A missing or stale summary makes the request
+`SERVICE_UNAVAILABLE`. When all summaries are current, the rollup reports the health of
+the Runs with measured Results.
 
 Temporary Environments are excluded before planning, from the 200-Environment budget, and from
 returned items. They cannot host Experiments and never affect attention in permanent Environments.
 
-The rollup issues one Analysis read per running Experiment per Environment, bounded to 8 in flight
-per request across all Environments. Two budgets are enforced, each before the work it bounds, and
-neither truncates, because a truncated rollup would render as `clear` for the Environments it
-dropped:
+The Control Plane sends one authenticated Analysis batch with up to 200 running Run references.
+Analysis checks each summary against current evidence in one Tinybird request. The read computes
+zero full Results. Analysis enrolls missing or stale Runs for Durable Object alarm processing.
+Two budgets are enforced before their respective work begins:
 
-- More than 200 permanent Environments: refused before planning, since planning costs one read per
-  Environment. Reported with `runningExperiments: null`, because no plan ran.
-- More than 200 planned Analysis reads: refused before any read is issued.
+- More than 200 permanent Environments is refused before planning, since planning costs one read per
+  Environment. The response reports `runningExperiments: null` because planning has yet to run.
+- More than 200 running Experiments is refused before the Analysis batch.
 
 Both refusals are `ATTENTION_FANOUT_LIMIT_EXCEEDED`
 (`{ appId, limit, environments, runningExperiments: number | null, recommendedAction:
@@ -149,8 +147,7 @@ Auth: live Organization and App member. The Worker rejects a token bound to anot
 membership before any analysis read. Control Panel callers use the configured signed binding-only
 `SignedControlPanelEntrypoint`; each operation uses a signed, single-use delegation and the
 browser/session bearer never crosses the binding. The
-Control Plane Worker calls Analysis through its binding-only entrypoint with an exact
-actor/App/Environment/Experiment/Run service identity.
+Control Plane Worker calls Analysis through its binding-only entrypoint with an App-scoped actor identity and exact Environment, Experiment, and Run references.
 
 ### `PATCH /apps/{app_id}`
 

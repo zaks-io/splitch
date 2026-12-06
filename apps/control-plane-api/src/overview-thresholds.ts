@@ -10,14 +10,6 @@ import { LIST_READ_LIMIT } from "@splitch/contracts";
  * happens here, and no other module gets to hold a competing number.
  */
 
-/**
- * Share of enrolled entities seen in more than one Variant before the Run is
- * called out as quarantined. Held low because a nonzero multiple-assignment rate
- * already means the assignment contract leaked; 1% is a floor for noise, not an
- * acceptable budget.
- */
-export const MULTIPLE_ASSIGNMENT_RATE_THRESHOLD = 0.01;
-
 /** How far back "recently changed" Flag Configuration looks. */
 export const FLAG_CHANGE_WINDOW_DAYS = 7;
 
@@ -67,9 +59,6 @@ export const FLAG_CHANGE_READ_LIMIT = 50;
  * data one App has accumulated.
  */
 export const FLAG_LIST_READ_LIMIT = LIST_READ_LIMIT;
-
-/** Concurrent Analysis reads for one Overview request. */
-export const OVERVIEW_ANALYSIS_READ_CONCURRENCY = 8;
 
 /**
  * Hard ceiling on Analysis reads for one Overview. This is a single Environment,

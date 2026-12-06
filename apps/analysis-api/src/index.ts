@@ -21,7 +21,8 @@ import {
   type RateLimiter,
 } from "@splitch/worker-runtime";
 import { createApp } from "./app";
-import type { AnalysisApiEnv } from "./env";
+import type { AnalysisWorkerEnv } from "./env";
+import { AppRunAttentionDurableObject, appRunAttention } from "./run-attention-do";
 import { runScheduledSnapshot } from "./scheduled";
 import { createTinybirdCopyTransport, createTinybirdReadTransport } from "./tinybird";
 import { deleteAppIdentityData } from "./tinybird-app-identity-reset";
@@ -41,7 +42,9 @@ const entityPrivacyRoutes = [
   if (!route) throw new Error(`analysis-api: ${operationId} route is not registered`);
   return route;
 });
-const bindingRoutes = [...delegatedRoutes, cleanupRoute, ...entityPrivacyRoutes];
+const attentionRoute = getRoute("analysis_run_attention_batch");
+if (!attentionRoute) throw new Error("analysis-api: Run attention route is not registered");
+const bindingRoutes = [...delegatedRoutes, cleanupRoute, attentionRoute, ...entityPrivacyRoutes];
 const service = "splitch-analysis-api";
 
 const handler = {
@@ -52,7 +55,7 @@ const handler = {
   scheduled(event, env, ctx): void {
     runScheduled(event, env, ctx);
   },
-} satisfies ExportedHandler<AnalysisApiEnv>;
+} satisfies ExportedHandler<AnalysisWorkerEnv>;
 
 export default wrapWorkerHandler(handler, {
   surface: "analysis-api",
@@ -73,10 +76,10 @@ const controlPlaneHandler = {
     if (!identity) return notDelegatedResponse(request);
     return handleRequest(request, env, ctx, { kind: "control-plane", identity });
   },
-} satisfies ExportedHandler<AnalysisApiEnv>;
+} satisfies ExportedHandler<AnalysisWorkerEnv>;
 
 /** Binding-only entrypoint for reads the Control Plane Worker already authorized. */
-export class ControlPlaneEntrypoint extends WorkerEntrypoint<AnalysisApiEnv> {
+export class ControlPlaneEntrypoint extends WorkerEntrypoint<AnalysisWorkerEnv> {
   override async fetch(request: Request): Promise<Response> {
     return wrapWorkerHandler(controlPlaneHandler, { surface: "analysis-api" }).fetch(
       request as Parameters<typeof controlPlaneHandler.fetch>[0],
@@ -90,7 +93,9 @@ export class ControlPlaneEntrypoint extends WorkerEntrypoint<AnalysisApiEnv> {
     destroyedVersions: readonly string[],
     resetId: string,
   ): Promise<string> {
-    return deleteAppIdentityData(this.env, appId, destroyedVersions, resetId);
+    const proof = await deleteAppIdentityData(this.env, appId, destroyedVersions, resetId);
+    await appRunAttention(this.env, appId).reset();
+    return proof;
   }
 }
 
@@ -98,7 +103,7 @@ type AnalysisRequestAuthority = { kind: "control-plane"; identity: DelegatedIden
 
 async function handleRequest(
   request: Request,
-  env: AnalysisApiEnv,
+  env: AnalysisWorkerEnv,
   ctx: ExecutionContext,
   authority?: AnalysisRequestAuthority,
 ): Promise<Response> {
@@ -106,6 +111,7 @@ async function handleRequest(
     door: authority ? "binding" : "public",
     authResolver: requestAuthResolver(authority),
     rateLimiter: allowLimiter,
+    runAttention: (appId) => appRunAttention(env, appId),
     tinybird: createTinybirdReadTransport(env),
     tinybirdDelete: createTinybirdDeleteTransport(env),
     platformTarget: env.SPLITCH_PLATFORM_TARGET,
@@ -133,7 +139,7 @@ const refuseUnauthorized: AuthResolver = () => ({ ok: false, reason: "UNAUTHORIZ
 
 function runScheduled(
   event: ScheduledController,
-  env: AnalysisApiEnv,
+  env: AnalysisWorkerEnv,
   ctx: ExecutionContext,
 ): void {
   const axiomEmitter = workerEmitter(env, workerObservabilityWithWaitUntil("analysis-api", ctx));
@@ -164,4 +170,4 @@ function runScheduled(
  * claims a replay id here, but dropping a Durable Object class needs its own
  * `deleted_classes` migration.
  */
-export { McpDelegationReplayDurableObject };
+export { AppRunAttentionDurableObject, McpDelegationReplayDurableObject };

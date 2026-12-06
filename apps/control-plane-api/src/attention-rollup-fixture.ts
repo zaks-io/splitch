@@ -1,8 +1,8 @@
-import type { StatsOutput } from "@splitch/contracts";
+import type { RunAttentionSummary } from "@splitch/contracts";
 import { appScope, createRepository, envScope, type Repository } from "@splitch/db";
 import type { AuthResolver, Principal } from "@splitch/worker-runtime";
 import { afterEach, beforeEach, type Mock, vi } from "vitest";
-import type { AnalysisResultsReader } from "./attention-analysis-reader";
+import type { RunAttentionReader } from "./attention-analysis-reader";
 import { ids, NOW, seedConfigGraph, startSeededExperiment } from "./config-store-fixture-data";
 import { makeTestApp as createApp } from "./test-app-fixture";
 import { allowLimiter } from "./test-constants";
@@ -94,11 +94,11 @@ export function itemFor(items: EnvironmentAttentionItem[], environmentId: string
 }
 
 export function harness(
-  analysisResults: AnalysisResultsReader,
+  runAttention: RunAttentionReader,
   authResolver: AuthResolver,
   repo: Repository = createRepository(bindings.d1),
 ) {
-  return createApp({ authResolver, rateLimiter: allowLimiter, repo, analysisResults });
+  return createApp({ authResolver, rateLimiter: allowLimiter, repo, runAttention });
 }
 
 /**
@@ -141,43 +141,16 @@ function principal(appId: string, userId: string): Principal {
   };
 }
 
-export function statsOutput(
-  input: { srm?: boolean; guardrail?: boolean; activationBalance?: boolean } = {},
-): StatsOutput {
+export function readySummary(
+  overrides: Partial<Extract<RunAttentionSummary, { state: "ready" }>> = {},
+): Extract<RunAttentionSummary, { state: "ready" }> {
   return {
-    arm_results: [],
-    srm: {
-      srm_p_value: input.srm ? 0.0001 : 0.5,
-      srm_is_mismatch: input.srm ?? false,
-      observed_counts: { control: 10, treatment: 10 },
-      expected_counts: { control: 10, treatment: 10 },
-      activated_srm_p_value: null,
-      activated_srm_mismatch: null,
-    },
-    guardrail_results: input.guardrail
-      ? [
-          {
-            metric_id: "metric_guardrail",
-            variant: "treatment",
-            ci_lower: -0.2,
-            threshold: -0.1,
-            is_breached: true,
-            in_bh_family: false,
-            exploratory: false,
-            decision_valid: true,
-            breach_reason: "lower confidence bound crossed threshold",
-          },
-        ]
-      : [],
-    health: {
-      multiple_rate: 0,
-      multiple_count: 0,
-      activation_rates: null,
-      activation_balance_p_value: input.activationBalance ? 0.0001 : null,
-      activation_balance_mismatch: input.activationBalance ?? null,
-      exposure_counts: { control: 10, treatment: 10 },
-      deduped_counts: { control: 10, treatment: 10 },
-      low_n_warning: false,
-    },
+    state: "ready",
+    srm: false,
+    guardrail: false,
+    multipleAssignment: false,
+    significanceReached: false,
+    horizonReached: false,
+    ...overrides,
   };
 }

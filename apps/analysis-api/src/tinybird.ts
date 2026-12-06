@@ -228,6 +228,14 @@ function parseRows(body: { data?: unknown }): readonly unknown[] {
 }
 
 function assertReadScope(params: PipeParams, pipeName: string): void {
+  if (pipeName === "analysis_run_attention_evidence") {
+    requiredParam(params.app_id, "app_id");
+    requiredParam(params.run_keys, "run_keys");
+    if (params.environment_id !== undefined || params.organization_id !== undefined) {
+      throw new TinybirdReadError("Run attention evidence scope cannot mix tenant axes");
+    }
+    return;
+  }
   if (pipeName === "app_audit_events") {
     requiredParam(params.app_id, "app_id");
     if (params.organization_id !== undefined) {

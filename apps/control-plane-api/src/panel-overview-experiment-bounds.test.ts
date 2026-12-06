@@ -1,6 +1,6 @@
 import { envScope, type Repository } from "@splitch/db";
 import { describe, expect, it, vi } from "vitest";
-import type { AnalysisResultsReader } from "./attention-analysis-reader";
+import type { RunAttentionReader } from "./attention-analysis-reader";
 import { ATTENTION_TEST_TIMEOUT, repository } from "./attention-rollup-fixture";
 import { ids, NOW } from "./config-store-fixture-data";
 import { setupOverviewFixture } from "./overview-flag-change-test-fixture";
@@ -53,14 +53,14 @@ function spyOnRunningExperiments(repo: Repository) {
   return { spied, listRunningExperiments };
 }
 
-/** Counts Analysis reads, which is one per running Experiment the budget admits. */
-function countingReader(): { reader: AnalysisResultsReader; reads: () => number } {
+/** Counts summaries requested from Analysis. */
+function countingReader(): { reader: RunAttentionReader; reads: () => number } {
   let reads = 0;
   return {
     reader: {
-      async read() {
-        reads += 1;
-        return CALM;
+      async read(_appId, runs) {
+        reads += runs.length;
+        return runs.map(() => CALM);
       },
     },
     reads: () => reads,

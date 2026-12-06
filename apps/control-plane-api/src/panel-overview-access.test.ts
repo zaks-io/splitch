@@ -1,6 +1,6 @@
 import { appScope, envScope } from "@splitch/db";
 import { describe, expect, it } from "vitest";
-import type { AnalysisResultsReader } from "./attention-analysis-reader";
+import type { RunAttentionReader } from "./attention-analysis-reader";
 import {
   ATTENTION_TEST_TIMEOUT,
   DEV_EXPERIMENT_ID,
@@ -58,10 +58,10 @@ describe("panelOverviewRead refusals", () => {
       }
 
       let reads = 0;
-      const counting: AnalysisResultsReader = {
-        async read() {
+      const counting: RunAttentionReader = {
+        async read(_appId, runs) {
           reads += 1;
-          return CALM;
+          return runs.map(() => CALM);
         },
       };
       const overviewBody = await body(await overview(counting));
@@ -136,10 +136,10 @@ describe("panelOverviewRead refusals", () => {
     "never reads Analysis for a caller it has already refused",
     async () => {
       let reads = 0;
-      const counting: AnalysisResultsReader = {
-        async read() {
+      const counting: RunAttentionReader = {
+        async read(_appId, runs) {
           reads += 1;
-          return SIGNIFICANT;
+          return runs.map(() => SIGNIFICANT);
         },
       };
 

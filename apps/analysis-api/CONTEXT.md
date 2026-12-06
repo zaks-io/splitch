@@ -12,6 +12,25 @@ experiment health.
 - Variance, CUPED, FDR, and Dimension slicing terms.
 - Analysis versions and Run commitments used to interpret decision evidence.
 
+## Run attention summaries
+
+Analysis computes health and decision flags for each Run using the same statistics as Results.
+The App attention rollup and Panel Overview send up to 200 scoped Run references over the
+Control Plane service binding. Analysis reads one batch of evidence versions and returns current
+summary flags, a true collecting state, or typed unavailability.
+
+The evidence version binds the Run Snapshot and Analysis version, first-touch Exposure snapshot,
+visible raw Exposure and Activation facts, frozen Metric bindings and their canonical events,
+and App privacy tombstones. It preserves the Results ingest cutoff and accounts for Retention
+maturity at that cutoff. A summary with a retained outcome population expires at the same
+wall-clock deadline as Results. An Entity suppression or App identity tombstone changes the
+evidence even if the underlying fact rows have yet to be physically removed.
+
+Each App's Durable Object owns the SQLite summaries and alarm. A poll enrolls missing or stale
+Runs for recovery. The alarm processes at most four Runs per invocation and retries interrupted or
+failed work during the one-hour observation lease. It rechecks evidence before committing. App
+identity reset clears the summaries and invalidates work that started before the reset.
+
 ## Metric terms
 
 **Metric**:
