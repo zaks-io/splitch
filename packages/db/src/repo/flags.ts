@@ -16,7 +16,7 @@ import { makeFlagMultiAppReads } from "./flag-multi-app-reads";
 import { makeFlagSnapshotReads } from "./flag-snapshot-reads";
 import { makeVariantOps } from "./flag-variant-ops";
 import { idBatches } from "./id-batches";
-import { assertMintedScope, type TenantScope } from "./scope";
+import { appScope, assertMintedScope, type TenantScope } from "./scope";
 import { type ReadOptions, scopedTable } from "./scoped-table";
 
 /**
@@ -28,10 +28,10 @@ import { type ReadOptions, scopedTable } from "./scoped-table";
  * App-scoped flag lookup, so the tenant boundary still holds for the catalog.
  */
 export function makeFlagRepo(db: Db) {
-  const flagsTable = scopedTable(db, flags);
-  const flagConfigsTable = scopedTable(db, flagConfigs);
-  const targetingRulesTable = scopedTable(db, targetingRules);
-  const segmentsTable = scopedTable(db, segments);
+  const flagsTable = scopedTable(db, flags, true);
+  const flagConfigsTable = scopedTable(db, flagConfigs, true);
+  const targetingRulesTable = scopedTable(db, targetingRules, true);
+  const segmentsTable = scopedTable(db, segments, true);
   async function flagInScope(scope: TenantScope, flagId: string) {
     return flagsTable.findOne(scope, eq(flags.id, flagId));
   }
@@ -217,17 +217,28 @@ export function makeFlagRepo(db: Db) {
         .orderBy(asc(targetingRules.segmentId), asc(targetingRules.environmentId));
     },
 
-    async updateSegment(
-      scope: TenantScope,
-      segmentId: string,
-      patch: Partial<
-        Pick<typeof segments.$inferInsert, "name" | "description" | "conditions" | "updatedAt">
-      >,
-      approval?: ApprovalCommit,
-    ): Promise<typeof segments.$inferSelect | null> {
-      assertMintedScope(scope);
-      if (approval) {
-        const rows = await db
+    updateSegment: makeUpdateSegment(db, segmentsTable),
+
+    removeSegment(scope: TenantScope, segmentId: string): Promise<number> {
+      return segmentsTable.remove(scope, eq(segments.id, segmentId));
+    },
+  };
+}
+
+function makeUpdateSegment(db: Db, segmentsTable: ReturnType<typeof scopedTable<typeof segments>>) {
+  return async function updateSegment(
+    scope: TenantScope,
+    segmentId: string,
+    patch: Partial<
+      Pick<typeof segments.$inferInsert, "name" | "description" | "conditions" | "updatedAt">
+    >,
+    approval?: ApprovalCommit,
+  ): Promise<typeof segments.$inferSelect | null> {
+    assertMintedScope(scope);
+    if (approval) {
+      const rows = await db.writeConfig(
+        appScope(scope.appId),
+        db
           .update(segments)
           .set(patch)
           .where(
@@ -237,18 +248,14 @@ export function makeFlagRepo(db: Db) {
               approvalPendingCondition(db, scope, approval),
             ),
           )
-          .returning({ id: segments.id });
-        if (rows.length !== 1) return null;
-        return segmentsTable.findOne(scope, eq(segments.id, segmentId));
-      }
-      return segmentsTable
-        .update(scope, patch, eq(segments.id, segmentId))
-        .then((rows) => rows[0] ?? null);
-    },
-
-    removeSegment(scope: TenantScope, segmentId: string): Promise<number> {
-      return segmentsTable.remove(scope, eq(segments.id, segmentId));
-    },
+          .returning({ id: segments.id }),
+      );
+      if (rows.length !== 1) return null;
+      return segmentsTable.findOne(scope, eq(segments.id, segmentId));
+    }
+    return segmentsTable
+      .update(scope, patch, eq(segments.id, segmentId))
+      .then((rows) => rows[0] ?? null);
   };
 }
 

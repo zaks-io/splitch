@@ -19,6 +19,7 @@ it("measures healthy delivery latency under an unrelated 1,000-installation fail
   for (let index = 0; index < 5; index++) await install("convex", `healthy${index}`, environmentB);
   let attemptedA = 0;
   let active = 0;
+  let parking = false;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const host = new URL(String(input)).hostname;
     if (host.startsWith("healthy")) {
@@ -37,6 +38,7 @@ it("measures healthy delivery latency under an unrelated 1,000-installation fail
     await runInDurableObject(coordinator(environmentId), (instance) => {
       const alarm = instance.alarm.bind(instance);
       vi.spyOn(instance, "alarm").mockImplementation(async () => {
+        if (parking) return;
         active++;
         try {
           await alarm();
@@ -81,11 +83,7 @@ it("measures healthy delivery latency under an unrelated 1,000-installation fail
   };
   expect(latencies.length).toBe(450);
   // Let the in-flight pass finish, then park both local coordinators before pool teardown.
-  for (const environmentId of [environmentA, environmentB]) {
-    await runInDurableObject(coordinator(environmentId), (instance) => {
-      Reflect.get(instance, "env").INTEGRATION_DELIVERY_MODE = "cron";
-    });
-  }
+  parking = true;
   await vi.waitFor(() => expect(active).toBe(0), { timeout: 65_000, interval: 100 });
   for (const environmentId of [environmentA, environmentB]) {
     await runInDurableObject(coordinator(environmentId), (_instance, ctx) =>

@@ -65,6 +65,7 @@ describe("Convex integration D1 transaction", () => {
         "lease_1",
         "2099-01-01T00:01:00.000Z",
         10,
+        envScope("app_1", "env_1"),
       );
       expect(deliveries).toHaveLength(1);
       expect(JSON.parse(deliveries[0]?.bodyJson ?? "{}")).toMatchObject({
@@ -94,6 +95,7 @@ describe("Convex integration D1 transaction", () => {
         "lease_2",
         "2099-01-01T00:01:00.000Z",
         10,
+        envScope("app_1", "env_1"),
       );
       expect(variantDeliveries).toHaveLength(1);
       expect(JSON.parse(variantDeliveries[0]?.bodyJson ?? "{}")).toMatchObject({

@@ -11,6 +11,7 @@ import {
 } from "./convex-preparation-backoff";
 import { type DeliveryRetentionInput, pruneConvexDeliveries } from "./delivery-retention";
 import { readIntegrationDeliveryLag } from "./integration-delivery-lag";
+import type { OnDeliveryWork } from "./integration-delivery-writes";
 import { listPushInstallations, listPushInstallationsByIds } from "./push-installation-list";
 import type { EnvScope } from "./scope";
 import { assertMintedScope } from "./scope";
@@ -57,10 +58,10 @@ export interface ConfigWebhookDeliveryRow {
 }
 
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: This cohesive D1 adapter keeps all Convex integration SQL behind one scoped repository seam.
-export function makeConvexIntegrationRepo(d1: D1Database) {
+export function makeConvexIntegrationRepo(d1: D1Database, onDeliveryWork?: OnDeliveryWork) {
   return {
     deliveryLag: (now: string) => readIntegrationDeliveryLag(d1, "convex", now),
-    ...makeConvexDeploymentRepo(d1),
+    ...makeConvexDeploymentRepo(d1, onDeliveryWork),
     async environmentVersion(scope: EnvScope): Promise<number> {
       assertMintedScope(scope);
       const row = await d1
@@ -143,7 +144,7 @@ export function makeConvexIntegrationRepo(d1: D1Database) {
       > & { rotationId: string },
     ): Promise<ConvexInstallationRow | null> {
       assertMintedScope(scope);
-      await d1
+      const rotate = d1
         .prepare(`UPDATE convex_installations SET
           secret_ciphertext = ?, secret_key_version = ?, secret_fingerprint = ?,
           last_rotation_id = ?, last_rotation_fingerprint = ?, updated_at = ?, preparation_retry_at = NULL, deployment_probe_token = NULL
@@ -158,8 +159,24 @@ export function makeConvexIntegrationRepo(d1: D1Database) {
           scope.appId,
           scope.environmentId,
           installationId,
-        )
-        .run();
+        );
+      if (onDeliveryWork) {
+        const [rearmed, rotated] = await d1.batch([
+          d1
+            .prepare(`SELECT 1 FROM convex_installations installation
+            WHERE installation.app_id = ? AND installation.environment_id = ?
+              AND installation.installation_id = ? AND installation.status = 'active'
+              AND installation.preparation_retry_at > ?
+              AND EXISTS (SELECT 1 FROM config_webhook_deliveries delivery
+                WHERE delivery.installation_id = installation.installation_id
+                  AND delivery.state IN ('pending', 'leased'))`)
+            .bind(scope.appId, scope.environmentId, installationId, input.now),
+          rotate,
+        ]);
+        if (rearmed?.results.length && rotated?.meta.changes) onDeliveryWork([scope]);
+      } else {
+        await rotate.run();
+      }
       return this.getInstallation(scope, installationId);
     },
 
@@ -204,7 +221,7 @@ export function makeConvexIntegrationRepo(d1: D1Database) {
       leaseOwner: string,
       leaseExpiresAt: string,
       limit: number,
-      scope?: EnvScope,
+      scope: EnvScope,
     ): Promise<ConfigWebhookDeliveryRow[]> {
       return claimDueConvexDeliveries(d1, now, leaseOwner, leaseExpiresAt, limit, scope);
     },

@@ -1,6 +1,5 @@
 import { envScope } from "@splitch/db";
 import { expect, it, vi } from "vitest";
-import { integrationDeliveryMode } from "./control-plane-runtime-config";
 import { DELIVERY_RUN_SUBREQUEST_BUDGET } from "./integration-delivery-limits";
 import { runIntegrationDelivery } from "./integration-delivery-run";
 
@@ -94,10 +93,4 @@ it("yields to an immediate alarm when the run budget is spent and work remains",
   });
   expect(result.durationMs).toBe(60_000);
   expect(result.nextWakeAt).toBe("2026-10-25T00:01:00.000Z");
-});
-
-it.each([undefined, "", "invalid"])("fails loudly for invalid mode %s", (mode) => {
-  expect(() => integrationDeliveryMode({ INTEGRATION_DELIVERY_MODE: mode } as never)).toThrow(
-    "INTEGRATION_DELIVERY_MODE",
-  );
 });

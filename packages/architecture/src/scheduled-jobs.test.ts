@@ -16,11 +16,10 @@ describe("Control Plane scheduled jobs", () => {
   it("names an unmodeled job and a stale metadata entry", () => {
     const jobs = scheduledJobNames(`
       function runControlPlaneScheduled(event, env, ctx) {
-        const mode = integrationDeliveryMode(env);
         const due = scheduledDueWork(env, event);
         const runIfDue = (job, run) => ctx.waitUntil(due.then((work) => work[job] && run()));
         runIfDue("whenDue", () => whenDue(env, new Date()));
-        if (mode === "cron") ctx.waitUntil(due.then(() => newlyScheduled()));
+        if (event.cron === dailyCron) ctx.waitUntil(due.then(() => newlyScheduled()));
         else ctx.waitUntil(onSchedule());
       }
       function unrelated() { ignored(); }

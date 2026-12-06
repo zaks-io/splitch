@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/d1";
 // biome-ignore lint/performance/noNamespaceImport: drizzle(d1, { schema }) takes the whole table namespace as one object; this is drizzle's documented schema-registration shape, not an unused-tree-shaking concern.
 import * as schema from "../schema/index";
+import { integrationDeliveryWrites, type OnDeliveryWork } from "./integration-delivery-writes";
 
 /**
  * The raw Drizzle client, ENCAPSULATED.
@@ -14,9 +15,15 @@ import * as schema from "../schema/index";
  * rules then catch anyone who tries to re-import `drizzle-orm/d1` to rebuild one.
  */
 
-export type Db = ReturnType<typeof drizzle<typeof schema>>;
+export type DrizzleDb = ReturnType<typeof drizzle<typeof schema, D1Database>>;
+export type Db = DrizzleDb & ReturnType<typeof integrationDeliveryWrites>;
 
 /** Bind the raw Drizzle client to a D1 binding. Internal to the seam. */
-export function createDb(d1: D1Database): Db {
-  return drizzle(d1, { schema });
+export function createDb(d1: D1Database, onDeliveryWork?: OnDeliveryWork) {
+  const db = drizzle(d1, { schema }) as Db;
+  const writes = integrationDeliveryWrites(db, onDeliveryWork);
+  db.writeConfig = writes.writeConfig;
+  db.batchConfigWrites = writes.batchConfigWrites;
+  db.batchConfigStatements = writes.batchConfigStatements;
+  return db;
 }

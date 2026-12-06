@@ -1,6 +1,6 @@
-import { cronDeliveryPolicy } from "./integration-delivery-limits";
+import { coordinatorDeliveryPolicy } from "./integration-delivery-limits";
 import { inspect } from "node:util";
-import type { Repository } from "@splitch/db";
+import { envScope, type Repository } from "@splitch/db";
 import { afterEach, expect, it, vi } from "vitest";
 import { encryptConvexSecret } from "./convex-secret";
 import { dispatchConvexWebhooks } from "./convex-webhook-dispatch";
@@ -45,10 +45,11 @@ it("withholds native parse causes at the Convex secret preparation boundary", as
   } as unknown as Repository;
 
   await dispatchConvexWebhooks({
+    scope: envScope("app", "env"),
     repo,
     webhookKek: key,
     fetcher,
-    policy: cronDeliveryPolicy("convex"),
+    policy: coordinatorDeliveryPolicy(),
   });
 
   expect(fetcher).not.toHaveBeenCalled();

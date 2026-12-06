@@ -291,7 +291,6 @@ function scheduledTick(d1: D1Database, now: number) {
     { scheduledTime: now, cron: "* * * * *" } as ScheduledController,
     {
       DB: d1,
-      INTEGRATION_DELIVERY_MODE: "cron",
       TINYBIRD_API_URL: transport.apiUrl,
       TINYBIRD_RUN_SNAPSHOT_TOKEN: transport.token,
       CONFIG_STORE_WRITER: {

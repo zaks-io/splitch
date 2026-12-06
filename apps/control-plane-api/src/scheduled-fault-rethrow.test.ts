@@ -5,7 +5,6 @@ import { runControlPlaneScheduled } from "./scheduled";
 
 const jobs = vi.hoisted(() => ({
   deploymentReprobes: vi.fn(),
-  cloudflare: vi.fn(),
   sentry: vi.fn(),
   adoption: vi.fn(),
   archive: vi.fn(),
@@ -27,16 +26,15 @@ vi.mock("@splitch/db", () => ({
     flagChangeEvents: { pruneBefore: async () => 0 },
     auditEvents: { pruneBefore: jobs.auditRetention },
     runSnapshotDeliveries: { listDue: jobs.runSnapshotDelivery },
+    integrationDeliverySchedule: { environmentsWithDueDeliveries: async () => [] },
   }),
 }));
 vi.mock("./audit-events", () => ({ forwardAuditEvents: jobs.auditForward }));
-vi.mock("./cloudflare-push-dispatch", () => ({ dispatchCloudflarePushes: jobs.cloudflare }));
 vi.mock("./sentry-webhook-dispatch", () => ({ dispatchSentryWebhooks: jobs.sentry }));
 vi.mock("./approval-archive", () => ({
   APPROVAL_ARCHIVE_VERSION: 1,
   runApprovalRequestArchival: jobs.archive,
 }));
-vi.mock("./convex-webhook-dispatch", () => ({ dispatchConvexWebhooks: async () => 0 }));
 vi.mock("./delivery-retention", () => ({ runDeliveryRetention: async () => {} }));
 vi.mock("./entity-privacy-jobs", () => ({
   reconcilePrivacyJobs: async () => 0,
@@ -54,7 +52,6 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 it.each([
-  ["cloudflare", "* * * * *", "cloudflare_push_dispatch_failed"],
   ["sentry", "* * * * *", "sentry_webhook_dispatch_failed"],
   ["deploymentReprobes", "0 8 * * *", "convex_deployment_reprobe_failed"],
   ["adoption", "0 8 * * *", "metric_event_claim_retention_adoption_failed"],
@@ -76,7 +73,6 @@ it.each([
     runControlPlaneScheduled(
       { cron, scheduledTime: Date.parse("2026-10-05T08:00:00Z") } as ScheduledController,
       {
-        INTEGRATION_DELIVERY_MODE: "cron",
         DB: {},
         EVENT_INGEST_API: { adoptMetricEventClaimRetention: jobs.adoption },
         PRIVACY_EXPORTS: { list: async () => ({ objects: [], truncated: false }) },

@@ -165,7 +165,6 @@ async function registrationResponse(
   const result = await deps.repo.convex.getInstallation(scope, row.installationId);
   if (!result) throw new Error("Convex registration: installation disappeared");
   const environmentVersion = await deps.repo.convex.environmentVersion(scope);
-  deps.wakeDelivery?.(scope);
   // @splitch/convex 0.2.0 and earlier parse this body strictly, so any added key breaks install.
   return Response.json({
     installationId: row.installationId,

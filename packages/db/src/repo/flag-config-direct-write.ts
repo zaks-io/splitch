@@ -47,7 +47,7 @@ export async function updateDirectFlagConfig(
     .returning();
   const rows = audit
     ? (
-        await db.batch([
+        await db.batchConfigWrites(scope, [
           mutation,
           auditInsert(db, scope, audit, {
             targetVersion: configVersion(scope, flagId),
@@ -55,7 +55,7 @@ export async function updateDirectFlagConfig(
           }),
         ])
       )[0]
-    : await mutation;
+    : await db.writeConfig(scope, mutation);
   return rows[0] ?? null;
 }
 
@@ -88,7 +88,7 @@ export async function replaceDirectTargetingRules(
       .returning(),
   ];
   try {
-    const results = await db.batch([
+    const results = await db.batchConfigWrites(scope, [
       ...batch,
       ...(audit
         ? [

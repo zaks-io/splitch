@@ -13,15 +13,10 @@ import { approvalArchiveStoreFromEnv } from "./approval-archive-tinybird";
 import { createAnalysisResultsReader } from "./attention-analysis-reader";
 import { forwardAuditEvents } from "./audit-events";
 import { durableConfigStoreAccess } from "./config-store-access";
-import { integrationDeliveryMode } from "./control-plane-runtime-config";
 import { durableCredentialCacheWriterAccess } from "./credential-cache-writer-do";
 import { createEntityPrivacyConsumer } from "./entity-privacy-consumer";
 import type { ControlPlaneApiEnv } from "./env";
 import { createHoldoverWriteOutboxCleanup } from "./holdover-write-outbox-cleanup";
-import {
-  dispatchAppIntegrationDelivery,
-  integrationRegistrationWake,
-} from "./integration-delivery-mutation";
 import { makeSessionCacheMemberProfileResolver } from "./member-profile-cache";
 import { rateLimiterForTarget } from "./rate-limit";
 import { runSnapshotDeliveryFromEnv } from "./run-snapshot-delivery";
@@ -37,17 +32,13 @@ export async function handleControlPlaneAppRequest(input: {
 }): Promise<Response> {
   const { request, env, ctx, authResolver, repo, door, delegated } = input;
   let resolvedAppId: string | undefined;
-  let resolvedOperationId: string | undefined;
-  const mode = integrationDeliveryMode(env);
-  const wakeDelivery = integrationRegistrationWake(env, ctx);
   const configStore = durableConfigStoreAccess(env.CONFIG_STORE_WRITER, env.CONFIG_STORE, {
     repo,
     waitUntil: (promise) => ctx.waitUntil(promise),
   });
   const app = createApp({
-    onResolvedApp: (appId, operationId) => {
+    onResolvedApp: (appId) => {
       resolvedAppId = appId;
-      resolvedOperationId = operationId;
     },
     door,
     apiVersion: () => apiDocumentVersion(env),
@@ -104,12 +95,10 @@ export async function handleControlPlaneAppRequest(input: {
     ...(delegated
       ? {
           convex: {
-            wakeDelivery,
             webhookKek: env.CONVEX_WEBHOOK_KEK,
             webhookKeyVersion: env.CONVEX_WEBHOOK_KEY_VERSION,
           },
           cloudflare: {
-            wakeDelivery,
             secretKek: env.INTEGRATION_SECRET_KEK,
             secretKeyVersion: env.INTEGRATION_SECRET_KEY_VERSION,
           },
@@ -130,30 +119,6 @@ export async function handleControlPlaneAppRequest(input: {
           "audit_event_forward_failed",
         );
         throw new Error("audit_event_forward_failed");
-      }),
-    );
-  }
-  // Deliver-now already wakes exactly one Environment; the App-wide mutation wake would
-  // also dispatch unrelated Environments and would defeat the explicit cron no-op.
-  if (
-    response.ok &&
-    resolvedAppId &&
-    request.method !== "GET" &&
-    request.method !== "HEAD" &&
-    resolvedOperationId !== "integration_deliveries_create"
-  ) {
-    ctx.waitUntil(
-      dispatchAppIntegrationDelivery(env, repo, resolvedAppId).catch((error) => {
-        reportMutationBackgroundFault(
-          env,
-          ctx,
-          error,
-          mode === "cron" ? "cloudflare-push-dispatch" : "integration-delivery-wake",
-          mode === "cron" ? "cloudflare_push_dispatch_failed" : "integration_delivery_wake_failed",
-        );
-        throw new Error(
-          mode === "cron" ? "cloudflare_push_dispatch_failed" : "integration_delivery_wake_failed",
-        );
       }),
     );
   }

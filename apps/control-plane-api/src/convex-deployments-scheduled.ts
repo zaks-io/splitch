@@ -6,6 +6,7 @@ import {
 } from "@splitch/observability/worker";
 import { reprobeDormantConvexDeployments } from "./convex-deployments";
 import type { ControlPlaneApiEnv } from "./env";
+import { integrationDeliveryWake } from "./integration-delivery-mutation";
 
 export async function runConvexDeploymentReprobes(
   env: ControlPlaneApiEnv,
@@ -14,7 +15,7 @@ export async function runConvexDeploymentReprobes(
 ): Promise<void> {
   try {
     await reprobeDormantConvexDeployments({
-      repo: createRepository(env.DB),
+      repo: createRepository(env.DB, integrationDeliveryWake(env, ctx)),
       now: new Date(event.scheduledTime),
     });
   } catch (cause) {
