@@ -1,3 +1,4 @@
+import { serializeFault } from "@splitch/observability/worker";
 import type { ErrorResponse } from "@splitch/contracts";
 import {
   type AppIdentityAdmission,
@@ -71,7 +72,7 @@ export async function commitFirstTouch(
       },
     };
   } catch (cause) {
-    deps.logger?.error("first_touch_evaluation_failed", { cause });
+    deps.logger?.error("first_touch_evaluation_failed", { fault: serializeFault(cause) });
     return assignmentUnavailable();
   }
 }

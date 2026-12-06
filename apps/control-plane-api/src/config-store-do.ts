@@ -105,6 +105,19 @@ export class ConfigStoreDurableObject
         };
   }
 
+  async readRunTargetingKeyType(
+    appId: string,
+    environmentId: string,
+    experimentId: string,
+    runId: string,
+  ): Promise<string | null> {
+    const run = await createRepository(this.env.DB).experiments.getRun(
+      envScope(appId, environmentId),
+      runId,
+    );
+    return run?.experimentId === experimentId ? run.targetingKeyType : null;
+  }
+
   readFlagConfig(
     input: Parameters<ConfigStoreWriter["readFlagConfig"]>[0],
   ): ReturnType<ConfigStoreWriter["readFlagConfig"]> {
@@ -226,10 +239,10 @@ export class ConfigStoreDurableObject
    */
   readAppIdentity(
     appId: string,
-    options?: { readonly lease: true },
+    options?: { readonly lease: true; readonly runSnapshotRetry?: boolean },
   ): Promise<string | null | { readonly value: string | null; readonly expiresAt: number }> {
     return options?.lease === true
-      ? leaseConfigStoreAppIdentity(this.ctx, appId)
+      ? leaseConfigStoreAppIdentity(this.ctx, appId, options.runSnapshotRetry)
       : readConfigStoreAppIdentity(this.ctx, appId);
   }
 

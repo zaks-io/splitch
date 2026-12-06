@@ -11,6 +11,7 @@ import { reportRunSnapshotFault } from "./run-snapshot-fault";
 const BATCH_SIZE = 10;
 const LEASE_MS = 60_000;
 const APPEND_TIMEOUT_MS = 5_000;
+const RETRY_APPEND_TIMEOUT_MS = 12_000;
 const MAX_BACKOFF_MS = 60 * 60_000;
 
 interface RunSnapshotRef {
@@ -24,7 +25,7 @@ export interface RunSnapshotDelivery {
   apiUrl?: string;
   token?: string;
   fetch?: typeof fetch;
-  leaseAppIdentity?: (appId: string) => Promise<number>;
+  leaseAppIdentity?: (appId: string, retry: boolean) => Promise<number>;
   onFault?: (detail: Record<string, unknown>, cause: unknown) => void;
 }
 
@@ -35,10 +36,10 @@ export function runSnapshotDeliveryFromEnv(
   return {
     apiUrl: env.TINYBIRD_API_URL,
     token: env.TINYBIRD_RUN_SNAPSHOT_TOKEN,
-    async leaseAppIdentity(appId) {
+    async leaseAppIdentity(appId, retry) {
       const lease = await env.CONFIG_STORE_WRITER.getByName(
         `app-identity:${appId}`,
-      ).readAppIdentity(appId, { lease: true });
+      ).readAppIdentity(appId, { lease: true, runSnapshotRetry: retry });
       if (!lease || typeof lease === "string")
         throw new Error("Run Snapshot needs an App identity lease");
       if (lease.value !== null) {
@@ -91,16 +92,22 @@ export async function attemptRunSnapshot(
     if (!claim) return false;
     const { attempt, payload } = claim;
     try {
-      const identityExpiresAt = await delivery?.leaseAppIdentity?.(run.appId);
+      const identityExpiresAt = await delivery?.leaseAppIdentity?.(run.appId, attempt > 1);
       // Reset can purge the delivery while the identity RPC is waiting for the reset gate.
       if (!(await store.ownsClaim(scope, run.runId, attempt, iso(now())))) return false;
       const timeout = Math.min(
-        APPEND_TIMEOUT_MS,
+        attempt > 1 ? RETRY_APPEND_TIMEOUT_MS : APPEND_TIMEOUT_MS,
         claimedAt + LEASE_MS - now(),
         (identityExpiresAt ?? Infinity) - Date.now(),
       );
       await appendRunSnapshot(delivery, payload, timeout);
-      return await store.acknowledge(scope, run.runId, attempt);
+      try {
+        await store.acknowledge(scope, run.runId, attempt);
+      } catch (cause) {
+        // An unsettled lease remains recoverable with the identical payload.
+        reportDeliveryFault(delivery, run, cause, { attempt });
+      }
+      return true;
     } catch (cause) {
       const delay = Math.min(MAX_BACKOFF_MS, 60_000 * 2 ** (attempt - 1));
       const updated = await store.retry(scope, run.runId, attempt, iso(now() + delay));

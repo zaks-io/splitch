@@ -133,6 +133,7 @@ const DURABLE_OBJECT_ONLY: Record<string, string> = {
   ctx: "DurableObjectState the base class assigns",
   env: "bindings the base class assigns",
   fetch: "WebSocket upgrade only; refuses any other request with 426",
+  readRunTargetingKeyType: "reads the Targeting Key type frozen at Run Start",
   readFlagConfigForEvaluation: "reads the committed Flag Configuration snapshot; no D1 write",
   readEnvironmentVersion: "reads the published Environment version or bootstraps the read model",
   readEnvironmentSnapshot: "reads the durable Environment snapshot and repairs its KV copy",

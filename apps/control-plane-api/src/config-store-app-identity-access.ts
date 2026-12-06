@@ -6,7 +6,7 @@ import type {
 export interface ConfigStoreAppIdentityDurableObjectStub {
   readAppIdentity(
     appId: string,
-    options?: { readonly lease: true },
+    options?: { readonly lease: true; readonly runSnapshotRetry?: boolean },
   ): Promise<string | null | { readonly value: string | null; readonly expiresAt: number }>;
   putAppIdentityIfAbsent(appId: string, value: string): Promise<string>;
   resetCompromisedAppIdentity(appId: string, resetId: string): Promise<string>;

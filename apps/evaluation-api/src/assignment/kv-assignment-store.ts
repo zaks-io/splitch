@@ -23,6 +23,7 @@ import {
 import {
   type FirstExposureCoordinator,
   type FirstExposureInput,
+  type FirstExposureReservation,
   type FirstExposureResult,
   firstExposureAssignment,
   parseFirstExposureReservation,
@@ -108,27 +109,37 @@ export class KvAssignmentStore implements AssignmentStore, FirstExposureCoordina
       await inventory.reserveAssignment(assignment.appId, input),
     );
     if (reservation.status === "suppressed") return reservation;
-    if (reservation.pending) {
-      if (reservation.receipt === null) throw new Error("Pending Exposure receipt is required");
-      const response = await this.writerStub(assignment).fetch(
-        "https://assignment-store.local/deliver",
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            experimentId: assignment.experimentId,
-            receipt: reservation.receipt,
-          }),
-        },
-      );
-      if (!response.ok) throw new Error(`First Exposure delivery returned HTTP ${response.status}`);
-      const delivered = AssignmentStoreEntrySchema.nullable().parse(await response.json());
-      if (delivered === null) return { status: "suppressed" };
+    if (reservation.pending && !(await this.confirmDelivery(assignment, reservation))) {
+      return { status: "suppressed" };
     }
     return {
       status: reservation.owned ? "committed" : "replayed",
       assignment: reservation.assignment,
     };
+  }
+
+  private async confirmDelivery(
+    assignment: ReturnType<typeof firstExposureAssignment>,
+    reservation: Extract<FirstExposureReservation, { status: "reserved" }>,
+  ): Promise<boolean> {
+    if (reservation.receipt === null) throw new Error("Pending Exposure receipt is required");
+    const response = await this.writerStub(assignment).fetch(
+      "https://assignment-store.local/deliver",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          experimentId: assignment.experimentId,
+          receipt: reservation.receipt,
+        }),
+      },
+    );
+    if (!response.ok) throw new Error(`First Exposure delivery returned HTTP ${response.status}`);
+    const delivered = AssignmentStoreEntrySchema.nullable().parse(await response.json());
+    return (
+      delivered?.runId === reservation.assignment.runId &&
+      delivered.variant === reservation.assignment.variant
+    );
   }
 
   async put(input: AssignmentPutInput): Promise<AssignmentStorePutResult> {

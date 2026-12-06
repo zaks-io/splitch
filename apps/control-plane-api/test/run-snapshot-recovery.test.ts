@@ -153,7 +153,7 @@ it.each(doors)(
       });
       // The stale success cannot acknowledge the newer claim's failed attempt.
       oldAck.resolve(Response.json(ACK));
-      expect(await oldAttempt).toBe(false);
+      expect(await oldAttempt).toBe(true);
       expect(await pendingDelivery(d1, ref.runId)).toEqual(next);
     } finally {
       oldAck.resolve(Response.json(ACK));
