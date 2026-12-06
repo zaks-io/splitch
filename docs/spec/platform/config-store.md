@@ -130,7 +130,9 @@ when their original requests are gone.
 
 Apply D1 migrations 0049 and 0050 before the Worker rollout. Migration 0049 measures existing Environments and
 stops if any exceeds 20 MiB. Reduce an oversized Environment using the existing Workers
-before retrying the migration. Deploy the Control Plane Worker before the Evaluation Worker.
+before retrying the migration. Deploy the Control Plane Worker to 100% with `wrangler deploy` before deploying Evaluation.
+Flag Create and Run Start require the new publication RPC on every Config Store writer.
+A gradual Control Plane rollout can route these calls to a writer on the previous version.
 New Evaluation Workers require a valid Environment version in the upgrade response.
 Existing Environments bootstrap lazily. Old Evaluation Workers and Control Panel clients
 keep their original nudge contract.

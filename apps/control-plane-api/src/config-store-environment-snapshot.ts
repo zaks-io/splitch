@@ -57,11 +57,11 @@ export class EnvironmentSnapshots {
     )`);
   }
 
-  async version(scope: EnvironmentSnapshotScope): Promise<number> {
+  async version(scope: EnvironmentSnapshotScope, probe = false): Promise<number> {
     this.assertUnfenced();
     const current = this.current(scope);
     if (!current?.published || this.pending()) return this.recover(scope);
-    if (Date.now() - this.lastVersionCheck >= RETRY_MS) {
+    if (probe || Date.now() - this.lastVersionCheck >= RETRY_MS) {
       if ((await readSourceVersion(this.repo, scope)) !== current.version)
         return this.recover(scope);
       this.lastVersionCheck = Date.now();
@@ -88,13 +88,21 @@ export class EnvironmentSnapshots {
     await this.invalidate(scope);
     try {
       const version = await this.publishRevision(scope);
-      // Keep the DO marker until the nudge and D1 acknowledgement. Either can
-      // be repeated if the writer stops after the immutable bytes are written.
+      // A restart can repeat the nudge after the immutable bytes are written.
       this.announce(versionedEnvironmentNudge(scope, version, nudge));
-      await this.repo.environmentSnapshotPublications.acknowledge(
-        envScope(scope.appId, scope.environmentId),
-        version,
-      );
+      // D1 retains unacknowledged work for the minute sweep after a successful nudge.
+      try {
+        await this.repo.environmentSnapshotPublications.acknowledge(
+          envScope(scope.appId, scope.environmentId),
+          version,
+        );
+      } catch (cause) {
+        console.warn("environment_snapshot_acknowledgement_deferred", {
+          ...scope,
+          version,
+          fault: serializeFault(cause),
+        });
+      }
       this.sql.exec("DELETE FROM environment_snapshot_pending");
       this.sql.exec("DELETE FROM environment_snapshot_retry");
       return version;
@@ -136,7 +144,7 @@ export class EnvironmentSnapshots {
     const stored = this.current(scope);
     if (!stored) throw new Error("config-store: missing stored Environment snapshot");
     const environment = envScope(scope.appId, scope.environmentId);
-    await publishPendingActivation(this.repo, this.kv, environment, stored.version);
+    await publishPendingActivation(this.repo, this.kv, environment);
     if (!stored.published) await this.publishStored(stored);
     this.lastVersionCheck = Date.now();
     return stored.version;
@@ -188,10 +196,7 @@ export class EnvironmentSnapshots {
       if (pending) await this.recover(pending);
       else if (current && !current.published)
         await this.recover({ appId: current.app_id, environmentId: current.environment_id });
-      else if (current && probe) await this.version(probe);
-    } catch (cause) {
-      this.retireSubscriptions();
-      throw cause;
+      else if (current && probe) await this.version(probe, true);
     } finally {
       await retireExpiredSnapshotKeys(this.sql, this.kv, (at) => this.schedule(at));
     }
@@ -204,7 +209,7 @@ export class EnvironmentSnapshots {
     if (!probe) return;
     if (probe.until <= Date.now()) {
       await this.storage.delete(PUBLICATION_PROBE_KEY);
-      return;
+      return probe;
     }
     await this.schedule(Date.now() + RETRY_MS);
     return probe;
