@@ -12,6 +12,7 @@ export const RESET_TABLES = [
   "conclusion_approval_requests",
   "experiment_conclusions",
   "run_srm_alarms",
+  "run_snapshot_deliveries",
   "approval_reviews",
   "approval_requests",
   "claim_idempotency",

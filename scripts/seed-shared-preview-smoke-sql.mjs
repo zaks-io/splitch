@@ -53,6 +53,7 @@ const TRANSIENT_APP_SCOPED_TABLES = [
   "approval_reviews",
   "approval_requests",
   "run_srm_alarms",
+  "run_snapshot_deliveries",
   "runs",
   "experiments",
   "metrics",
