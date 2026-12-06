@@ -41,7 +41,7 @@ views "6 Journeys / Administrator" {
     }
     human <- splitch.control-panel.settings "copies the once-shown secret to the customer server's secret manager"
     human -> customer.server.server-sdk "deploys the new key and verifies the Flag"
-    customer.server.server-sdk -> splitch.evaluation-api.public-door "calls verify with the new API Key" {
+    customer.server.server-sdk -> splitch.evaluation-api.public-door.routes-data-plane "calls verify with the new API Key" {
       notes """
         See [[view:evaluation-api]].
       """
@@ -58,13 +58,13 @@ views "6 Journeys / Administrator" {
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-privacy-data.md#entity-requests "Entity privacy API"
     link ../../../../../apps/control-plane-api/src/entity-privacy-handlers.ts "Entity request handlers"
 
-    human -> splitch.control-plane-api.public-door "submits the Entity export or delete request with its Targeting Key, ID type, and Idempotency-Key" {
+    human -> splitch.control-plane-api.public-door.routes-privacy "submits the Entity export or delete request with its Targeting Key, ID type, and Idempotency-Key" {
       navigateTo flow-entity-privacy-intake
     }
-    human <- splitch.control-plane-api.public-door "receives the request ID and queued job status"
-    human -> splitch.control-plane-api.public-door "checks GET /privacy/requests/{requestId}"
-    human <- splitch.control-plane-api.public-door "reads job and store status, including the export link when ready"
-    human -> splitch.control-plane-api.public-door "downloads the authorized export before expiry when an export was requested"
+    human <- splitch.control-plane-api.public-door.routes-privacy "receives the request ID and queued job status"
+    human -> splitch.control-plane-api.public-door.routes-privacy "checks GET /privacy/requests/{requestId}"
+    human <- splitch.control-plane-api.public-door.routes-privacy "reads job and store status, including the export link when ready"
+    human -> splitch.control-plane-api.public-door.routes-privacy "downloads the authorized export before expiry when an export was requested"
   }
 
   dynamic view journey-delete-app {

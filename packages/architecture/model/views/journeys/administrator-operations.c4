@@ -15,7 +15,7 @@ views "6 Journeys / Administrator" {
             Use `organization-members list` to check roles. Use `organization-members add` for an existing User, `organization-members update` to change the role, or `organization-members remove` to remove access.
           """
         }
-        splitch.cli.organization-apps -> splitch.control-plane-api.public-door "applies Organization role checks and handles the membership request" {
+        splitch.cli.organization-apps -> splitch.control-plane-api.public-door.routes-account "applies Organization role checks and handles the membership request" {
           notes """
             See [[view:control-plane-configuration]].
           """
@@ -27,7 +27,7 @@ views "6 Journeys / Administrator" {
             Use `app-members list` to check App roles. Use `app-members add`, `app-members update`, or `app-members remove` for the App-level membership.
           """
         }
-        splitch.cli.organization-apps -> splitch.control-plane-api.public-door "applies App role checks and handles the membership request"
+        splitch.cli.organization-apps -> splitch.control-plane-api.public-door.routes-app-environment "applies App role checks and handles the membership request"
       }
     }
     human <- splitch.cli.organization-apps "checks the resulting role or confirms removal"
@@ -43,7 +43,14 @@ views "6 Journeys / Administrator" {
     human -> splitch.cli.organization-apps "reviews the current App and Environment settings"
     opt "Update Organization or App details" {
       human -> splitch.cli.organization-apps "runs splitch orgs update or splitch apps update within the appropriate scope"
-      splitch.cli.organization-apps -> splitch.control-plane-api.public-door "checks the caller's role and applies the settings change"
+      alt {
+        when "Organization settings change" {
+          splitch.cli.organization-apps -> splitch.control-plane-api.public-door.routes-account "checks the caller's role and applies the settings change"
+        }
+        else "App settings change" {
+          splitch.cli.organization-apps -> splitch.control-plane-api.public-door.routes-app-environment "checks the caller's role and applies the settings change"
+        }
+      }
     }
     opt "Change an Environment or remove an unused App" {
       human -> splitch.cli.organization-apps "chooses the lifecycle operation" {
@@ -51,7 +58,14 @@ views "6 Journeys / Administrator" {
           Use `envs create`, `envs update`, or `envs delete` for the Environment. An App owner can use `apps delete` after resolving deletion blockers.
         """
       }
-      splitch.cli.organization-apps -> splitch.control-plane-api.public-door "handles the scoped Environment or App request"
+      alt {
+        when "An Environment changes" {
+          splitch.cli.organization-apps -> splitch.control-plane-api.public-door.routes-environments "handles the scoped Environment request"
+        }
+        else "An App is removed" {
+          splitch.cli.organization-apps -> splitch.control-plane-api.public-door.routes-app-environment "handles the scoped App request"
+        }
+      }
     }
     alt {
       when "Editing Policy in the Control Panel" {
@@ -64,7 +78,7 @@ views "6 Journeys / Administrator" {
       }
       else "Editing Policy from a terminal" {
         human -> splitch.cli.organization-apps "uses splitch env-policy get and splitch env-policy set for the selected Environment"
-        splitch.cli.organization-apps -> splitch.control-plane-api.public-door "reads or changes the Environment Policy"
+        splitch.cli.organization-apps -> splitch.control-plane-api.public-door.routes-environments "reads or changes the Environment Policy"
       }
     }
   }
@@ -83,7 +97,7 @@ views "6 Journeys / Administrator" {
             Use `client-key get` to read the active public material, `client-key update` to configure origins, and `client-key rotate` to replace the material.
           """
         }
-        splitch.cli.credentials -> splitch.control-plane-api.public-door "reads or changes the Environment's Client Key"
+        splitch.cli.credentials -> splitch.control-plane-api.public-door.routes-credentials "reads or changes the Environment's Client Key"
       }
       else "A server credential must change" {
         human -> splitch.cli.credentials "checks API Keys and provisions a scoped replacement" {
@@ -91,10 +105,10 @@ views "6 Journeys / Administrator" {
             Use `api-keys list` to inspect key metadata and `api-keys create` to provision a secret through the CLI's credential output handling.
           """
         }
-        splitch.cli.credentials -> splitch.control-plane-api.public-door "lists or creates scoped API Keys"
+        splitch.cli.credentials -> splitch.control-plane-api.public-door.routes-credentials "lists or creates scoped API Keys"
         human <- splitch.cli.credentials "gets replacement metadata and provisions the server using the saved secret"
         human -> splitch.cli.credentials "runs splitch api-keys revoke once the replacement is in service"
-        splitch.cli.credentials -> splitch.control-plane-api.public-door "revokes the old API Key" {
+        splitch.cli.credentials -> splitch.control-plane-api.public-door.routes-credentials "revokes the old API Key" {
           navigateTo flow-credential-cache
         }
       }
@@ -109,11 +123,11 @@ views "6 Journeys / Administrator" {
     link ../../../../../apps/cli/src/execute.ts "CLI token command dispatch"
 
     human -> splitch.cli.credentials "runs splitch tokens list from an interactive session"
-    splitch.cli.credentials -> splitch.control-plane-api.public-door "returns Personal Access Token metadata for the User"
+    splitch.cli.credentials -> splitch.control-plane-api.public-door.routes-personal-access-tokens "returns Personal Access Token metadata for the User"
     alt {
       when "Provision or replace an automation credential" {
         human -> splitch.cli.credentials "runs splitch tokens create or splitch tokens rotate and saves the secret to a file"
-        splitch.cli.credentials -> splitch.control-plane-api.public-door "issues the scoped secret once" {
+        splitch.cli.credentials -> splitch.control-plane-api.public-door.routes-personal-access-tokens "issues the scoped secret once" {
           navigateTo flow-personal-access-token-rotation
         }
         human <- splitch.cli.credentials "gets metadata and configures the automation from the saved secret"
@@ -124,7 +138,7 @@ views "6 Journeys / Administrator" {
             Use `tokens update` for a supported metadata change, `tokens revoke` for a selected token, or `tokens revoke-all` to revoke all of the User's tokens.
           """
         }
-        splitch.cli.credentials -> splitch.control-plane-api.public-door "checks the User's authority and applies the change"
+        splitch.cli.credentials -> splitch.control-plane-api.public-door.routes-personal-access-tokens "checks the User's authority and applies the change"
       }
     }
   }
@@ -156,15 +170,15 @@ views "6 Journeys / Administrator" {
     link ../../../../../packages/contracts/src/routes/routes-attention.ts "Experiment attention rollup"
 
     human -> splitch.cli.results "runs splitch organization-usage get to check the Organization's current-month Evaluation usage"
-    splitch.cli.results -> splitch.control-plane-api.public-door "reads the usage breakdown" {
+    splitch.cli.results -> splitch.control-plane-api.public-door.routes-analysis "reads the usage breakdown" {
       navigateTo flow-usage-exposure-status
     }
     human -> splitch.cli.results "runs splitch app-attention-rollup get to identify Environments with Experiment health warnings"
-    splitch.cli.results -> splitch.control-plane-api.public-door "requests the App's Experiment attention rollup" {
+    splitch.cli.results -> splitch.control-plane-api.public-door.routes-attention "requests the App's Experiment attention rollup" {
       navigateTo flow-app-attention
     }
     human -> splitch.cli.results "runs splitch environment-exposure-status get when checking a new SDK connection"
-    splitch.cli.results -> splitch.control-plane-api.public-door "requests the Environment's first Exposure status"
+    splitch.cli.results -> splitch.control-plane-api.public-door.routes-analysis "requests the Environment's first Exposure status"
     human <- splitch.cli.results "checks whether the first real Exposure arrived"
   }
 }
