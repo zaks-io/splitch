@@ -7,6 +7,7 @@ import {
   RunConfigKVSchema,
   runConfigKey,
 } from "@splitch/contracts";
+import { serializeFault } from "@splitch/observability/worker";
 import { emptyError, serviceUnavailable, validationError } from "./errors";
 import type { CredentialScope, Env, Outcome, RunScope } from "./types";
 
@@ -91,8 +92,8 @@ async function readTargetingKeyType(
       return { ok: false, error: emptyError("RUN_NOT_FOUND", "Run config not found") };
     }
     if (typeof idType === "string" && idType.length > 0) return { ok: true, value: idType };
-  } catch {
-    // An unavailable authoritative read must leave the reservation pending.
+  } catch (cause) {
+    console.warn("retained_run_targeting_key_read_failed", { fault: serializeFault(cause) });
   }
   return { ok: false, error: serviceUnavailable("Run Targeting Key type is unavailable") };
 }
