@@ -1216,7 +1216,7 @@ model {
           | experiment_id | text | no |  |  |
           | payload | text | no |  |  |
           | attempt | integer | no | yes |  |
-          | due_at | text | yes |  |  |
+          | due_at | text | no |  |  |
         """
         metadata {
           table "run_snapshot_deliveries"

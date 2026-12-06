@@ -9,7 +9,6 @@ import type { ControlPlaneApiEnv } from "./env";
 import { reportRunSnapshotFault } from "./run-snapshot-fault";
 
 const BATCH_SIZE = 10;
-const MAX_ATTEMPTS = 12;
 const LEASE_MS = 60_000;
 const APPEND_TIMEOUT_MS = 5_000;
 const MAX_BACKOFF_MS = 60 * 60_000;
@@ -92,7 +91,6 @@ export async function attemptRunSnapshot(
     if (!claim) return false;
     const { attempt, payload } = claim;
     try {
-      if (attempt > MAX_ATTEMPTS) throw new Error("Run Snapshot final delivery lease expired");
       const identityExpiresAt = await delivery?.leaseAppIdentity?.(run.appId);
       // Reset can purge the delivery while the identity RPC is waiting for the reset gate.
       if (!(await store.ownsClaim(scope, run.runId, attempt, iso(now())))) return false;
@@ -104,15 +102,9 @@ export async function attemptRunSnapshot(
       await appendRunSnapshot(delivery, payload, timeout);
       return await store.acknowledge(scope, run.runId, attempt);
     } catch (cause) {
-      const exhausted = attempt >= MAX_ATTEMPTS;
       const delay = Math.min(MAX_BACKOFF_MS, 60_000 * 2 ** (attempt - 1));
-      const updated = await store.retry(
-        scope,
-        run.runId,
-        attempt,
-        exhausted ? null : iso(now() + delay),
-      );
-      if (updated) reportDeliveryFault(delivery, run, cause, { attempt, exhausted });
+      const updated = await store.retry(scope, run.runId, attempt, iso(now() + delay));
+      if (updated) reportDeliveryFault(delivery, run, cause, { attempt });
     }
   } catch (cause) {
     reportDeliveryFault(delivery, run, cause);
@@ -161,7 +153,7 @@ function reportDeliveryFault(
   delivery: RunSnapshotDelivery | undefined,
   run: RunSnapshotRef,
   cause: unknown,
-  retry?: { attempt: number; exhausted: boolean },
+  retry?: { attempt: number },
 ): void {
   const detail = { ...run, ...retry, fault: serializeFault(cause) };
   try {

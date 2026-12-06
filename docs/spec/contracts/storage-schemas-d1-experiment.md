@@ -121,7 +121,7 @@ Run. The delivery row is keyed by `run_id` and cascades when the Run is hard-del
 | `experiment_id`  | text    | not null, copied from the Run                                |
 | `payload`        | text    | immutable JSON, scope and Run ID match the delivery row      |
 | `attempt`        | integer | not null, increments on claim and fences delivery settlement |
-| `due_at`         | text    | next retry or lease expiry, null after exhaustion            |
+| `due_at`         | text    | next retry or lease expiry                                   |
 
 Acknowledged rows are deleted. App identity reset clears outstanding rows for the App.
 See [ADR-0047](../../adr/0047-run-inputs-reach-analysis-as-a-tinybird-run-snapshot-written-at-start.md).

@@ -23,7 +23,7 @@ const START = Date.parse("2026-07-02T12:00:00.000Z");
 const MINUTE = 60_000;
 const doors = ["direct", "approval"] as const;
 type Door = (typeof doors)[number];
-type DeliveryRow = { payload: string; attempt: number; due_at: string | null };
+type DeliveryRow = { payload: string; attempt: number; due_at: string };
 let dispose: (() => Promise<void>) | undefined;
 
 afterEach(async () => {
@@ -156,7 +156,7 @@ it.each(doors)(
   },
 );
 
-it("exhausts the retry budget after an abandoned final lease and keeps the frozen payload", async () => {
+it("delivers the frozen payload after an abandoned lease and a prolonged Tinybird outage", async () => {
   const { ctx, ref } = await start("direct", async () => new Response(null, { status: 503 }));
   const d1 = ctx.h.bindings.d1;
   const original = await deliveryRow(d1, ref.runId);
@@ -167,22 +167,35 @@ it("exhausts the retry budget after an abandoned final lease and keeps the froze
   const scope = envScope(ref.appId, ref.environmentId);
   const now = (minutes: number) => new Date(START + minutes * MINUTE).toISOString();
   await ctx.repo.runSnapshotDeliveries.claim(scope, ref.runId, now(1), now(2));
-  const fetch = vi.fn();
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json(ACK));
   const onFault = vi.fn();
-  await retryRunSnapshots(
-    createRepository(d1),
-    { ...transport, fetch, onFault },
-    () => START + 2 * MINUTE,
-  );
-  expect(fetch).not.toHaveBeenCalled();
+  const tick = (minutes: number) =>
+    retryRunSnapshots(
+      createRepository(d1),
+      { ...transport, fetch, onFault },
+      () => START + minutes * MINUTE,
+    );
+  await tick(2);
   expect(onFault).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ exhausted: true }),
+    expect.objectContaining({ attempt: 13 }),
     expect.any(Error),
   );
   expect(await pendingDelivery(d1, ref.runId)).toMatchObject({
-    due_at: null,
+    attempt: 13,
+    due_at: now(62),
     payload: original.payload,
   });
+  await tick(61);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await tick(62);
+  expect(fetch.mock.calls.map(([, init]) => init?.body)).toEqual([
+    original.payload,
+    original.payload,
+  ]);
+  expect(await pendingDelivery(d1, ref.runId)).toBeNull();
 });
 
 it("deletes undelivered snapshots when a Run is hard-deleted", async () => {

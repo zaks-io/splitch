@@ -67,7 +67,7 @@ export function makeRunSnapshotDeliveryRepo(db: Db) {
           .get(),
       );
     },
-    async retry(scope: EnvScope, runId: string, attempt: number, dueAt: string | null) {
+    async retry(scope: EnvScope, runId: string, attempt: number, dueAt: string) {
       return Boolean(
         await db
           .update(deliveries)

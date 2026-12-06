@@ -24,8 +24,8 @@ Sentry. Analysis reports `RUN_NOT_FOUND` for a requested Run until its snapshot 
 The minute cron processes up to ten due rows per tick. A scoped D1 lease expires after one minute
 and each claim increments the attempt number. Only that attempt can acknowledge delivery or set
 the next retry. The Tinybird request has a five-second timeout. Failed attempts back off from one
-minute to at most one hour. After twelve attempts the Control Plane reports exhaustion and keeps
-the frozen payload in D1 for reconciliation. A successful acknowledgment deletes the delivery
+minute to at most one hour. The minute cron keeps retrying the frozen payload after prolonged
+outages. A successful acknowledgment deletes the delivery
 row. Hard-deleting a Run also removes its delivery row. App identity reset waits for active App
 identity leases and clears outstanding payloads before purging the App's Run Snapshots in Tinybird.
 

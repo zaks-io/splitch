@@ -13,13 +13,11 @@ export const runSnapshotDeliveries = sqliteTable(
     experimentId: text("experiment_id").notNull(),
     payload: text("payload").notNull(),
     attempt: integer("attempt").notNull().default(0),
-    // Next retry or lease expiry. NULL means the retry budget is exhausted.
-    dueAt: text("due_at"),
+    // Next retry or lease expiry.
+    dueAt: text("due_at").notNull(),
   },
   (t) => [
-    index("run_snapshot_deliveries_due_idx")
-      .on(t.dueAt, t.runId)
-      .where(sql`${t.dueAt} IS NOT NULL`),
+    index("run_snapshot_deliveries_due_idx").on(t.dueAt, t.runId),
     index("run_snapshot_deliveries_app_idx").on(t.appId),
     check(
       "run_snapshot_delivery_payload_scope",
