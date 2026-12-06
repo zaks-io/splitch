@@ -23,7 +23,9 @@ describe("model hygiene", () => {
 
   it("links every specification and ADR from the diagram to its readable GitHub page", async () => {
     const { links } = await loadModel();
-    const pages = new Set(links.map((link) => link.url.split("#")[0]));
+    const pages = new Set(
+      links.filter((link) => !link.owner.startsWith("view ")).map((link) => link.url.split("#")[0]),
+    );
     const missing = ["docs/spec", "docs/adr"].flatMap((directory) =>
       readdirSync(join(repoRoot, directory), { recursive: true, encoding: "utf8" })
         .filter((file) => file.endsWith(".md"))

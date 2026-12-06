@@ -1,5 +1,7 @@
 deployment {
   wranglerTarget shared-preview "Shared preview" {
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0038-public-hostnames-are-a-fixed-human-owned-subdomain-map.md "ADR-0038 · Public hostnames"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/deployment-pipeline.md "Deployment pipeline"
     cloudflareAccount cloudflare "splitch Cloudflare account" {
       deploymentGroup workers "Workers" {
         control-panel = instanceOf splitch.control-panel {

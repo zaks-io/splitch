@@ -42,6 +42,7 @@ model {
         Mints and verifies identity assertions, exchanges them for resource-bound access tokens, and
         signs access tokens with the key that the JWKS route serves.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/access-control-matrix.md "Access control matrix"
       link ../../../../apps/auth-api/src/token-exchange.ts "Source"
       link ../../../../apps/auth-api/src/access-token-key.ts "Signing key and JWKS"
     }

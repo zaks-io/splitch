@@ -31,6 +31,7 @@ model {
 
     exposure-ingest = component "Exposure intake" {
       description "Validates Exposure rows against the Experiment Run, reserves delivery capacity, and queues accepted rows."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/edge-ingest-contract.md "Edge ingest contract"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/leaf-schemas-runtime.md "Runtime schema types"
       link https://github.com/zaks-io/splitch/blob/main/docs/architecture/exposure-pipeline-seam.md "Exposure pipeline design"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/exposure-pipeline.md "Exposure pipeline"
@@ -56,6 +57,7 @@ model {
 
     metric-event-intake = component "Metric Event intake" {
       description "Validates tracked events against Event Definitions, pseudonymizes the Entity, and submits rows for durable delivery."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/metric-event-contract.md "Metric Event contract"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0042-event-ingest-is-strictly-defined-ahead-of-time.md "ADR-0042 · Event Definitions before intake"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0040-client-keys-can-write-public-event-ingest.md "ADR-0040 · Client Key event permissions"
       link ../../../../apps/event-ingest-api/src/metric-event-ingest.ts "Source"
@@ -63,6 +65,7 @@ model {
 
     activation = component "Activation" {
       description "Uses Activation bindings and the Entity's Assignment to resolve Activation Exposures for a Metric Event."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/activation-event.md "Activation Metric semantics"
       link https://github.com/zaks-io/splitch/blob/main/docs/architecture/activation-gate-seam.md "Activation gate design"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0013-activation-is-a-first-class-event-counterfactual-triggering-is-additive.md "ADR-0013 · Activation as a logged event"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0058-activation-not-available-is-coarse-and-non-retryable.md "ADR-0058 · Activation failure semantics"
@@ -86,6 +89,7 @@ model {
         Consumes the raw events, raw evaluations, Metric Event, and reconciliation queues and
         delivers gzip-compressed NDJSON microbatches to Tinybird.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/edge-ingest-contract.md "Edge ingest contract"
       link ../../../../apps/event-ingest-api/src/raw-event-queue.ts "Raw events and evaluations"
       link ../../../../apps/event-ingest-api/src/metric-event-queue.ts "Metric Events"
       link ../../../../apps/event-ingest-api/src/metric-event-reconciliation.ts "Reconciliation"
