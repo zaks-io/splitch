@@ -22,11 +22,11 @@ import {
 } from "../../control-plane-api/src/flag-definition-test-harness.js";
 import { makeLocalBindings } from "../../control-plane-api/src/test-fixtures.js";
 import { createApp as createEvaluationApp } from "../../evaluation-api/src/app.js";
+import { InMemoryAssignmentStore } from "../../evaluation-api/src/assignment/in-memory-assignment-store.js";
 import { makeDataPlaneAuthResolver } from "../../evaluation-api/src/data-plane-auth.js";
-import { RecordingAssignmentStore } from "../../evaluation-api/src/evaluate/evaluate-path-test-fixtures.js";
+import type { RecordEvaluationUsage } from "../../evaluation-api/src/evaluation-usage-counter.js";
 import { KvProvider } from "../../evaluation-api/src/provider/kv-provider.js";
 import {
-  RecordingEvaluationCommitSink,
   RecordingEvaluationUsageSink,
   RecordingExposureSink,
 } from "../../evaluation-api/src/sdk-route-test-fixtures.js";
@@ -53,7 +53,7 @@ export interface QuickstartHarness {
   readonly routingFetch: typeof fetch;
   readonly evaluationUsageSink: RecordingEvaluationUsageSink;
   readonly exposureSink: RecordingExposureSink;
-  readonly evaluationCommitSink: RecordingEvaluationCommitSink;
+  readonly servedUsage: Parameters<RecordEvaluationUsage>[3][];
   invalidateFlagCache(appId?: string, environmentIds?: readonly string[]): void;
   dispose: () => Promise<void>;
 }
@@ -111,31 +111,35 @@ export async function makeQuickstartHarness(): Promise<QuickstartHarness> {
   const controlPlaneApp = flagHarness.app;
   const evaluationUsageSink = new RecordingEvaluationUsageSink();
   const exposureSink = new RecordingExposureSink();
-  const evaluationCommitSink = new RecordingEvaluationCommitSink(exposureSink, evaluationUsageSink);
+  const servedUsage: QuickstartHarness["servedUsage"] = [];
   const provider = new KvProvider(configKv);
   const harnessSalt = new TextEncoder().encode(`quickstart-salt:${appId}`);
+  const saltStore = {
+    currentKeyVersion: () => Promise.resolve("quickstart-v1"),
+    retainedKeyVersions: () => Promise.resolve(["quickstart-v1"]),
+    saltFor: (requestedAppId: string) => {
+      if (requestedAppId !== appId) {
+        throw new Error(`quickstart harness: missing salt for ${requestedAppId}`);
+      }
+      return Promise.resolve(harnessSalt);
+    },
+  };
   const evaluationApp = createEvaluationApp({
     authResolver: () => ({ ok: false, reason: "UNAUTHORIZED" }),
     dataPlaneAuthResolver: makeDataPlaneAuthResolver(flagHarness.bindings.credentialKv),
     rateLimiter: allowLimiter,
     provider,
-    assignmentStore: new RecordingAssignmentStore(),
+    assignmentStore: new InMemoryAssignmentStore(saltStore),
     exposureAssembly: {
-      saltStore: {
-        currentKeyVersion: () => Promise.resolve("quickstart-v1"),
-        retainedKeyVersions: () => Promise.resolve(["quickstart-v1"]),
-        saltFor: (requestedAppId: string) => {
-          if (requestedAppId !== appId) {
-            throw new Error(`quickstart harness: missing salt for ${requestedAppId}`);
-          }
-          return Promise.resolve(harnessSalt);
-        },
-      },
+      saltStore,
       sourceId: () => "quickstart-drift-test",
       newEventId: () => "evt-quickstart-1",
       now: () => new Date(Date.parse(NOW_ISO)),
     },
-    evaluationCommitSink,
+    exposureIngestSink: exposureSink,
+    recordUsage(_scope, _admission, _request, usage) {
+      servedUsage.push(usage);
+    },
     evaluationUsageSink,
   });
 
@@ -158,7 +162,7 @@ export async function makeQuickstartHarness(): Promise<QuickstartHarness> {
     routingFetch,
     evaluationUsageSink,
     exposureSink,
-    evaluationCommitSink,
+    servedUsage,
     invalidateFlagCache(
       targetAppId = appId,
       environmentIds = [devEnvironmentId, prodEnvironmentId],
@@ -238,30 +242,17 @@ async function createConfigKvNamespace(): Promise<{
 
 function createRoutingFetch(controlPlaneApp: Hono, evaluationApp: Hono): typeof fetch {
   return async (input, init) => {
-    const url = toUrl(input);
+    const url = new URL(input instanceof Request ? input.url : input);
+    const path = url.pathname + url.search;
     const requestInit = await toRequestInit(input, init);
     if (url.origin === CONTROL_PLANE_ORIGIN) {
-      return controlPlaneApp.request(toRequestPath(url), requestInit);
+      return controlPlaneApp.request(path, requestInit);
     }
     if (url.origin === EVALUATION_ORIGIN) {
-      return evaluationApp.request(toRequestPath(url), requestInit);
+      return evaluationApp.request(path, requestInit);
     }
     throw new Error(`quickstart harness: no handler for ${url.origin}${url.pathname}`);
   };
-}
-
-function toUrl(input: RequestInfo | URL): URL {
-  if (typeof input === "string") {
-    return new URL(input);
-  }
-  if (input instanceof URL) {
-    return input;
-  }
-  return new URL(input.url);
-}
-
-function toRequestPath(url: URL): string {
-  return `${url.pathname}${url.search}`;
 }
 
 async function toRequestInit(input: RequestInfo | URL, init?: RequestInit): Promise<RequestInit> {

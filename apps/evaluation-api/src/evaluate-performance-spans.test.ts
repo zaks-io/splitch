@@ -3,7 +3,7 @@ import { RecordingPerformanceSpanRecorder } from "./performance-span-test-fixtur
 import { CLIENT_KEY, makeSdkRouteHarness, sdkRouteInit } from "./sdk-route-test-fixtures";
 
 describe("POST /api/sdk/evaluate performance spans", () => {
-  it("records identity, resolution, and commit without Evaluation data", async () => {
+  it("records identity and resolution without Evaluation data", async () => {
     const spans = new RecordingPerformanceSpanRecorder();
     const { app } = await makeSdkRouteHarness({ spans });
 
@@ -16,7 +16,6 @@ describe("POST /api/sdk/evaluate performance spans", () => {
         attributes: {},
       },
       { descriptor: { name: "Evaluate resolution", op: "function" }, attributes: {} },
-      { descriptor: { name: "Evaluate commit", op: "http.client" }, attributes: {} },
     ]);
   });
 });

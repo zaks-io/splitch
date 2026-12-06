@@ -6,6 +6,7 @@ export interface EvaluationCommit {
 }
 
 export interface EvaluationCommitOutbox {
+  pruneExpired(identity: string): Promise<boolean>;
   lookup(identity: string): Promise<EvaluationCommit | null>;
   commit(identity: string, payload: unknown): Promise<EvaluationCommit>;
   activate(identity: string): Promise<EvaluationCommit>;

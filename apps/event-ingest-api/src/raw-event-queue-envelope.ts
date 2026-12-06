@@ -1,3 +1,5 @@
+import { EVALUATION_USAGE_FLUSH_KIND, type EvaluationUsageFlush } from "@splitch/contracts";
+import { parseEvaluationUsageFlush } from "./evaluation-usage-flush";
 import type { Env } from "./types";
 
 export type RawEventDatasource = "raw_events" | "raw_evaluations";
@@ -6,6 +8,32 @@ export interface RawEventQueueEnvelope extends Record<string, unknown> {
   readonly kind: "raw-event-delivery-v1";
   readonly datasource: RawEventDatasource;
   readonly row: Record<string, unknown>;
+}
+
+export interface RawEventDelivery {
+  readonly message: Message<Record<string, unknown>>;
+  readonly deliveryId: string;
+  readonly datasource: RawEventDatasource;
+  readonly row: Record<string, unknown>;
+  readonly rows: readonly Record<string, unknown>[];
+  readonly flush?: EvaluationUsageFlush;
+}
+
+export function parseRawQueueMessage(
+  message: Message<Record<string, unknown>>,
+  datasource: RawEventDatasource,
+): RawEventDelivery {
+  const deliveryId = `queue:${datasource}:${message.id}`;
+  if (datasource === "raw_evaluations" && message.body.kind === EVALUATION_USAGE_FLUSH_KIND) {
+    const { flush, firstRow, rows } = parseEvaluationUsageFlush(message.body);
+    // Every packed row shares the same App and generation, so one permit fences the message.
+    return { message, datasource, row: firstRow, rows, deliveryId, flush };
+  }
+  const queued = parseRawEventEnvelope(message.body);
+  if (queued.datasource !== datasource) {
+    throw new Error(`${queued.datasource} envelope arrived on ${datasource} queue`);
+  }
+  return { message, datasource, row: queued.row, rows: [queued.row], deliveryId };
 }
 
 /** Leaves enough Queue-message headroom for the original row plus failure metadata in the DLQ. */

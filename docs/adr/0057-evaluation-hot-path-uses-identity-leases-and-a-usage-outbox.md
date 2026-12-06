@@ -1,6 +1,8 @@
 # Evaluation hot path uses reset-safe identity leases and the Evaluation commit outbox
 
-**Status:** accepted
+**Status:** accepted for App identity leases and concurrent Flag work. The outbox and billing
+decisions below describe the legacy path. [ADR-0033](./0033-v1-billing-is-an-organization-scoped-evaluation-quota.md#ledger-and-counters)
+now governs remote usage metering.
 
 ## Context
 

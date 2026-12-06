@@ -1,11 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp as createEvaluationApp } from "../../../apps/evaluation-api/src/app";
 import { StaticSaltStore } from "../../../apps/evaluation-api/src/assignment/assignment-store-test-fixtures";
 import { makeDataPlaneAuthResolver } from "../../../apps/evaluation-api/src/data-plane-auth";
 import { RecordingAssignmentStore } from "../../../apps/evaluation-api/src/evaluate/evaluate-path-test-fixtures";
 import { KvProvider } from "../../../apps/evaluation-api/src/provider/kv-provider";
 import {
-  RecordingEvaluationCommitSink,
   RecordingEvaluationUsageSink,
   RecordingExposureSink,
 } from "../../../apps/evaluation-api/src/sdk-route-test-fixtures";
@@ -76,6 +75,7 @@ describe("flag configuration onboarding path", () => {
     expect(clientKeyRes.status).toBe(200);
     const clientKey = (await clientKeyRes.json()) as { keyMaterial: string };
 
+    const recordUsage = vi.fn();
     const evaluationApp = createEvaluationApp({
       authResolver: async () => ({ ok: false, reason: "UNAUTHORIZED" }),
       dataPlaneAuthResolver: makeDataPlaneAuthResolver(h.bindings.credentialKv),
@@ -88,10 +88,8 @@ describe("flag configuration onboarding path", () => {
         newEventId: () => "evt-lifecycle-1",
         now: () => new Date(Date.parse(NOW_ISO)),
       },
-      evaluationCommitSink: new RecordingEvaluationCommitSink(
-        new RecordingExposureSink(),
-        new RecordingEvaluationUsageSink(),
-      ),
+      recordUsage,
+      exposureIngestSink: new RecordingExposureSink(),
       evaluationUsageSink: new RecordingEvaluationUsageSink(),
     });
 
@@ -130,6 +128,7 @@ describe("flag configuration onboarding path", () => {
       }),
     });
     expect(evaluateRes.status).toBe(200);
+    expect(recordUsage).toHaveBeenCalledTimes(1);
     expect(await evaluateRes.json()).toMatchObject({
       variant: false,
     });

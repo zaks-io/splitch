@@ -150,8 +150,8 @@ describe("POST /api/sdk/evaluate-all: ETag and tickets", () => {
     const etag = first.headers.get("etag");
     expect(first.status).toBe(200);
     expect(etag).toMatch(/^"[a-f0-9]{64}"$/);
-    expect(harness.evaluationUsageSink.writes).toHaveLength(1);
-    expect(harness.evaluationUsageSink.writes[0]).toMatchObject({
+    expect(harness.servedUsage).toHaveLength(1);
+    expect(harness.servedUsage[0]).toMatchObject({
       evaluationCount: 1,
       isBatch: true,
       flagKey: "*",
@@ -166,7 +166,7 @@ describe("POST /api/sdk/evaluate-all: ETag and tickets", () => {
     expect(await revalidate.text()).toBe("");
     expect(revalidate.headers.get("etag")).toBe(etag);
     // 304 revalidations consume zero Evaluations.
-    expect(harness.evaluationUsageSink.writes).toHaveLength(1);
+    expect(harness.servedUsage).toHaveLength(1);
 
     const changed = await makeSdkRouteHarness({
       liveRun: true,
@@ -249,7 +249,7 @@ describe("POST /api/sdk/evaluate-all: ticket-bearing outcomes", () => {
 
 describe("POST /api/sdk/evaluate-all: isolation and side effects", () => {
   it("writes no Exposure and no Assignment Store put under either credential tier", async () => {
-    const { app, assignmentStore, exposureSink, evaluationUsageSink } = await makeSdkRouteHarness({
+    const { app, assignmentStore, exposureSink, servedUsage } = await makeSdkRouteHarness({
       liveRun: true,
     });
 
@@ -260,7 +260,7 @@ describe("POST /api/sdk/evaluate-all: isolation and side effects", () => {
     expect(api.status).toBe(200);
     expect(exposureSink.writes).toEqual([]);
     expect(assignmentStore.putCalls).toEqual([]);
-    expect(evaluationUsageSink.writes.every((write) => write.hasExposure === false)).toBe(true);
+    expect(servedUsage.every((write) => write.hasExposure === false)).toBe(true);
   });
 
   it("reads Assignment Store holdovers once per request", async () => {

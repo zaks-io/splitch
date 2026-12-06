@@ -45,8 +45,8 @@ import {
 } from "./control-plane-auth";
 import { makeDataPlaneAuthResolver } from "./data-plane-auth";
 import type { ConvexControlPlaneBinding, EvaluationApiEnv } from "./env";
-import { makeHttpEvaluationCommitSink } from "./evaluation-commit-sink";
 import { makeEvaluationRateLimiter } from "./evaluation-rate-limit";
+import { EvaluationUsageCounter } from "./evaluation-usage-counter";
 import { makeHttpEvaluationUsageSink } from "./evaluation-usage-sink";
 import { makeHttpExposureIngestSink } from "./exposure-redemption";
 import { DurableExposureRedemptionClaimStore } from "./exposure-redemption-claim";
@@ -58,6 +58,7 @@ import { exposureTicketKeyFromEnv } from "./local-ticket-key";
 import { runtimeKvProvider } from "./provider/runtime-provider";
 
 const service = "splitch-evaluation-api";
+const usageCounter = new EvaluationUsageCounter();
 
 /** The operations `api.splitch.dev` may hand this Worker over the binding (ADR-0046). */
 const delegatedRoutes = routesDelegatedTo("evaluation-api");
@@ -159,7 +160,7 @@ async function handleRequest(
   const holdoverWriteAppInventory = new DurableHoldoverWriteAppInventoryClient(
     requiredHoldoverWriteAppInventoryBinding(env.HOLDOVER_WRITE_APP_INVENTORY),
   );
-  const reportPropagationBreach = createWorkerFaultReporter(
+  const reportFault = createWorkerFaultReporter(
     env,
     workerObservabilityWithWaitUntil("evaluation-api", ctx),
   );
@@ -183,7 +184,7 @@ async function handleRequest(
     },
     provider: runtimeKvProvider(
       env,
-      (breach) => reportPropagationBreach("flag_config_propagation_breach", { ...breach }),
+      (breach) => reportFault("flag_config_propagation_breach", { ...breach }),
       tracing,
       (promise) => ctx.waitUntil(promise),
     ),
@@ -216,11 +217,16 @@ async function handleRequest(
       token: env.SPLITCH_EVENT_INGEST_TOKEN,
     }),
     exposureRedemptionClaims: new DurableExposureRedemptionClaimStore(exposureRedemptionClaims),
-    evaluationCommitSink: makeHttpEvaluationCommitSink({
-      endpoint: env.EVENT_INGEST_URL,
-      fetcher: env.EVENT_INGEST,
-      token: env.SPLITCH_EVENT_INGEST_TOKEN,
-    }),
+    recordUsage: (scope, admission, usageRequest, usage) =>
+      usageCounter.record(
+        scope,
+        admission,
+        usageRequest,
+        usage,
+        env.RAW_EVALUATIONS_QUEUE,
+        (work) => ctx.waitUntil(work),
+        reportFault,
+      ),
     evaluationUsageSink: makeHttpEvaluationUsageSink({
       endpoint: env.EVENT_INGEST_URL,
       fetcher: env.EVENT_INGEST,

@@ -111,15 +111,9 @@ function copyAttributes(
 }
 
 /**
- * The batch's billing replay identity (ADR-0033): one key per logical fetch.
- * A caller who retries an uncertain fetch passes their own key to keep the
- * retry free; otherwise the SDK owns it, because callers of a bulk fetch have
- * no Exposure to deduplicate and no reason to mint one.
- *
- * `crypto.randomUUID` is secure-context-only, so a Client Key caller on a plain
- * `http://` page arrives here without it. Refuse loudly: substituting a weaker
- * random source would silently weaken a billing identity, and a bare `TypeError`
- * would break the structured-error contract this accessor advertises.
+ * Keep sending a key for compatibility with older Evaluation Workers.
+ * `crypto.randomUUID` is secure-context-only. Preserve the structured error
+ * for callers on plain HTTP that do not supply a key.
  */
 function mintIdempotencyKey(deps: EvaluateAllDeps, targetingKey: string): string {
   if (typeof globalThis.crypto?.randomUUID !== "function") {

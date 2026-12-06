@@ -18,14 +18,14 @@ import type { EvaluatePathDeps } from "./evaluate/evaluate-path-types";
 import type { MintExposureTicketDeps } from "./evaluate/exposure-ticket";
 import { etagMaterial, ifNoneMatchMatches, strongEtag } from "./evaluate-all-exposure-identity";
 import { resolveAllEvaluations } from "./evaluate-all-resolve";
-import { writeEvaluateAllUsage } from "./evaluate-all-usage";
-import { evaluateAllRouteInput } from "./evaluation-route-input";
-import type { EvaluationCommitSink } from "./evaluation-commit-sink";
+import { recordEvaluateAllUsage } from "./evaluate-all-usage";
 import { errorResponse } from "./evaluation-error-response";
+import { evaluateAllRouteInput } from "./evaluation-route-input";
 import type { EvaluationUsageScope } from "./evaluation-usage";
+import type { RecordEvaluationUsage } from "./evaluation-usage-counter";
 
 interface EvaluateAllRouteDeps extends EvaluatePathDeps {
-  readonly evaluationCommitSink: EvaluationCommitSink;
+  readonly recordUsage: RecordEvaluationUsage;
   readonly exposureTicket: MintExposureTicketDeps;
   readonly spans?: PerformanceSpanRecorder;
 }
@@ -98,25 +98,17 @@ async function completeEvaluateAll(
     });
   }
 
-  const idempotencyKey = request.headers.get("idempotency-key");
-  if (idempotencyKey === null) {
-    return renderError(
-      errorResponse("VALIDATION_ERROR", "Idempotency-Key is required for Evaluation usage"),
-      { requestId },
-    );
-  }
-  const billed = await writeEvaluateAllUsage(body, scope, request, deps, admission, idempotencyKey);
-  if (!billed.ok) return renderError(billed.error, { requestId });
-
   const staleBeforeSuccess = await appIdentityAdmissionValidationError(admission);
   if (staleBeforeSuccess !== null) return renderError(staleBeforeSuccess, { requestId });
 
-  return Response.json(body, {
+  const response = Response.json(body, {
     headers: {
       etag,
       "access-control-expose-headers": "etag, x-request-id",
     },
   });
+  recordEvaluateAllUsage(body, scope, admission, request, deps.recordUsage);
+  return response;
 }
 
 async function checkedEvaluationScope(

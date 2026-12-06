@@ -16,11 +16,10 @@ In the current checkout:
   dead-letter queues;
 - queue consumers produce bounded gzip NDJSON microbatches with `wait=true` and a fixed
   `max_concurrency = 1` governor;
-- Reserved first-touch Exposures enter the raw event queue on acknowledgment. Evaluation commits
-  enqueue usage and continue to drain combined commits from older Workers;
-- remote Evaluation commit idempotency is scoped to Organization, App, Environment, the admitted
-  App identity version, and the caller's key, so a replacement identity cannot replay a destroyed
-  generation's redacted commit;
+- Reserved first-touch Exposures enter the raw event queue on acknowledgment. The Evaluation Worker
+  sends packed usage directly to the Evaluation usage queue.
+- Event Ingest retains the Evaluation commit endpoint, outbox, and App reset inventory for older
+  Workers and accepted legacy work.
 - `INGEST_ADMISSION_GATE` binds the SQLite-backed per-App/Environment/stream admission authority;
 - Metric Event intake uses write-ahead attempts and scoped reconciliation for ambiguous delivery;
 - raw-stream consumers transfer indeterminate delivery to their DLQs for operator review; shared
@@ -198,6 +197,36 @@ durable acceptance. Producers greedily pack multiple rows only while the message
 120,000 bytes. `sendBatch` calls contain at most 100 messages and at most 240,000 total serialized
 bytes; larger enqueue sets are split across calls. Splitting a Queue handoff does not split a
 claim or change the consumer's cross-message Tinybird microbatching.
+
+### Packed Evaluation usage
+
+The Evaluation Worker groups served Flag counts under the verified Organization, App, Environment,
+App identity generation, and UTC response minute. Active isolates flush through `waitUntil` after
+one second. Each Queue message has a UUID, one scope, and up to 128 ordered rows within 64,000
+UTF-8 bytes. A row holds the Flag Key, SDK/runtime, batch mode, Exposure state, and count. The
+consumer derives the Tinybird row identity from the flush UUID and row position. An independently
+redelivered copy produces identical keys and timestamps, so the billing rollup counts it once.
+
+Event Ingest uses the existing `raw_evaluations` admission budget for the expanded rows, and an
+App generation permit for the message through Tinybird settlement. A reset waits for active
+permits and suppresses later deliveries for the old generation. Cached SDK telemetry continues
+to use the replay-window endpoint and contributes zero billable Evaluations.
+
+A Queue send error emits `evaluation_usage_flush_failed` with the affected count and flush ID in
+Workers Logs and Sentry. After 15 seconds, the producer reports an unacknowledged send and
+any remaining unsent batches before its request lifetime ends. A timed-out send may still have
+reached the Queue. An interrupted isolate can lose unflushed counts. After Queue acceptance,
+the existing retry and DLQ rules apply. If ingest admission is still denied on the final Queue attempt,
+Event Ingest reports `evaluation_usage_flush_failed` with the affected count and flush ID. The DLQ
+retains the message for replay. Its usage can be absent at billing close until replay succeeds.
+
+Deploy the compatible Event Ingest consumer before the Evaluation producer. The consumer still
+accepts legacy single-row messages. On an isolated local fixture with legacy producers stopped,
+the App privacy Durable Object's `/drain-local-legacy-evaluations` operation scans at most 100
+inventory references per call. Pass the returned `nextAfter` as `after` to continue. It removes a
+reference after the outbox confirms no current record. Active, undelivered, and unresolved commits
+stay in the inventory. If a page fails, retry from the previous cursor. A production drain requires
+separate approval after verifying legacy producers and replay obligations have drained.
 
 ### Write-ahead delivery attempts
 
