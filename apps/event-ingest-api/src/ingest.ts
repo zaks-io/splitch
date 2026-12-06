@@ -55,6 +55,7 @@ export async function handleIngest(
       fields.value.experimentId,
       fields.value.idType,
       fields.value.runId,
+      reserved ? { variantName: payload.value.variantName } : undefined,
     ),
   );
   if (!runScope.ok) return timedResponse(timing, renderError(runScope.error));

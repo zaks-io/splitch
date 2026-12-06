@@ -112,8 +112,10 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
     return Response.json(
       await this.ctx.blockConcurrencyWhile(() =>
         this.writer().reserve(assignment, receipt, input.delivery, async () => {
-          if ((await this.ctx.storage.getAlarm()) === null) {
-            await this.ctx.storage.setAlarm(Date.now() + FIRST_EXPOSURE_RETRY_MS);
+          const due = Date.now() + FIRST_EXPOSURE_RETRY_MS;
+          const alarm = await this.ctx.storage.getAlarm();
+          if (alarm === null || alarm > due) {
+            await this.ctx.storage.setAlarm(due);
           }
         }),
       ),

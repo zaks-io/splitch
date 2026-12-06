@@ -207,7 +207,12 @@ async function writerBundle() {
         export { HoldoverWriteOutboxDurableObject } from "./src/assignment/holdover-write-outbox-do";
         export class Writer extends AssignmentStoreDurableObjectV2 {
           async fetch(request) {
-            if (new URL(request.url).pathname === "/__test/alarm") {
+            const path = new URL(request.url).pathname;
+            if (path === "/__test/scheduled-alarm") {
+              if (request.method === "PUT") await this.ctx.storage.setAlarm(await request.json());
+              return Response.json(await this.ctx.storage.getAlarm());
+            }
+            if (path === "/__test/alarm") {
               await this.alarm();
               return new Response(null, { status: 204 });
             }
