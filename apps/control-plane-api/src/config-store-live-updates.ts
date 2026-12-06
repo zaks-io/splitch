@@ -8,7 +8,7 @@ import {
   type VersionedDeltaNudge,
 } from "@splitch/contracts";
 import { serializeFault } from "@splitch/observability/worker";
-import type { EnvironmentSnapshotScope } from "./config-store-environment-snapshot";
+import type { EnvironmentSnapshotScope } from "./config-store-environment-snapshot-rpc";
 import {
   isPanelSessionContext,
   LIVE_UPDATE_CONTEXT_HEADER,

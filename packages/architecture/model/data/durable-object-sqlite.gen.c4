@@ -45,13 +45,14 @@ model {
     }
     environment_snapshot_fence = table "environment_snapshot_fence" {
       #generated
-      summary "3 columns"
+      summary "4 columns"
       description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
         | singleton | INTEGER | no |  | PK (1) |
         | reset_id | TEXT | yes |  |  |
         | blocked | INTEGER | no |  |  |
+        | retired_version | INTEGER | yes |  |  |
       """
       link ../../../../apps/control-plane-api/src/config-store-environment-snapshot.ts "SQLite schema definition"
     }

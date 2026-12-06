@@ -12,6 +12,7 @@ export const environmentSnapshotTotals = sqliteTable("environment_snapshot_total
   flagCount: integer("flag_count").notNull().default(0),
   experimentCount: integer("experiment_count").notNull().default(0),
   runCount: integer("run_count").notNull().default(0),
+  publicationStarted: integer("publication_started").notNull().default(0),
 });
 
 export const environmentSnapshotFlagSizes = sqliteTable(

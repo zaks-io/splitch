@@ -81,6 +81,16 @@ describe("Environment snapshot destructive lifecycles", () => {
     ).toEqual([]);
     await expectPurged(deleted);
     expect(await env.CONFIG_STORE.get(sibling.key)).not.toBeNull();
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      `INSERT INTO environments (id, app_id, key, name, created_at, updated_at, config_version)
+       VALUES (?, ?, 'dev', 'Dev', ?, ?, ?)`,
+    )
+      .bind(dev.id, app.id, now, now, deleted.version + 1)
+      .run();
+    const reseeded = await published(app.id, dev.id);
+    expect(reseeded.version).toBeGreaterThan(deleted.version);
+    expect(await env.CONFIG_STORE.get(deleted.key)).toBeNull();
   });
 
   it("purges the current and superseded KV blobs after App deletion", async () => {
@@ -125,7 +135,7 @@ describe("Environment snapshot destructive lifecycles", () => {
     await stages.runs_and_credentials(reset);
     await stages.delivery(reset);
     expect(await env.CONFIG_STORE.get(prior.key)).toBeNull();
-    await expectPurged(current);
+    await expectPurged(current, true);
 
     const release = productionAppIdentityResetReleasers(resetEnv, app.id, resetId);
     await release.evaluation(reset as Parameters<typeof release.evaluation>[0]);
@@ -154,14 +164,17 @@ it("recovers an unpublished D1 commit on the next version handshake after evicti
   });
 });
 
-async function expectPurged({ key, scope, stub, version }: Awaited<ReturnType<typeof published>>) {
+async function expectPurged(
+  { key, scope, stub, version }: Awaited<ReturnType<typeof published>>,
+  resetFenced = false,
+) {
   expect(await env.CONFIG_STORE.get(key)).toBeNull();
   await evictDurableObject(stub);
   await expect(stub.readEnvironmentSnapshot({ ...scope, version })).resolves.toBeNull();
   await runInDurableObject(stub, (_object, ctx) => {
     expect(
-      ctx.storage.sql.exec("SELECT blocked FROM environment_snapshot_fence").one(),
-    ).toMatchObject({ blocked: 1 });
+      ctx.storage.sql.exec("SELECT blocked FROM environment_snapshot_fence").toArray(),
+    ).toEqual([{ blocked: resetFenced ? 1 : 0 }]);
     for (const table of ["environment_snapshot_chunk", "environment_snapshot_retirement"]) {
       expect(ctx.storage.sql.exec(`SELECT * FROM ${table}`).toArray()).toEqual([]);
     }

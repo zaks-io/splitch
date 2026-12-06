@@ -5,31 +5,13 @@ import {
 } from "@splitch/contracts";
 import { appScope, envScope, type Repository } from "@splitch/db";
 import { serializeFault } from "@splitch/observability/worker";
+import type { EnvironmentSnapshotScope } from "./config-store-environment-snapshot-rpc";
 import { SNAPSHOT_SIZE_MESSAGE } from "./config-store-snapshot-size";
 import { buildEvaluationEnvironmentSnapshot } from "./integration-snapshot";
 
 const CHUNK_BYTES = 1024 * 1024;
 const RETENTION_MS = 60 * 60_000;
 const RETRY_MS = 1_000;
-
-export interface EnvironmentSnapshotScope {
-  appId: string;
-  environmentId: string;
-}
-
-export interface EnvironmentSnapshotRpc {
-  readEnvironmentVersion(input: EnvironmentSnapshotScope): Promise<number>;
-  readEnvironmentSnapshot(
-    input: EnvironmentSnapshotScope & { version: number },
-  ): Promise<ArrayBuffer | null>;
-  purgeDeletedEnvironmentSnapshot(scope: EnvironmentSnapshotScope): Promise<boolean>;
-  purgeEnvironmentSnapshotForIdentityReset(
-    scope: EnvironmentSnapshotScope & { resetId: string },
-  ): Promise<void>;
-  releaseEnvironmentSnapshotAfterIdentityReset(
-    scope: EnvironmentSnapshotScope & { resetId: string },
-  ): Promise<void>;
-}
 
 interface StoredSnapshot extends Record<string, SqlStorageValue> {
   app_id: string;
@@ -98,7 +80,7 @@ export class EnvironmentSnapshots {
     )`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS environment_snapshot_fence (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-      reset_id TEXT, blocked INTEGER NOT NULL
+      reset_id TEXT, blocked INTEGER NOT NULL, retired_version INTEGER
     )`);
   }
 
@@ -168,8 +150,13 @@ export class EnvironmentSnapshots {
 
   async invalidate(scope: EnvironmentSnapshotScope): Promise<void> {
     this.assertUnfenced();
-    this.current(scope);
+    const current = this.current(scope);
     if (this.pending()) return;
+    if (!current)
+      await this.repo.environmentSnapshotDeletions.trackPublication(
+        envScope(scope.appId, scope.environmentId),
+        this.fence()?.retired_version ?? -1,
+      );
     await this.schedule(Date.now() + RETRY_MS);
     this.sql.exec(
       "INSERT OR REPLACE INTO environment_snapshot_pending VALUES (1, ?, ?)",
@@ -220,8 +207,14 @@ export class EnvironmentSnapshots {
   }
 
   async teardown(): Promise<boolean> {
-    this.sql.exec("INSERT OR REPLACE INTO environment_snapshot_fence VALUES (1, NULL, 1)");
-    return this.purgePayload();
+    const retired = this.current()?.version ?? this.fence()?.retired_version ?? null;
+    this.sql.exec(
+      "INSERT OR REPLACE INTO environment_snapshot_fence VALUES (1, NULL, 1, ?)",
+      retired,
+    );
+    const purged = await this.purgePayload();
+    if (purged) this.sql.exec("UPDATE environment_snapshot_fence SET blocked = 0");
+    return purged;
   }
 
   private async purgePayload(): Promise<boolean> {
@@ -253,7 +246,10 @@ export class EnvironmentSnapshots {
     if (prior?.blocked && prior.reset_id !== resetId) {
       throw new Error("config-store: another App identity reset already fences this Environment");
     }
-    this.sql.exec("INSERT OR REPLACE INTO environment_snapshot_fence VALUES (1, ?, 1)", resetId);
+    this.sql.exec(
+      "INSERT OR REPLACE INTO environment_snapshot_fence VALUES (1, ?, 1, NULL)",
+      resetId,
+    );
     if (!(await this.purgePayload()))
       throw new Error("config-store: more Environment snapshots remain to purge");
   }
@@ -268,8 +264,8 @@ export class EnvironmentSnapshots {
 
   private fence() {
     return this.sql
-      .exec<{ reset_id: string | null; blocked: number }>(
-        "SELECT reset_id, blocked FROM environment_snapshot_fence",
+      .exec<{ reset_id: string | null; blocked: number; retired_version: number | null }>(
+        "SELECT reset_id, blocked, retired_version FROM environment_snapshot_fence",
       )
       .toArray()[0];
   }

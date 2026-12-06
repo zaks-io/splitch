@@ -17,10 +17,8 @@ import {
   recordConfigStoreEntityDeletionSuppression,
   recordConfigStoreEntityPrivacyRequest,
 } from "./config-store-app-identity-ledger";
-import {
-  type EnvironmentSnapshotScope,
-  EnvironmentSnapshots,
-} from "./config-store-environment-snapshot";
+import { EnvironmentSnapshots } from "./config-store-environment-snapshot";
+import type { EnvironmentSnapshotScope } from "./config-store-environment-snapshot-rpc";
 import { ConfigStoreLiveUpdates } from "./config-store-live-updates";
 import { makeConfigStoreMutationQueue } from "./config-store-mutation-queue";
 import { makeDurableConfigStoreProjectionJournal } from "./config-store-projection-journal";

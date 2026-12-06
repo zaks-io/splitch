@@ -12,7 +12,7 @@ import {
   type ConfigStoreAppIdentityDurableObjectStub,
   durableConfigStoreAppIdentityAccess,
 } from "./config-store-app-identity-access";
-import type { EnvironmentSnapshotRpc } from "./config-store-environment-snapshot";
+import type { EnvironmentSnapshotRpc } from "./config-store-environment-snapshot-rpc";
 import {
   assertControlPlaneFlagConfigSnapshotScope,
   type ControlPlaneFlagConfigSnapshot,

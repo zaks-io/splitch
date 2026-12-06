@@ -36,6 +36,8 @@ current and superseded KV keys and SQLite chunks. The minute sweep retries unfin
 Temporary Environment teardown fences the expired scope before removing its projections.
 App identity reset advances the Environment version, purges its snapshots, and keeps the
 read model fenced until reset release.
+Shared-preview reset preserves pending cleanup until the minute sweep finishes. It seeds
+new versions for the smoke Environments, whose fixture IDs are reused across resets.
 
 ## Draft vs live config
 

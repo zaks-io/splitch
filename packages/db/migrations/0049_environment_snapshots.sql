@@ -8,6 +8,7 @@ CREATE TABLE environment_snapshot_totals (
   flag_count INTEGER NOT NULL DEFAULT 0,
   experiment_count INTEGER NOT NULL DEFAULT 0,
   run_count INTEGER NOT NULL DEFAULT 0,
+  publication_started INTEGER NOT NULL DEFAULT 0,
   CONSTRAINT ENVIRONMENT_SNAPSHOT_TOO_LARGE CHECK (
     envelope_bytes + payload_bytes
     + max(0, flag_count - 1) + max(0, experiment_count - 1) + max(0, run_count - 1)
@@ -150,7 +151,11 @@ SELECT environment_id, envelope_bytes FROM environment_snapshot_envelopes;
 INSERT INTO environment_snapshot_flag_sizes
 SELECT * FROM environment_snapshot_flag_measurements;
 --> statement-breakpoint
-CREATE TRIGGER environment_snapshot_enqueue_deletion AFTER DELETE ON environments
+CREATE TRIGGER environment_snapshot_enqueue_deletion BEFORE DELETE ON environments
+WHEN EXISTS (
+  SELECT 1 FROM environment_snapshot_totals
+  WHERE environment_id = OLD.id AND publication_started = 1
+)
 BEGIN
   INSERT OR IGNORE INTO environment_snapshot_deletions (app_id, environment_id)
   VALUES (OLD.app_id, OLD.id);

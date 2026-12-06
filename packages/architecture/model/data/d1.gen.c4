@@ -210,7 +210,7 @@ model {
       environment_snapshot_totals = table "environment_snapshot_totals" {
         #generated
         technology "D1 table"
-        summary "6 columns"
+        summary "7 columns"
         description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
@@ -220,6 +220,7 @@ model {
           | flag_count | integer | no | yes |  |
           | experiment_count | integer | no | yes |  |
           | run_count | integer | no | yes |  |
+          | publication_started | integer | no | yes |  |
         """
         metadata {
           table "environment_snapshot_totals"

@@ -10,7 +10,7 @@ import type {
   TargetingRuleInput,
 } from "@splitch/contracts";
 import type { ApprovalCommit, AuditContext, Repository } from "@splitch/db";
-import type { EnvironmentSnapshotScope } from "./config-store-environment-snapshot";
+import type { EnvironmentSnapshotScope } from "./config-store-environment-snapshot-rpc";
 import type { EnvironmentWriteFailure } from "./config-store-expiry-fence";
 import type { ConfigStoreMutationQueue } from "./config-store-mutation-queue";
 import type { ConfigStoreProjectionJournal } from "./config-store-projection-journal";
