@@ -2,6 +2,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import {
   createHealthResponse,
   getRoute,
+  isShardedExposureQueue,
   requirePlatformTarget,
   routesDelegatedTo,
 } from "@splitch/contracts";
@@ -85,9 +86,13 @@ const handler = {
   queue: handleQueue,
 } satisfies ExportedHandler<Env, Record<string, unknown>>;
 
-async function handleQueue(batch: MessageBatch<Record<string, unknown>>, env: Env): Promise<void> {
-  if (rawEventQueueNames.has(batch.queue)) {
-    return handleRawEventQueue(batch, env);
+async function handleQueue(
+  batch: MessageBatch<Record<string, unknown>>,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<void> {
+  if (rawEventQueueNames.has(batch.queue) || isShardedExposureQueue(batch.queue)) {
+    return handleRawEventQueue(batch, env, ctx);
   }
   if (metricEventReconciliationQueueNames.has(batch.queue)) {
     return handleMetricEventReconciliationQueue(batch, env);

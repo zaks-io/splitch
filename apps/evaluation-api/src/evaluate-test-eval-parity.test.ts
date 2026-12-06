@@ -38,9 +38,7 @@ import { KvProvider } from "./provider/kv-provider";
 import {
   CLIENT_KEY,
   makeSdkRouteHarness,
-  RecordingEvaluationCommitSink,
   RecordingEvaluationUsageSink,
-  RecordingExposureSink,
   sdkRouteInit,
 } from "./sdk-route-test-fixtures";
 
@@ -159,10 +157,7 @@ async function makeParityHttpHarness(targetingRules = planParityRules()) {
     },
     exposureIngestSink: new RecordingExposureIngestSink(),
     exposureRedemptionClaims: new MemoryExposureRedemptionClaimStore(),
-    evaluationCommitSink: new RecordingEvaluationCommitSink(
-      new RecordingExposureSink(),
-      new RecordingEvaluationUsageSink(),
-    ),
+    recordUsage: () => {},
     evaluationUsageSink: new RecordingEvaluationUsageSink(),
   });
 

@@ -14,11 +14,7 @@ import { MemoryExposureRedemptionClaimStore } from "./exposure-redemption-claim"
 import { FakeKv } from "./provider/fake-kv";
 import { experimentConfigKV, flagConfigKV } from "./provider/fixtures";
 import { KvProvider } from "./provider/kv-provider";
-import {
-  RecordingEvaluationCommitSink,
-  RecordingEvaluationUsageSink,
-  RecordingExposureSink,
-} from "./sdk-route-test-fixtures";
+import { RecordingEvaluationUsageSink } from "./sdk-route-test-fixtures";
 
 const APP_ID = "app-A";
 const ENVIRONMENT_ID = "env-1";
@@ -88,10 +84,9 @@ function makeHarness(saltStore = new StaticSaltStore(), sourceId: () => string =
     },
     exposureIngestSink: new RecordingExposureIngestSink(),
     exposureRedemptionClaims: new MemoryExposureRedemptionClaimStore(),
-    evaluationCommitSink: new RecordingEvaluationCommitSink(
-      new RecordingExposureSink(),
-      new RecordingEvaluationUsageSink(),
-    ),
+    recordUsage: () => {
+      throw new Error("Test Evaluation must never record usage");
+    },
     evaluationUsageSink: new RecordingEvaluationUsageSink(),
   });
   return { app, assignmentStore, configKv };

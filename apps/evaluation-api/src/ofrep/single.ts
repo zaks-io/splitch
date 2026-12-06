@@ -11,23 +11,22 @@ import { evaluate } from "../evaluate/accessor-paths";
 import type { EvaluatePathDeps, EvaluatePathInput } from "../evaluate/evaluate-path-types";
 import type { AssembledExposure, ExposureAssemblyDeps } from "../evaluate/exposure-assembly";
 import { resolutionEntry } from "../evaluate-all-entry";
-import { sdkRuntime } from "../evaluate-response";
-import type { EvaluationCommitSink } from "../evaluation-commit-sink";
-import { EvaluationCommitSinkError } from "../evaluation-commit-sink";
 import { errorResponse } from "../evaluation-error-response";
 import type { EvaluationUsageScope } from "../evaluation-usage";
-import type { EvaluationUsageEvent } from "../evaluation-usage-sink";
-import { commitFirstTouch, singleEvaluationUsage } from "../first-touch-evaluation";
+import type { RecordEvaluationUsage } from "../evaluation-usage-counter";
+import type { ExposureIngestSink } from "../exposure-redemption";
+import { commitFirstTouch, writeLegacyExposure } from "../first-touch-evaluation";
 import { CapturingProvider } from "../provider/capturing-provider";
 import { parseOfrepContext } from "./context";
 import { ofrepFlagNotFound, ofrepRequestFailure, ofrepServerError } from "./errors";
 import { mapEvaluateAllEntry } from "./map-flag";
-import { billingIdempotencyKey, ofrepCredentialScope } from "./scope";
+import { ofrepCredentialScope } from "./scope";
 
 interface OfrepSingleDeps extends EvaluatePathDeps {
   readonly firstExposure?: FirstExposureCoordinator;
   readonly exposureAssembly: ExposureAssemblyDeps;
-  readonly evaluationCommitSink: EvaluationCommitSink;
+  readonly exposureIngestSink: ExposureIngestSink;
+  readonly recordUsage: RecordEvaluationUsage;
 }
 
 export function makeOfrepEvaluateHandler(deps: OfrepSingleDeps) {
@@ -125,13 +124,12 @@ async function completeOfrepResponse(
   const candidate = mapResolvedEntry(flagKey, output.result, flag);
   if (!candidate.ok) return candidate.response;
 
-  const usage = singleEvaluationUsage(
-    scope,
+  const firstTouch = await commitFirstTouch(
+    output,
+    request.headers.get("idempotency-key"),
     admission,
-    { idempotencyKey: billingIdempotencyKey(request), flagKey, sdkRuntime: sdkRuntime(request) },
-    output.exposures.length > 0,
+    deps,
   );
-  const firstTouch = await commitFirstTouch(output, usage.idempotencyKey, admission, deps);
   if (!firstTouch.ok) return renderError(firstTouch.error, { requestId });
   const mapped =
     firstTouch.result === output.result
@@ -139,19 +137,20 @@ async function completeOfrepResponse(
       : mapResolvedEntry(flagKey, firstTouch.result, flag);
   if (!mapped.ok) return mapped.response;
 
-  const exposures = deps.firstExposure === undefined ? output.exposures : [];
-  const commit = await writeSingleUsage(
-    exposures,
-    { ...usage, hasExposure: firstTouch.result.exposure !== null },
-    deps,
-    admission,
-  );
-  if (!commit.ok) return renderError(commit.error, { requestId });
+  const legacyExposure = await writeLegacyExposure(output.exposures, deps, admission);
+  if (legacyExposure !== null) return renderError(legacyExposure, { requestId });
   const stale = await appIdentityAdmissionValidationError(admission);
   if (stale !== null) return renderError(stale, { requestId });
-  const legacy = await writeLegacyAssignment(output, exposures, deps);
+  const legacy = await writeLegacyAssignment(output, output.exposures, deps);
   if (legacy !== null) return renderError(legacy, { requestId });
-  return Response.json(OfrepEvaluationSuccessSchema.parse(mapped.body));
+  const response = Response.json(OfrepEvaluationSuccessSchema.parse(mapped.body));
+  deps.recordUsage(scope, admission, request, {
+    flagKey: flag.flagKey,
+    evaluationCount: 1,
+    isBatch: false,
+    hasExposure: firstTouch.result.exposure !== null,
+  });
+  return response;
 }
 
 async function writeLegacyAssignment(
@@ -216,30 +215,6 @@ async function writeHoldover(
     sourceCreatedAtMs,
     variant: exposure.variant,
   });
-}
-
-async function writeSingleUsage(
-  exposures: readonly AssembledExposure[],
-  usage: EvaluationUsageEvent,
-  deps: OfrepSingleDeps,
-  admission: AppIdentityAdmission,
-): Promise<{ ok: true } | { ok: false; error: ErrorResponse }> {
-  const stale = await appIdentityAdmissionValidationError(admission);
-  if (stale !== null) return { ok: false, error: stale };
-  try {
-    await deps.evaluationCommitSink.write({
-      usage,
-      exposures,
-    });
-    return { ok: true };
-  } catch (cause) {
-    if (!(cause instanceof EvaluationCommitSinkError)) throw cause;
-    deps.logger?.error("ofrep_evaluation_commit_sink_failed", { cause });
-    return {
-      ok: false,
-      error: errorResponse("SERVICE_UNAVAILABLE", "Evaluation commit ingest is unavailable"),
-    };
-  }
 }
 
 function admittedDeps(deps: OfrepSingleDeps, admission: AppIdentityAdmission): OfrepSingleDeps {

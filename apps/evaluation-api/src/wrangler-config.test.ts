@@ -1,5 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import {
+  EXPOSURE_QUEUE_SHARD_COUNT,
+  exposureQueueBinding,
+  exposureQueueName,
+} from "@splitch/contracts";
 import { parseConfigFileTextToJson } from "typescript";
 import { describe, expect, it } from "vitest";
 
@@ -9,6 +14,40 @@ const targets = [
   ["shared-preview", config.env?.["shared-preview"]],
   ["production", config.env?.production],
 ] as const;
+
+describe("Exposure Queue bindings", () => {
+  const ingest = readWranglerConfig(
+    new URL("../../event-ingest-api/wrangler.jsonc", import.meta.url),
+  );
+
+  it.each(targets)("pairs the 16 Exposure producers and consumer DLQs for %s", (name, target) => {
+    const consumer = name === "local" ? ingest : ingest.env?.[name];
+    const names = Array.from({ length: EXPOSURE_QUEUE_SHARD_COUNT }, (_, shard) =>
+      exposureQueueName(name, shard),
+    );
+    expect(
+      target?.queues?.producers?.filter(({ binding }) => binding.startsWith("RAW_EVENTS_QUEUE_")),
+    ).toEqual(names.map((queue, shard) => ({ binding: exposureQueueBinding(shard), queue })));
+    expect(target?.queues?.producers).toContainEqual({
+      binding: "RAW_EVALUATIONS_QUEUE",
+      queue: name === "production" ? "splitch-raw-evaluations" : `splitch-raw-evaluations-${name}`,
+    });
+    for (const [shard, queue] of names.entries()) {
+      expect(consumer?.queues?.consumers).toContainEqual({
+        queue,
+        dead_letter_queue: `${queue}-dlq`,
+        max_batch_size: 100,
+        max_batch_timeout: 1,
+        max_concurrency: 1,
+        max_retries: 7,
+      });
+      expect(consumer?.queues?.producers).toContainEqual({
+        binding: `RAW_EVENTS_DLQ_${shard}`,
+        queue: `${queue}-dlq`,
+      });
+    }
+  });
+});
 
 describe("Evaluation Worker service bindings", () => {
   it.each(targets)("hands dependencies their narrow service bindings for %s", (_target, target) => {
@@ -190,6 +229,10 @@ interface WranglerTarget {
     deleted_classes?: string[];
   }>;
   env?: Record<string, WranglerTarget | undefined>;
+  queues?: {
+    producers?: { binding: string; queue: string }[];
+    consumers?: { queue: string; dead_letter_queue?: string }[];
+  };
   services?: Array<{ binding?: string; service?: string; entrypoint?: string }>;
   secrets?: { required?: string[] };
   vars?: Record<string, unknown>;
@@ -200,8 +243,7 @@ interface WranglerTarget {
   }>;
 }
 
-function readWranglerConfig(): WranglerTarget {
-  const path = new URL("../wrangler.jsonc", import.meta.url);
+function readWranglerConfig(path = new URL("../wrangler.jsonc", import.meta.url)): WranglerTarget {
   const parsed = parseConfigFileTextToJson(path.pathname, readFileSync(path, "utf8"));
   if (parsed.error) throw new Error(parsed.error.messageText.toString());
   return parsed.config as WranglerTarget;

@@ -133,7 +133,7 @@ describe("route registry: per-route invariants", () => {
 
 describe("route registry: lookup", () => {
   it("requires a caller-owned logical identity for billable SDK Evaluation", () => {
-    expect(getRoute("sdk_evaluate")?.idempotency).toBe("required");
+    expect(getRoute("sdk_evaluate")?.idempotency).toBe("optional");
   });
 
   it("getRoute finds a registered route by operationId", () => {

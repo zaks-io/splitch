@@ -76,7 +76,7 @@ describe("exposures-endpoint.md taxonomy pin", () => {
     expect(spec).toContain("`SERVICE_UNAVAILABLE`");
     expect(spec).toContain("`INTERNAL_SERVER_ERROR`");
     expect(spec).toMatch(/Transient[\s\S]*SERVICE_UNAVAILABLE[\s\S]*Retain the item and retry/);
-    expect(spec).toMatch(/Deterministic[\s\S]*INTERNAL_SERVER_ERROR[\s\S]*drop — never re-queue/);
+    expect(spec).toMatch(/Deterministic[\s\S]*INTERNAL_SERVER_ERROR[\s\S]*drop without retrying/);
     expect(spec).toContain("Durable Object transport failure");
     expect(spec).toContain("408 / 425 / 429");
     expect(spec).toContain("parseClaimOutcome");

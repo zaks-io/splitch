@@ -54,6 +54,22 @@
     "producers": [
       { "binding": "RAW_EVENTS_QUEUE", "queue": "splitch-raw-events-local" },
       { "binding": "RAW_EVENTS_DLQ", "queue": "splitch-raw-events-local-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_0", "queue": "splitch-raw-events-local-00-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_1", "queue": "splitch-raw-events-local-01-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_2", "queue": "splitch-raw-events-local-02-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_3", "queue": "splitch-raw-events-local-03-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_4", "queue": "splitch-raw-events-local-04-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_5", "queue": "splitch-raw-events-local-05-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_6", "queue": "splitch-raw-events-local-06-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_7", "queue": "splitch-raw-events-local-07-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_8", "queue": "splitch-raw-events-local-08-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_9", "queue": "splitch-raw-events-local-09-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_10", "queue": "splitch-raw-events-local-10-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_11", "queue": "splitch-raw-events-local-11-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_12", "queue": "splitch-raw-events-local-12-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_13", "queue": "splitch-raw-events-local-13-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_14", "queue": "splitch-raw-events-local-14-dlq" },
+      { "binding": "RAW_EVENTS_DLQ_15", "queue": "splitch-raw-events-local-15-dlq" },
       { "binding": "RAW_EVALUATIONS_QUEUE", "queue": "splitch-raw-evaluations-local" },
       { "binding": "RAW_EVALUATIONS_DLQ", "queue": "splitch-raw-evaluations-local-dlq" },
       { "binding": "METRIC_EVENTS_QUEUE", "queue": "splitch-metric-events-local" },
@@ -68,6 +84,134 @@
       }
     ],
     "consumers": [
+      {
+        "queue": "splitch-raw-events-local-00",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-00-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-01",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-01-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-02",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-02-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-03",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-03-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-04",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-04-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-05",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-05-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-06",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-06-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-07",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-07-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-08",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-08-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-09",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-09-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-10",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-10-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-11",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-11-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-12",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-12-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-13",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-13-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-14",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-14-dlq"
+      },
+      {
+        "queue": "splitch-raw-events-local-15",
+        "max_batch_size": 100,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 7,
+        "dead_letter_queue": "splitch-raw-events-local-15-dlq"
+      },
       {
         "queue": "splitch-raw-events-local",
         "max_batch_size": 100,
@@ -214,6 +358,22 @@
         "producers": [
           { "binding": "RAW_EVENTS_QUEUE", "queue": "splitch-raw-events-shared-preview" },
           { "binding": "RAW_EVENTS_DLQ", "queue": "splitch-raw-events-shared-preview-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_0", "queue": "splitch-raw-events-shared-preview-00-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_1", "queue": "splitch-raw-events-shared-preview-01-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_2", "queue": "splitch-raw-events-shared-preview-02-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_3", "queue": "splitch-raw-events-shared-preview-03-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_4", "queue": "splitch-raw-events-shared-preview-04-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_5", "queue": "splitch-raw-events-shared-preview-05-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_6", "queue": "splitch-raw-events-shared-preview-06-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_7", "queue": "splitch-raw-events-shared-preview-07-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_8", "queue": "splitch-raw-events-shared-preview-08-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_9", "queue": "splitch-raw-events-shared-preview-09-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_10", "queue": "splitch-raw-events-shared-preview-10-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_11", "queue": "splitch-raw-events-shared-preview-11-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_12", "queue": "splitch-raw-events-shared-preview-12-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_13", "queue": "splitch-raw-events-shared-preview-13-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_14", "queue": "splitch-raw-events-shared-preview-14-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_15", "queue": "splitch-raw-events-shared-preview-15-dlq" },
           {
             "binding": "RAW_EVALUATIONS_QUEUE",
             "queue": "splitch-raw-evaluations-shared-preview"
@@ -234,6 +394,134 @@
           }
         ],
         "consumers": [
+          {
+            "queue": "splitch-raw-events-shared-preview-00",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-00-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-01",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-01-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-02",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-02-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-03",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-03-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-04",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-04-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-05",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-05-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-06",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-06-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-07",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-07-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-08",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-08-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-09",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-09-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-10",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-10-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-11",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-11-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-12",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-12-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-13",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-13-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-14",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-14-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-shared-preview-15",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-shared-preview-15-dlq"
+          },
           {
             "queue": "splitch-raw-events-shared-preview",
             "max_batch_size": 100,
@@ -383,6 +671,22 @@
         "producers": [
           { "binding": "RAW_EVENTS_QUEUE", "queue": "splitch-raw-events" },
           { "binding": "RAW_EVENTS_DLQ", "queue": "splitch-raw-events-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_0", "queue": "splitch-raw-events-00-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_1", "queue": "splitch-raw-events-01-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_2", "queue": "splitch-raw-events-02-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_3", "queue": "splitch-raw-events-03-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_4", "queue": "splitch-raw-events-04-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_5", "queue": "splitch-raw-events-05-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_6", "queue": "splitch-raw-events-06-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_7", "queue": "splitch-raw-events-07-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_8", "queue": "splitch-raw-events-08-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_9", "queue": "splitch-raw-events-09-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_10", "queue": "splitch-raw-events-10-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_11", "queue": "splitch-raw-events-11-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_12", "queue": "splitch-raw-events-12-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_13", "queue": "splitch-raw-events-13-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_14", "queue": "splitch-raw-events-14-dlq" },
+          { "binding": "RAW_EVENTS_DLQ_15", "queue": "splitch-raw-events-15-dlq" },
           { "binding": "RAW_EVALUATIONS_QUEUE", "queue": "splitch-raw-evaluations" },
           { "binding": "RAW_EVALUATIONS_DLQ", "queue": "splitch-raw-evaluations-dlq" },
           { "binding": "METRIC_EVENTS_QUEUE", "queue": "splitch-metric-events" },
@@ -397,6 +701,134 @@
           }
         ],
         "consumers": [
+          {
+            "queue": "splitch-raw-events-00",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-00-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-01",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-01-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-02",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-02-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-03",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-03-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-04",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-04-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-05",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-05-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-06",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-06-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-07",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-07-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-08",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-08-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-09",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-09-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-10",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-10-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-11",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-11-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-12",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-12-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-13",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-13-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-14",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-14-dlq"
+          },
+          {
+            "queue": "splitch-raw-events-15",
+            "max_batch_size": 100,
+            "max_batch_timeout": 1,
+            "max_concurrency": 1,
+            "max_retries": 7,
+            "dead_letter_queue": "splitch-raw-events-15-dlq"
+          },
           {
             "queue": "splitch-raw-events",
             "max_batch_size": 100,

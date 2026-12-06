@@ -59,8 +59,8 @@ model {
 
     exposure-redemption = component "Exposure Ticket redemption" {
       description """
-        Redeems an Exposure Ticket on first local read. Each ticket is claimed once; the
-        resulting Exposure goes to Event Ingest.
+        Verifies an Exposure Ticket on first local read. The Entity writer reserves and sends
+        the winning Exposure with the Ticket fingerprint as its ID.
       """
       link ../../../../apps/evaluation-api/src/exposures.ts "exposures"
       link ../../../../apps/evaluation-api/src/exposure-redemption.ts "Redemption sink"
@@ -70,6 +70,11 @@ model {
       description "OpenFeature Remote Evaluation Protocol Core endpoints, projected from evaluate."
       link ../../../../apps/evaluation-api/src/ofrep "Source"
       link ../../../../docs/adr/0062-ofrep-core-is-a-data-plane-projection-of-evaluate.md "ADR-0062"
+    }
+
+    exposure-queue-producer = component "Exposure Queue producer" {
+      description "Awaits one send to a shard selected by the Exposure ID."
+      link ../../../../apps/evaluation-api/src/exposure-queue.ts "Source"
     }
 
     integration-exposures = component "Integration Exposure intake" {
@@ -125,15 +130,16 @@ model {
       link ../../../../docs/adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md "ADR-0064"
     }
 
-    commit-sink = component "Evaluation commit sink" {
+    usage-counter = component "Evaluation usage counter" {
       #hot-path
-      description """
-        Seals Evaluation usage and Exposure rows for one evaluation and posts them to Event Ingest
-        before the holdover commits.
-      """
-      link ../../../../apps/evaluation-api/src/evaluation-commit-sink.ts "Commit sink"
-      link ../../../../apps/evaluation-api/src/evaluation-usage-sink.ts "Usage sink"
-      link ../../../../docs/adr/0057-evaluation-hot-path-uses-identity-leases-and-a-usage-outbox.md "ADR-0057"
+      description "Counts served Evaluations in memory and sends packed counts to the Evaluation usage queue."
+      link ../../../../apps/evaluation-api/src/evaluation-usage-counter.ts "Source"
+      link ../../../../docs/adr/0033-v1-billing-is-an-organization-scoped-evaluation-quota.md "ADR-0033"
+    }
+
+    cached-usage-sink = component "Cached Evaluation telemetry" {
+      description "Forwards zero-count cached telemetry to the Event Ingest replay window."
+      link ../../../../apps/evaluation-api/src/evaluation-usage-sink.ts "Source"
     }
 
     entity-privacy = component "Entity assignment privacy" {
@@ -166,7 +172,7 @@ model {
     }
 
     exposure-redemption-claims = durableObject "Exposure redemption claims" {
-      description "Strongly consistent single-use claim for each Exposure Ticket."
+      description "Strongly consistent retry claims for server integration Exposures and retained Ticket claims."
       metadata {
         class "ExposureRedemptionClaimDurableObject"
         binding "EXPOSURE_REDEMPTION_CLAIMS"
@@ -214,7 +220,7 @@ model {
   splitch.evaluation-api.public-door -> splitch.evaluation-api.ofrep "OFREP"
   splitch.evaluation-api.public-door -> splitch.evaluation-api.integration-exposures "Convex and Cloudflare exposures"
   splitch.evaluation-api.public-door -> splitch.evaluation-api.event-delegation "track, activate"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.commit-sink "cached evaluation telemetry"
+  splitch.evaluation-api.public-door -> splitch.evaluation-api.cached-usage-sink "cached evaluation telemetry"
   splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.evaluate "test evaluation (dry run)"
   splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.control-plane-auth "authorizes delegated callers"
   splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.entity-privacy "export, delete"
@@ -227,15 +233,14 @@ model {
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.rate-limiter "limits"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider "reads configuration"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.assignment "assigns, reads holdover"
-  splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "records served Evaluation usage"
+  splitch.evaluation-api.evaluate -> splitch.evaluation-api.usage-counter "counts the served Evaluation"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.credential-auth "authorizes the key"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.provider "reads configuration"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.assignment "assigns"
-  splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.commit-sink "records usage"
+  splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.usage-counter "counts served Flags"
   splitch.evaluation-api.ofrep -> splitch.evaluation-api.evaluate "projects"
   splitch.evaluation-api.ofrep -> splitch.evaluation-api.evaluate-all "bulk prefetch"
   splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.credential-auth "authorizes the key"
-  splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "claims the ticket once"
   splitch.evaluation-api.event-delegation -> splitch.evaluation-api.credential-auth "authorizes the key"
   splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.assignment "records holdover"
   splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-outbox "retries holdover writes"
@@ -280,25 +285,73 @@ model {
       binding "CONFIG_STORE_WRITER"
     }
   }
-  splitch.evaluation-api.assignment-store-writer -[rpc]-> splitch.event-ingest-api.evaluation-door "delivers the winning first Exposure" {
+  splitch.evaluation-api.assignment-store-writer -[rpc]-> splitch.event-ingest-api.evaluation-door "validates the frozen Run and charges Exposure admission" {
     metadata {
       binding "EVENT_INGEST"
     }
   }
-  splitch.evaluation-api.commit-sink -[rpc]-> splitch.event-ingest-api.evaluation-door "evaluation commits and usage" {
+  splitch.evaluation-api.usage-counter -[enqueues]-> splitch.queues.raw-evaluations "packed Evaluation counts" {
+    metadata {
+      binding "RAW_EVALUATIONS_QUEUE"
+    }
+  }
+  splitch.evaluation-api.cached-usage-sink -[rpc]-> splitch.event-ingest-api.evaluation-door "cached Evaluation telemetry" {
     metadata {
       binding "EVENT_INGEST"
     }
   }
-  splitch.evaluation-api.exposure-redemption -[rpc]-> splitch.event-ingest-api.evaluation-door "redeemed Exposures" {
-    metadata {
-      binding "EVENT_INGEST"
-    }
+  splitch.evaluation-api.assignment-store-writer -> splitch.evaluation-api.exposure-queue-producer "sends the winning Exposure"
+  splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.exposure-queue-producer "sends verified integration Exposures"
+  splitch.evaluation-api.integration-exposures -[rpc]-> splitch.event-ingest-api.evaluation-door "validates and admits verified integration Exposures" {
+    metadata { binding "EVENT_INGEST" }
   }
-  splitch.evaluation-api.integration-exposures -[rpc]-> splitch.event-ingest-api.evaluation-door "verified integration Exposures" {
-    metadata {
-      binding "EVENT_INGEST"
-    }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-00 "sends when the Exposure ID selects shard 00" {
+    metadata { binding "RAW_EVENTS_QUEUE_0" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-01 "sends when the Exposure ID selects shard 01" {
+    metadata { binding "RAW_EVENTS_QUEUE_1" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-02 "sends when the Exposure ID selects shard 02" {
+    metadata { binding "RAW_EVENTS_QUEUE_2" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-03 "sends when the Exposure ID selects shard 03" {
+    metadata { binding "RAW_EVENTS_QUEUE_3" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-04 "sends when the Exposure ID selects shard 04" {
+    metadata { binding "RAW_EVENTS_QUEUE_4" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-05 "sends when the Exposure ID selects shard 05" {
+    metadata { binding "RAW_EVENTS_QUEUE_5" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-06 "sends when the Exposure ID selects shard 06" {
+    metadata { binding "RAW_EVENTS_QUEUE_6" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-07 "sends when the Exposure ID selects shard 07" {
+    metadata { binding "RAW_EVENTS_QUEUE_7" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-08 "sends when the Exposure ID selects shard 08" {
+    metadata { binding "RAW_EVENTS_QUEUE_8" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-09 "sends when the Exposure ID selects shard 09" {
+    metadata { binding "RAW_EVENTS_QUEUE_9" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-10 "sends when the Exposure ID selects shard 10" {
+    metadata { binding "RAW_EVENTS_QUEUE_10" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-11 "sends when the Exposure ID selects shard 11" {
+    metadata { binding "RAW_EVENTS_QUEUE_11" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-12 "sends when the Exposure ID selects shard 12" {
+    metadata { binding "RAW_EVENTS_QUEUE_12" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-13 "sends when the Exposure ID selects shard 13" {
+    metadata { binding "RAW_EVENTS_QUEUE_13" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-14 "sends when the Exposure ID selects shard 14" {
+    metadata { binding "RAW_EVENTS_QUEUE_14" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-15 "sends when the Exposure ID selects shard 15" {
+    metadata { binding "RAW_EVENTS_QUEUE_15" }
   }
   splitch.evaluation-api.event-delegation -[rpc]-> splitch.event-ingest-api.evaluation-door "track, activate" {
     metadata {
@@ -317,9 +370,6 @@ model {
   }
   splitch.evaluation-api.public-door.routes-convex -[rpc]-> splitch.control-plane-api.evaluation-door "Delegates Convex installation and snapshot operations" {
     metadata { binding "CONTROL_PLANE_API" }
-  }
-  splitch.evaluation-api.exposure-redemption -[rpc]-> splitch.evaluation-api.holdover-write-outbox "Commits or durably queues redeemed Exposure holdover" {
-    metadata { binding "HOLDOVER_WRITE_OUTBOX" }
   }
   splitch.evaluation-api.holdover-write-outbox -[rpc]-> splitch.evaluation-api.holdover-write-app-inventory "Registers the Entity outbox and submits Assignment writes" {
     metadata { binding "HOLDOVER_WRITE_APP_INVENTORY" }

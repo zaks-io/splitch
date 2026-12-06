@@ -26,6 +26,27 @@
   "vars": {
     "SPLITCH_PLATFORM_TARGET": "local"
   },
+  "queues": {
+    "producers": [
+      { "binding": "RAW_EVALUATIONS_QUEUE", "queue": "splitch-raw-evaluations-local" },
+      { "binding": "RAW_EVENTS_QUEUE_0", "queue": "splitch-raw-events-local-00" },
+      { "binding": "RAW_EVENTS_QUEUE_1", "queue": "splitch-raw-events-local-01" },
+      { "binding": "RAW_EVENTS_QUEUE_2", "queue": "splitch-raw-events-local-02" },
+      { "binding": "RAW_EVENTS_QUEUE_3", "queue": "splitch-raw-events-local-03" },
+      { "binding": "RAW_EVENTS_QUEUE_4", "queue": "splitch-raw-events-local-04" },
+      { "binding": "RAW_EVENTS_QUEUE_5", "queue": "splitch-raw-events-local-05" },
+      { "binding": "RAW_EVENTS_QUEUE_6", "queue": "splitch-raw-events-local-06" },
+      { "binding": "RAW_EVENTS_QUEUE_7", "queue": "splitch-raw-events-local-07" },
+      { "binding": "RAW_EVENTS_QUEUE_8", "queue": "splitch-raw-events-local-08" },
+      { "binding": "RAW_EVENTS_QUEUE_9", "queue": "splitch-raw-events-local-09" },
+      { "binding": "RAW_EVENTS_QUEUE_10", "queue": "splitch-raw-events-local-10" },
+      { "binding": "RAW_EVENTS_QUEUE_11", "queue": "splitch-raw-events-local-11" },
+      { "binding": "RAW_EVENTS_QUEUE_12", "queue": "splitch-raw-events-local-12" },
+      { "binding": "RAW_EVENTS_QUEUE_13", "queue": "splitch-raw-events-local-13" },
+      { "binding": "RAW_EVENTS_QUEUE_14", "queue": "splitch-raw-events-local-14" },
+      { "binding": "RAW_EVENTS_QUEUE_15", "queue": "splitch-raw-events-local-15" }
+    ]
+  },
   "services": [
     {
       "binding": "EVENT_INGEST",
@@ -231,6 +252,27 @@
           "deleted_classes": ["AssignmentStoreDurableObject"]
         }
       ],
+      "queues": {
+        "producers": [
+          { "binding": "RAW_EVALUATIONS_QUEUE", "queue": "splitch-raw-evaluations-shared-preview" },
+          { "binding": "RAW_EVENTS_QUEUE_0", "queue": "splitch-raw-events-shared-preview-00" },
+          { "binding": "RAW_EVENTS_QUEUE_1", "queue": "splitch-raw-events-shared-preview-01" },
+          { "binding": "RAW_EVENTS_QUEUE_2", "queue": "splitch-raw-events-shared-preview-02" },
+          { "binding": "RAW_EVENTS_QUEUE_3", "queue": "splitch-raw-events-shared-preview-03" },
+          { "binding": "RAW_EVENTS_QUEUE_4", "queue": "splitch-raw-events-shared-preview-04" },
+          { "binding": "RAW_EVENTS_QUEUE_5", "queue": "splitch-raw-events-shared-preview-05" },
+          { "binding": "RAW_EVENTS_QUEUE_6", "queue": "splitch-raw-events-shared-preview-06" },
+          { "binding": "RAW_EVENTS_QUEUE_7", "queue": "splitch-raw-events-shared-preview-07" },
+          { "binding": "RAW_EVENTS_QUEUE_8", "queue": "splitch-raw-events-shared-preview-08" },
+          { "binding": "RAW_EVENTS_QUEUE_9", "queue": "splitch-raw-events-shared-preview-09" },
+          { "binding": "RAW_EVENTS_QUEUE_10", "queue": "splitch-raw-events-shared-preview-10" },
+          { "binding": "RAW_EVENTS_QUEUE_11", "queue": "splitch-raw-events-shared-preview-11" },
+          { "binding": "RAW_EVENTS_QUEUE_12", "queue": "splitch-raw-events-shared-preview-12" },
+          { "binding": "RAW_EVENTS_QUEUE_13", "queue": "splitch-raw-events-shared-preview-13" },
+          { "binding": "RAW_EVENTS_QUEUE_14", "queue": "splitch-raw-events-shared-preview-14" },
+          { "binding": "RAW_EVENTS_QUEUE_15", "queue": "splitch-raw-events-shared-preview-15" }
+        ]
+      },
       "services": [
         {
           "binding": "EVENT_INGEST",
@@ -348,6 +390,27 @@
           "deleted_classes": ["AssignmentStoreDurableObject"]
         }
       ],
+      "queues": {
+        "producers": [
+          { "binding": "RAW_EVALUATIONS_QUEUE", "queue": "splitch-raw-evaluations" },
+          { "binding": "RAW_EVENTS_QUEUE_0", "queue": "splitch-raw-events-00" },
+          { "binding": "RAW_EVENTS_QUEUE_1", "queue": "splitch-raw-events-01" },
+          { "binding": "RAW_EVENTS_QUEUE_2", "queue": "splitch-raw-events-02" },
+          { "binding": "RAW_EVENTS_QUEUE_3", "queue": "splitch-raw-events-03" },
+          { "binding": "RAW_EVENTS_QUEUE_4", "queue": "splitch-raw-events-04" },
+          { "binding": "RAW_EVENTS_QUEUE_5", "queue": "splitch-raw-events-05" },
+          { "binding": "RAW_EVENTS_QUEUE_6", "queue": "splitch-raw-events-06" },
+          { "binding": "RAW_EVENTS_QUEUE_7", "queue": "splitch-raw-events-07" },
+          { "binding": "RAW_EVENTS_QUEUE_8", "queue": "splitch-raw-events-08" },
+          { "binding": "RAW_EVENTS_QUEUE_9", "queue": "splitch-raw-events-09" },
+          { "binding": "RAW_EVENTS_QUEUE_10", "queue": "splitch-raw-events-10" },
+          { "binding": "RAW_EVENTS_QUEUE_11", "queue": "splitch-raw-events-11" },
+          { "binding": "RAW_EVENTS_QUEUE_12", "queue": "splitch-raw-events-12" },
+          { "binding": "RAW_EVENTS_QUEUE_13", "queue": "splitch-raw-events-13" },
+          { "binding": "RAW_EVENTS_QUEUE_14", "queue": "splitch-raw-events-14" },
+          { "binding": "RAW_EVENTS_QUEUE_15", "queue": "splitch-raw-events-15" }
+        ]
+      },
       "services": [
         {
           "binding": "EVENT_INGEST",

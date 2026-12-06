@@ -1,6 +1,7 @@
-import { assignmentWriterName } from "@splitch/contracts";
 import { DurableObject } from "cloudflare:workers";
+import { assignmentWriterName } from "@splitch/contracts";
 import type { EvaluationApiEnv } from "../env";
+import { type ExposureQueueBindings, makeShardedExposureSink } from "../exposure-queue";
 import { makeHttpExposureIngestSink } from "../exposure-redemption";
 import { requireDestroyedIdentityVersions } from "./app-identity-reset-fence";
 import {
@@ -22,10 +23,8 @@ import {
 import { appHoldoverWriteSuppressKey } from "./holdover-write-outbox-core";
 
 export interface AssignmentStoreEnv
-  extends Pick<
-      EvaluationApiEnv,
-      "EVENT_INGEST_URL" | "EVENT_INGEST" | "SPLITCH_EVENT_INGEST_TOKEN"
-    >,
+  extends ExposureQueueBindings,
+    Pick<EvaluationApiEnv, "EVENT_INGEST_URL" | "EVENT_INGEST" | "SPLITCH_EVENT_INGEST_TOKEN">,
     AssignmentSnapshotEnv {
   ASSIGNMENTS_KV: AssignmentKv;
 }
@@ -47,7 +46,7 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
 
   private async getWinners(request: Request): Promise<Response> {
     const input: unknown = await request.json().catch(() => null);
-    const { experimentIds, identityVersion } = (
+    const { experimentIds, identityVersion, includePending } = (
       typeof input === "object" && input !== null ? input : {}
     ) as Record<string, unknown>;
     if (
@@ -61,8 +60,11 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
         { status: 400 },
       );
     }
+    const result = await this.exclusive(() =>
+      this.writer().getWinners(experimentIds, identityVersion),
+    );
     return Response.json(
-      await this.exclusive(() => this.writer().getWinners(experimentIds, identityVersion)),
+      includePending === true ? { kind: "assignment-winners-v2", ...result } : result.winners,
     );
   }
 
@@ -176,7 +178,10 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
     }
   }
 
-  private async sendFirstExposure({ exposure }: FirstExposureDelivery): Promise<void> {
+  private async sendFirstExposure({
+    exposure,
+    queueSourceAt,
+  }: FirstExposureDelivery): Promise<void> {
     const binding = this.env.EVENT_INGEST;
     if (binding === undefined && this.env.EVENT_INGEST_URL === undefined) {
       throw new Error("Event Ingest binding is unavailable");
@@ -190,6 +195,13 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
         return binding ? binding.fetch(url, timed) : fetch(url, timed);
       },
     };
+    if (queueSourceAt !== undefined) {
+      await makeShardedExposureSink({
+        ...this.env,
+        EVENT_INGEST: { fetch: options.fetcher },
+      }).write(exposure, queueSourceAt);
+      return;
+    }
     await makeHttpExposureIngestSink(options).write(exposure);
   }
 

@@ -65,12 +65,12 @@ ADR-0009's input-gate rule still applies: no non-storage I/O between the writer'
   inline Evaluation serves the winning Variant. A competing Ticket is suppressed because the
   browser may have already returned its precomputed Variant.
 - **A claim survives interrupted delivery.** The writer arms its alarm before persisting a
-  reservation. Delivery stays pending until Event Ingest confirms the reserved Exposure. The
+  reservation. Delivery stays pending until Event Ingest admits the reserved Exposure and the Queue confirms the send. The
   writer checkpoints that confirmation and schedules KV publication. Inline retries and the
   alarm can finish a pending seal, and the exact Exposure identity and fire time survive
   acknowledgment loss. After repeated delivery failures, the alarm backs off to an hour. The
-  writer retries only the Exposure. The request records usage under its own billing identity
-  after resolving the winner. The alarm retries KV publication separately from all confirmed
+  writer retries only the Exposure. Serving the winning Variant increments the isolate usage counter under
+  [ADR-0033](./0033-v1-billing-is-an-organization-scoped-evaluation-quota.md). The alarm retries KV publication separately from all confirmed
   winners, spaced at least one second apart per Entity key.
 - **First Run also reserves.** Run 2 can start while Run 1 waits for its ingest response. Both
   must use the same claim. The first-Run regression measured two direct Assignment calls
