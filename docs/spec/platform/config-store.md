@@ -22,8 +22,9 @@ copy operation. These bounds fit within the
 and the [Workers KV value limit](https://developers.cloudflare.com/kv/platform/limits/).
 
 Environment provisioning and Temporary Environment Sync still update each per-Flag projection.
-They coalesce the Environment snapshot and announce its revision when the batch finishes. A
-durable alarm recovers interrupted work. A refusal at an unchanged D1 revision keeps the
+They request the latest snapshot and announce its revision after the batch. A durable alarm can
+announce intermediate revisions during a long batch and recovers an interrupted publication.
+A delayed final publication leaves each applied Flag and the Sync result intact. A refusal at an unchanged D1 revision keeps the
 current snapshot and its subscriptions. Failed rebuilds back off from one second to one
 minute. Expired KV keys continue to retire during a rebuild outage.
 

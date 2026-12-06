@@ -12,7 +12,11 @@ import {
   type ConfigStoreAppIdentityDurableObjectStub,
   durableConfigStoreAppIdentityAccess,
 } from "./config-store-app-identity-access";
-import type { EnvironmentSnapshotRpc } from "./config-store-environment-snapshot-rpc";
+import {
+  configWriterName,
+  type EnvironmentSnapshotRpc,
+  refreshAfterFlagBatch,
+} from "./config-store-environment-snapshot-rpc";
 import {
   assertControlPlaneFlagConfigSnapshotScope,
   type ControlPlaneFlagConfigSnapshot,
@@ -67,7 +71,7 @@ export interface ConfigStoreDurableObjectNamespace {
 type FlagConfigRead = Pick<ConfigStoreWriter, "readFlagConfig">;
 
 export interface ConfigStoreAccess extends FlagConfigRead, ConfigStoreAppIdentityAccess {
-  refreshEnvironmentSnapshot?(appId: string, environmentId: string): Promise<number>;
+  refreshEnvironmentSnapshot?(appId: string, environmentId: string): Promise<void>;
   purgeDeletedEnvironmentSnapshots?(filter: SnapshotDeletionFilter): Promise<void>;
   writerFor(appId: string, environmentId: string): ConfigStoreWriter;
   liveUpdatesFor(appId: string, environmentId: string): ConfigStoreLiveUpdates;
@@ -85,10 +89,6 @@ export interface ConfigStoreAccessOptions {
 
 const isolateWriteThrough = new Map<string, ControlPlaneFlagConfigSnapshot>();
 
-function configWriterName(appId: string, environmentId: string): string {
-  return `${appId}:${environmentId}`;
-}
-
 export function durableConfigStoreAccess(
   namespace: ConfigStoreDurableObjectNamespace,
   kv: KVNamespace,
@@ -105,9 +105,7 @@ export function durableConfigStoreAccess(
 
   return {
     refreshEnvironmentSnapshot(appId, environmentId) {
-      return namespace
-        .getByName(`${appId}:${environmentId}`)
-        .readEnvironmentVersion({ appId, environmentId });
+      return refreshAfterFlagBatch(namespace, { appId, environmentId }, logger);
     },
     ...durableConfigStoreAppIdentityAccess(namespace),
     ...(repo

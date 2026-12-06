@@ -65,6 +65,26 @@ function logger() {
 }
 
 describe("Config Store fault diagnostics", () => {
+  it("leaves committed batch work to the durable alarm when its final refresh fails", async () => {
+    const logs = logger();
+    const readEnvironmentVersion = vi.fn().mockRejectedValue(parseFailure());
+    const access = durableConfigStoreAccess(
+      {
+        getByName: () => ({ readEnvironmentVersion }),
+      } as unknown as ConfigStoreDurableObjectNamespace,
+      {} as KVNamespace,
+      { logger: logs },
+    );
+    await expect(
+      access.refreshEnvironmentSnapshot?.(input.appId, input.environmentId),
+    ).resolves.toBeUndefined();
+    expect(readEnvironmentVersion).toHaveBeenCalledExactlyOnceWith({
+      appId: input.appId,
+      environmentId: input.environmentId,
+    });
+    assertSafe(logs.warn.mock.calls);
+  });
+
   it("withholds a native parse error from a failed snapshot read", async () => {
     const cause = parseFailure();
     const logs = logger();

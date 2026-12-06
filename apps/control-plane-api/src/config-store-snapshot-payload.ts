@@ -4,7 +4,6 @@ import {
   MAX_CONFIG_SNAPSHOT_BYTES,
 } from "@splitch/contracts";
 import type { EnvironmentSnapshotScope } from "./config-store-environment-snapshot-rpc";
-import { SNAPSHOT_SIZE_MESSAGE } from "./config-store-snapshot-size";
 
 const CHUNK_BYTES = 1024 * 1024;
 const RETENTION_MS = 60 * 60_000;
@@ -19,7 +18,8 @@ export interface StoredSnapshot extends Record<string, SqlStorageValue> {
 
 function encodeEnvironmentSnapshot(snapshot: EnvironmentConfigSnapshot): Uint8Array<ArrayBuffer> {
   const bytes = new TextEncoder().encode(JSON.stringify(snapshot));
-  if (bytes.byteLength > MAX_CONFIG_SNAPSHOT_BYTES) throw new Error(SNAPSHOT_SIZE_MESSAGE);
+  if (bytes.byteLength > MAX_CONFIG_SNAPSHOT_BYTES)
+    throw new Error("config-store: committed Environment exceeds the snapshot publication limit");
   return bytes;
 }
 

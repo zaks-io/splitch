@@ -1,4 +1,5 @@
 import { appScope } from "@splitch/db";
+import { serializeFault } from "@splitch/observability/worker";
 import { catchConfigStoreFailure } from "./config-store-failure";
 import type { ConfigStoreRuntimeDeps } from "./config-store-types";
 
@@ -23,20 +24,24 @@ export function runEnvironmentMutation<T>(
   input: EnvironmentWriteScope,
   operation: () => Promise<T>,
 ) {
+  const reconcileRefusal = () =>
+    deps.reconcileSnapshotRefusal?.(input).catch((cause) => {
+      // A failed D1 read leaves the durable pending marker for the alarm.
+      (deps.logger ?? console).warn("config_store_snapshot_refusal_check_deferred", {
+        fault: serializeFault(cause),
+      });
+    });
   return deps.snapshotMutations.run(async () => {
     try {
       const refused = await environmentWriteFailure(deps, input);
       if (refused) return refused;
       const result = await catchConfigStoreFailure(deps, operation);
       if (result && typeof result === "object" && "ok" in result && result.ok === false)
-        await deps.reconcileSnapshotRefusal?.(input);
+        await reconcileRefusal();
       return result;
     } catch (cause) {
+      await reconcileRefusal();
       if (cause instanceof EnvironmentWriteRefusedError) return cause.failure;
-      // A failed D1 read leaves the durable pending marker for the alarm. Preserve the write error.
-      await deps.reconcileSnapshotRefusal?.(input).catch(() => {
-        deps.logger?.warn("config_store_snapshot_refusal_check_deferred");
-      });
       throw cause;
     }
   });
