@@ -5,8 +5,9 @@ views "5 Flows / Experiments" {
     description """
       The Control Plane freezes allocation, the Control Variant, Metric inputs, and Run commitments before Start. After the D1 commit it syncs the active Run projection and appends the Run Snapshot to Tinybird.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-experiment-run.md "Run endpoints"
-    link ../../../../../docs/spec/domain-model/run-lifecycle.md "Run lifecycle"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/run-lifecycle.md "Run lifecycle"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-experiment-run.md "Run endpoints"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/run-lifecycle.md "Run lifecycle"
 
     splitch.cli.experiments -> splitch.control-plane-api.public-door.routes-experiments "POST /apps/:appId/envs/:environmentId/experiments/:experimentId/start"
     splitch.control-plane-api.public-door.routes-experiments -> splitch.control-plane-api.authorization "Check writable Environment and actor"
@@ -38,8 +39,8 @@ views "5 Flows / Experiments" {
     description """
       The Control Plane resolves the requested Run and delegates a scoped results read to Analysis. It can persist sample ratio mismatch evidence from the returned statistics when it enriches the result.
     """
-    link ../../../../../docs/spec/stats/result-contracts.md "Result contracts"
-    link ../../../../../docs/spec/stats/srm-and-health.md "SRM and health"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/result-contracts.md "Result contracts"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/srm-and-health.md "SRM and health"
 
     splitch.cli.results -> splitch.control-plane-api.public-door.routes-analysis "GET /apps/:appId/envs/:environmentId/experiments/:experimentId/results"
     splitch.control-plane-api.public-door.routes-analysis -> splitch.control-plane-api.authorization "Authorize App and Environment read"
@@ -63,8 +64,9 @@ views "5 Flows / Experiments" {
     description """
       Analysis reads the Run inputs first so downstream queries can use the selected Copy watermark. It then reads first-touch Exposures and fetches the Metric, covariate, and Activation rows needed for the requested analysis.
     """
-    link ../../../../../docs/spec/stats/data-contracts.md "Analysis data contracts"
-    link ../../../../../docs/spec/pipeline/dedup-query-contract.md "Dedup query contract"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0047-run-inputs-reach-analysis-as-a-tinybird-run-snapshot-written-at-start.md "ADR-0047 · Run Snapshots at Start"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/data-contracts.md "Analysis data contracts"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/dedup-query-contract.md "Dedup query contract"
 
     splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door "Request scoped Run results"
     splitch.analysis-api.control-plane-door -> splitch.analysis-api.results "Compute the Experiment Run results"
@@ -85,7 +87,7 @@ views "5 Flows / Experiments" {
     description """
       The Analysis cron passes its scheduled time as the Copy watermark. Tinybird reads eligible raw rows and replaces the first-touch Exposure snapshot for subsequent Analysis reads.
     """
-    link ../../../../../docs/spec/platform/physical-dedup-engine.md "Physical Exposure dedup"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/physical-dedup-engine.md "Physical Exposure dedup"
 
     splitch.analysis-api.dedup-snapshot -> splitch.tinybird.cp_deduped_exposures "POST /v0/pipes/cp_deduped_exposures/copy with _mode=replace"
     splitch.analysis-api.dedup-snapshot <- splitch.tinybird.cp_deduped_exposures "Copy accepted"
@@ -101,7 +103,7 @@ views "5 Flows / Experiments" {
     description """
       Conclude validates the current decision evidence before it Ends the Run and records a Conclusion. Applying the winner follows the target Environment Policy, including Approval where required.
     """
-    link ../../../../../docs/spec/control-plane/conclusion-and-winner-promotion.md "Conclusion and winner Promotion"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/conclusion-and-winner-promotion.md "Conclusion and winner Promotion"
 
     splitch.cli.experiments -> splitch.control-plane-api.public-door.routes-experiment-conclusions "POST /apps/:appId/envs/:environmentId/experiments/:experimentId/runs/:runId/conclusions"
     splitch.control-plane-api.public-door.routes-experiment-conclusions -> splitch.control-plane-api.authorization "Check App administration"
@@ -129,8 +131,8 @@ views "5 Flows / Experiments" {
     description """
       The Control Plane lists permanent Environments and plans reads for their active Runs. It bounds Analysis concurrency and assembles the attention items from the scoped results and stored evidence.
     """
-    link ../../../../../docs/spec/stats/srm-and-health.md "Run health"
-    link ../../../../../docs/spec/control-plane/endpoints-test-eval-analytics.md "Analysis endpoints"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/srm-and-health.md "Run health"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-test-eval-analytics.md "Analysis endpoints"
 
     splitch.cli.results -> splitch.control-plane-api.public-door.routes-attention "GET /apps/:appId/attention-rollup"
     splitch.control-plane-api.public-door.routes-attention -> splitch.control-plane-api.authorization "Require App membership"

@@ -4,10 +4,12 @@ views "6 Journeys / Agent" {
     variant sequence
     title "Connect to remote MCP with OAuth"
     order 20
-    link ../../../../../docs/spec/control-plane/mcp-and-cli-surfaces.md#oauth-prm--authmd-discovery-chain "MCP OAuth handshake"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-and-cli-surfaces.md#oauth-prm--authmd-discovery-chain "MCP OAuth handshake"
     link ../../../../../apps/mcp-server/src/mcp-authentication.ts "MCP authentication"
 
-    agent -> splitch.mcp-server.transport "connects to the remote MCP endpoint without a token"
+    agent -> splitch.mcp-server.transport "connects to the remote MCP endpoint without a token" {
+      navigateTo flow-mcp-oauth
+    }
     agent <- splitch.mcp-server.transport "receives the OAuth challenge and discovers the protected resource and AuthKit issuer"
     agent -> workos "discovers OAuth metadata and uses a Client ID Metadata Document or dynamic client registration"
     agent -> workos "starts authorization for the exact MCP resource with S256 PKCE"
@@ -23,14 +25,16 @@ views "6 Journeys / Agent" {
     title "Create and roll out a Flag over MCP"
     order 60
     link ../../../../../apps/mcp-server/src/tool-registry.ts "MCP tool registry"
-    link ../../../../../docs/spec/quickstart.md "Quickstart"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/quickstart.md "Quickstart"
 
     agent -> splitch.mcp-server.context "calls context_use for the App and dev Environment"
     agent -> splitch.mcp-server.flags "calls flags_create with the Variant values and Default Variant"
     splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door "creates the Flag"
     agent <- splitch.mcp-server.flags "gets the new Flag definition"
     agent -> splitch.mcp-server.flags "calls flag_config_update to enable the Flag and set a Percentage Rollout"
-    splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door "updates the Environment's Flag Configuration"
+    splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door "updates the Environment's Flag Configuration" {
+      navigateTo flow-flag-configuration
+    }
     agent -> splitch.mcp-server.flags "calls flags_test_eval for a representative Evaluation Context"
     splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door "requests a non-exposing dry run"
     agent <- splitch.mcp-server.flags "checks the Variant and Resolution reason before widening the rollout"
@@ -41,20 +45,26 @@ views "6 Journeys / Agent" {
     order 80
     description "Start with an eligible Flag and defined Metrics. The customer product supplies Exposures and Metric Events."
     link ../../../../../apps/mcp-server/src/tool-registry.ts "MCP tool registry"
-    link ../../../../../docs/spec/control-plane/mcp-and-cli-surfaces.md "MCP operations"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-and-cli-surfaces.md "MCP operations"
 
     agent -> splitch.mcp-server.context "calls context_use for the App and Environment"
     agent -> splitch.mcp-server.experiments "calls experiment_plan, then experiments_create with allocation and Metrics"
     splitch.mcp-server.experiments -> splitch.control-plane-api.mcp-door "plans and saves the Experiment draft"
     agent -> splitch.mcp-server.experiments "calls experiments_start with the planned target and any required Review"
-    splitch.mcp-server.experiments -> splitch.control-plane-api.mcp-door "starts the Run"
+    splitch.mcp-server.experiments -> splitch.control-plane-api.mcp-door "starts the Run" {
+      navigateTo flow-run-start
+    }
     end-user -> customer.server.server-sdk "encounters the Variant and performs the measured action"
     customer.server.server-sdk -> splitch.evaluation-api.public-door "evaluates the Flag and sends the Metric Event"
     agent -> splitch.mcp-server.results "calls experiment_results_get and inspects SRM, guardrails, and decision readiness"
-    splitch.mcp-server.results -> splitch.control-plane-api.mcp-door "requests the Run results"
+    splitch.mcp-server.results -> splitch.control-plane-api.mcp-door "requests the Run results" {
+      navigateTo flow-experiment-results
+    }
     agent <- splitch.mcp-server.results "reads the decision evidence"
     agent -> splitch.mcp-server.experiments "calls runs_conclude with the winner, result evidence, and target Flag Configuration"
-    splitch.mcp-server.experiments -> splitch.control-plane-api.mcp-door "records the Conclusion and requests winner Promotion"
+    splitch.mcp-server.experiments -> splitch.control-plane-api.mcp-door "records the Conclusion and requests winner Promotion" {
+      navigateTo flow-run-conclusion
+    }
     agent <- splitch.mcp-server.experiments "reads the Conclusion and Promotion outcome"
     agent -> splitch.mcp-server.approvals "reviews any pending Approval Request or replaces a stale Promotion Request"
   }

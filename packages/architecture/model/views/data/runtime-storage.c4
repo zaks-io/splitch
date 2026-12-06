@@ -1,0 +1,51 @@
+views "4 Data / Runtime storage" {
+  view kv of splitch.kv {
+    title "KV namespaces and key families"
+    description """
+      Open a key family for its key pattern and value schema. [[view:stores]] shows the Worker bindings.
+      The Config Store writer keeps the App identity key in its own Durable Object storage.
+    """
+    include splitch.kv.**, splitch.control-plane-api.config-store-writer.appEntityIdentityKey
+    autoLayout LeftRight
+  }
+
+  view convex-schema of customer.convex.convex-component {
+    title "Convex Component tables"
+    description """
+      Open a table for its fields and indexes. [[view:flow-local-providers]] reads the local snapshot
+      and Assignment. [[view:flow-integration-exposures]] delivers pending Exposures.
+      The Metric Event tables support older installations.
+    """
+    include customer.convex.convex-component.*
+    autoLayout LeftRight 70 24
+  }
+
+  view cloudflare-schema of customer.cloudflare.splitch-state {
+    title "SplitchState SQLite tables"
+    description """
+      [[view:flow-integration-delivery]] applies signed pushes to the snapshot.
+      [[view:flow-local-providers]] resolves Flags from that snapshot and the Entity's Assignment.
+      [[view:flow-integration-exposures]] follows the Exposure outbox back to splitch.
+    """
+    include customer.cloudflare.splitch-state.*
+    autoLayout LeftRight 70 24
+  }
+
+  view worker-sqlite {
+    title "Hosted Worker SQLite tables"
+    description """
+      Worker-owned SQLite tables for rate limits, admission, and delegation replay.
+      Open a table for its columns, indexes, and schema definition. The Evaluation and Analysis
+      MCP replay guards are retained bindings. MCP requests enter through the Control Plane.
+    """
+    include splitch.auth-api, splitch.control-plane-api, splitch.event-ingest-api
+    include splitch.evaluation-api, splitch.analysis-api
+    include splitch.auth-api.abuse-rate-limit, splitch.event-ingest-api.ingest-admission-gate
+    include splitch.control-plane-api.panel-delegation-replay, splitch.control-plane-api.mcp-delegation-replay
+    include splitch.evaluation-api.mcp-delegation-replay, splitch.analysis-api.mcp-delegation-replay
+    include splitch.** where kind is table
+    exclude splitch.d1.**
+    exclude * -> *
+    autoLayout LeftRight
+  }
+}

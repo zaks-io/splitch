@@ -15,7 +15,9 @@ views "6 Journeys / Administrator" {
     alt {
       when "Connect a Sentry Organization" {
         human -> splitch.cli.integrations "runs splitch sentry-installations create with the Generic provider webhook URL"
-        splitch.cli.integrations -> splitch.control-plane-api.public-door "registers the Organization installation and returns the signing secret once"
+        splitch.cli.integrations -> splitch.control-plane-api.public-door "registers the Organization installation and returns the signing secret once" {
+          navigateTo flow-integration-installations
+        }
         human -> sentry "configures the Generic provider with the returned secret"
       }
       when "Replace the signing secret" {

@@ -5,8 +5,8 @@ views "5 Flows / Privacy and operations" {
     description """
       The Control Plane resolves the Entity's identity through Evaluation, then records the request and job together under the current App identity. Queue delivery starts background work. Either cron can requeue a job that still needs work.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-privacy-data.md "Privacy endpoints"
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Privacy lifecycle"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-privacy-data.md "Privacy endpoints"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Privacy lifecycle"
 
     human -> splitch.control-plane-api.public-door.routes-privacy "POST /apps/:appId/privacy/entities/export or /delete" {
       notes """
@@ -42,8 +42,8 @@ views "5 Flows / Privacy and operations" {
     description """
       The queue consumer leases the job and streams paged records from Evaluation, Analysis, and Event Ingest into one R2 artifact. A completed request can issue a signed download URL.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-privacy-data.md "Export and download"
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Privacy lifecycle"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-privacy-data.md "Export and download"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Privacy lifecycle"
 
     splitch.queues.privacy-jobs -> splitch.control-plane-api.privacy-jobs-consumer "Deliver export job"
     splitch.control-plane-api.privacy-jobs-consumer -> splitch.d1.privacy.privacy_jobs "Claim the lease and stage the artifact"
@@ -72,8 +72,8 @@ views "5 Flows / Privacy and operations" {
     description """
       The consumer records suppression before removing scoped records, so newly delivered events cannot restore data behind the cutoff. It checkpoints the ordered store operations and completes the job after all stores report success.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-privacy-data.md "Entity delete"
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Suppression and purge"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-privacy-data.md "Entity delete"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Suppression and purge"
 
     splitch.queues.privacy-jobs -> splitch.control-plane-api.privacy-jobs-consumer "Deliver delete job"
     splitch.control-plane-api.privacy-jobs-consumer -> splitch.d1.privacy.privacy_jobs "Claim the job and renew its lease between stages"
@@ -102,7 +102,7 @@ views "5 Flows / Privacy and operations" {
     description """
       The reset handler serializes the process in the App's Config Store writer. The writer records a proof for each of the seven purge stages, activates a new identity version, then releases Evaluation and Event Ingest. The last two stages remove the App's Entity tombstones and redact the subject references and results of its Entity privacy requests. App-scoped privacy requests keep their App reference and evidence.
     """
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "App identity lifecycle"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "App identity lifecycle"
 
     splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.config-store-writer "Start or resume the reset"
     splitch.control-plane-api.config-store-writer -> splitch.control-plane-api.app-identity-reset "Fence the App, persist reset progress, and run each stage"
@@ -137,7 +137,7 @@ views "5 Flows / Privacy and operations" {
     description """
       Run and Review changes record audit events in D1. The minute cron forwards pending events to Tinybird and marks them forwarded after the append succeeds.
     """
-    link ../../../../../docs/spec/control-plane/d1-and-tinybird-data-access.md "Audit data access"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/d1-and-tinybird-data-access.md "Audit data access"
 
     splitch.control-plane-api.experiments -> splitch.d1.control-plane-audit-events.control_plane_audit_events "Record Run change and audit event"
     splitch.control-plane-api.approvals -> splitch.d1.control-plane-audit-events.control_plane_audit_events "Record Review audit event"
@@ -155,8 +155,8 @@ views "5 Flows / Privacy and operations" {
     description """
       The daily job archives decided Approval Requests and their Reviews to Tinybird. It reads back the stored payload and verifies the checksum before finalizing the D1 archive.
     """
-    link ../../../../../docs/spec/control-plane/d1-and-tinybird-data-access.md "Archive data access"
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Retention"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/d1-and-tinybird-data-access.md "Archive data access"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Retention"
 
     splitch.control-plane-api.scheduled-jobs -> splitch.d1.approvals.approval_requests "runApprovalArchive(): list decided archive candidates"
     splitch.control-plane-api.scheduled-jobs -> splitch.d1.approvals.approval_reviews "Read Reviews"
@@ -182,8 +182,8 @@ views "5 Flows / Privacy and operations" {
     description """
       The Control Plane checks for child resources before deleting an App. App teardown uses a durable checkpoint for holdover cleanup and removes private export artifacts after the D1 deletion boundary. The checkpoint completes only after Analysis clears the App's Exposure status.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-org-app.md "App and Organization deletion"
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Data lifecycle"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-org-app.md "App and Organization deletion"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Data lifecycle"
 
     splitch.cli.organization-apps -> splitch.control-plane-api.public-door.routes-app-environment "DELETE /apps/:appId"
     splitch.control-plane-api.public-door.routes-app-environment -> splitch.control-plane-api.authorization "Check deletion authority"
@@ -210,7 +210,7 @@ views "5 Flows / Privacy and operations" {
     description """
       The daily Control Plane job invokes Event Ingest to adopt the claim retention policy. Event Ingest reads bounded pages from Tinybird and checkpoints the adoption in its Durable Object.
     """
-    link ../../../../../docs/spec/pipeline/metric-event-contract.md "Metric Event deduplication"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/metric-event-contract.md "Metric Event deduplication"
 
     splitch.control-plane-api.scheduled-jobs -> splitch.event-ingest-api.control-plane-door "runMetricEventClaimRetentionAdoption(): adoptMetricEventClaimRetention()"
     splitch.event-ingest-api.control-plane-door -> splitch.event-ingest-api.metric-event-claim-retention-backfill "Start or resume the backfill"
@@ -230,7 +230,7 @@ views "5 Flows / Privacy and operations" {
     description """
       The Control Plane authorizes the App request and delegates the audit page to Analysis. Analysis scopes the Tinybird query and returns a cursor when another page exists.
     """
-    link ../../../../../docs/spec/control-plane/d1-and-tinybird-data-access.md "Audit reads"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/d1-and-tinybird-data-access.md "Audit reads"
 
     splitch.cli.results -> splitch.control-plane-api.public-door.routes-app-audit "GET /apps/:appId/audit"
     splitch.control-plane-api.public-door.routes-app-audit -> splitch.control-plane-api.authorization "Require App owner or admin"
@@ -248,7 +248,7 @@ views "5 Flows / Privacy and operations" {
     description """
       The Control Plane checks access at Organization or Environment scope. Analysis supplies the validated scope to the corresponding Tinybird pipe.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-test-eval-analytics.md "Usage and Exposure status"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-test-eval-analytics.md "Usage and Exposure status"
 
     alt {
       when "Organization usage" {

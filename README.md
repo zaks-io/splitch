@@ -255,6 +255,7 @@ Full reference: [splitch.dev/docs/cli](https://splitch.dev/docs/cli).
 
 - [`docs/vision.md`](docs/vision.md) — the north star: who it's for and what "good" means
 - [`CONTEXT.md`](CONTEXT.md) — the glossary and ubiquitous language. Start here.
+- [Interactive architecture model](packages/architecture/README.md) for Workers, user journeys, data flows, and storage schemas
 - [`docs/spec/`](docs/spec/) — the implementation source of truth
 - [`docs/adr/`](docs/adr/) — why each decision was made
 - [`AGENTS.md`](AGENTS.md) — how coding agents work in this repo

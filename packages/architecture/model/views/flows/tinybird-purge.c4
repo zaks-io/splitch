@@ -6,7 +6,7 @@ views "5 Flows / Privacy and operations / Tinybird purge" {
     description """
       After suppression, Analysis starts deletion jobs for raw and deduplicated Entity rows in Tinybird. Each job is scoped to the App, Entity, and deletion cutoff, and Analysis waits for their completion.
     """
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Entity purge"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Entity purge"
 
     splitch.control-plane-api.privacy-jobs-consumer -> splitch.analysis-api.control-plane-door "Delete the Entity's stored analysis rows"
     splitch.analysis-api.control-plane-door -> splitch.analysis-api.entity-privacy "Start Tinybird deletion jobs"
@@ -26,7 +26,7 @@ views "5 Flows / Privacy and operations / Tinybird purge" {
     description """
       Analysis appends generation tombstones and verifies that Exposure status suppression is visible before deleting App rows. It verifies each datasource is empty for the App before removing the temporary status tombstones.
     """
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Compromised App identity reset"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Compromised App identity reset"
 
     splitch.control-plane-api.app-identity-reset -> splitch.analysis-api.control-plane-door "purgeAppIdentityAnalytics()"
     splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-identity-reset "Delete the retired App identity analytics"

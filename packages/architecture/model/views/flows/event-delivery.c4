@@ -5,8 +5,8 @@ views "5 Flows / Data plane / Event delivery" {
     description """
       Evaluation authorizes the data-plane key before Event Ingest accepts the event. An exact replay can reuse its durable claim, while a new event needs its Event Definition validated and admission capacity reserved.
     """
-    link ../../../../../docs/spec/pipeline/metric-event-contract.md "Metric Event intake"
-    link ../../../../../docs/spec/pipeline/edge-ingest-contract.md "Admission and queues"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/metric-event-contract.md "Metric Event intake"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/edge-ingest-contract.md "Admission and queues"
 
     customer.server.server-sdk -> splitch.evaluation-api.public-door.routes-data-plane "POST /api/sdk/events"
     splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.event-delegation "sdk_track"
@@ -40,8 +40,8 @@ views "5 Flows / Data plane / Event delivery" {
     description """
       Activation uses the Metric Event intake path and resolves the current Activation bindings. It checks authoritative Assignment state before claiming the Metric Event with any matching Exposure-backed Activation rows.
     """
-    link ../../../../../docs/spec/domain-model/activation-event.md "Activation Event"
-    link ../../../../../docs/spec/pipeline/activation-gate-query-contract.md "Activation gate"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/activation-event.md "Activation Event"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/activation-gate-query-contract.md "Activation gate"
 
     customer.server.server-sdk -> splitch.evaluation-api.public-door.routes-data-plane "POST /api/sdk/activations"
     splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.event-delegation "sdk_activate"
@@ -72,8 +72,8 @@ views "5 Flows / Data plane / Event delivery" {
     description """
       A queue consumer records a delivery attempt before appending a batch to Tinybird. When the outcome is unknown, the reconciliation queue checks the delivery evidence and runs a Copy if state needs to be populated.
     """
-    link ../../../../../docs/spec/pipeline/metric-event-contract.md "Metric Event delivery"
-    link ../../../../../docs/spec/pipeline/physical-datasources.md "Physical datasources"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/metric-event-contract.md "Metric Event delivery"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/physical-datasources.md "Physical datasources"
 
     splitch.queues.metric-events -> splitch.event-ingest-api.queue-consumers "Deliver a batch"
     splitch.event-ingest-api.queue-consumers -> splitch.event-ingest-api.entity-metric-privacy "Check the Entity delivery permit"
@@ -103,7 +103,7 @@ views "5 Flows / Data plane / Event delivery" {
     description """
       Event Ingest can route poisoned rows to a dead-letter queue directly. Cloudflare Queues also forwards failed messages after the configured retry limit.
     """
-    link ../../../../../docs/spec/pipeline/edge-ingest-contract.md "Retry and queue delivery"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/edge-ingest-contract.md "Retry and queue delivery"
 
     try {
       splitch.queues.raw-events -> splitch.event-ingest-api.queue-consumers "Consume raw events"

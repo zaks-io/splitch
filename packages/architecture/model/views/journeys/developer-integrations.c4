@@ -12,14 +12,18 @@ views "6 Journeys / Developer" {
         Use `cloudflare-installations list` or `convex-installations list`. For a local Cloudflare setup, `cloudflare status` reads the installation recorded for the application.
       """
     }
-    splitch.cli.integrations -> splitch.control-plane-api.public-door "lists Cloudflare or Convex installation health for the Environment"
+    splitch.cli.integrations -> splitch.control-plane-api.public-door "lists Cloudflare or Convex installation health for the Environment" {
+      navigateTo flow-installation-reads
+    }
     opt "The repository has a Cloudflare installation" {
       splitch.cli.integrations -> splitch.evaluation-api.public-door "reads the recorded Cloudflare installation status with the API Key"
     }
     alt {
       when "Retry delivery of Environment Configuration" {
         developer -> splitch.cli.integrations "runs splitch integration-deliveries create for the installation"
-        splitch.cli.integrations -> splitch.control-plane-api.public-door "requests another delivery of the current Environment Configuration"
+        splitch.cli.integrations -> splitch.control-plane-api.public-door "requests another delivery of the current Environment Configuration" {
+          navigateTo flow-integration-delivery
+        }
       }
       when "Remove the Cloudflare integration from the local project" {
         developer -> splitch.cli.integrations "runs splitch cloudflare remove"
