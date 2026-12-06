@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { ConfigSnapshotVersionSchema, type DeltaNudge } from "@splitch/contracts";
+import { ConfigSnapshotVersionSchema } from "@splitch/contracts";
 import { appScope, createRepository, envScope } from "@splitch/db";
 import { type ConfigStoreWriter, makeConfigStore } from "./config-store";
 import type { EvaluationFlagConfigRead, EvaluationFlagConfigSnapshot } from "./config-store-access";
@@ -22,8 +22,8 @@ import type { EnvironmentSnapshotScope } from "./config-store-environment-snapsh
 import { ConfigStoreLiveUpdates } from "./config-store-live-updates";
 import { makeConfigStoreMutationQueue } from "./config-store-mutation-queue";
 import { makeDurableConfigStoreProjectionJournal } from "./config-store-projection-journal";
-import { buildEvaluationSnapshotFromD1 } from "./config-store-snapshot-build";
 import { makeDurableSnapshotRevisionAllocator } from "./config-store-snapshot-revision";
+import { readEvaluationFlagSnapshot } from "./config-store-snapshot-source";
 import type { ControlPlaneApiEnv } from "./env";
 import { integrationDeliveryWake } from "./integration-delivery-mutation";
 
@@ -42,9 +42,18 @@ export class ConfigStoreDurableObject
     (scope) => this.#snapshots().version(scope),
   );
 
-  readEnvironmentVersion(input: EnvironmentSnapshotScope): Promise<number> {
+  readEnvironmentVersion(input: EnvironmentSnapshotScope & { recover?: true }): Promise<number> {
     this.#assertSnapshotScope(input);
-    return this.#mutations.run(() => this.#snapshots().version(input));
+    return this.#mutations.run(() =>
+      input.recover ? this.#snapshots().recover(input) : this.#snapshots().version(input),
+    );
+  }
+
+  armEnvironmentSnapshotPublication(
+    input: EnvironmentSnapshotScope & { until: number },
+  ): Promise<void> {
+    this.#assertSnapshotScope(input);
+    return this.#mutations.run(() => this.#snapshots().armPublicationProbe(input, input.until));
   }
 
   readEnvironmentSnapshot(input: EnvironmentSnapshotScope & { version: number }) {
@@ -86,23 +95,10 @@ export class ConfigStoreDurableObject
     );
   }
 
-  async readFlagConfigForEvaluation(
+  readFlagConfigForEvaluation(
     input: EvaluationFlagConfigRead,
   ): Promise<EvaluationFlagConfigSnapshot | null> {
-    const snapshot = await buildEvaluationSnapshotFromD1(
-      createRepository(this.env.DB),
-      envScope(input.appId, input.environmentId),
-      input.flagKey,
-    );
-    return snapshot === null
-      ? null
-      : {
-          flag: snapshot.flag,
-          experiment: snapshot.experiment,
-          run: snapshot.run,
-          runNumber: snapshot.runNumber,
-          version: snapshot.version,
-        };
+    return readEvaluationFlagSnapshot(createRepository(this.env.DB), input);
   }
 
   async readRunTargetingKeyType(
@@ -292,7 +288,10 @@ export class ConfigStoreDurableObject
       broadcaster: { broadcast: (nudge) => this.#liveUpdates.broadcast(nudge) },
       snapshotMutations: this.#mutations,
       prepareEnvironmentSnapshot: (scope) => this.#snapshots().invalidate(scope),
-      publishEnvironmentSnapshot: (scope, nudge) => this.#publishEnvironmentSnapshot(scope, nudge),
+      publishEnvironmentSnapshot: async (scope, nudge) => {
+        this.#assertSnapshotScope(scope);
+        await this.#snapshots().publish(scope, nudge);
+      },
       reconcileSnapshotRefusal: (scope) => this.#snapshots().discardUnchanged(scope),
       nextSnapshotRevision: makeDurableSnapshotRevisionAllocator(this.ctx.storage),
       logger: console,
@@ -308,25 +307,12 @@ export class ConfigStoreDurableObject
     return this.#configStore;
   }
 
-  async #publishEnvironmentSnapshot(scope: EnvironmentSnapshotScope, nudge: DeltaNudge) {
-    this.#assertSnapshotScope(scope);
-    const environmentVersion = await this.#snapshots().publish(scope);
-    this.#liveUpdates.broadcastVersioned({ ...nudge, environmentVersion });
-  }
-
   #snapshots(): EnvironmentSnapshots {
     this.#environmentSnapshots ??= new EnvironmentSnapshots(
       this.ctx.storage,
       this.env.CONFIG_STORE,
       createRepository(this.env.DB),
-      (scope, version) =>
-        this.#liveUpdates.broadcastVersioned({
-          type: "config.changed",
-          entity: "environment",
-          id: scope.environmentId,
-          version,
-          environmentVersion: version,
-        }),
+      (nudge) => this.#liveUpdates.broadcastVersioned(nudge),
       () => this.#liveUpdates.retireEvaluationSubscriptions(),
     );
     return this.#environmentSnapshots;

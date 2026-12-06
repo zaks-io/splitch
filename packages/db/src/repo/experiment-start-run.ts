@@ -6,6 +6,7 @@ import type { Db } from "./client";
 import { approvalAppliedStatements } from "./experiment-start-approval";
 import {
   endCurrentRunStatement,
+  enqueueRunPublicationStatement,
   hasExpectedDraft,
   insertRunSnapshotDeliveryStatement,
   insertRunStatement,
@@ -156,6 +157,7 @@ async function runStartBatch(db: Db, scope: EnvScope, input: StartRunInput): Pro
     insertRunSnapshotDeliveryStatement(d1, scope, input),
     ...(input.approval ? approvalAppliedStatements(d1, scope, input.approval, input.run.id) : []),
     startAuditStatement(d1, scope, input),
+    enqueueRunPublicationStatement(d1, scope, input),
   ]);
   const [, inserted, updated, delivery, review] = batch.map(({ results }) => results.length);
   if (inserted === 0 && updated === 0 && delivery === 0) return false;

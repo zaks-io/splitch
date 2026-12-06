@@ -22,7 +22,6 @@ export interface PropagationBreach {
 interface Announcement {
   version: number;
   announcedAt: number;
-  observed: boolean;
 }
 
 type SnapshotProvider = Provider & Required<Pick<Provider, "getFlagInventory">>;
@@ -87,8 +86,8 @@ export class EnvironmentSnapshotProvider {
         appId,
         environmentId,
         {
-          onNudge: (nudge) => this.announce(scope, nudge.environmentVersion, true),
-          onReconnect: (version) => this.announce(scope, version, false),
+          onNudge: (nudge) => this.announce(scope, nudge.environmentVersion),
+          onReconnect: (version) => this.announce(scope, version),
         },
         waitUntil,
       );
@@ -101,13 +100,12 @@ export class EnvironmentSnapshotProvider {
     return this.loadAnnounced(appId, environmentId, scope, onPropagationBreach);
   }
 
-  private announce(scope: string, version: number, fromNudge: boolean): void {
+  private announce(scope: string, version: number): void {
     const prior = this.announcements.get(scope);
     if (prior && version <= prior.version) return;
     this.announcements.set(scope, {
       version,
       announcedAt: this.now(),
-      observed: fromNudge || prior !== undefined,
     });
   }
 
@@ -127,7 +125,6 @@ export class EnvironmentSnapshotProvider {
       }
     } catch (cause) {
       if (this.announcements.get(scope) === announced) {
-        if (!announced.observed) throw cause;
         this.reportBreach(appId, environmentId, scope, announced, onPropagationBreach);
         throw new ProviderError("Environment snapshot is behind the announced version", {
           cause,

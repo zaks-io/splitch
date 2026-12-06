@@ -138,7 +138,10 @@ describe("Environment snapshot capacity during Run Start", () => {
       const serialized = JSON.stringify(snapshot);
       const bytes = new TextEncoder().encode(serialized).byteLength;
       expect(bytes).toBeGreaterThan(serialized.length);
-      expect(await measuredSnapshotBytes(ctx.h.bindings.d1, fx.environmentId)).toBe(bytes);
+      const reservedDisableBytes = snapshot.flags.filter((flag) => flag.enabled).length;
+      expect(await measuredSnapshotBytes(ctx.h.bindings.d1, fx.environmentId)).toBe(
+        bytes + reservedDisableBytes,
+      );
     } finally {
       await ctx.h.bindings.dispose();
     }

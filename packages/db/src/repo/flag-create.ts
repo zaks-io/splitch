@@ -1,10 +1,22 @@
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
-import { environments, flagConfigs, flags, variants } from "../schema/index";
+import {
+  environmentSnapshotPublications,
+  environments,
+  flagConfigs,
+  flags,
+  variants,
+} from "../schema/index";
 import type { Db } from "./client";
 import { appScope, assertMintedScope, type TenantScope } from "./scope";
 import type { ScopedTable } from "./scoped-table";
 
 type InitialVariant = Omit<typeof variants.$inferInsert, "flagId">;
+
+export interface FlagPublicationPreflight {
+  environmentIds: readonly string[];
+  resetId: string | null;
+  until: number;
+}
 
 /** The Flag, catalog, and Environment capacity checks share one D1 transaction. */
 async function insertFlagWithInitialState(
@@ -12,6 +24,7 @@ async function insertFlagWithInitialState(
   scope: TenantScope,
   flag: typeof flags.$inferInsert,
   catalog: readonly InitialVariant[],
+  preflight?: FlagPublicationPreflight,
 ) {
   assertMintedScope(scope);
   if (flag.appId !== scope.appId || !flag.defaultVariantId) {
@@ -26,6 +39,18 @@ async function insertFlagWithInitialState(
           .map((variant) => ({ ...variant, flagId: flag.id })),
       ),
   );
+  // The last statement rolls back the entire batch if a writer began publishing
+  // after preflight. A writer that bootstraps after commit reads the new version.
+  const armed = preflight
+    ? sql`
+    (SELECT reset_id FROM run_start_resets WHERE app_id = e.app_id) IS ${preflight.resetId}
+    AND NOT EXISTS (SELECT 1 FROM run_start_resets WHERE app_id = e.app_id AND blocked = 1)
+    AND (
+      NOT EXISTS (SELECT 1 FROM environment_snapshot_totals WHERE environment_id = e.id AND publication_started = 1)
+      OR (unixepoch('subsec') * 1000 + 1000 < ${preflight.until}
+        AND e.id IN (SELECT value FROM json_each(${JSON.stringify(preflight.environmentIds)})))
+    )`
+    : sql`1`;
   const configs = db.insert(flagConfigs).select(
     db
       .select({
@@ -55,6 +80,22 @@ async function insertFlagWithInitialState(
     db.insert(flags).values(flag).returning(),
     ...catalogWrites,
     configs,
+    db
+      .insert(environmentSnapshotPublications)
+      .select(sql`
+        SELECT e.app_id, e.id, e.id, 'environment', CASE WHEN ${armed} THEN e.config_version END, unixepoch()
+        FROM environments e
+        WHERE e.app_id = ${scope.appId} AND (e.expires_at IS NULL OR e.expires_at > ${flag.createdAt})
+      `)
+      .onConflictDoUpdate({
+        target: [
+          environmentSnapshotPublications.appId,
+          environmentSnapshotPublications.environmentId,
+          environmentSnapshotPublications.kind,
+          environmentSnapshotPublications.targetId,
+        ],
+        set: { version: sql`excluded.version`, dueAt: sql`min(due_at, excluded.due_at)` },
+      }),
   ]);
   const created = inserted[0];
   if (!created) throw new Error("createFlag: initial state returned no Flag");
@@ -75,24 +116,36 @@ export function makeCreateFlag(db: Db, flagsTable: ScopedTable<typeof flags>) {
     scope: TenantScope,
     values: typeof flags.$inferInsert,
     catalog?: readonly InitialVariant[],
+    preflight?: FlagPublicationPreflight,
   ): Promise<CreateFlagResult> {
     try {
       const flag = catalog
-        ? await insertFlagWithInitialState(db, scope, values, catalog)
+        ? await insertFlagWithInitialState(db, scope, values, catalog, preflight)
         : await flagsTable.insert(scope, values);
       return { ok: true, flag };
     } catch (error) {
-      if (isFlagCreateIdempotencyConflict(error))
-        return { ok: false, reason: "idempotency_conflict" };
-      if (isFlagKeyConflict(error)) return { ok: false, reason: "key_conflict" };
-      throw error;
+      const reason = flagCreateConflict(error, preflight !== undefined);
+      if (reason === null) throw error;
+      return { ok: false, reason };
     }
   };
 }
 
 export type CreateFlagResult =
   | { ok: true; flag: typeof flags.$inferSelect }
-  | { ok: false; reason: "key_conflict" | "idempotency_conflict" };
+  | { ok: false; reason: "key_conflict" | "idempotency_conflict" | "publication_changed" };
+
+function flagCreateConflict(
+  error: unknown,
+  withPreflight: boolean,
+): Extract<CreateFlagResult, { ok: false }>["reason"] | null {
+  if (withPreflight && hasConstraintMessage(error, FLAG_PUBLICATION_REFUSAL))
+    return "publication_changed";
+  if (hasConstraintMessage(error, FLAG_CREATE_IDEMPOTENCY_UNIQUE_MESSAGE))
+    return "idempotency_conflict";
+  if (hasConstraintMessage(error, FLAG_KEY_UNIQUE_MESSAGE)) return "key_conflict";
+  return null;
+}
 
 /**
  * SQLite reports a composite unique-index violation by COLUMN LIST, not by index
@@ -105,6 +158,9 @@ export type CreateFlagResult =
 const FLAG_KEY_UNIQUE_VIOLATION = "UNIQUE constraint failed: flags.app_id, flags.key";
 const FLAG_CREATE_IDEMPOTENCY_UNIQUE_VIOLATION =
   "UNIQUE constraint failed: flags.app_id, flags.created_by, flags.create_idempotency_key";
+
+const FLAG_PUBLICATION_REFUSAL =
+  /^(D1_ERROR: )?NOT NULL constraint failed: environment_snapshot_publications\.version: SQLITE_CONSTRAINT \(extended: SQLITE_CONSTRAINT_NOTNULL\)$/;
 
 /** SQLite's extended result code for the same failure, which no column list can spell. */
 const SQLITE_UNIQUE_CODE = "SQLITE_CONSTRAINT_UNIQUE";
@@ -155,15 +211,7 @@ function uniqueViolationMessage(violation: string): RegExp {
  * arrives wrapped in a prefix and a trailing quote, so it can never equal D1's
  * message end to end. The parameter skip stays as defence in depth.
  */
-function isFlagKeyConflict(error: unknown): boolean {
-  return hasUniqueViolationMessage(error, FLAG_KEY_UNIQUE_MESSAGE);
-}
-
-function isFlagCreateIdempotencyConflict(error: unknown): boolean {
-  return hasUniqueViolationMessage(error, FLAG_CREATE_IDEMPOTENCY_UNIQUE_MESSAGE);
-}
-
-function hasUniqueViolationMessage(error: unknown, pattern: RegExp): boolean {
+function hasConstraintMessage(error: unknown, pattern: RegExp): boolean {
   for (const message of messagesNotCarryingParameters(error)) {
     if (pattern.test(message)) return true;
   }

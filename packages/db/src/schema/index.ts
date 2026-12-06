@@ -12,6 +12,7 @@ export { apiKeys, clientKeys } from "./credentials";
 export {
   environmentSnapshotDeletions,
   environmentSnapshotFlagSizes,
+  environmentSnapshotPublications,
   environmentSnapshotTotals,
 } from "./environment-snapshots";
 export { eventDefinitions, eventDefinitionVersions } from "./event-definitions";

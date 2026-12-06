@@ -32,6 +32,20 @@ describe("DurableConfigUpdates", () => {
     expect(h.poll).toHaveBeenCalledTimes(2);
   });
 
+  it("uses a recovered subscription when an older fallback poll fails", async () => {
+    const h = harness(async () => new Response(null, { status: 503 }));
+    const pending = deferred<number>();
+    h.poll.mockReturnValueOnce(pending.promise);
+    const first = h.subscribe();
+    await vi.waitFor(() => expect(h.poll).toHaveBeenCalledOnce());
+    h.advance(1_000);
+    h.fetch.mockResolvedValueOnce(upgrade(new TestSocket(), "4"));
+    await h.subscribe();
+    pending.reject(new Error("poll unavailable"));
+    await expect(first).resolves.toBeUndefined();
+    expect(h.listener.onReconnect).toHaveBeenCalledExactlyOnceWith(4);
+  });
+
   it.each([null, "", "-1", "1.5", "9007199254740992"])(
     "fails loud for handshake version %s",
     async (header) => {

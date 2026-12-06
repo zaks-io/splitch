@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { environments } from "./identity";
 
 export const environmentSnapshotTotals = sqliteTable("environment_snapshot_totals", {
@@ -40,5 +40,28 @@ export const environmentSnapshotDeletions = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.appId, t.environmentId] }),
     index("environment_snapshot_deletions_order").on(t.queuedAt, t.appId, t.environmentId),
+  ],
+);
+
+export const environmentSnapshotPublications = sqliteTable(
+  "environment_snapshot_publications",
+  {
+    appId: text("app_id").notNull(),
+    environmentId: text("environment_id")
+      .notNull()
+      .references(() => environments.id, { onDelete: "cascade" }),
+    targetId: text("target_id").notNull(),
+    kind: text("kind", { enum: ["environment", "experiment"] }).notNull(),
+    version: integer("version").notNull(),
+    dueAt: integer("due_at").notNull().default(sql`(unixepoch())`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.appId, t.environmentId, t.kind, t.targetId] }),
+    check(
+      "environment_snapshot_publications_kind",
+      sql`${t.kind} IN ('environment', 'experiment')`,
+    ),
+    index("environment_snapshot_publications_due").on(t.dueAt, t.appId, t.environmentId),
+    index("environment_snapshot_publications_environment").on(t.environmentId),
   ],
 );

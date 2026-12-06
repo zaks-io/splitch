@@ -22,7 +22,12 @@ describe("demo reap delete plan", () => {
     expect(appScoped.filter((name) => !DEMO_REAP_DELETE_ORDER.includes(name)).sort()).toEqual([
       "control_plane_audit_events",
       "environment_snapshot_deletions",
+      "environment_snapshot_publications",
     ]);
+    const cascade = getTableConfig(schema.environmentSnapshotPublications).foreignKeys.find(
+      (key) => getTableConfig(key.reference().foreignTable).name === "environments",
+    );
+    expect(cascade?.onDelete).toBe("cascade");
     expect(getTableConfig(schema.controlPlaneAuditEvents).foreignKeys).toEqual([]);
   });
 
