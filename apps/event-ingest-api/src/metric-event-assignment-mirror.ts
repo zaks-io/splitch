@@ -1,4 +1,5 @@
 import {
+  type ActivationBindingKV,
   type AssignmentStoreValue,
   AssignmentStoreValueSchema,
   assignmentKey,
@@ -37,4 +38,27 @@ export async function readAssignmentMirror(
       assignments: raw === null ? {} : AssignmentEnvelope.parse(JSON.parse(raw)).data,
     };
   });
+}
+
+// The older export includes pending reservations. Only published, unfenced winners prove an Exposure.
+export function confirmedLegacyAssignments(
+  mirror: AssignmentStoreValue,
+  exported: { assignments: AssignmentStoreValue; tombstoned: boolean },
+  bindings: readonly ActivationBindingKV[],
+): AssignmentStoreValue | null {
+  const confirmed: AssignmentStoreValue = {};
+  for (const { experimentId, runId } of bindings) {
+    const stored = exported.assignments[experimentId];
+    const published = mirror[experimentId];
+    const candidate = stored ?? (exported.tombstoned ? undefined : published);
+    if (candidate?.runId !== runId) continue;
+    if (
+      exported.tombstoned ||
+      published?.runId !== runId ||
+      published.variant !== candidate.variant
+    )
+      return null;
+    confirmed[experimentId] = published;
+  }
+  return confirmed;
 }

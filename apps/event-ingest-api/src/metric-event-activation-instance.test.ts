@@ -13,21 +13,7 @@ import type { Env } from "./types";
 
 const trustedFixture = () => makeMetricEventFixture({}, "api_key");
 
-/**
- * The `ASSIGNMENTS_KV` mirror is the edge-local read ADR-0006 requires, and the
- * Assignment Store instance behind it is the authority. These pin both halves
- * of that trade: the instance is consulted when the mirror cannot answer, and
- * never when it can.
- */
 describe("Activation reads of the Assignment Store instance", () => {
-  /**
-   * KV propagates globally rather than read-your-writes, and it caches a
-   * negative lookup for up to 60s in the region that took it, so an Activation
-   * that arrives just ahead of its own Exposure can read an empty mirror and
-   * then keep reading its own cached miss. The instance is the authority and
-   * already has the Assignment, so activation must succeed anyway — and the row
-   * it emits has to carry the same attribution a mirror hit would have.
-   */
   it("resolves from the Assignment Store instance when the KV mirror is still empty", async () => {
     const fixture = await trustedFixture();
     fixture.config.set(
@@ -50,13 +36,6 @@ describe("Activation reads of the Assignment Store instance", () => {
     ]);
   });
 
-  /**
-   * The mirror blob is one merged map per Entity, so a lagging *update* is as
-   * likely as a lagging create: an Entity already enrolled in one Experiment has
-   * a present-but-stale blob that predates its Exposure to the next one. A
-   * present blob is not an answer either, so the instance has to be consulted
-   * whenever the mirror yields no bound Run — not merely when the key is absent.
-   */
   it("resolves from the instance when the KV mirror holds a stale blob for another Experiment", async () => {
     const fixture = await trustedFixture();
     fixture.config.set(
@@ -84,7 +63,46 @@ describe("Activation reads of the Assignment Store instance", () => {
     ]);
   });
 
-  it("never touches the Assignment Store instance when the KV mirror already answers", async () => {
+  it.each([true, false])(
+    "attributes both bound Runs only when the second winner is confirmed (%s)",
+    async (confirmed) => {
+      const fixture = await trustedFixture();
+      const experiments = ["exp_a", "exp_b"];
+      fixture.config.set(
+        activationConfigKey(METRIC_APP_ID, METRIC_ENVIRONMENT_ID),
+        activationConfig(
+          experiments.map((experimentId) => ({
+            eventDefinitionId: "ed_signed_up",
+            experimentId,
+            runId: `${experimentId}-run`,
+            idType: "user",
+          })),
+        ),
+      );
+      const targetingKeyHash = await seedMetricEventAssignment(fixture, {
+        experimentId: "exp_a",
+        runId: "exp_a-run",
+        variant: "control",
+      });
+      if (confirmed) {
+        fixture.writerAssignments.set(
+          assignmentWriterName({ appId: METRIC_APP_ID, idType: "user", targetingKeyHash }),
+          JSON.stringify({
+            exp_a: { runId: "exp_a-run", variant: "control" },
+            exp_b: { runId: "exp_b-run", variant: "treatment" },
+          }),
+        );
+      }
+      const response = await sendActivation(fixture, metricEventBody());
+      expect(response.status).toBe(202);
+      const rows = [...fixture.claims.values()][0]?.activationRows;
+      expect(rows?.map((row) => row.run_id).sort()).toEqual(
+        confirmed ? ["exp_a-run", "exp_b-run"] : ["exp_a-run"],
+      );
+    },
+  );
+
+  it("reads confirmed winners without accessing the KV mirror on current writers", async () => {
     const fixture = await trustedFixture();
     fixture.config.set(
       activationConfigKey(METRIC_APP_ID, METRIC_ENVIRONMENT_ID),
@@ -96,10 +114,12 @@ describe("Activation reads of the Assignment Store instance", () => {
       variant: "treatment",
     });
 
+    fixture.env.ASSIGNMENTS_KV = undefined;
     const response = await sendActivation(fixture, metricEventBody());
 
     expect(response.status).toBe(202);
-    expect(fixture.writerRequests).toEqual([]);
+    expect(fixture.writerRequests.length).toBeGreaterThan(0);
+    expect(fixture.writerRequests.every(({ path }) => path === "/activation-winners")).toBe(true);
   });
 });
 
@@ -132,33 +152,38 @@ describe("Activation fallback for retained Assignments", () => {
     expect(fixture.writerRequests.some(({ path }) => path === "/export")).toBe(false);
   });
 
-  it("uses the old export only when the scoped reader has yet to deploy", async () => {
-    const fixture = await trustedFixture();
-    fixture.config.set(
-      activationConfigKey(METRIC_APP_ID, METRIC_ENVIRONMENT_ID),
-      activationConfig(),
-    );
-    await seedMetricEventAssignment(fixture, {
-      experimentId: "exp_signup",
-      runId: "run_signup",
-      variant: "treatment",
-      kvMirrorLags: true,
-    });
-    const writers = fixture.env.ASSIGNMENT_STORE_WRITER;
-    if (!writers) throw new Error("Expected an Assignment writer fixture");
-    fixture.env.ASSIGNMENT_STORE_WRITER = {
-      ...writers,
-      get: (id) => ({
-        fetch: (request) =>
-          request.method === "POST"
-            ? Promise.resolve(new Response(null, { status: 404 }))
-            : writers.get(id).fetch(request),
-      }),
-    };
-    expect((await sendActivation(fixture, metricEventBody())).status).toBe(202);
-    expect(fixture.writerRequests.length).toBeGreaterThan(0);
-    expect(fixture.writerRequests.every(({ path }) => path === "/export")).toBe(true);
-  });
+  it.each([true, false])(
+    "checks publication with an older writer (published %s)",
+    async (published) => {
+      const fixture = await trustedFixture();
+      fixture.config.set(
+        activationConfigKey(METRIC_APP_ID, METRIC_ENVIRONMENT_ID),
+        activationConfig(),
+      );
+      await seedMetricEventAssignment(fixture, {
+        experimentId: "exp_signup",
+        runId: "run_signup",
+        variant: "treatment",
+      });
+      const writers = fixture.env.ASSIGNMENT_STORE_WRITER;
+      if (!writers) throw new Error("Expected an Assignment writer fixture");
+      fixture.env.ASSIGNMENT_STORE_WRITER = {
+        ...writers,
+        get: (id) => ({
+          fetch: (request) =>
+            request.method === "POST"
+              ? Promise.resolve(new Response(null, { status: 404 }))
+              : writers.get(id).fetch(request),
+        }),
+      };
+      if (!published) fixture.assignments.clear();
+      const response = await sendActivation(fixture, metricEventBody());
+      expect(response.status).toBe(published ? 202 : 503);
+      expect(fixture.claims.size).toBe(published ? 1 : 0);
+      expect(fixture.writerRequests.length).toBeGreaterThan(0);
+      expect(fixture.writerRequests.every(({ path }) => path === "/export")).toBe(true);
+    },
+  );
 
   it("excludes a stale retained Assignment when its writer exports a cutoff", async () => {
     const fixture = await trustedFixture();
@@ -168,7 +193,7 @@ describe("Activation fallback for retained Assignments", () => {
     );
     const deletedHash = await seedMetricEventAssignment(fixture, {
       experimentId: "exp_signup",
-      runId: "run_deleted",
+      runId: "run_signup",
       variant: "control",
       identityEpoch: "oldest",
     });

@@ -81,7 +81,12 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
       const writer = this.writer();
       // A terminated alarm invocation must leave both kinds of work scheduled.
       await this.ctx.storage.setAlarm(Date.now() + FIRST_EXPOSURE_RETRY_MS);
-      const ready = await assignmentSnapshotReady(this.env);
+      const ready = await assignmentSnapshotReady(this.env).catch((cause: unknown) => {
+        console.error("assignment_snapshot_read_failed", {
+          error: cause instanceof Error ? cause.name : "UnknownError",
+        });
+        return false;
+      });
       const canProject = ready || (await writer.hasPrivacyFence());
       if (ready) await this.retryFirstExposure(writer);
       if (canProject) await this.retryProjection(writer);

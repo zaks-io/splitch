@@ -25,15 +25,11 @@ publication can use the complete set of durable winners.
    The existing privacy endpoints still work. Individual imports register the Entity before
    writing compatible winner rows. They leave the source KV value intact. Use the approved
    maintenance deployment for this mode. Normal release workflows require a verified ready state.
-4. Run `prepareLegacyAssignmentSnapshot` from a maintenance Worker bound to the destination
-   `HOLDOVER_WRITE_APP_INVENTORY` Durable Object. Pass the verified manifest, the independently
-   witnessed expected manifest SHA256 and namespace ID, and the source chunks in manifest order.
-   Pass the associated `ASSIGNMENTS_KV` binding as `proofKv`. The function verifies each chunk
-   against the manifest and compares each acknowledgment with the stored winners for that Entity.
-   It counts cutoffs, destroyed App epochs, and deleted Apps as fenced. Reconcile this count with
-   the privacy activity. While an App deletion can still be canceled, the import reports its rows
-   as fenced with `retryRequired` and returns `state: null` after checking the rest of the snapshot.
-   Retry after deletion finalizes or is canceled. A canceled App can then import its rows safely.
+4. Run the resumable import from a private maintenance Worker. Each step verifies the approved
+   manifest and compares each row acknowledgment with the expected winner. It counts cutoffs,
+   destroyed App epochs, and deleted Apps as fenced. Reconcile this count with the privacy activity.
+   A reversible App deletion also counts as fenced and increments `retryRequired`. After the scan,
+   retry the affected slices once the deletions finalize or are canceled.
 5. Compare the imported and fenced totals with the source inventory. Configure the returned
    `ready:<manifest-sha256>` as the `ASSIGNMENT_LEGACY_STATE` GitHub Actions variable in the
    `production` or `preview` environment for this namespace. The normal deploy workflow verifies
@@ -56,6 +52,58 @@ the exact bytes supplied to the helper. Sort physical keys across the complete e
 chunking. The helper rejects duplicate keys and missing, extra, or modified chunks. It imports
 the versioned Assignment envelope directly. Keep the export scoped to hashed Entity addresses and
 handle it under the same controls as the Assignment namespace.
+
+## Run the resumable import
+
+Export `LegacyAssignmentSnapshotImport` from
+`apps/evaluation-api/src/assignment/legacy-assignment-snapshot-import.ts` in a private maintenance
+Worker. Bind `ASSIGNMENT_SNAPSHOT_IMPORT` to that Durable Object class with its own SQLite storage
+migration. Bind `HOLDOVER_WRITE_APP_INVENTORY` to the destination Evaluation Worker's App inventory
+class and `ASSIGNMENTS_KV` to its Assignment namespace. Bind `ASSIGNMENT_SNAPSHOT_SOURCE` to the
+private R2 bucket with `legacy-assignments/<manifest-sha256>/manifest.json` and
+`legacy-assignments/<manifest-sha256>/chunks/<zero-based-index>.json`. Set the Worker variables
+`ASSIGNMENT_SNAPSHOT_MANIFEST_SHA256` and `ASSIGNMENT_SNAPSHOT_NAMESPACE_ID` from the independent
+approval record. Check the destination binding ID against that record when configuring the Worker.
+
+Call the following from the maintenance Worker's authenticated handler or a private Worker RPC.
+Keep the pins in Worker configuration and the progress in the Durable Object's storage.
+
+```ts
+const importer = env.ASSIGNMENT_SNAPSHOT_IMPORT.getByName(env.ASSIGNMENT_SNAPSHOT_MANIFEST_SHA256);
+return importer.fetch("https://assignment-import.internal/advance", { method: "POST" });
+```
+
+Make one request per step. Each scan or retry reads the pinned manifest and a single verified
+chunk, then sends at most 40 requests to the App inventory. The App inventory forwards admitted
+rows to their Entity writers. A separate final call verifies the manifest again and writes one KV
+proof. This keeps the maintenance object's largest invocation at 42 binding calls even for a large
+manifest. The chunk limit is 500 keys. A larger chunk spans multiple steps and must fit in Worker
+memory when decoded. [Workers subrequest limits](https://developers.cloudflare.com/workers/platform/limits/#subrequests)
+
+The response includes `next: { chunk, offset }`, the total `chunks`, and `imported`, `fenced`,
+`retryRequired`, and `state`. Advance until `state` contains `ready:<manifest-sha256>`. Once
+`next.chunk` equals `chunks`, a nonzero `retryRequired` means that reversible fences remain.
+Resume after the corresponding privacy operations settle. Each call rechecks at most one pending
+slice. A successful retry updates its counts and clears that slice from the retry queue. The
+importer publishes a proof after coverage is durable and `retryRequired` reaches zero.
+
+After a transport interruption, send the same call to the same named importer. It retains the
+last acknowledged slice and retries an incomplete slice against the same approved bytes. A
+reported digest, ordering, or winner conflict must be resolved before continuing. Keep the
+checkpoint and source objects until cutover has been verified. The checkpoint contains a hashed
+Entity address during scanning, so apply the same access controls as for the snapshot source.
+
+For small imports, `prepareLegacyAssignmentSnapshot` in
+`apps/evaluation-api/src/assignment/prepare-legacy-assignment-snapshot.ts` remains available. Pass
+the verified manifest, independently pinned digest and namespace ID, the ordered async iterable
+of chunks, the destination inventory binding, and its `ASSIGNMENTS_KV` as `proofKv`. The helper
+budgets one inventory call per key, one source read per chunk and one final proof write. Its
+default is the paid Worker limit of 10,000 subrequests. For a one-shot invocation, set Wrangler
+`limits.subrequests` to cover those calls plus authorization, the manifest read and any other
+source requests. Pass the remaining budget as `remainingSubrequests`. If it is too small, the
+helper refuses before importing. Use the resumable importer for larger manifests. When a
+reversible fence remains, it returns `state: null`. Run it again with the same source after the
+privacy operation settles.
 
 ## Retry and rollback
 
@@ -80,10 +128,11 @@ that reconstructs a KV value from an eventually consistent mirror is outside the
 Treat a new import from an old snapshot as a preparation operation. It never reverses a privacy
 cutoff.
 
-The local workerd tests exercise preparation followed by an activation restart, an earlier
-KV-only winner beside a new sibling under a stale KV miss, conflicting put and reserve calls,
-and both privacy fences. A production export and activation require their own evidence and approval.
+The local Workerd tests exercise a 10,001-key import, a restart after an interrupted slice,
+and the two classes of privacy fence. They also cover a KV-only winner beside a new sibling under
+a stale KV miss and conflicting put and reserve calls. A production export and activation require
+their own evidence and approval.
 
 ```sh
-pnpm --filter @splitch/evaluation-api test --maxWorkers=2 assignment-legacy-workerd
+pnpm --filter @splitch/evaluation-api test --maxWorkers=2 legacy-assignment-snapshot-import assignment-legacy-workerd
 ```

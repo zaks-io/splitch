@@ -107,11 +107,17 @@ while the preceding request is in flight. See
 [ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md) for
 timing and rollout.
 
-Activation reads the retained Entity keys through Workers KV in batches of up to 100. Each key
-still counts as a KV read. A mirror with no matching Run requires one parallel writer call per
-retained identity epoch. Each writer batch-reads the relevant Experiments and returns confirmed
-winners with its privacy fence. A cutoff also prevents a stale KV entry from supplying a missing
-winner. Event Ingest uses the older whole-Entity export only until the scoped reader deploys.
+For each new Activation, Event Ingest calls the Assignment writer for every retained Entity
+identity in parallel. Each writer reads all bound Experiments in one request and returns only
+confirmed winners that survive its privacy fence. A matching KV entry can outlive an Entity
+deletion or omit a sibling Exposure, so current writers resolve Activation without a KV read.
+
+During a rolling deployment, an older writer may have only the whole-Entity export. For those
+writers, Event Ingest also reads the KV projections in batches of up to 100 keys. An unfenced
+KV-only winner remains eligible for import. If a bound durable reservation lacks a matching
+confirmed projection, or a surviving bound reservation has a privacy fence, the legacy protocol
+cannot prove its delivery. Ingest returns a retryable error before claiming the Metric Event.
+A cutoff with no surviving winner discards the stale projection.
 
 ## DO scale (unlimited)
 

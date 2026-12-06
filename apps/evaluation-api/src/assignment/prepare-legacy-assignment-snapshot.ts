@@ -11,8 +11,16 @@ export interface LegacyAssignmentSnapshotManifest {
   readonly chunks: readonly { readonly sha256: string; readonly keyCount: number }[];
 }
 
+export interface LegacyAssignmentImportCounts {
+  imported: number;
+  fenced: number;
+  retryRequired: number;
+}
+
+export const MAX_LEGACY_ASSIGNMENT_ROWS_PER_STEP = 40;
 const MAX_KEYS_PER_CHUNK = 500;
 const assignmentKeyPattern = /^assignment:([^:]+):([^:]+):([^:]+:[a-f0-9]{64})$/u;
+const digestPattern = /^[a-f0-9]{64}$/u;
 
 /**
  * Run from a maintenance Worker bound to the destination App inventory. The digest
@@ -25,50 +33,111 @@ export async function prepareLegacyAssignmentSnapshot(options: {
   chunks: AsyncIterable<string>;
   inventory: HoldoverWriteAppInventoryNamespace;
   proofKv: Pick<AssignmentKv, "put">;
+  /** Budget remaining after loading the manifest and authorizing the maintenance request. */
+  remainingSubrequests?: number;
 }) {
   const { manifest, expectedManifestSha256, expectedNamespaceId, chunks, inventory } = options;
-  const digest = await sha256(JSON.stringify(manifest));
-  if (digest !== expectedManifestSha256 || manifest.namespaceId !== expectedNamespaceId) {
-    throw new Error("Legacy Assignment snapshot manifest does not match the approved source");
+  const digest = await verifyLegacyAssignmentManifest(
+    manifest,
+    expectedManifestSha256,
+    expectedNamespaceId,
+  );
+  const remaining = options.remainingSubrequests ?? 10_000;
+  if (!Number.isSafeInteger(remaining) || remaining < 1) {
+    throw new Error("Invalid legacy Assignment snapshot subrequest budget");
+  }
+  // One source read per chunk, one inventory request per row, and the final proof write.
+  const work = manifest.chunks.reduce((total, chunk) => total + chunk.keyCount + 1, 1);
+  if (work > remaining) {
+    throw new Error(
+      "Use the resumable LegacyAssignmentSnapshotImport for this Assignment snapshot",
+    );
   }
   let previousKey = "";
   const counts = { imported: 0, fenced: 0, retryRequired: 0 };
-  for await (const entries of verifiedChunks(manifest, chunks)) {
-    for (const [key, raw] of entries) {
-      previousKey = requireSortedKey(key, previousKey);
-      const result = await importKey(inventory, key, raw);
-      counts[result.status] += 1;
-      if (result.retryRequired) counts.retryRequired += 1;
-    }
-  }
-  // A canceled deletion can expose the skipped legacy rows again.
-  if (counts.retryRequired > 0) return { state: null, ...counts };
-  const state = `ready:${digest}`;
-  await options.proofKv.put(assignmentSnapshotProofKey(state), state);
-  return { state, ...counts };
-}
-
-async function* verifiedChunks(
-  manifest: LegacyAssignmentSnapshotManifest,
-  chunks: AsyncIterable<string>,
-) {
   let index = 0;
   for await (const chunk of chunks) {
-    const expected = manifest.chunks[index];
-    if (expected === undefined || (await sha256(chunk)) !== expected.sha256) {
-      throw new Error(`Legacy Assignment snapshot chunk ${index} does not match the manifest`);
-    }
-    yield parseChunk(chunk, expected.keyCount);
+    const rows = await verifyLegacyAssignmentChunk(manifest, index, chunk);
+    const result = await importLegacyAssignmentRows(inventory, rows, previousKey);
+    counts.imported += result.counts.imported;
+    counts.fenced += result.counts.fenced;
+    counts.retryRequired += result.counts.retryRequired;
+    previousKey = result.previousKey;
     index += 1;
   }
   if (index !== manifest.chunks.length)
     throw new Error("Missing legacy Assignment snapshot chunks");
+  // A canceled deletion can expose the skipped legacy rows again.
+  if (counts.retryRequired > 0) return { state: null, ...counts };
+  const state = await publishLegacyAssignmentProof(options.proofKv, digest);
+  return { state, ...counts };
 }
 
-function requireSortedKey(key: string, previousKey: string): string {
-  if (key <= previousKey)
-    throw new Error("Legacy Assignment snapshot keys must be sorted and unique");
-  return key;
+export async function publishLegacyAssignmentProof(
+  proofKv: Pick<AssignmentKv, "put">,
+  digest: string,
+) {
+  const state = `ready:${digest}`;
+  await proofKv.put(assignmentSnapshotProofKey(state), state);
+  return state;
+}
+
+export async function verifyLegacyAssignmentManifest(
+  manifest: LegacyAssignmentSnapshotManifest,
+  expectedManifestSha256: string,
+  expectedNamespaceId: string,
+) {
+  const digest = await sha256(JSON.stringify(manifest));
+  if (
+    !expectedNamespaceId ||
+    manifest?.namespaceId !== expectedNamespaceId ||
+    digest !== expectedManifestSha256
+  ) {
+    throw new Error("Legacy Assignment snapshot manifest does not match the approved source");
+  }
+  if (!Array.isArray(manifest.chunks) || !manifest.chunks.every(validChunkDescriptor)) {
+    throw new Error("Invalid legacy Assignment snapshot manifest chunks");
+  }
+  return digest;
+}
+
+function validChunkDescriptor(chunk: LegacyAssignmentSnapshotManifest["chunks"][number]) {
+  return (
+    typeof chunk?.sha256 === "string" &&
+    digestPattern.test(chunk.sha256) &&
+    Number.isInteger(chunk.keyCount) &&
+    chunk.keyCount >= 0 &&
+    chunk.keyCount <= MAX_KEYS_PER_CHUNK
+  );
+}
+
+export async function verifyLegacyAssignmentChunk(
+  manifest: LegacyAssignmentSnapshotManifest,
+  index: number,
+  chunk: string,
+) {
+  const expected = manifest.chunks[index];
+  if (expected === undefined || (await sha256(chunk)) !== expected.sha256) {
+    throw new Error(`Legacy Assignment snapshot chunk ${index} does not match the manifest`);
+  }
+  return parseChunk(chunk, expected.keyCount);
+}
+
+export async function importLegacyAssignmentRows(
+  inventory: HoldoverWriteAppInventoryNamespace,
+  rows: readonly [string, string][],
+  previousKey: string,
+) {
+  const counts = { imported: 0, fenced: 0, retryRequired: 0 };
+  for (const [key, raw] of rows) {
+    if (key <= previousKey)
+      throw new Error("Legacy Assignment snapshot keys must be sorted and unique");
+    previousKey = key;
+    const result = await importKey(inventory, key, raw);
+    counts[result.status] += 1;
+    if (result.retryRequired) counts.retryRequired += 1;
+  }
+  return { counts, previousKey };
 }
 
 function parseChunk(chunk: string, count: number): [string, string][] {
@@ -76,7 +145,6 @@ function parseChunk(chunk: string, count: number): [string, string][] {
   if (
     !Array.isArray(payload) ||
     payload.length !== count ||
-    count > MAX_KEYS_PER_CHUNK ||
     !payload.every(
       (item) =>
         Array.isArray(item) &&
@@ -111,7 +179,10 @@ async function importKey(inventory: HoldoverWriteAppInventoryNamespace, key: str
     assignments?: unknown;
     retryRequired?: unknown;
   };
-  if (result.status === "fenced") {
+  if (
+    result.status === "fenced" &&
+    (result.retryRequired === undefined || typeof result.retryRequired === "boolean")
+  ) {
     return { status: "fenced", retryRequired: result.retryRequired === true } as const;
   }
   if (

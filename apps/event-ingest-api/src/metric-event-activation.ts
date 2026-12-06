@@ -11,7 +11,11 @@ import {
 } from "@splitch/contracts";
 import { keyVersionOf } from "@splitch/privacy";
 import type { MetricEventCredentialScope } from "./client-key-auth";
-import { type RetainedAssignments, readAssignmentMirror } from "./metric-event-assignment-mirror";
+import {
+  confirmedLegacyAssignments,
+  type RetainedAssignments,
+  readAssignmentMirror,
+} from "./metric-event-assignment-mirror";
 import type { Env } from "./types";
 
 const ActivationConfigEnvelope = kvEnvelope(ActivationConfigKVSchema);
@@ -98,23 +102,19 @@ export async function activationRows(
    * would produce a row nothing can ever join.
    */
   const bindingByRun = new Map(bindings.map((binding) => [binding.runId, binding]));
-  const exposedIn = (located: Record<string, LocatedAssignment>) =>
-    Object.entries(located).flatMap(([experimentId, entry]) => {
-      const binding = bindingByRun.get(entry.assignment.runId);
-      return binding?.experimentId === experimentId ? [{ binding, ...entry }] : [];
-    });
-
-  const mirrored = await assignmentsFromMirror(env, credential.appId, event.idType, identity);
-  let assignments = mergeRetained(mirrored);
-  let exposedBindings = exposedIn(assignments);
-  if (exposedBindings.length === 0) {
-    assignments = mergeRetained(
-      await withAuthoritativeAssignments(env, credential.appId, event.idType, mirrored, [
-        ...new Set(bindings.map((binding) => binding.experimentId)),
-      ]),
-    );
-    exposedBindings = exposedIn(assignments);
-  }
+  const assignments = mergeRetained(
+    await readActivationAssignments(
+      env,
+      credential.appId,
+      event.idType,
+      identity.targetingKeyHashes,
+      bindings,
+    ),
+  );
+  const exposedBindings = Object.entries(assignments).flatMap(([experimentId, entry]) => {
+    const binding = bindingByRun.get(entry.assignment.runId);
+    return binding?.experimentId === experimentId ? [{ binding, ...entry }] : [];
+  });
   if (exposedBindings.length === 0) {
     throw new ActivationResolutionError(
       "No Experiment Run using this Event Definition has an Exposure for this Entity",
@@ -150,70 +150,74 @@ function distinct(bindings: readonly ActivationBindingKV[], field: keyof Activat
   return [...new Set(bindings.map((binding) => binding[field]))];
 }
 
-/** A matching Assignment in any retained epoch's mirror preserves the edge read path. */
-async function assignmentsFromMirror(
+async function readActivationAssignments(
   env: Env,
   appId: string,
   idType: string,
-  identity: { targetingKeyHashes: readonly string[] },
-): Promise<readonly RetainedAssignments[]> {
-  const assignmentsKv = env.ASSIGNMENTS_KV;
-  if (!assignmentsKv) {
-    throw new ActivationResolutionError("Assignment store is unavailable", "transient");
-  }
-  return readAssignmentMirror(assignmentsKv, appId, idType, identity.targetingKeyHashes);
-}
-
-/**
- * A stale or negative KV result cannot rule out an Exposure. Imported winners
- * can live at retired addresses, so check the retained writers in parallel.
- */
-async function withAuthoritativeAssignments(
-  env: Env,
-  appId: string,
-  idType: string,
-  mirrored: readonly RetainedAssignments[],
-  experimentIds: readonly string[],
-): Promise<readonly RetainedAssignments[]> {
+  hashes: readonly string[],
+  bindings: readonly ActivationBindingKV[],
+): Promise<RetainedAssignments[]> {
   const writers = env.ASSIGNMENT_STORE_WRITER;
-  if (!writers) {
-    throw new ActivationResolutionError("Assignment store is unavailable", "transient");
-  }
-  return Promise.all(
-    mirrored.map(async ({ targetingKeyHash, assignments }) => {
+  if (!writers) throw new ActivationResolutionError("Assignment store is unavailable", "transient");
+
+  const experimentIds = [...new Set(bindings.map((binding) => binding.experimentId))];
+  const reads = await Promise.all(
+    hashes.map(async (targetingKeyHash) => {
       const writer = writers.get(
-        writers.idFromName(
-          assignmentWriterName({
-            appId,
-            idType,
-            targetingKeyHash,
-          }),
-        ),
+        writers.idFromName(assignmentWriterName({ appId, idType, targetingKeyHash })),
       );
-      let response = await writer.fetch(
+      const response = await writer.fetch(
         new Request("https://assignment-store.local/activation-winners", {
           method: "POST",
           body: JSON.stringify({ experimentIds, identityVersion: keyVersionOf(targetingKeyHash) }),
         }),
       );
-      // Event Ingest deploys before Evaluation. Older writers expose only the export.
-      if (response.status === 404) {
-        response = await writer.fetch(new Request("https://assignment-store.local/export"));
-      }
-      if (!response.ok) {
-        throw new ActivationResolutionError("Assignment store is unavailable", "transient", {
-          status: response.status,
-        });
-      }
-      const authoritative = exportedAssignments(await response.json());
-      return {
-        targetingKeyHash,
-        assignments: authoritative.tombstoned
-          ? authoritative.assignments
-          : { ...assignments, ...authoritative.assignments },
-      };
+      if (response.status === 404) return { targetingKeyHash, writer } as const;
+      const { assignments } = await readExport(response);
+      return { targetingKeyHash, assignments } as const;
     }),
   );
+  const legacyHashes = reads.flatMap((read) => (read.writer ? [read.targetingKeyHash] : []));
+  const mirrors = new Map<string, AssignmentStoreValue>();
+  if (legacyHashes.length) {
+    if (!env.ASSIGNMENTS_KV)
+      throw new ActivationResolutionError("Assignment store is unavailable", "transient");
+    for (const entry of await readAssignmentMirror(
+      env.ASSIGNMENTS_KV,
+      appId,
+      idType,
+      legacyHashes,
+    )) {
+      mirrors.set(entry.targetingKeyHash, entry.assignments);
+    }
+  }
+  return Promise.all(
+    reads.map(async (read) => {
+      if (!read.writer) return read;
+      const assignments = mirrors.get(read.targetingKeyHash);
+      if (!assignments) throw new Error("Missing retained Assignment mirror");
+      const exported = await readExport(
+        await read.writer.fetch(new Request("https://assignment-store.local/export")),
+      );
+      const confirmed = confirmedLegacyAssignments(assignments, exported, bindings);
+      if (confirmed === null) {
+        throw new ActivationResolutionError(
+          "Waiting for confirmed Activation winners from the Assignment Store",
+          "transient",
+        );
+      }
+      return { targetingKeyHash: read.targetingKeyHash, assignments: confirmed };
+    }),
+  );
+}
+
+async function readExport(response: Response) {
+  if (!response.ok) {
+    throw new ActivationResolutionError("Assignment store is unavailable", "transient", {
+      status: response.status,
+    });
+  }
+  return exportedAssignments(await response.json());
 }
 
 /**

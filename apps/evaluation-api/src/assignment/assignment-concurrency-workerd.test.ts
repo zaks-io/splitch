@@ -217,10 +217,31 @@ it("drains an in-flight projection before Entity deletion and preserves newer wi
       assignments: { newer: winner("newer", "control") },
     });
     expect(await harness.reserve(old)).toEqual({ status: "suppressed" });
-    await harness.runAlarm(hash);
-    expect((await harness.projection(hash))?.data).toEqual({ newer: winner("newer", "control") });
+    await vi.waitFor(
+      async () => {
+        expect((await harness.projection(hash))?.data).toEqual({
+          newer: winner("newer", "control"),
+        });
+      },
+      { timeout: 4_000 },
+    );
     expect(harness.delivered).toBe(2);
   } finally {
     release.resolve();
   }
+});
+
+it("retries a fenced KV deletion when the readiness proof cannot be read", async () => {
+  const harness = await start({ failProofRead: true, failFirstDelete: true });
+  const hash = "v1:recover-purge";
+  await harness.seedLegacy(hash, { earlier: winner("earlier") });
+  await expect(harness.purge(hash, "/delete", { deleteBeforeTsMs: cutoff })).rejects.toThrow();
+  expect((await harness.projection(hash))?.data).toEqual({ earlier: winner("earlier") });
+  await vi.waitFor(
+    async () => {
+      expect(await harness.projection(hash)).toBeNull();
+    },
+    { timeout: 4_000 },
+  );
+  expect(harness.delivered).toBe(0);
 });
