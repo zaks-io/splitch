@@ -99,6 +99,23 @@ export function updateExperimentStartedStatement(
     .bind(input.run.id, input.updatedAt, input.updatedBy ?? null, ...guardParams);
 }
 
+export function insertRunSnapshotDeliveryStatement(
+  d1: D1Database,
+  scope: EnvScope,
+  input: StartRunInput,
+) {
+  // The preceding statement consumed the draft only when this Start won the guard.
+  return d1
+    .prepare(
+      `INSERT INTO run_snapshot_deliveries (run_id, app_id, environment_id, experiment_id, payload, due_at)
+       SELECT id, app_id, environment_id, experiment_id, ?, started_at
+       FROM runs
+       WHERE changes() = 1 AND id = ? AND app_id = ? AND environment_id = ?
+       RETURNING run_id`,
+    )
+    .bind(input.snapshotPayload, input.run.id, scope.appId, scope.environmentId);
+}
+
 export function hasExpectedDraft(
   experiment: ExperimentRow,
   expected: StartRunExpectedDraft,
@@ -129,6 +146,8 @@ const DRAFT_GUARD_SQL = `
 function startGuardSql(approval?: ApprovalCommit): string {
   return `
   ${DRAFT_GUARD_SQL}
+  AND (SELECT reset_id FROM run_start_resets WHERE app_id = experiments.app_id) IS ?
+  AND NOT EXISTS (SELECT 1 FROM run_start_resets WHERE app_id = experiments.app_id AND blocked = 1)
   AND NOT EXISTS (
     SELECT 1
     FROM experiments AS blocker
@@ -145,6 +164,7 @@ function startGuardSql(approval?: ApprovalCommit): string {
 export function startGuardParams(scope: EnvScope, input: StartRunInput): unknown[] {
   return [
     ...draftGuardParams(scope, input.experimentId, input.expectedDraft),
+    input.expectedResetId,
     scope.appId,
     scope.environmentId,
     input.flagId,

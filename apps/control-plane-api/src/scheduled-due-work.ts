@@ -36,6 +36,7 @@ export async function scheduledDueWork(
       temporaryEnvironmentTeardown: true,
       environmentSnapshotDeletion: true,
       auditEventForwarding: true,
+      runSnapshotDelivery: true,
       convexWebhookDispatch: true,
       cloudflarePushDispatch: true,
       sentryWebhookDispatch: true,

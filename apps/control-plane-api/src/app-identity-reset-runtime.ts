@@ -30,6 +30,11 @@ export function productionAppIdentityResetPurgers(
     runs_and_credentials: scoped(async (appId) => {
       const now = new Date().toISOString();
       await env.DB.batch([
+        env.DB.prepare(`INSERT INTO run_start_resets (app_id, reset_id, blocked) VALUES (?, ?, 1)
+          ON CONFLICT (app_id) DO UPDATE SET reset_id = excluded.reset_id, blocked = 1`).bind(
+          appId,
+          resetId,
+        ),
         env.DB.prepare(
           "UPDATE runs SET status = 'ended', ended_at = ?, end_reason = 'identity_reset' WHERE app_id = ? AND status = 'running'",
         ).bind(now, appId),
@@ -41,6 +46,7 @@ export function productionAppIdentityResetPurgers(
         env.DB.prepare(
           "UPDATE environments SET config_version = config_version + 1 WHERE app_id = ?",
         ).bind(appId),
+        env.DB.prepare("DELETE FROM run_snapshot_deliveries WHERE app_id = ?").bind(appId),
       ]);
       const rows = await environmentRows();
       for (const environment of rows) {
@@ -149,6 +155,11 @@ export function productionAppIdentityResetReleasers(
     },
     event_ingest: async (record) => {
       await env.EVENT_INGEST_API.completeAppIdentityReset(appId, resetId, record.currentVersion);
+      await env.DB.prepare(
+        "UPDATE run_start_resets SET blocked = 0 WHERE app_id = ? AND reset_id = ?",
+      )
+        .bind(appId, resetId)
+        .run();
       return `event-ingest-release:${record.currentVersion}`;
     },
   };

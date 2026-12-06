@@ -69,8 +69,9 @@ model {
       description "Creates Experiments, Starts and Ends Runs, and records Conclusions and their decision evidence."
       link ../../../../apps/control-plane-api/src/experiment-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/experiment-start-handler.ts "Start Run"
+      link ../../../../apps/control-plane-api/src/experiment-start-commit.ts "Shared Run Start commit"
       link ../../../../apps/control-plane-api/src/experiment-conclusion-handler.ts "Conclude"
-      link ../../../../apps/control-plane-api/src/run-snapshot.ts "Run Snapshot append"
+      link ../../../../apps/control-plane-api/src/run-snapshot.ts "Frozen Run Snapshot"
     }
 
     measurement = component "Event Definitions, Metrics, and Segments" {
@@ -129,7 +130,7 @@ model {
       description """
         Both crons run privacy reconciliation, privacy export expiry, and Personal Access Token
         retention when due. The minute cron also monitors delivery lag, tears down Temporary
-        Environments, retries deleted Environment snapshot cleanup, forwards audit events,
+        Environments, retries deleted Environment snapshot cleanup, retries Run Snapshots, forwards audit events,
         and dispatches Sentry webhooks. It sweeps due
         Environment coordinators in coordinator mode or dispatches Convex webhooks and Cloudflare
         pushes in cron mode.
@@ -148,6 +149,7 @@ model {
           "runIntegrationDeliveryLag",
           "runTemporaryEnvironmentTeardown",
           "runAuditEventForwarding",
+          "runScheduledRunSnapshotDelivery",
           "runIntegrationDeliverySweep",
           "runConvexWebhookDispatch",
           "runCloudflarePushDispatch",

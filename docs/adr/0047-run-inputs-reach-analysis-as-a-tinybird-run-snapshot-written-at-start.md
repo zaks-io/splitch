@@ -9,29 +9,34 @@ transports were on the table.
 
 ## Decision
 
-The Control Plane writes a **Run Snapshot** — the frozen Run row's analysis fields, with
-`control_variant_id` resolved to the Variant name from the frozen `variant_set` — to a
-`run_snapshots` Tinybird datasource, synchronously inside the Start handler via the Events API,
-using a datasource-scoped `APPEND` token held as a Control Plane Worker secret. The
-`analysis_run_inputs` pipe reads it: filter by `app_id`/`environment_id`/`experiment_id`
-(+ optional `run_id`), return exactly one row — the requested Run, else latest by `started_at`.
+Direct Start and Approval application use one builder for the frozen Run and its **Run Snapshot**.
+It resolves the Control Variant name from the frozen Variant set and serializes the full Tinybird
+payload, including the frozen Metric query configuration. One guarded D1 batch commits the Run,
+consumes the draft, records the Approval Review when required, and inserts the exact payload into
+`run_snapshot_deliveries` (SPL-828).
 
-Ordering and failure semantics: the Start commit goes first, then the snapshot write, at the one
-seam both Start doors share (the direct handler and the Approval application both commit through
-`startRun`, whose guarded batch also lands the applied Approval Review — so an unwind is a
-hand-written inverse of that batch on one door and semantically forbidden on the other, since it
-would un-do a granted approval). On write failure there is **no unwind**, symmetric across both
-doors: the Run stands, the failure is loud (Sentry, and named in the direct response rather than a
-502 that invites a doomed retry against a consumed draft), and analysis fails loud with
-`RUN_NOT_FOUND` — never fabricated inputs — until reconciled.
+After commit, both paths immediately attempt the Tinybird Events API append with `wait=true` and
+the datasource-scoped `APPEND` token. A successful acknowledgment reports one accepted row and
+zero quarantined rows. The direct response reports the outcome in `runSnapshotShipped`. The Run
+and its applied Approval remain committed on delivery failure, which the Control Plane reports to
+Sentry. Analysis reports `RUN_NOT_FOUND` for a requested Run until its snapshot is available.
 
-Shape: plain `MergeTree`, sorting key `app_id, environment_id, experiment_id, started_at`, **no
-TTL** (snapshots back historical Results forever), latest-Run resolution at query time (the table
-is one row per Run start; ReplacingMergeTree/`FINAL` machinery is for large tables). The row
-carries both `control_variant` (name, what analysis consumes) and `control_variant_id` (what
-SPL-188's D1-vs-Tinybird disagreement check compares exactly).
+The minute cron processes up to ten due rows per tick. A scoped D1 lease expires after one minute
+and each claim increments the attempt number. Only that attempt can acknowledge delivery or set
+the next retry. The Tinybird request has a five-second timeout. Failed attempts back off from one
+minute to at most one hour. The minute cron keeps retrying the frozen payload after prolonged
+outages. A successful acknowledgment deletes the delivery
+row. Hard-deleting a Run also removes its delivery row. App identity reset waits for active App
+identity leases, then closes the App to new Starts in the same D1 batch that clears pending
+payloads. Start compares the App's reset ID captured when freezing inputs in its D1 guard. After
+the analytics purge, release reopens the App under the new reset ID. A stale Start cannot commit
+across that reset.
 
-Forward-only: Runs started before this ships stay invisible to analysis. No backfill.
+Replay sends the same bytes, including the original `snapshot_at`. Tinybird may retain physical
+duplicates in the existing `MergeTree`. Both `analysis_run_inputs` and `analysis_run_bootstrap`
+select one row ordered by `started_at` and `snapshot_at`. Identical replays yield the same inputs
+and preserve the order of newer Runs and newer snapshots. The datasource keeps its existing
+sorting key and retention policy. Historical Runs keep their existing Tinybird evidence.
 
 ## Considered options
 
@@ -43,13 +48,12 @@ Forward-only: Runs started before this ships stay invisible to analysis. No back
   body, and latest-Run resolution would move back into the gateway, splitting StatsInput
   provenance across two sources.
 - **Ship it through the ADR-0043 queue-backed microbatch path.** Rejected. One row per Run start
-  does not justify queue infra, and the loud-failure semantics require a synchronous outcome to
-  report.
+  fits in the guarded D1 batch and existing scheduled Worker. The immediate append gives the
+  direct Start response its delivery outcome.
 
 ## Consequences
 
 - The Control Plane holds its first Tinybird write credential (previously only Event Ingest
   wrote), scoped by token to the one datasource.
-- A Tinybird outage during Start leaves a live Run whose Results read `RUN_NOT_FOUND` until
-  reconciled. Accepted: the alternative was an unwind machine that cannot exist on the approval
-  door. SPL-188 is the reconciliation check for D1-vs-Tinybird disagreement.
+- A Tinybird outage can leave a Run temporarily unavailable for Results. SPL-188 is the
+  reconciliation check for D1-vs-Tinybird disagreement.

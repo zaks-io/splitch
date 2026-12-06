@@ -10,7 +10,8 @@ import {
   startExperiment,
 } from "../src/experiment-run-test-fixture";
 import { makeAppForRepo } from "../src/flag-definition-test-harness";
-import type { RunSnapshotDelivery, RunSnapshotRow } from "../src/run-snapshot";
+import type { RunSnapshotRow } from "../src/run-snapshot";
+import type { RunSnapshotDelivery } from "../src/run-snapshot-delivery";
 import { makePoolBindings as makeLocalBindings } from "./pool-bindings";
 
 const captures: Array<{ url: string; init?: RequestInit }> = [];
@@ -190,7 +191,7 @@ function capturingDelivery(): RunSnapshotDelivery {
     token: "snapshot-token",
     fetch: async (input, init) => {
       captures.push({ url: input.toString(), init });
-      return new Response(null, { status: 200 });
+      return Response.json({ successful_rows: 1, quarantined_rows: 0 });
     },
   };
 }
@@ -216,7 +217,7 @@ async function harness(runSnapshotDelivery: RunSnapshotDelivery | null) {
 }
 
 function capturedRow(): RunSnapshotRow {
-  expect(captures[0]?.url).toBe("https://tinybird.test/v0/events?name=run_snapshots");
+  expect(captures[0]?.url).toBe("https://tinybird.test/v0/events?name=run_snapshots&wait=true");
   expect(new Headers(captures[0]?.init?.headers).get("authorization")).toBe(
     "Bearer snapshot-token",
   );

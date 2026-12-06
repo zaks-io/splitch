@@ -22,6 +22,7 @@ import { cronDeliveryPolicy } from "./integration-delivery-limits";
 import { runIntegrationDeliverySweep } from "./integration-delivery-sweep";
 import { runPersonalAccessTokenRetention } from "./personal-access-token-rotation";
 import { deleteOrphanedPrivacyExports } from "./privacy-export-cleanup";
+import { runScheduledRunSnapshotDelivery } from "./run-snapshot-delivery";
 import { scheduledDueWork } from "./scheduled-due-work";
 import { dispatchSentryWebhooks } from "./sentry-webhook-dispatch";
 import { runTemporaryEnvironmentTeardown } from "./temporary-environment-teardown-scheduled";
@@ -50,6 +51,7 @@ export function runControlPlaneScheduled(
       runTemporaryEnvironmentTeardown(env, event, ctx),
     );
     runIfDue("auditEventForwarding", () => runAuditEventForwarding(env, event, ctx));
+    runIfDue("runSnapshotDelivery", () => runScheduledRunSnapshotDelivery(env, event, ctx));
     if (mode === "coordinator") {
       ctx.waitUntil(
         dueWork.then((due) => runIntegrationDeliverySweep(env, event, ctx, due.delivery?.scopes)),

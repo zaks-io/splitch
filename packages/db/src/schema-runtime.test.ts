@@ -151,7 +151,7 @@ describe("remaining applied D1 schema", () => {
     }
   });
 
-  it("contains the 41 named live D1 tables", async () => {
+  it("contains the 42 named live D1 tables", async () => {
     const local = await createLocalD1();
     try {
       const tables = await local.d1
@@ -195,7 +195,9 @@ describe("remaining applied D1 schema", () => {
         "personal_access_tokens",
         "privacy_jobs",
         "privacy_requests",
+        "run_snapshot_deliveries",
         "run_srm_alarms",
+        "run_start_resets",
         "runs",
         "segments",
         "sentry_installations",

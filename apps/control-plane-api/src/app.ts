@@ -79,7 +79,7 @@ export interface AppDeps extends IntegrationRouteDeps {
   credentialCacheWriter?: CredentialCacheWriterAccess;
   configStore?: ConfigStoreAccess;
   eventDefinitionStore?: KVNamespace;
-  runSnapshotDelivery?: import("./run-snapshot").RunSnapshotDelivery;
+  runSnapshotDelivery?: import("./run-snapshot-delivery").RunSnapshotDelivery;
   memberProfileResolver?: MemberProfileResolver;
   nowIso?: () => string;
   defaultHeaders?: Record<string, string>;

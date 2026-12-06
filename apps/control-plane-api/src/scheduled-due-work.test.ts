@@ -24,6 +24,7 @@ const idle = {
   temporaryEnvironmentTeardown: false,
   environmentSnapshotDeletion: false,
   auditEventForwarding: false,
+  runSnapshotDelivery: false,
   convexWebhookDispatch: false,
   cloudflarePushDispatch: false,
   sentryWebhookDispatch: false,
@@ -63,8 +64,8 @@ it.each(["cron", "coordinator"] as const)(
     } as unknown as ExecutionContext);
     await Promise.all(pending);
     expect(batch).toHaveBeenCalledTimes(1);
-    expect(prepare).toHaveBeenCalledTimes(mode === "coordinator" ? 13 : 14);
-    expect(batch.mock.calls[0]?.[0]).toHaveLength(mode === "coordinator" ? 12 : 13);
+    expect(prepare).toHaveBeenCalledTimes(mode === "coordinator" ? 14 : 15);
+    expect(batch.mock.calls[0]?.[0]).toHaveLength(mode === "coordinator" ? 13 : 14);
   },
 );
 it("keeps referenced step-up uses until their rotation can be removed", async () => {

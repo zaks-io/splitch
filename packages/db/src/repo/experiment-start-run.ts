@@ -1,11 +1,14 @@
 import { and, eq } from "drizzle-orm";
 import { experiments, runs } from "../schema/index";
+import type { Db } from "./client";
+import { readRunStartReset } from "./run-snapshot-deliveries";
 import type { ApprovalCommit } from "./approval-types";
 import { type AuditContext, auditStatement } from "./audit-event-write";
 import { approvalAppliedStatements } from "./experiment-start-approval";
 import {
   endCurrentRunStatement,
   hasExpectedDraft,
+  insertRunSnapshotDeliveryStatement,
   insertRunStatement,
   startGuardParams,
   updateExperimentStartedStatement,
@@ -43,6 +46,8 @@ export type StartRunInput = {
     // version and planned duration it committed to (ADR-0059).
     NonNullableFields<Required<Pick<RunInsert, "analysisVersion" | "plannedDurationDays">>>;
   endedAt: string;
+  snapshotPayload: string;
+  expectedResetId: string | null;
   updatedAt: string;
   updatedBy?: string | null;
   approval?: ApprovalCommit;
@@ -50,21 +55,23 @@ export type StartRunInput = {
 
 export type StartRunResult =
   | { ok: true; run: RunRow; previous: RunRow | null }
-  | { ok: false; reason: "experiment_not_found" | "stale_draft" };
+  | { ok: false; reason: "experiment_not_found" | "stale_draft" | "identity_reset" };
 
 export function makeStartRun(
+  db: Db,
   d1: D1Database,
   experimentsTable: ScopedTable<typeof experiments>,
   runsTable: ScopedTable<typeof runs>,
 ) {
   return async function startRun(scope: EnvScope, input: StartRunInput): Promise<StartRunResult> {
     assertMintedScope(scope);
+    assertApprovalMatchesRun(input);
     assertControlInFrozenVariantSet(input.expectedDraft.defaultVariantId, input.run.variantSet);
     const state = await loadStartState(experimentsTable, runsTable, scope, input);
     if (!state.ok) return state;
 
     const committed = await runStartBatch(d1, scope, input);
-    if (!committed) return { ok: false, reason: "stale_draft" };
+    if (!committed) return refusedStart(db, scope, input.expectedResetId);
 
     const run = await runsTable.findOne(scope, eq(runs.id, input.run.id));
     if (!run) throw new Error("startRun: committed Run could not be reloaded");
@@ -73,6 +80,25 @@ export function makeStartRun(
       : null;
     return { ok: true, run, previous: previous ?? state.previous };
   };
+}
+
+async function refusedStart(
+  db: Db,
+  scope: EnvScope,
+  expectedResetId: string | null,
+): Promise<StartRunResult> {
+  const reset = await readRunStartReset(db, scope);
+  const fenced = reset?.blocked || (reset?.resetId ?? null) !== expectedResetId;
+  return { ok: false, reason: fenced ? "identity_reset" : "stale_draft" };
+}
+
+function assertApprovalMatchesRun({ approval, run }: StartRunInput): void {
+  if (
+    approval &&
+    (approval.resultingResourceId !== run.id || approval.reviewedAt !== run.startedAt)
+  ) {
+    throw new Error("startRun: Approval does not match the frozen Run");
+  }
 }
 
 function assertControlInFrozenVariantSet(controlVariantId: string, variantSetJson: string): void {
@@ -133,16 +159,16 @@ async function runStartBatch(
     endCurrentRunStatement(d1, scope, input, guardParams),
     insertRunStatement(d1, scope, input, guardParams),
     updateExperimentStartedStatement(d1, input, guardParams),
+    insertRunSnapshotDeliveryStatement(d1, scope, input),
     ...(input.approval ? approvalAppliedStatements(d1, scope, input.approval, input.run.id) : []),
     startAuditStatement(d1, scope, input),
   ]);
-  const inserted = batch[1]?.results ?? [];
-  const updated = batch[2]?.results ?? [];
-  if (inserted.length === 0 && updated.length === 0) return false;
-  if (inserted.length !== 1 || updated.length !== 1) {
+  const [, inserted, updated, delivery, review] = batch.map(({ results }) => results.length);
+  if (inserted === 0 && updated === 0 && delivery === 0) return false;
+  if (inserted !== 1 || updated !== 1 || delivery !== 1) {
     throw new Error("startRun: guarded D1 batch produced an inconsistent result");
   }
-  if (input.approval && (batch[3]?.results ?? []).length !== 1) {
+  if (input.approval && review !== 1) {
     throw new Error("startRun: the Run started but its Approval Review did not land");
   }
   return true;

@@ -10,6 +10,7 @@ const jobs = vi.hoisted(() => ({
   adoption: vi.fn(),
   archive: vi.fn(),
   auditForward: vi.fn(),
+  runSnapshotDelivery: vi.fn(),
   auditRetention: vi.fn(),
   snapshotDeletion: vi.fn(),
 }));
@@ -27,6 +28,7 @@ vi.mock("@splitch/db", () => ({
     flagChangeEvents: { pruneBefore: async () => 0 },
     auditEvents: { pruneBefore: jobs.auditRetention },
     environmentSnapshotDeletions: { listDue: jobs.snapshotDeletion },
+    runSnapshotDeliveries: { listDue: jobs.runSnapshotDelivery },
   }),
 }));
 vi.mock("./audit-events", () => ({ forwardAuditEvents: jobs.auditForward }));
@@ -50,6 +52,7 @@ beforeEach(() => {
   for (const job of Object.values(jobs)) job.mockReset().mockResolvedValue(0);
   jobs.deploymentReprobes.mockResolvedValue([]);
   jobs.snapshotDeletion.mockResolvedValue([]);
+  jobs.runSnapshotDelivery.mockResolvedValue([]);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -61,6 +64,7 @@ it.each([
   ["archive", "0 8 * * *", "approval_request_archive_failed"],
   ["auditForward", "* * * * *", "audit_event_forward_failed"],
   ["snapshotDeletion", "* * * * *", "environment_snapshot_deletion_failed"],
+  ["runSnapshotDelivery", "* * * * *", "run_snapshot_retry_failed"],
   ["auditRetention", "0 8 * * *", "audit_event_retention_failed"],
 ] as const)(
   "reports %s failure and rejects waitUntil with only its fault code",
