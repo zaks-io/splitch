@@ -21,6 +21,19 @@ copy operation. These bounds fit within the
 [Durable Object SQL limits](https://developers.cloudflare.com/durable-objects/platform/limits/)
 and the [Workers KV value limit](https://developers.cloudflare.com/kv/platform/limits/).
 
+Environment provisioning and Temporary Environment Sync still update each per-Flag projection.
+They coalesce the Environment snapshot and announce its revision when the batch finishes. A
+durable alarm recovers interrupted work. A refusal at an unchanged D1 revision keeps the
+current snapshot and its subscriptions. Failed rebuilds back off from one second to one
+minute. Expired KV keys continue to retire during a rebuild outage.
+
+After a D1 Time Travel restore, compare the restored Environment's `config_version` with
+the last version in the Config Store or the retained KV version keys. With writes paused for
+the restore, advance the restored Environment to a revision above the highest issued version.
+Read the resulting version through the Config Store, verify its Flag Configuration against
+the restored D1 data, and confirm Evaluation serves it before reopening writes. Reusing a
+version risks serving pre-restore bytes from an isolate or KV.
+
 Single-Flag Evaluation, Verify, evaluate-all, and OFREP pin one snapshot per request. The Provider
 shares one load per App, Environment, and version. It checks the isolate cache, then Workers KV.
 When KV returns a miss, the Provider requests that version from the Config Store. The DO serves

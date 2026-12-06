@@ -1,7 +1,7 @@
 import {
   type ConfigSnapshot,
   type EnvironmentConfigSnapshot,
-  EnvironmentConfigSnapshotSchema,
+  parseOwnedEnvironmentSnapshot,
   ExperimentConfigKVSchema,
   FlagConfigKVSchema,
   type ResolvedTargetingRule,
@@ -37,7 +37,7 @@ async function buildSnapshot(
 ): Promise<EnvironmentConfigSnapshot> {
   const flags = await repo.flags.flags.findMany(appScope(scope.appId));
   if (flags.length === 0)
-    return EnvironmentConfigSnapshotSchema.parse({
+    return parseOwnedEnvironmentSnapshot({
       schemaVersion: 1,
       environmentVersion,
       appId: scope.appId,
@@ -129,7 +129,7 @@ async function buildSnapshot(
       },
     ];
   });
-  return EnvironmentConfigSnapshotSchema.parse({
+  return parseOwnedEnvironmentSnapshot({
     schemaVersion: 1,
     environmentVersion,
     appId: scope.appId,

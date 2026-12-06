@@ -9,6 +9,8 @@ import { FakeKv } from "../../evaluation-api/src/provider/fake-kv.js";
 import { ids, seedConfigGraph, startSeededExperiment } from "../src/config-store-fixture-data.js";
 import { LIVE_UPDATE_CONTEXT_HEADER } from "../src/config-store-live-update-context.js";
 
+import { largeRules } from "./environment-snapshot-capacity-fixture";
+
 const USER_ID = "user_live_updates";
 const DEFAULT_SESSION_VALIDITY_MS = 3_600_000;
 
@@ -188,20 +190,20 @@ describe("Evaluation Worker live-update subscription", () => {
 });
 
 describe("Environment snapshot persistence", () => {
-  it("writes and recovers a snapshot across multiple SQLite chunks", async () => {
+  it("writes and recovers a 19 MiB snapshot across SQLite chunks", async () => {
     const scope = { appId: ids.appId, environmentId: ids.devEnvironmentId };
     const stub = env.CONFIG_STORE_WRITER.getByName(`${scope.appId}:${scope.environmentId}`);
     const result = await stub.replaceTargetingRules({
       ...scope,
       actor: { ref: USER_ID, via: "id_jag" },
       flagId: ids.flagId,
-      targetingRules: largeRules(3),
+      targetingRules: largeRules(19, ids.flagId, ids.controlVariantId),
     });
     expect(result.ok).toBe(true);
     const version = await stub.readEnvironmentVersion(scope);
     const key = configSnapshotKey(scope.appId, scope.environmentId, version);
     const before = await env.CONFIG_STORE.get(key, "arrayBuffer");
-    expect(before?.byteLength).toBeGreaterThan(2 * 1024 * 1024);
+    expect(before?.byteLength).toBeGreaterThan(19 * 1024 * 1024);
     const { chunks } = await runInDurableObject(stub, (_instance, ctx) =>
       ctx.storage.sql
         .exec<{ chunks: number }>("SELECT count(*) AS chunks FROM environment_snapshot_chunk")
@@ -211,8 +213,11 @@ describe("Environment snapshot persistence", () => {
     await env.CONFIG_STORE.delete(key);
     await evictDurableObject(stub);
     const bytes = await stub.readEnvironmentSnapshot({ ...scope, version });
-    expect(bytes).toEqual(before);
-    expect(await env.CONFIG_STORE.get(key, "arrayBuffer")).toEqual(before);
+    const repaired = await env.CONFIG_STORE.get(key, "arrayBuffer");
+    if (!before || !bytes || !repaired) throw new Error("Missing snapshot payload");
+    const digest = (buffer: ArrayBuffer) => crypto.subtle.digest("SHA-256", buffer);
+    expect(await digest(bytes)).toEqual(await digest(before));
+    expect(await digest(repaired)).toEqual(await digest(before));
   });
 
   it("rejects a proposal over 20 MiB before committing the Flag Configuration", async () => {
@@ -227,7 +232,7 @@ describe("Environment snapshot persistence", () => {
         ...scope,
         actor: { ref: USER_ID, via: "id_jag" },
         flagId: ids.flagId,
-        targetingRules: largeRules(21),
+        targetingRules: largeRules(21, ids.flagId, ids.controlVariantId),
       }),
     );
     expect(result).toMatchObject({
@@ -261,17 +266,6 @@ describe("Environment snapshot persistence", () => {
     expect(await env.CONFIG_STORE.get(currentKey)).not.toBeNull();
   });
 });
-
-function largeRules(count: number) {
-  const value = "ø".repeat(512 * 1024);
-  return Array.from({ length: count }, (_, priority) => ({
-    id: `rule-big-${priority}`,
-    flagId: ids.flagId,
-    priority,
-    variantId: ids.controlVariantId,
-    conditions: [{ attribute: "name", operator: "eq" as const, value }],
-  }));
-}
 
 async function seededLiveUpdateContext() {
   const sessionTokenHash = "a".repeat(64);

@@ -1,38 +1,27 @@
-import {
-  configSnapshotKey,
-  type EnvironmentConfigSnapshot,
-  MAX_CONFIG_SNAPSHOT_BYTES,
-} from "@splitch/contracts";
 import { appScope, envScope, type Repository } from "@splitch/db";
 import { serializeFault } from "@splitch/observability/worker";
 import type { EnvironmentSnapshotScope } from "./config-store-environment-snapshot-rpc";
-import { SNAPSHOT_SIZE_MESSAGE } from "./config-store-snapshot-size";
+import {
+  type StoredSnapshot,
+  readSnapshotBytes,
+  storedSnapshotKey,
+  storeSnapshotRevision,
+} from "./config-store-snapshot-payload";
 import { buildEvaluationEnvironmentSnapshot } from "./integration-snapshot";
 
-const CHUNK_BYTES = 1024 * 1024;
-const RETENTION_MS = 60 * 60_000;
 const RETRY_MS = 1_000;
 
-interface StoredSnapshot extends Record<string, SqlStorageValue> {
-  app_id: string;
-  environment_id: string;
-  version: number;
-  published: number;
-  size: number;
-}
-
-function encodeEnvironmentSnapshot(snapshot: EnvironmentConfigSnapshot): Uint8Array<ArrayBuffer> {
-  const bytes = new TextEncoder().encode(JSON.stringify(snapshot));
-  if (bytes.byteLength > MAX_CONFIG_SNAPSHOT_BYTES) throw new Error(SNAPSHOT_SIZE_MESSAGE);
-  return bytes;
-}
-
-async function buildEnvironmentSnapshot(repo: Repository, input: EnvironmentSnapshotScope) {
+async function buildEnvironmentSnapshot(
+  repo: Repository,
+  input: EnvironmentSnapshotScope,
+  version: number,
+) {
   const scope = envScope(input.appId, input.environmentId);
   for (let attempt = 0; attempt < 3; attempt++) {
-    const version = await readSourceVersion(repo, input);
     const snapshot = await buildEvaluationEnvironmentSnapshot(repo, scope, version);
-    if ((await readSourceVersion(repo, input)) === version) return snapshot;
+    const observed = await readSourceVersion(repo, input);
+    if (observed === version) return snapshot;
+    version = observed;
   }
   throw new Error("config-store: Environment changed while building its snapshot");
 }
@@ -60,6 +49,7 @@ export class EnvironmentSnapshots {
     private readonly storage: DurableObjectStorage,
     private readonly kv: KVNamespace,
     private readonly repo: Repository,
+    private readonly announceRecovery: (scope: EnvironmentSnapshotScope, version: number) => void,
     private readonly retireSubscriptions: () => void,
   ) {
     this.sql = storage.sql;
@@ -74,6 +64,9 @@ export class EnvironmentSnapshots {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS environment_snapshot_retirement (
       key TEXT PRIMARY KEY, retire_at INTEGER NOT NULL
     )`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS environment_snapshot_retry (
+      singleton INTEGER PRIMARY KEY CHECK (singleton = 1), attempts INTEGER NOT NULL, retry_at INTEGER NOT NULL
+    )`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS environment_snapshot_pending (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
       app_id TEXT NOT NULL, environment_id TEXT NOT NULL
@@ -87,65 +80,80 @@ export class EnvironmentSnapshots {
   async version(scope: EnvironmentSnapshotScope): Promise<number> {
     this.assertUnfenced();
     const current = this.current(scope);
-    if (!current) return this.publish(scope);
-    if (this.pending()) {
-      this.retireSubscriptions();
-      return this.publish(scope);
-    }
-    // Recover a D1 commit whose Worker exited before the publication call.
-    // The writer queue coalesces this check across simultaneous re-pins.
+    if (!current?.published || this.pending()) return this.recover(scope);
     if (Date.now() - this.lastVersionCheck >= RETRY_MS) {
-      if ((await readSourceVersion(this.repo, scope)) !== current.version) {
-        this.retireSubscriptions();
-        return this.publish(scope);
-      }
+      if ((await readSourceVersion(this.repo, scope)) !== current.version)
+        return this.recover(scope);
       this.lastVersionCheck = Date.now();
     }
-    if (!current.published) await this.publishStored(current);
     return current.version;
   }
 
+  private async recover(scope: EnvironmentSnapshotScope): Promise<number> {
+    if (await this.waitingToRetry())
+      throw new Error("config-store: Environment snapshot recovery is waiting to retry");
+    const previous = this.current(scope);
+    const version = await this.publish(scope);
+    if (!previous?.published || previous.version !== version) this.announceRecovery(scope, version);
+    return version;
+  }
+
+  private async waitingToRetry(): Promise<boolean> {
+    const retry = this.sql
+      .exec<{ retry_at: number }>("SELECT retry_at FROM environment_snapshot_retry")
+      .toArray()[0];
+    if (!retry || retry.retry_at <= Date.now()) return false;
+    await this.schedule(retry.retry_at);
+    return true;
+  }
+
   async publish(scope: EnvironmentSnapshotScope): Promise<number> {
-    const current = this.current(scope);
     await this.invalidate(scope);
-    const snapshot = await buildEnvironmentSnapshot(this.repo, scope);
-    this.lastVersionCheck = Date.now();
-    if (!current || current.version !== snapshot.environmentVersion) {
-      if (current && current.version > snapshot.environmentVersion) {
-        throw new Error("config-store: Environment version regressed");
-      }
-      const bytes = encodeEnvironmentSnapshot(snapshot);
-      this.storage.transactionSync(() => {
-        this.sql.exec("DELETE FROM environment_snapshot_chunk");
-        for (let offset = 0; offset < bytes.byteLength; offset += CHUNK_BYTES) {
-          this.sql.exec(
-            "INSERT INTO environment_snapshot_chunk VALUES (?, ?)",
-            offset / CHUNK_BYTES,
-            bytes.slice(offset, offset + CHUNK_BYTES).buffer,
-          );
-        }
-        if (current) {
-          this.sql.exec(
-            "INSERT INTO environment_snapshot_retirement VALUES (?, ?)",
-            this.key(current),
-            Date.now() + RETENTION_MS,
-          );
-        }
-        this.sql.exec(
-          "INSERT OR REPLACE INTO environment_snapshot VALUES (1, ?, ?, ?, 0, ?)",
-          scope.appId,
-          scope.environmentId,
-          snapshot.environmentVersion,
-          bytes.byteLength,
-        );
-        this.sql.exec("DELETE FROM environment_snapshot_pending");
-      });
-      await this.publishStored(this.current(scope));
-    } else {
-      this.sql.exec("DELETE FROM environment_snapshot_pending");
-      if (!current.published) await this.publishStored(current);
+    try {
+      const version = await this.publishRevision(scope);
+      this.sql.exec("DELETE FROM environment_snapshot_retry");
+      return version;
+    } catch (cause) {
+      const prior = this.sql
+        .exec<{ attempts: number }>("SELECT attempts FROM environment_snapshot_retry")
+        .toArray()[0];
+      const attempts = Math.min((prior?.attempts ?? 0) + 1, 7);
+      const due = Date.now() + Math.min(60_000, RETRY_MS * 2 ** (attempts - 1));
+      this.sql.exec(
+        "INSERT OR REPLACE INTO environment_snapshot_retry VALUES (1, ?, ?)",
+        attempts,
+        due,
+      );
+      await this.schedule(due);
+      if (!prior) this.retireSubscriptions();
+      throw cause;
     }
-    return snapshot.environmentVersion;
+  }
+
+  async discardUnchanged(scope: EnvironmentSnapshotScope): Promise<void> {
+    const current = this.current(scope);
+    if (!this.pending() || !current?.published) return;
+    if ((await readSourceVersion(this.repo, scope)) !== current.version) return;
+    this.sql.exec("DELETE FROM environment_snapshot_pending");
+    this.sql.exec("DELETE FROM environment_snapshot_retry");
+  }
+
+  private async publishRevision(scope: EnvironmentSnapshotScope): Promise<number> {
+    const current = this.current(scope);
+    const sourceVersion = await readSourceVersion(this.repo, scope);
+    if (current?.version !== sourceVersion) {
+      const snapshot = await buildEnvironmentSnapshot(this.repo, scope, sourceVersion);
+      if (current && snapshot.environmentVersion < current.version)
+        throw new Error("config-store: Environment version regressed");
+      if (current?.version !== snapshot.environmentVersion)
+        storeSnapshotRevision(this.storage, scope, current, snapshot);
+    }
+    const stored = this.current(scope);
+    if (!stored) throw new Error("config-store: missing stored Environment snapshot");
+    if (!stored.published) await this.publishStored(stored);
+    this.sql.exec("DELETE FROM environment_snapshot_pending");
+    this.lastVersionCheck = Date.now();
+    return stored.version;
   }
 
   async invalidate(scope: EnvironmentSnapshotScope): Promise<void> {
@@ -169,11 +177,11 @@ export class EnvironmentSnapshots {
     if (this.fence()?.blocked) return null;
     const current = this.current(scope);
     if (!current?.published || current.version !== version || this.pending()) return null;
-    const bytes = this.readBytes(current);
+    const bytes = readSnapshotBytes(this.sql, current);
     if (this.lastRepair?.version !== version || Date.now() - this.lastRepair.at >= 1_000) {
       this.lastRepair = { version, at: Date.now() };
       try {
-        await this.kv.put(this.key(current), bytes);
+        await this.kv.put(storedSnapshotKey(current), bytes);
       } catch (cause) {
         // The durable copy is authoritative. A later miss can retry the rate-limited KV write.
         console.warn("environment_snapshot_kv_repair_failed", {
@@ -184,12 +192,21 @@ export class EnvironmentSnapshots {
     return bytes;
   }
 
-  async maintain(): Promise<boolean> {
-    if (this.fence()?.blocked) return false;
-    const pending = this.pending();
-    const current = this.current();
-    if (pending) await this.publish(pending);
-    else if (current && !current.published) await this.publishStored(current);
+  async maintain(): Promise<void> {
+    if (this.fence()?.blocked) return;
+    try {
+      const pending = this.pending();
+      const current = this.current();
+      if (await this.waitingToRetry()) return;
+      if (pending) await this.recover(pending);
+      else if (current && !current.published)
+        await this.recover({ appId: current.app_id, environmentId: current.environment_id });
+    } finally {
+      await this.retireExpiredKeys();
+    }
+  }
+
+  private async retireExpiredKeys(): Promise<void> {
     for (const { key } of this.sql.exec<{ key: string }>(
       "SELECT key FROM environment_snapshot_retirement WHERE retire_at <= ? ORDER BY retire_at LIMIT 100",
       Date.now(),
@@ -203,7 +220,6 @@ export class EnvironmentSnapshots {
       )
       .one().at;
     if (next !== null) await this.schedule(Math.max(next, Date.now() + 1_000));
-    return pending !== undefined || current?.published === 0;
   }
 
   async teardown(): Promise<boolean> {
@@ -229,9 +245,10 @@ export class EnvironmentSnapshots {
     }
     if (this.sql.exec("SELECT key FROM environment_snapshot_retirement LIMIT 1").toArray().length)
       return false;
-    if (current) await this.kv.delete(this.key(current));
+    if (current) await this.kv.delete(storedSnapshotKey(current));
     this.storage.transactionSync(() => {
       this.sql.exec("DELETE FROM environment_snapshot");
+      this.sql.exec("DELETE FROM environment_snapshot_retry");
       this.sql.exec("DELETE FROM environment_snapshot_chunk");
       this.sql.exec("DELETE FROM environment_snapshot_pending");
     });
@@ -298,25 +315,8 @@ export class EnvironmentSnapshots {
   private async publishStored(current: StoredSnapshot | undefined): Promise<void> {
     if (!current) throw new Error("config-store: missing stored Environment snapshot");
     await this.schedule(Date.now() + RETRY_MS);
-    await this.kv.put(this.key(current), this.readBytes(current));
+    await this.kv.put(storedSnapshotKey(current), readSnapshotBytes(this.sql, current));
     this.sql.exec("UPDATE environment_snapshot SET published = 1");
-  }
-
-  private readBytes(current: StoredSnapshot): ArrayBuffer {
-    const bytes = new Uint8Array(current.size);
-    let offset = 0;
-    for (const { payload } of this.sql.exec<{ payload: ArrayBuffer }>(
-      "SELECT payload FROM environment_snapshot_chunk ORDER BY ordinal",
-    )) {
-      bytes.set(new Uint8Array(payload), offset);
-      offset += payload.byteLength;
-    }
-    if (offset !== current.size) throw new Error("config-store: incomplete Environment snapshot");
-    return bytes.buffer;
-  }
-
-  private key(current: StoredSnapshot): string {
-    return configSnapshotKey(current.app_id, current.environment_id, current.version);
   }
 
   private async schedule(at: number): Promise<void> {

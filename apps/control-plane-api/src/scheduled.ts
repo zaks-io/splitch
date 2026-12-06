@@ -242,7 +242,6 @@ async function runDemoReaper(
   const now = new Date(event.scheduledTime).toISOString();
   const repo = createRepository(env.DB);
   const result = await repo.identity.reapExpiredProvisionalOrganizations(now);
-  if (result.reaped > 0) await runEnvironmentSnapshotDeletion(env, event, ctx);
   const privacyExportArtifacts = await deleteOrphanedPrivacyExports(env.PRIVACY_EXPORTS, repo);
   const claimArtifacts = await repo.claim.purgeExpiredClaimArtifacts({ now, limit: 100 });
   workerEmitter(env, workerObservabilityWithWaitUntil("control-plane-api", ctx)).log(

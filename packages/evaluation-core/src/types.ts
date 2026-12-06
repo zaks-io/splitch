@@ -54,7 +54,7 @@ export interface Provider {
   getFlagInventory?(
     appId: string,
     environmentId: string,
-  ): Promise<readonly Pick<FlagConfig, "flagKey" | "experimentId">[]>;
+  ): Promise<readonly { key: string; experimentId: string | null }[]>;
 }
 
 export interface AssignmentStoreEntry {

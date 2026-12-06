@@ -122,6 +122,8 @@ async function attemptApplication(
       ? await applyFlagConfiguration(deps, request, commit)
       : await deps.applyOther?.(request, commit);
   } catch (cause) {
+    const current = await deps.repo.approvals.getRequest(appScope(row.appId), row.id);
+    if (current?.status === "applied") throw cause;
     if (isSnapshotSizeRefusal(cause)) {
       return recordApplicationFailure(
         deps,
@@ -132,8 +134,6 @@ async function attemptApplication(
         input.requestId,
       );
     }
-    const current = await deps.repo.approvals.getRequest(appScope(row.appId), row.id);
-    if (current?.status === "applied") throw cause;
     // An exception can land on either side of the target write, and nothing
     // here observed which. Guessing "rolled back" would tell an operator there
     // is nothing to clean up when there may be.

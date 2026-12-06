@@ -41,3 +41,14 @@ export const snapshotCapacityIssue = {
   code: "ENVIRONMENT_SNAPSHOT_TOO_LARGE",
   message: expect.stringContaining("20 MiB"),
 };
+
+export function largeRules(count: number, flagId: string, variantId: string) {
+  const value = "ø".repeat(512 * 1024);
+  return Array.from({ length: count }, (_, priority) => ({
+    id: `rule-big-${priority}`,
+    flagId,
+    priority,
+    variantId,
+    conditions: [{ attribute: "name", operator: "eq" as const, value }],
+  }));
+}

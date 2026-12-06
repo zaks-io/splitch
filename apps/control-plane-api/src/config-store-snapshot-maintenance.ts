@@ -14,6 +14,7 @@ export interface FlagConfigResyncInput {
   environmentId: string;
   flagId: string;
   initialConfig?: { defaultVariantId: string };
+  deferEnvironmentSnapshot?: boolean;
 }
 
 export interface FlagConfigDeleteInput extends FlagConfigResyncInput {

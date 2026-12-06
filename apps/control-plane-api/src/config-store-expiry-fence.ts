@@ -26,10 +26,17 @@ export function runEnvironmentMutation<T>(
   return deps.snapshotMutations.run(async () => {
     try {
       const refused = await environmentWriteFailure(deps, input);
-      return refused ?? (await catchConfigStoreFailure(deps, operation));
+      if (refused) return refused;
+      const result = await catchConfigStoreFailure(deps, operation);
+      if (result && typeof result === "object" && "ok" in result && result.ok === false)
+        await deps.reconcileSnapshotRefusal?.(input);
+      return result;
     } catch (cause) {
       if (cause instanceof EnvironmentWriteRefusedError) return cause.failure;
-      deps.retireEvaluationSubscriptions?.();
+      // A failed D1 read leaves the durable pending marker for the alarm. Preserve the write error.
+      await deps.reconcileSnapshotRefusal?.(input).catch(() => {
+        deps.logger?.warn("config_store_snapshot_refusal_check_deferred");
+      });
       throw cause;
     }
   });

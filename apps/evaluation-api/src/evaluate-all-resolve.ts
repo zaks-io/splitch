@@ -1,5 +1,4 @@
 import type { ErrorResponse, EvaluateAllEntry, EvaluateAllRequest } from "@splitch/contracts";
-import type { FlagConfig } from "@splitch/evaluation-core";
 import { memoizeGetAll } from "./assignment/memoize-get-all";
 import { evaluateAllFlag } from "./evaluate/accessor-paths";
 import type { EvaluatePathDeps, EvaluatePathInput } from "./evaluate/evaluate-path-types";
@@ -28,11 +27,13 @@ export async function resolveAllEvaluations(
     }
   | { ok: false; error: ErrorResponse }
 > {
-  let flags: readonly Pick<FlagConfig, "flagKey" | "experimentId">[];
+  let flags: readonly { key: string; experimentId: string | null }[];
   try {
     flags = deps.provider.getFlagInventory
       ? await deps.provider.getFlagInventory(scope.appId, scope.environmentId)
-      : await deps.provider.getFlags(scope.appId, scope.environmentId);
+      : (await deps.provider.getFlags(scope.appId, scope.environmentId)).map(
+          ({ flagKey, experimentId }) => ({ key: flagKey, experimentId }),
+        );
   } catch (cause) {
     deps.logger?.error("evaluate_all_get_flags_failed", { cause });
     return {
@@ -51,7 +52,7 @@ export async function resolveAllEvaluations(
     ...deps.exposureTicket,
     now: () => ticketNow,
   };
-  if (flags.some(({ flagKey }) => flagKey === "__proto__")) {
+  if (flags.some(({ key }) => key === "__proto__")) {
     return {
       ok: false,
       error: errorResponse(
@@ -62,7 +63,7 @@ export async function resolveAllEvaluations(
   }
 
   const entries = await Promise.all(
-    flags.map(async ({ flagKey }) => {
+    flags.map(async ({ key: flagKey }) => {
       const provider = new CapturingProvider(pathDeps.provider);
       const routeInput: EvaluatePathInput = {
         appId: scope.appId,

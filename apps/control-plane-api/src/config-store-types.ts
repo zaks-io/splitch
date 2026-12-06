@@ -189,7 +189,7 @@ export interface ConfigStoreDeps {
     scope: EnvironmentSnapshotScope,
     nudge: DeltaNudge,
   ) => Promise<void>;
-  retireEvaluationSubscriptions?: () => void;
+  reconcileSnapshotRefusal?: (scope: EnvironmentSnapshotScope) => Promise<void>;
   snapshotMutations?: ConfigStoreMutationQueue;
   nextSnapshotRevision(request: SnapshotRevisionRequest): Promise<number> | number;
   logger?: Pick<Console, "error" | "warn">;

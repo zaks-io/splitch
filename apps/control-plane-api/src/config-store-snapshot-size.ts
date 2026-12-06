@@ -8,6 +8,7 @@ const RESIZE_CODE = "ENVIRONMENT_SNAPSHOT_TOO_LARGE";
 export function isSnapshotSizeRefusal(cause: unknown): boolean {
   // Match the whole D1 error. Drizzle's wrapper can echo bound input.
   for (let depth = 0; depth < 6 && cause instanceof Error; depth++) {
+    if (cause.message === SNAPSHOT_SIZE_MESSAGE) return true;
     if (
       /^(?:D1_ERROR: )?ENVIRONMENT_SNAPSHOT_TOO_LARGE(?:: SQLITE_CONSTRAINT(?:_CHECK|_TRIGGER)?(?: \(extended: SQLITE_CONSTRAINT_(?:CHECK|TRIGGER)\))?)?$/u.test(
         cause.message,

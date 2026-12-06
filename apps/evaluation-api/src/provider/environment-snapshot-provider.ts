@@ -1,7 +1,7 @@
 import {
   configSnapshotKey,
   type EnvironmentConfigSnapshot,
-  EnvironmentConfigSnapshotSchema,
+  parseOwnedEnvironmentSnapshot,
 } from "@splitch/contracts";
 import { type DurableConfigUpdates, scopeKey, type WaitUntil } from "./config-updates";
 import { type Provider, ProviderError } from "./provider";
@@ -218,7 +218,7 @@ export class EnvironmentSnapshotProvider {
     }
     let snapshot: EnvironmentConfigSnapshot;
     try {
-      snapshot = EnvironmentConfigSnapshotSchema.parse(JSON.parse(payload));
+      snapshot = parseOwnedEnvironmentSnapshot(JSON.parse(payload));
     } catch (cause) {
       throw new ProviderError("Environment snapshot has invalid configuration", { cause });
     }
@@ -243,10 +243,6 @@ export class EnvironmentSnapshotProvider {
 function indexSnapshot(snapshot: EnvironmentConfigSnapshot): SnapshotProvider {
   const { appId, environmentId } = snapshot;
   const flags = indexBy(snapshot.flags, (flag) => flag.key, environmentId);
-  const inventory = Array.from(flags.values(), ({ key, experimentId }) => ({
-    flagKey: key,
-    experimentId,
-  }));
   const experiments = indexBy(snapshot.experiments, (experiment) => experiment.id, environmentId);
   const runs = indexBy(snapshot.runs, (run) => run.id);
   return {
@@ -263,7 +259,7 @@ function indexSnapshot(snapshot: EnvironmentConfigSnapshot): SnapshotProvider {
       return Array.from(flags.values(), (flag) => flagConfigFromKV(appId, flag));
     },
     async getFlagInventory() {
-      return inventory;
+      return snapshot.flags;
     },
     async getExperiment(_appId, _environmentId, id) {
       const experiment = experiments.get(id);

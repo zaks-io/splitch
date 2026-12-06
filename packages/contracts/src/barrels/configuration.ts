@@ -8,6 +8,7 @@ export {
   ConfigSnapshotVersionSchema,
   type EnvironmentConfigSnapshot,
   EnvironmentConfigSnapshotSchema,
+  parseOwnedEnvironmentSnapshot,
   MAX_CONFIG_SNAPSHOT_BYTES,
 } from "../config-snapshot";
 export { ConfigurationCallbackVerificationSchema } from "../configuration-callback";

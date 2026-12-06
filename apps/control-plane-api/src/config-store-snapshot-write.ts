@@ -21,7 +21,7 @@ export function resyncFlagConfig(
   return catchConfigStoreFailure(deps, async () => {
     const scope = envScope(input.appId, input.environmentId);
     if (input.initialConfig) await ensureInitialFlagConfig(deps, input, input.initialConfig);
-    return writeFlagConfigSnapshot(deps, scope, input.flagId);
+    return writeFlagConfigSnapshot(deps, scope, input.flagId, input.deferEnvironmentSnapshot);
   });
 }
 
@@ -42,8 +42,14 @@ export function writeFlagConfigSnapshot(
   deps: ConfigStoreRuntimeDeps,
   scope: EnvScope,
   flagId: string,
+  deferEnvironmentSnapshot = false,
 ): Promise<FlagConfigWriteResult> {
-  return writeLoadedSnapshot(deps, scope, () => buildSnapshotFromD1(deps.repo, scope, flagId));
+  return writeLoadedSnapshot(
+    deps,
+    scope,
+    () => buildSnapshotFromD1(deps.repo, scope, flagId),
+    deferEnvironmentSnapshot,
+  );
 }
 
 function writeExperimentConfigSnapshot(
@@ -60,6 +66,7 @@ async function writeLoadedSnapshot(
   deps: ConfigStoreRuntimeDeps,
   scope: EnvScope,
   loadSnapshot: () => Promise<Snapshot | null>,
+  deferEnvironmentSnapshot = false,
 ): Promise<FlagConfigWriteResult> {
   const refused = await environmentWriteFailure(deps, scope);
   if (refused) return refused;
@@ -76,7 +83,7 @@ async function writeLoadedSnapshot(
     await writeSnapshot(deps.kv, scope, snapshot, result.config, snapshotRevision);
     await deps.broadcaster.broadcast(result.nudge);
   } finally {
-    await deps.publishEnvironmentSnapshot?.(scope, result.nudge);
+    if (!deferEnvironmentSnapshot) await deps.publishEnvironmentSnapshot?.(scope, result.nudge);
   }
   return { ...result, snapshotRevision };
 }

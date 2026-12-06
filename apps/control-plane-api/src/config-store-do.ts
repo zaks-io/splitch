@@ -211,7 +211,7 @@ export class ConfigStoreDurableObject
   override async alarm(): Promise<void> {
     await this.#mutations.run(async () => {
       await this.#liveUpdates.revalidatePanelSessions();
-      if (await this.#snapshots().maintain()) this.#liveUpdates.retireEvaluationSubscriptions();
+      await this.#snapshots().maintain();
     });
   }
 
@@ -279,7 +279,7 @@ export class ConfigStoreDurableObject
       snapshotMutations: this.#mutations,
       prepareEnvironmentSnapshot: (scope) => this.#snapshots().invalidate(scope),
       publishEnvironmentSnapshot: (scope, nudge) => this.#publishEnvironmentSnapshot(scope, nudge),
-      retireEvaluationSubscriptions: () => this.#liveUpdates.retireEvaluationSubscriptions(),
+      reconcileSnapshotRefusal: (scope) => this.#snapshots().discardUnchanged(scope),
       nextSnapshotRevision: makeDurableSnapshotRevisionAllocator(this.ctx.storage),
       logger: console,
       clearEnvironmentState: async () => {
@@ -296,13 +296,8 @@ export class ConfigStoreDurableObject
 
   async #publishEnvironmentSnapshot(scope: EnvironmentSnapshotScope, nudge: DeltaNudge) {
     this.#assertSnapshotScope(scope);
-    try {
-      const environmentVersion = await this.#snapshots().publish(scope);
-      this.#liveUpdates.broadcastVersioned({ ...nudge, environmentVersion });
-    } catch (cause) {
-      this.#liveUpdates.retireEvaluationSubscriptions();
-      throw cause;
-    }
+    const environmentVersion = await this.#snapshots().publish(scope);
+    this.#liveUpdates.broadcastVersioned({ ...nudge, environmentVersion });
   }
 
   #snapshots(): EnvironmentSnapshots {
@@ -310,6 +305,14 @@ export class ConfigStoreDurableObject
       this.ctx.storage,
       this.env.CONFIG_STORE,
       createRepository(this.env.DB),
+      (scope, version) =>
+        this.#liveUpdates.broadcastVersioned({
+          type: "config.changed",
+          entity: "environment",
+          id: scope.environmentId,
+          version,
+          environmentVersion: version,
+        }),
       () => this.#liveUpdates.retireEvaluationSubscriptions(),
     );
     return this.#environmentSnapshots;

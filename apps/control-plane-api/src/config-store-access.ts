@@ -67,6 +67,7 @@ export interface ConfigStoreDurableObjectNamespace {
 type FlagConfigRead = Pick<ConfigStoreWriter, "readFlagConfig">;
 
 export interface ConfigStoreAccess extends FlagConfigRead, ConfigStoreAppIdentityAccess {
+  refreshEnvironmentSnapshot?(appId: string, environmentId: string): Promise<number>;
   purgeDeletedEnvironmentSnapshots?(filter: SnapshotDeletionFilter): Promise<void>;
   writerFor(appId: string, environmentId: string): ConfigStoreWriter;
   liveUpdatesFor(appId: string, environmentId: string): ConfigStoreLiveUpdates;
@@ -103,6 +104,11 @@ export function durableConfigStoreAccess(
   });
 
   return {
+    refreshEnvironmentSnapshot(appId, environmentId) {
+      return namespace
+        .getByName(`${appId}:${environmentId}`)
+        .readEnvironmentVersion({ appId, environmentId });
+    },
     ...durableConfigStoreAppIdentityAccess(namespace),
     ...(repo
       ? {

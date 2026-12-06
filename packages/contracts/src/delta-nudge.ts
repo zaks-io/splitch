@@ -37,6 +37,7 @@ export const DeltaNudgeSchema = z
 export type DeltaNudge = z.infer<typeof DeltaNudgeSchema>;
 
 export const VersionedDeltaNudgeSchema = DeltaNudgeSchema.extend({
+  entity: z.enum([...deltaNudgeEntities, "environment"]),
   environmentVersion: ConfigSnapshotVersionSchema,
 });
 export type VersionedDeltaNudge = z.infer<typeof VersionedDeltaNudgeSchema>;
