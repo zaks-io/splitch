@@ -30,18 +30,24 @@ function harness(options: Omit<Parameters<typeof firstTouchWorker>[0], "setup"> 
 }
 
 it.each(["ended", "archived"] as const)(
-  "serves the pending winner after a Run is %s",
+  "waits for Queue acceptance before replaying a pending winner after a Run is %s",
   async (status) => {
-    const { app, endRun, attempts } = await harness({ interruptDelivery: () => true });
+    const { app, endRun, attempts, writer, projection } = await harness({
+      interruptDelivery: () => true,
+    });
     expect((await app.request("/api/sdk/evaluate", sdkRouteInit(CLIENT_KEY))).status).toBe(503);
     endRun(status);
     const sdk = await app.request("/api/sdk/evaluate", sdkRouteInit(CLIENT_KEY));
-    expect(sdk.status).toBe(200);
-    await expect(sdk.json()).resolves.toEqual({ variant: true });
+    expect(sdk.status).toBe(503);
     const ofrep = await app.request(`/ofrep/v1/evaluate/flags/${FLAG_KEY}`, ofrepInit(CLIENT_KEY));
-    expect(ofrep.status).toBe(200);
-    await expect(ofrep.json()).resolves.toMatchObject({ variant: "treatment", value: true });
+    expect(ofrep.status).toBe(503);
     expect(attempts).toHaveLength(0);
+    expect(await projection()).toBeNull();
+    expect((await writer.fetch("https://assignment-store.local/__test/alarm")).status).toBe(204);
+    expect(attempts).toHaveLength(1);
+    const replay = await app.request("/api/sdk/evaluate", sdkRouteInit(CLIENT_KEY));
+    expect(replay.status).toBe(200);
+    await expect(replay.json()).resolves.toEqual({ variant: true });
   },
 );
 
@@ -93,8 +99,7 @@ it("keeps a first-Run winner pending in a retained identity epoch", async () => 
   expect((await app.request("/api/sdk/evaluate", sdkRouteInit(CLIENT_KEY))).status).toBe(503);
   version = "v2";
   const replay = await app.request("/api/sdk/evaluate", sdkRouteInit(CLIENT_KEY));
-  expect(replay.status).toBe(200);
-  await expect(replay.json()).resolves.toEqual({ variant: false });
+  expect(replay.status).toBe(503);
   expect(assignmentHops.filter((path) => path === "/reserve-assignment")).toHaveLength(1);
   expect(attempts).toHaveLength(0);
 });
@@ -105,6 +110,38 @@ it("skips the active writer during bulk prefetch on an unconditional first Run",
   const response = await app.request("/api/sdk/evaluate-all", evaluateAllRouteInit(CLIENT_KEY));
   expect(response.status).toBe(200);
   expect(assignmentHops).toEqual([]);
+});
+
+it("serves healthy Flags in both bulk routes while a sibling's first Exposure is pending", async () => {
+  const { app, configKv, attempts } = await harness({ interruptDelivery: () => true });
+  const sibling = "healthy";
+  configKv.put(
+    flagConfigKey(APP_ID, ENVIRONMENT_ID, sibling),
+    flagConfigKV({ key: sibling, experimentId: `exp-${sibling}` }),
+  );
+  const first = await app.request("/api/sdk/evaluate", sdkRouteInit(CLIENT_KEY));
+  expect(first.status).toBe(503);
+  const sdk = await app.request("/api/sdk/evaluate-all", evaluateAllRouteInit(CLIENT_KEY));
+  expect(sdk.status).toBe(200);
+  await expect(sdk.json()).resolves.toMatchObject({
+    evaluations: {
+      [FLAG_KEY]: { reason: "ERROR", errorCode: "SERVICE_UNAVAILABLE", exposureTicket: null },
+      [sibling]: { variantName: "treatment", errorCode: null },
+    },
+  });
+  const ofrep = await app.request("/ofrep/v1/evaluate/flags", ofrepInit(CLIENT_KEY));
+  expect(ofrep.status).toBe(200);
+  await expect(ofrep.json()).resolves.toMatchObject({
+    flags: expect.arrayContaining([
+      expect.objectContaining({
+        key: FLAG_KEY,
+        errorCode: "GENERAL",
+        errorDetails: "SERVICE_UNAVAILABLE",
+      }),
+      expect.objectContaining({ key: sibling, variant: "treatment" }),
+    ]),
+  });
+  expect(attempts).toHaveLength(0);
 });
 
 it("isolates a conflicting retained Assignment to its Experiment in bulk", async () => {
