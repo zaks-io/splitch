@@ -2,7 +2,7 @@ import type { ApprovalRequest, ErrorCode } from "@splitch/contracts";
 import { type ApprovalCommit, envScope } from "@splitch/db";
 import type { ApprovalApplicationDeps } from "./approval-application";
 import { json } from "./experiment-model";
-import { prepareStart } from "./experiment-start";
+import { prepareStart, startResetUnavailable } from "./experiment-start";
 import { commitExperimentStart } from "./experiment-start-commit";
 import { decisionSpecFromProposal } from "./experiment-start-decision-spec";
 import {
@@ -66,7 +66,7 @@ export async function applyExperimentStart(
       preRegistrationJson: preRegistration.value === null ? null : json(preRegistration.value),
     },
   );
-  if (!committed.ok) return startRunFailure(committed.reason, experiment);
+  if (!committed.ok) return startRunFailure(committed.reason, experiment, commit.reviewId);
   return { ok: true as const };
 }
 
@@ -81,9 +81,11 @@ async function responseError(response: Response) {
 }
 
 function startRunFailure(
-  reason: "experiment_not_found" | "stale_draft",
+  reason: "experiment_not_found" | "stale_draft" | "identity_reset",
   experiment: { id: string; liveRunId: string | null },
+  reviewId: string,
 ) {
+  if (reason === "identity_reset") return responseError(startResetUnavailable(reviewId));
   if (reason === "experiment_not_found") {
     return {
       ok: false as const,

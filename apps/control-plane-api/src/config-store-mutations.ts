@@ -276,6 +276,17 @@ async function commitPromotion(
     return flagConfigResult(input.flagId, current);
   }
   const configPatch = promotionConfigPatch(input, prepared, now);
+  return persistPromotion(deps, input, targetScope, prepared.targetingRules, configPatch, now);
+}
+
+async function persistPromotion(
+  deps: ConfigStoreRuntimeDeps,
+  input: PromoteFlagConfigInput,
+  targetScope: EnvScope,
+  rules: TargetingRule[],
+  configPatch: ReturnType<typeof promotionConfigPatch>,
+  now: Date,
+): Promise<FlagConfigWriteResult> {
   const audit = input.audit
     ? {
         ...input.audit,
@@ -296,17 +307,18 @@ async function commitPromotion(
   // replaceTargetingRules (a DELETE + re-INSERT) would re-stamp `createdAt` on
   // every rule the caller never touched, destroying their creation history.
   await requireWritableEnvironment(deps, targetScope);
+  await deps.prepareEnvironmentSnapshot?.(targetScope);
   if (input.select.targeting) {
     const replaced = await deps.repo.flags.replaceTargetingRules(
       targetScope,
       input.flagId,
-      targetingRuleRows(prepared.targetingRules, now),
+      targetingRuleRows(rules, now),
       configPatch,
       input.approval,
       audit,
     );
     if (!replaced.ok) {
-      return targetingRulePersistFailure(replaced, prepared.targetingRules, "FLAG_NOT_FOUND");
+      return targetingRulePersistFailure(replaced, rules, "FLAG_NOT_FOUND");
     }
   } else if (
     !(await deps.repo.flags.updateFlagConfig(

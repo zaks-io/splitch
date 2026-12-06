@@ -57,7 +57,7 @@ views "5 Flows / Configuration / Integrations" {
         splitch.control-plane-api.flags -> splitch.control-plane-api.integration-delivery "Wake Environments whose installation outboxes received work"
       }
       else "The minute sweep finds due deliveries" {
-        splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.integration-delivery "Wake the due Environment coordinators"
+        splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.integration-delivery "runIntegrationDeliverySweep(): wake the due Environment coordinators"
       }
     }
     opt "Convex deliveries are due" {

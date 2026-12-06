@@ -102,6 +102,7 @@ export async function copyEnvironmentFlags(
             environmentId: input.environmentId,
             flagId: flag.id,
             fromEnvironmentId: input.fromEnvironmentId,
+            deferEnvironmentSnapshot: true,
             initialConfig: { defaultVariantId: flag.defaultVariantId },
             actor: { ref: input.actorId, via: input.authKind },
           });
@@ -117,6 +118,7 @@ export async function copyEnvironmentFlags(
       }
     });
   }
+  if (applied > 0) await configStore.refreshEnvironmentSnapshot?.(input.appId, input.environmentId);
   if (failedFlagIds.length > 0)
     return renderError(
       {

@@ -27,7 +27,10 @@ the next retry. The Tinybird request has a five-second timeout. Failed attempts 
 minute to at most one hour. The minute cron keeps retrying the frozen payload after prolonged
 outages. A successful acknowledgment deletes the delivery
 row. Hard-deleting a Run also removes its delivery row. App identity reset waits for active App
-identity leases and clears outstanding payloads before purging the App's Run Snapshots in Tinybird.
+identity leases, then closes the App to new Starts in the same D1 batch that clears pending
+payloads. Start compares the App's reset ID captured when freezing inputs in its D1 guard. After
+the analytics purge, release reopens the App under the new reset ID. A stale Start cannot commit
+across that reset.
 
 Replay sends the same bytes, including the original `snapshot_at`. Tinybird may retain physical
 duplicates in the existing `MergeTree`. Both `analysis_run_inputs` and `analysis_run_bootstrap`

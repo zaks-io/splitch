@@ -122,6 +122,7 @@ function startInput(approval: ApprovalCommit, startedAt: string) {
       createdAt: NOW,
     },
 
+    expectedResetId: null,
     snapshotPayload: JSON.stringify({
       app_id: seed.a.appId,
       environment_id: seed.a.environmentId,

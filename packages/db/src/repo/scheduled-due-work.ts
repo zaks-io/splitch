@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { controlPlaneAuditEvents } from "../schema/control-plane-audit-events";
+import { environmentSnapshotDeletions } from "../schema/environment-snapshots";
 import { environments } from "../schema/identity";
 import { runSnapshotDeliveries } from "../schema/run-snapshot-deliveries";
 import { buildPendingAuditEventsPredicate } from "./audit-events";
@@ -29,6 +30,7 @@ export interface ScheduledDueWork {
   auditEventForwarding: boolean;
   runSnapshotDelivery: boolean;
   sentryWebhookDispatch: boolean;
+  environmentSnapshotDeletion: boolean;
 }
 
 export interface ScheduledDueWorkInput {
@@ -86,6 +88,7 @@ export async function probeScheduledDueWork(
       .where(buildPendingAuditEventsPredicate())
       .limit(1),
     db.select({ due: sql`1` }).from(sql`sentry_installations`).where(sentry).limit(1),
+    db.select({ due: sql`1` }).from(environmentSnapshotDeletions).limit(1),
   ] as const;
   const runSnapshots = () =>
     db
@@ -104,13 +107,13 @@ export async function probeScheduledDueWork(
       buildIntegrationDeliveryLagQuery(db, "cloudflare", now),
       runSnapshots(),
     ]);
-    assertCompleteBatch(rows, 12);
+    assertCompleteBatch(rows, 13);
     results = rows;
-    delivery = { scopes: rows[8], lag: { convex: rows[9], cloudflare: rows[10] } };
-    runSnapshotDelivery = rows[11].length > 0;
+    delivery = { scopes: rows[9], lag: { convex: rows[10], cloudflare: rows[11] } };
+    runSnapshotDelivery = rows[12].length > 0;
   } else {
     results = await db.batch(statements);
-    assertCompleteBatch(results, 8);
+    assertCompleteBatch(results, 9);
   }
   const due = (index: number) => {
     const result = results[index];
@@ -126,6 +129,7 @@ export async function probeScheduledDueWork(
     auditEventForwarding: due(6),
     runSnapshotDelivery,
     sentryWebhookDispatch: due(7),
+    environmentSnapshotDeletion: due(8),
   };
 }
 

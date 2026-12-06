@@ -9,6 +9,7 @@ import {
 } from "./create-idempotency";
 import { randomHex } from "./credential-cache";
 import { initializeFlagConfigsForFlag } from "./flag-config-lifecycle";
+import { StoredFlagCreateResponseSchema } from "./flag-create-replay";
 import { validationError, validationErrors } from "./flag-definition-errors";
 import {
   type FlagDefinitionDeps,
@@ -27,7 +28,6 @@ import {
   schemaFromBody,
   variantSchemaIssues,
 } from "./flag-definition-model";
-import { StoredFlagCreateResponseSchema } from "./flag-create-replay";
 import { createLifecycle, type FlagLifecycle, type LifecycleDefaults } from "./flag-lifecycle";
 import { objectBody, pathParam } from "./handler-input";
 
@@ -95,7 +95,6 @@ export async function createFlag(
     prepared.value.variantRows.find((variant) => variant.input.isDefault)?.id ??
     flag.defaultVariantId;
   if (!defaultVariantId) throw new Error("createFlag: catalog has no default Variant");
-  await insertVariants(deps, prepared.value.scope, flag.id, prepared.value.variantRows, now);
   await initializeFlagConfigsForFlag(deps, { appId, flagId: flag.id, defaultVariantId });
   const response = FlagResponseSchema.parse(await flagResponse(deps.repo, appId, flag));
   await deps.repo.flags.completeFlagCreate(prepared.value.scope, flag.id, JSON.stringify(response));
@@ -257,45 +256,29 @@ async function insertFlag(
 ): Promise<CreateFlagResult> {
   const defaultVariant = prepared.variantRows.find((variant) => variant.input.isDefault);
   if (!defaultVariant) throw new Error("createFlag: prepared catalog has no default Variant");
-  return deps.repo.flags.createFlag(prepared.scope, {
-    id: `flag_${randomHex(12)}`,
-    appId,
-    key: body.key as string,
-    name: body.name as string,
-    ...(body.description ? { description: body.description as string } : {}),
-    schema: serializeSchema(prepared.schema),
-    defaultVariantId: defaultVariant.id,
-    ...prepared.lifecycle,
-    createIdempotencyKey: idempotencyKey,
-    createRequestHash: requestHash,
-    createdAt: now,
-    updatedAt: now,
-    createdBy: actorId,
-  });
-}
-
-async function insertVariants(
-  deps: FlagDefinitionDeps,
-  scope: TenantScope,
-  flagId: string,
-  variants: PreparedCreateFlag["variantRows"],
-  now: string,
-): Promise<void> {
-  const defaultVariantId = variants.find((item) => item.input.isDefault)?.id ?? null;
-  const inserted = await deps.repo.flags.ensureCreateVariants(
-    scope,
-    flagId,
-    variants.map((variant) => ({
-      id: variant.id,
-      name: variant.input.name,
-      value: JSON.stringify(variant.input.value),
-      ...(variant.input.description ? { description: variant.input.description } : {}),
+  return deps.repo.flags.createFlag(
+    prepared.scope,
+    {
+      id: `flag_${randomHex(12)}`,
+      appId,
+      key: body.key as string,
+      name: body.name as string,
+      ...(body.description ? { description: body.description as string } : {}),
+      schema: serializeSchema(prepared.schema),
+      defaultVariantId: defaultVariant.id,
+      ...prepared.lifecycle,
+      createIdempotencyKey: idempotencyKey,
+      createRequestHash: requestHash,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: actorId,
+    },
+    prepared.variantRows.map(({ id, input }) => ({
+      id,
+      name: input.name,
+      value: JSON.stringify(input.value),
+      ...(input.description ? { description: input.description } : {}),
       createdAt: now,
     })),
   );
-  for (const [index, existing] of inserted.entries()) {
-    const variant = variants[index];
-    if (!variant) throw new Error("createFlag: Variant batch result is misaligned");
-    assertReplayedVariant(existing, variant.input, defaultVariantId);
-  }
 }

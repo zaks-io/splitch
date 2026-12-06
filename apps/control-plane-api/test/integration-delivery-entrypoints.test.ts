@@ -4,6 +4,7 @@ import { createRepository, envScope } from "@splitch/db";
 import { delegatedIdentityFrom, delegatedRequest } from "@splitch/worker-runtime";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ControlPlaneApiEnv } from "../src/env";
+import { baseFlag } from "../src/flag-definition-test-harness";
 import worker, { EvaluationEntrypoint } from "../src/index";
 import { integrationDeliveryName } from "../src/integration-delivery-access";
 import { resetDueWork } from "../src/scheduled-due-work-fixtures";
@@ -138,6 +139,28 @@ it("wakes the Environments with new App-wide fanout work and skips delivery read
     expect(await alarmAt(environmentB)).not.toBeNull();
   });
   expect(await alarmAt(environmentWithoutInstallation)).toBeNull();
+});
+
+it("wakes Environments with new delivery work when creating a Flag, including the initial configurations", async () => {
+  await enrollConvex(environmentA, installationA);
+  await enrollConvex(environmentB, installationB);
+  mockOutbound();
+
+  const body = { ...baseFlag(appId), key: "delivery-new-flag" };
+  const create = () => mutate("POST", `${appPath}/flags`, body.idempotency_key, body);
+  const created = await create();
+  expect(created.status, JSON.stringify(await created.json())).toBe(200);
+  await vi.waitFor(async () => {
+    expect(await alarmAt(environmentA)).not.toBeNull();
+    expect(await alarmAt(environmentB)).not.toBeNull();
+  });
+  expect(await alarmAt(environmentWithoutInstallation)).toBeNull();
+
+  await clearAlarm(environmentA);
+  await clearAlarm(environmentB);
+  expect((await create()).status).toBe(200);
+  expect(await alarmAt(environmentA)).toBeNull();
+  expect(await alarmAt(environmentB)).toBeNull();
 });
 
 it("wakes Cloudflare enrollment and terminal retry, and Convex rotation when it clears preparation backoff", async () => {

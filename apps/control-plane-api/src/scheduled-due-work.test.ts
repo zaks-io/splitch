@@ -22,6 +22,7 @@ const idle = {
   privacyArtifactPurge: false,
   personalAccessTokenRetention: false,
   temporaryEnvironmentTeardown: false,
+  environmentSnapshotDeletion: false,
   auditEventForwarding: false,
   runSnapshotDelivery: false,
   sentryWebhookDispatch: false,
@@ -53,8 +54,8 @@ it("uses one D1 batch on an idle minute tick", async () => {
   const prepare = vi.spyOn(local.d1, "prepare");
   await tick();
   expect(batch).toHaveBeenCalledTimes(1);
-  expect(prepare).toHaveBeenCalledTimes(13);
-  expect(batch.mock.calls[0]?.[0]).toHaveLength(12);
+  expect(prepare).toHaveBeenCalledTimes(14);
+  expect(batch.mock.calls[0]?.[0]).toHaveLength(13);
 });
 it.each(["convex", "cloudflare"] as const)(
   "sweep sees due %s retries and expired leases",

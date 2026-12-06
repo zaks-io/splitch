@@ -29,7 +29,7 @@ import {
   syncExperimentConfigFromD1,
 } from "./experiment-handler-shared";
 import { type ExperimentRow, json } from "./experiment-model";
-import { prepareStart } from "./experiment-start";
+import { prepareStart, startResetUnavailable } from "./experiment-start";
 import { commitExperimentStart } from "./experiment-start-commit";
 import { runDecisionSpecFromBody, startProposalFields } from "./experiment-start-decision-spec";
 import {
@@ -124,6 +124,7 @@ export async function startExperiment(
     },
   );
   if (!committed.ok) {
+    if (committed.reason === "identity_reset") return startResetUnavailable(args.requestId);
     if (committed.reason === "experiment_not_found") return experimentNotFound(args.requestId);
     const staleBlocker = await blockingRunningExperimentForStart(deps.repo, scope, experiment);
     if (staleBlocker) {

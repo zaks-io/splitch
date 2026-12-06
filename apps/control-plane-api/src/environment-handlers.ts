@@ -14,6 +14,7 @@ import {
 } from "./app-environment-model";
 import { createPermanentEnvironment } from "./environment-create";
 import { EnvironmentExposureStatusCleanupError } from "./environment-exposure-status-cleanup";
+import { EnvironmentSnapshotCleanupError } from "./environment-snapshot-cleanup";
 import { objectBody, pathParam } from "./handler-input";
 import { resolvedEnvironment } from "./resolved-environment";
 import { createTemporaryEnvironment } from "./temporary-environment-create";
@@ -152,6 +153,7 @@ async function deleteEnvironmentAfterAuth(
   const environments = await deps.repo.identity.listEnvironments(scope);
   const environment = environments.find((env) => env.id === environmentId);
   if (!environment) {
+    await deps.configStore?.purgeDeletedEnvironmentSnapshots?.({ appId, environmentId });
     const cleanup = deps.exposureStatusCleanup;
     if (!cleanup) throw new Error("environment delete requires Exposure status cleanup");
     await cleanup.delete({ appId, environmentId, actorId, orgId: organizationId, requestId });
@@ -185,6 +187,7 @@ async function deleteEnvironmentAfterAuth(
   if ((await deps.repo.identity.deleteEnvironment(scope, environmentId)) !== 1) {
     throw new Error("environment delete did not reach D1");
   }
+  await deps.configStore?.purgeDeletedEnvironmentSnapshots?.({ appId, environmentId });
   const cleanup = deps.exposureStatusCleanup;
   if (!cleanup) throw new Error("environment delete requires Exposure status cleanup");
   await cleanup.delete({ appId, environmentId, actorId, orgId: organizationId, requestId });
@@ -240,6 +243,16 @@ async function deleteEnvironmentWithRecovery(
       requestId,
     );
   } catch (cause) {
+    if (cause instanceof EnvironmentSnapshotCleanupError) {
+      return renderError(
+        {
+          code: "SERVICE_UNAVAILABLE",
+          message: cause.message,
+          details: { retryAfterMs: 30_000, mutationCommitted: true },
+        },
+        { requestId },
+      );
+    }
     const environment = await deps.repo.identity.getEnvironment(appScope(appId), environmentId);
     if (!(cause instanceof EnvironmentExposureStatusCleanupError) && environment?.expiresAt == null)
       throw cause;

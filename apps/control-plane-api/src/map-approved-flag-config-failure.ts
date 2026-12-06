@@ -1,5 +1,6 @@
 import { type ApprovalOperation, targetingRuleDuplicateIdIssues } from "@splitch/contracts";
 import type { ApplicationOutcome } from "./approval-service-types";
+import { snapshotSizeError } from "./config-store-snapshot-size";
 import type { FlagConfigWriteResult } from "./config-store-types";
 import { runFrozenError } from "./flag-config-run-freeze";
 
@@ -14,6 +15,9 @@ export function mapApprovedFlagConfigFailure(
   environmentId: string,
   operation?: ApprovalOperation,
 ): ApplicationOutcome {
+  if (result.reason === "ENVIRONMENT_SNAPSHOT_TOO_LARGE") {
+    return { ok: false, targetState: "rolled_back", error: snapshotSizeError() };
+  }
   if (result.reason === "APPROVAL_NOT_APPLIED") {
     return { ok: false as const, notApplied: true as const };
   }

@@ -10,6 +10,7 @@ import type {
 
 export type RunConfig = {
   runId: string;
+  runNumber?: number;
   salt: string;
   allocation: Record<string, number>;
   variantSet: Variant[];
@@ -49,11 +50,27 @@ export interface Provider {
   ): Promise<ExperimentConfig>;
   getFlag(appId: string, environmentId: string, flagKey: string): Promise<FlagConfig>;
   getFlags(appId: string, environmentId: string): Promise<FlagConfig[]>;
+  /** An inventory that can report a Flag even when its individual resolution fails. */
+  getFlagInventory?(
+    appId: string,
+    environmentId: string,
+  ): Promise<readonly { key: string; experimentId: string | null }[]>;
 }
 
 export interface AssignmentStoreEntry {
   runId: string;
   variant: string;
+}
+
+export interface AssignmentWinnerInput {
+  appId: string;
+  experimentIds: readonly string[];
+  idType: string;
+  targetingKey: string;
+  identityVersion?: string;
+  retainedEpochsOnly?: boolean;
+  /** A single Evaluation can reserve the active generation after resolving this Run. */
+  canReserve?: boolean;
 }
 
 export interface AssignmentStoreReader {
@@ -63,6 +80,10 @@ export interface AssignmentStoreReader {
     targetingKey: string;
     identityVersion?: string;
   }): Promise<Map<string, AssignmentStoreEntry>>;
+  /** Authoritative lookup when a KV miss could hide an existing winner. */
+  getWinners?(
+    input: AssignmentWinnerInput,
+  ): Promise<Pick<ReadonlyMap<string, AssignmentStoreEntry>, "get">>;
   put(input: {
     appId: string;
     experimentId: string;

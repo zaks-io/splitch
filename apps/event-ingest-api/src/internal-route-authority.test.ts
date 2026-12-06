@@ -17,6 +17,7 @@ const INTERNAL_PATHS = [
   "/api/internal/exposures",
   "/api/internal/evaluations",
   "/api/internal/evaluation-commits",
+  "/api/internal/reserved-exposures",
 ] as const;
 
 const PUBLIC_ORIGIN = "https://ingest.splitch.dev";

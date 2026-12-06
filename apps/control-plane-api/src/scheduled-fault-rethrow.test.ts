@@ -11,6 +11,7 @@ const jobs = vi.hoisted(() => ({
   auditForward: vi.fn(),
   runSnapshotDelivery: vi.fn(),
   auditRetention: vi.fn(),
+  snapshotDeletion: vi.fn(),
 }));
 
 vi.mock("@splitch/db", () => ({
@@ -25,6 +26,7 @@ vi.mock("@splitch/db", () => ({
     sentry: { minUndeliveredSeq: async () => null },
     flagChangeEvents: { pruneBefore: async () => 0 },
     auditEvents: { pruneBefore: jobs.auditRetention },
+    environmentSnapshotDeletions: { listDue: jobs.snapshotDeletion },
     runSnapshotDeliveries: { listDue: jobs.runSnapshotDelivery },
     integrationDeliverySchedule: { environmentsWithDueDeliveries: async () => [] },
   }),
@@ -47,6 +49,7 @@ vi.mock("./personal-access-token-rotation", () => ({
 beforeEach(() => {
   for (const job of Object.values(jobs)) job.mockReset().mockResolvedValue(0);
   jobs.deploymentReprobes.mockResolvedValue([]);
+  jobs.snapshotDeletion.mockResolvedValue([]);
   jobs.runSnapshotDelivery.mockResolvedValue([]);
 });
 afterEach(() => vi.restoreAllMocks());
@@ -57,6 +60,7 @@ it.each([
   ["adoption", "0 8 * * *", "metric_event_claim_retention_adoption_failed"],
   ["archive", "0 8 * * *", "approval_request_archive_failed"],
   ["auditForward", "* * * * *", "audit_event_forward_failed"],
+  ["snapshotDeletion", "* * * * *", "environment_snapshot_deletion_failed"],
   ["runSnapshotDelivery", "* * * * *", "run_snapshot_retry_failed"],
   ["auditRetention", "0 8 * * *", "audit_event_retention_failed"],
 ] as const)(

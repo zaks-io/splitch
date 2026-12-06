@@ -41,7 +41,7 @@ model {
     }
 
     evaluation-commits = component "Evaluation commit intake" {
-      description "Reserves capacity and seals usage and Exposure rows together before the Evaluation Worker commits holdover."
+      description "Reserves capacity and seals Evaluation usage. Also drains combined usage and Exposure commits from older Evaluation Workers."
       link ../../../../apps/event-ingest-api/src/evaluation-commit.ts "Source"
     }
 

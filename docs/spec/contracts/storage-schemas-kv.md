@@ -18,7 +18,8 @@ authoritative Config Store DO; control-plane readers rebuild KV from D1 (see
 
 | Namespace key pattern                                            | Value schema                              | TTL                          | Notes                                                                                                                 |
 | ---------------------------------------------------------------- | ----------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `app:{appId}:{environmentId}:flag:{flagKey}`                     | `FlagConfigKV`                            | none (invalidated on change) | Hot-path flag config read; Flag CONFIGURATION is per-Environment (ADR-0027)                                           |
+| `config:snapshot:{appId}:{environmentId}:{environmentVersion}`   | `ConfigSnapshot`                          | latest: none; superseded: 1h | Immutable Environment snapshot for Evaluation                                                                         |
+| `app:{appId}:{environmentId}:flag:{flagKey}`                     | `FlagConfigKV`                            | none (invalidated on change) | Per-Flag compatibility projection; Flag Configuration is per Environment (ADR-0027)                                   |
 | `app:{appId}:{environmentId}:control-plane-flag-config:{flagId}` | control-plane Flag Configuration snapshot | present: none; deleted: 62s  | Revisioned control-plane read snapshot; carries explicit present/deleted state                                        |
 | `app:{appId}:{environmentId}:run:{runId}`                        | `RunConfigKV`                             | none                         | Hot-path live Experiment Run config, read only from `ExperimentConfigKV.liveRunId`                                    |
 | `app:{appId}:{environmentId}:experiment:{experimentId}`          | `ExperimentConfigKV`                      | none (invalidated on change) | Edge Experiment config read; carries nullable `liveRunId` for evaluation and ingest                                   |
@@ -274,10 +275,9 @@ Written at first-touch Exposure (NOT at assignment time). `runId` is stamped fro
 fire-time, so holdovers keep their original Run attribution across Run boundaries.
 
 The Durable Object id is derived from the per-Entity writer key. Its `putIfAbsent` is atomic per
-Experiment (one winner for concurrent POPs). A KV miss on a later read recomputes the same Variant for
-a new Entity, because `assign()` is deterministic. For an Entity held over across a Run boundary it
-does not: see the consistency window in
-[assignment-store-substrate.md](../platform/assignment-store-substrate.md#consistency-window) (SPL-812).
+Experiment. An exposing remote request reserves the slot and its retry payload before ingest.
+Only the confirmed winner is published to KV.
+See [assignment-store-substrate.md](../platform/assignment-store-substrate.md#consistency-window).
 
 ## Sources
 

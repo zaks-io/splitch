@@ -19,3 +19,9 @@ CREATE INDEX run_snapshot_deliveries_due_idx
   ON run_snapshot_deliveries (due_at, run_id);
 --> statement-breakpoint
 CREATE INDEX run_snapshot_deliveries_app_idx ON run_snapshot_deliveries (app_id);
+--> statement-breakpoint
+CREATE TABLE run_start_resets (
+  app_id TEXT PRIMARY KEY NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+  reset_id TEXT NOT NULL,
+  blocked INTEGER NOT NULL CONSTRAINT run_start_resets_blocked CHECK (blocked IN (0, 1))
+);

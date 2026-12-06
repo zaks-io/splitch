@@ -10,11 +10,16 @@ import {
 const TINYBIRD_BRANCH = "shared_preview";
 const COPY_PIPE = "cp_deduped_exposures";
 const SYSTEM_D1_TABLE_PREFIXES = ["_cf_", "d1_", "sqlite_"];
+const SNAPSHOT_DELETIONS = "environment_snapshot_deletions";
+const SNAPSHOT_COUNTERS = new Set([
+  "environment_snapshot_totals",
+  "environment_snapshot_flag_sizes",
+]);
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export function runReset(
   plan,
-  { command = runCommand, now = () => new Date().toISOString() } = {},
+  { command = runCommand, now = () => new Date().toISOString(), wait = waitForMinuteSweep } = {},
 ) {
   requireEnvironment(["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "TB_TOKEN", "TB_HOST"]);
   if (tinybirdBranchExists(command)) {
@@ -48,6 +53,9 @@ export function runReset(
   );
 
   const tables = listResettableD1Tables(plan, command);
+  const hasSnapshotCleanup = tables.includes(SNAPSHOT_DELETIONS);
+  const configVersion = hasSnapshotCleanup ? nextSnapshotVersion(plan, command, now()) : 0;
+  const clearedTables = tables.filter((table) => table !== SNAPSHOT_DELETIONS);
   if (tables.length > 0) {
     command(
       "pnpm",
@@ -63,12 +71,13 @@ export function runReset(
         "--config",
         plan.dbConfigPath,
         "--command",
-        resetSql(tables),
+        resetSql(clearedTables.filter((table) => !SNAPSHOT_COUNTERS.has(table))),
       ],
       { cwd: plan.dbDir },
     );
-    assertEmptyD1Tables(plan, tables, command);
+    assertEmptyD1Tables(plan, clearedTables, command);
   }
+  if (hasSnapshotCleanup) drainSnapshotCleanup(plan, command, wait);
 
   for (const namespaceId of plan.kvIds) {
     for (const key of listKvKeys(namespaceId, command)) {
@@ -89,7 +98,7 @@ export function runReset(
     }
   }
 
-  command("pnpm", ["shared-preview:seed-smoke"]);
+  command("pnpm", ["shared-preview:seed-smoke", `--config-version=${configVersion}`]);
   command("tb", [
     "--no-version-warning",
     `--branch=${TINYBIRD_BRANCH}`,
@@ -165,30 +174,62 @@ function resetSql(tables) {
 
 function assertEmptyD1Tables(plan, tables, command) {
   for (const table of tables) {
-    const result = command(
-      "pnpm",
-      [
-        "exec",
-        "wrangler",
-        "d1",
-        "execute",
-        "DB",
-        "--remote",
-        "--env",
-        TARGET,
-        "--config",
-        plan.dbConfigPath,
-        "--json",
-        "--command",
-        `SELECT COUNT(*) AS count FROM "${table}"`,
-      ],
-      { cwd: plan.dbDir, capture: true },
-    );
-    const [row] = readD1Rows(result.stdout);
-    if (Number(row?.count) !== 0) {
+    if (d1Scalar(plan, command, `SELECT COUNT(*) AS value FROM "${table}"`) !== 0) {
       throw new Error(`shared-preview D1 table ${table} still contains rows after reset`);
     }
   }
+}
+
+function d1Scalar(plan, command, sql) {
+  const result = command(
+    "pnpm",
+    [
+      "exec",
+      "wrangler",
+      "d1",
+      "execute",
+      "DB",
+      "--remote",
+      "--env",
+      TARGET,
+      "--config",
+      plan.dbConfigPath,
+      "--json",
+      "--command",
+      sql,
+    ],
+    { cwd: plan.dbDir, capture: true },
+  );
+  const [{ value } = {}] = readD1Rows(result.stdout);
+  if (!Number.isSafeInteger(value) || value < 0)
+    throw new Error("Invalid shared-preview D1 count or version");
+  return value;
+}
+
+function nextSnapshotVersion(plan, command, now) {
+  const prior = d1Scalar(
+    plan,
+    command,
+    "SELECT coalesce(max(config_version), 0) AS value FROM environments",
+  );
+  // The smoke fixture reuses Environment IDs. Move forward across a reset and
+  // leave room in the 32-bit version component of integration delivery IDs.
+  return Math.max(prior + 1, Math.floor(Date.parse(now) / 1000));
+}
+
+function drainSnapshotCleanup(plan, command, wait) {
+  // A completed purge acknowledges the row. Seeding earlier could hand an
+  // in-flight purge a new Environment with the same ID.
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (d1Scalar(plan, command, `SELECT COUNT(*) AS value FROM "${SNAPSHOT_DELETIONS}"`) === 0)
+      return;
+    wait();
+  }
+  throw new Error("shared-preview Environment snapshot cleanup did not finish");
+}
+
+function waitForMinuteSweep() {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15_000);
 }
 
 function listKvKeys(namespaceId, command) {

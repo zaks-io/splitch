@@ -11,7 +11,8 @@ reactivation, and Convex secret rotation that clears an outstanding delivery's p
 cooldown wake the installation's Environment.
 The minute cron recovers dropped wakes by waking due Environments. Its `scheduledDueWork` probe
 batches due-job checks, due delivery scopes, and both providers' lag rows in one D1 call. The
-minute probe uses 12 statements; idle ticks start no gated jobs. A failed or incomplete probe
+minute probe uses 13 statements. The same probe independently gates Run Snapshot retries and
+cleanup for deleted Environment snapshots. Idle ticks start no gated jobs. A failed or incomplete probe
 reports a fault and falls back to standalone reads and ungated work. Sentry keeps its separate
 Organization-scoped cursor and minute dispatch.
 

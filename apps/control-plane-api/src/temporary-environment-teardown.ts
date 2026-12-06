@@ -43,4 +43,5 @@ export async function teardownTemporaryEnvironment(
   }
   await deps.exposureStatusCleanup.delete(input);
   await deps.repo.identity.deleteTemporaryEnvironmentData(scope, input.environmentId);
+  await deps.configStore.purgeDeletedEnvironmentSnapshots?.(input);
 }

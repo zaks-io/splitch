@@ -18,6 +18,7 @@ export interface SyncFlagConfigInput {
   environmentId: string;
   flagId: string;
   fromEnvironmentId: string;
+  deferEnvironmentSnapshot?: boolean;
   initialConfig: { defaultVariantId: string };
 }
 
@@ -42,6 +43,7 @@ export async function syncFlagConfig(
   const patch = syncConfigPatch(source, input, now);
   await ensureInitialFlagConfig(deps, input, input.initialConfig);
   await requireWritableEnvironment(deps, input);
+  await deps.prepareEnvironmentSnapshot?.(scope);
   const replaced = await deps.repo.flags.replaceTargetingRules(
     scope,
     input.flagId,
@@ -50,7 +52,7 @@ export async function syncFlagConfig(
   );
   if (!replaced.ok) return targetingRulePersistFailure(replaced, rules, "FLAG_NOT_FOUND");
   await deps.kv.delete(activationConfigKey(input.appId, input.environmentId));
-  return writeFlagConfigSnapshot(deps, scope, input.flagId);
+  return writeFlagConfigSnapshot(deps, scope, input.flagId, input.deferEnvironmentSnapshot);
 }
 
 function syncConfigPatch(

@@ -58,6 +58,7 @@ export async function commitExperimentStart(
   };
   const snapshotPayload = json(runSnapshotRow(run, scope, prepared.metricQueryConfig, startedAt));
   const committed = await deps.repo.experiments.startRun(scope, {
+    expectedResetId: prepared.resetId,
     ...("approval" in source ? { approval: source.approval } : { audit: source.audit }),
     experimentId: experiment.id,
     flagId: experiment.flagId,

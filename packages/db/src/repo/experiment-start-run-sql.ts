@@ -146,6 +146,8 @@ const DRAFT_GUARD_SQL = `
 function startGuardSql(approval?: ApprovalCommit): string {
   return `
   ${DRAFT_GUARD_SQL}
+  AND (SELECT reset_id FROM run_start_resets WHERE app_id = experiments.app_id) IS ?
+  AND NOT EXISTS (SELECT 1 FROM run_start_resets WHERE app_id = experiments.app_id AND blocked = 1)
   AND NOT EXISTS (
     SELECT 1
     FROM experiments AS blocker
@@ -162,6 +164,7 @@ function startGuardSql(approval?: ApprovalCommit): string {
 export function startGuardParams(scope: EnvScope, input: StartRunInput): unknown[] {
   return [
     ...draftGuardParams(scope, input.experimentId, input.expectedDraft),
+    input.expectedResetId,
     scope.appId,
     scope.environmentId,
     input.flagId,

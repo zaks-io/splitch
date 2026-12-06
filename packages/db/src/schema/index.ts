@@ -9,6 +9,11 @@
 export { approvalRequests, approvalReviews } from "./approvals";
 export { controlPlaneAuditEvents } from "./control-plane-audit-events";
 export { apiKeys, clientKeys } from "./credentials";
+export {
+  environmentSnapshotDeletions,
+  environmentSnapshotFlagSizes,
+  environmentSnapshotTotals,
+} from "./environment-snapshots";
 export { eventDefinitions, eventDefinitionVersions } from "./event-definitions";
 export { conclusionApprovalRequests, experimentConclusions } from "./experiment-conclusions";
 export { experiments, metrics, runSrmAlarms, runs } from "./experiments";
@@ -40,4 +45,4 @@ export {
 } from "./personal-access-token-step-up";
 export { personalAccessTokens } from "./personal-access-tokens";
 export { entityDeletions, privacyJobs, privacyRequests } from "./privacy";
-export { runSnapshotDeliveries } from "./run-snapshot-deliveries";
+export { runSnapshotDeliveries, runStartResets } from "./run-snapshot-deliveries";

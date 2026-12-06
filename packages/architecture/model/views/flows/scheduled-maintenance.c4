@@ -135,4 +135,24 @@ views "5 Flows / Scheduled maintenance" {
 
     splitch.control-plane-api.scheduled-jobs -> splitch.d1.control-plane-audit-events.control_plane_audit_events "runAuditEventRetention(): delete old, forwarded audit events"
   }
+
+  dynamic view flow-environment-snapshot-deletion {
+    title "Deleted Environment snapshot cleanup"
+    order 12
+    description """
+      Environment deletion records pending cleanup in D1. The minute cron retries each scope
+      until the Config Store confirms that its versioned KV keys and durable chunks are gone.
+    """
+    link ../../../../../apps/control-plane-api/src/environment-snapshot-cleanup.ts "Cleanup source"
+
+    splitch.control-plane-api.scheduled-jobs -> splitch.d1.environment-snapshots.environment_snapshot_deletions "runEnvironmentSnapshotDeletion(): read a bounded page of pending cleanup"
+    loop "For each pending Environment" {
+      splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.config-store-writer "purgeDeletedEnvironmentSnapshot()"
+      splitch.control-plane-api.config-store-writer -> splitch.d1.identity.environments "Confirm the Environment is gone"
+      splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Fence the snapshot scope and delete the inventoried KV keys"
+      opt "KV keys and SQLite chunks are removed" {
+        splitch.control-plane-api.scheduled-jobs -> splitch.d1.environment-snapshots.environment_snapshot_deletions "Acknowledge completed cleanup"
+      }
+    }
+  }
 }

@@ -18,70 +18,44 @@ billing for the full connection duration.
 
 ## Write-through-the-DO
 
-All config writes route through the per-Environment DO:
-
-```
-Config-write Worker
-  → DO(appId, environmentId).write(configDelta)
-    → validate invariants (Run immutability, schema shape)
-    → commit to D1
-    → write-through to KV
-    → broadcast delta-nudge to all subscribed WebSocket clients
-  → return result to Worker
-```
-
-**Persisted-before-announced invariant:** the DO commits D1 and KV before broadcasting. If D1
-commit fails, no broadcast occurs. A broadcast always describes state that is durable in D1.
-
-The DO re-hibernates immediately after each config write (config writes are rare human clicks,
-not high-frequency events).
+The Config Store serializes Flag Configuration writes. It commits D1, writes the per-Flag
+projections, and then publishes the immutable Evaluation snapshot to SQLite and KV. A versioned
+Evaluation nudge follows successful snapshot publication. See the
+[Config Store write contract](./config-store.md#config-write-failure-contract).
 
 ## Broadcast payload (delta-nudge shape)
 
 ```
 DeltaNudge {
-  type:    'config.changed'          // required — discriminator
-  entity:  'flag' | 'experiment' | 'run' | 'segment'  // required
-  id:      string                    // required — entity id
-  version: number                    // required — monotonic version for self-edit skip
-  deleted?: true                    // explicit deletion; version is not a deletion sentinel
+  type:    'config.changed'
+  entity:  'flag' | 'experiment' | 'run' | 'segment'
+  id:      string
+  version: number
+  deleted?: true
 }
 ```
 
-The DO never sends config data. Clients do not apply the delta. On receiving a nudge:
-
-1. Evaluation records the announced version and invalidates the matching Flag Configuration only.
-2. Evaluation refetches the authoritative snapshot through the DO and rejects any version below
-   the announcement as `STALE`.
-3. The control panel invalidates its matching TanStack Query cache key and refetches from the API.
+`version` is the entity version. Control Panel invalidates the corresponding TanStack Query
+cache key and refetches. The Evaluation Worker uses the internal `/evaluation-live` upgrade with
+a `splitch-environment-version` response header. Each nudge on that socket adds the required
+`environmentVersion` field. A missing or malformed version fails the new subscription.
 
 ## Reconnect recovery
 
-On reconnect, Evaluation invalidates the whole `(App, Environment)` cache and obtains current
-committed versions before serving. The control panel triggers its existing full
-invalidate-and-refetch. There is no delta-replay log.
+The versioned handshake runs in the writer's queue so publication cannot land between reading
+the version and attaching the socket. An upgrade never enumerates existing sockets. Panel upgrades
+schedule the next session check using the connecting session's expiry. The alarm revalidates
+attached Panel sessions.
 
 ### The pin window: an open socket is not a live socket
 
-The Evaluation subscriber keeps its socket alive across requests by pinning it on the connecting
-request's [`ctx.waitUntil`](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil),
-which the platform cancels about 30 seconds after that request responds. Cancellation destroys the
-socket's I/O context without delivering `close` or `error`, so a subscriber's own "connected" flag
-is not liveness: a warm isolate can hold a flag that looks subscribed and will never receive
-another nudge.
-
-Evaluation therefore records when each socket was pinned and treats a pin 25 seconds or older as
-disconnected. The next request re-subscribes, re-pins on its own `waitUntil`, and runs the
-reconnect recovery above, so the following read comes from the authoritative DO snapshot. If the
-re-subscribe fails, Evaluation logs at error and still drops the Environment cache: reads fall
-through to the authoritative DO snapshot rather than serve a cached value that nothing can
-invalidate. That degraded mode holds for every request of an outage, not only the first one that
-found the pin expired, so a Config Store that refuses upgrades slows nudge delivery without taking
-evaluation down.
-
-Every re-subscribe logs `evaluation_config_resubscribed` with the pin age, so a healthy isolate is
-observably re-pinning on schedule and a pin window that drifts above the platform's cancellation
-bound shows up as a missing or over-age signal rather than as silent staleness.
+Evaluation pins the upgrade's I/O context with
+[`ctx.waitUntil`](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil).
+The platform can cancel that context after 30 seconds without a close event. Evaluation re-pins
+on demand after 25 seconds, compares the new handshake version with its cached snapshot, and
+keeps an unchanged version. Reconnects share one upgrade per subscription and back off with
+jitter. While the socket is unavailable, active requests share a version poll at most once per
+second. The Panel still invalidates and refetches on reconnect.
 
 ## Scope
 
@@ -90,23 +64,12 @@ transitions (draft → running → ended), enabled/disabled toggles. It does **n
 experiment statistics (Exposure counts, p-values, CIs) — those live in Tinybird and are a separate
 mechanism.
 
-## Seam contract
+## Failure contract
 
-| Side                         | Responsibility                                                    |
-| ---------------------------- | ----------------------------------------------------------------- |
-| Config-write Worker (caller) | Passes validated input to DO; surfaces DO error to user           |
-| DO (this seam)               | Validates invariants, commits to D1, writes KV, broadcasts nudge  |
-| Evaluation subscriber        | Tracks version, invalidates Flag cache, reads current DO snapshot |
-| Control-panel subscriber     | Invalidates Query cache key and refetches                         |
-| Evaluation Flag cache        | Cross-request, version-aware cache scoped by App and Environment  |
-| TanStack Query cache         | Control-panel synced server-state store                           |
-
-**Failure contract:** if D1 commit fails → error returned to Worker → no KV write, no broadcast,
-caller retries. If KV write fails after D1 commit → the authoritative DO read still serves the D1
-snapshot and control-plane reads repair KV. If the subscriber cannot connect, Evaluation drops the Environment cache on every request and
-reads through the authoritative DO snapshot. If that read fails or cannot meet the announced
-version, Evaluation fails loud. A five-second lag emits a propagation breach with
-App, Environment, announced version, served version, and elapsed time.
+Evaluation fails loud when it cannot confirm a current version or obtain the announced snapshot.
+The [five-second propagation contract](./config-store.md#five-second-evaluation-propagation-contract)
+defines the `STALE` result and breach signal. WebSocket clients receive version notices and fetch
+configuration through their existing read paths.
 
 ## Sources
 

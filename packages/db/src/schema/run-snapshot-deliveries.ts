@@ -1,6 +1,19 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { runs } from "./experiments";
+import { apps } from "./identity";
+
+export const runStartResets = sqliteTable(
+  "run_start_resets",
+  {
+    appId: text("app_id")
+      .primaryKey()
+      .references(() => apps.id, { onDelete: "cascade" }),
+    resetId: text("reset_id").notNull(),
+    blocked: integer("blocked", { mode: "boolean" }).notNull(),
+  },
+  (t) => [check("run_start_resets_blocked", sql`${t.blocked} IN (0, 1)`)],
+);
 
 export const runSnapshotDeliveries = sqliteTable(
   "run_snapshot_deliveries",

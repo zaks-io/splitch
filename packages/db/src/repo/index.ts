@@ -5,6 +5,7 @@ import { createDb } from "./client";
 import { makeCloudflareIntegrationRepo } from "./cloudflare-integrations";
 import { makeConvexIntegrationRepo } from "./convex-integrations";
 import { makeCredentialRepo } from "./credentials";
+import { makeEnvironmentSnapshotDeletionRepo } from "./environment-snapshot-deletions";
 import { makeEventDefinitionRepo } from "./event-definitions";
 import { makeExperimentConclusionRepo } from "./experiment-conclusions";
 import { makeExperimentRepo } from "./experiments";
@@ -48,6 +49,7 @@ export function createRepository(d1: D1Database, onDeliveryWork?: OnDeliveryWork
     experimentConclusions: makeExperimentConclusionRepo(db, d1),
     eventDefinitions: makeEventDefinitionRepo(db, d1),
     credentials: makeCredentialRepo(db),
+    environmentSnapshotDeletions: makeEnvironmentSnapshotDeletionRepo(db),
     integrationDeliverySchedule: makeIntegrationDeliveryScheduleRepo(db),
     convex: makeConvexIntegrationRepo(d1, onDeliveryWork),
     cloudflare: makeCloudflareIntegrationRepo(d1, onDeliveryWork),

@@ -12,6 +12,7 @@ import {
   startGuardParams,
   updateExperimentStartedStatement,
 } from "./experiment-start-run-sql";
+import { readRunStartReset } from "./run-snapshot-deliveries";
 import type { EnvScope } from "./scope";
 import { assertMintedScope } from "./scope";
 import type { ScopedTable } from "./scoped-table";
@@ -46,6 +47,7 @@ export type StartRunInput = {
     NonNullableFields<Required<Pick<RunInsert, "analysisVersion" | "plannedDurationDays">>>;
   endedAt: string;
   snapshotPayload: string;
+  expectedResetId: string | null;
   updatedAt: string;
   updatedBy?: string | null;
   approval?: ApprovalCommit;
@@ -53,7 +55,7 @@ export type StartRunInput = {
 
 export type StartRunResult =
   | { ok: true; run: RunRow; previous: RunRow | null }
-  | { ok: false; reason: "experiment_not_found" | "stale_draft" };
+  | { ok: false; reason: "experiment_not_found" | "stale_draft" | "identity_reset" };
 
 export function makeStartRun(
   db: Db,
@@ -68,7 +70,7 @@ export function makeStartRun(
     if (!state.ok) return state;
 
     const committed = await runStartBatch(db, scope, input);
-    if (!committed) return { ok: false, reason: "stale_draft" };
+    if (!committed) return refusedStart(db, scope, input.expectedResetId);
 
     const run = await runsTable.findOne(scope, eq(runs.id, input.run.id));
     if (!run) throw new Error("startRun: committed Run could not be reloaded");
@@ -77,6 +79,16 @@ export function makeStartRun(
       : null;
     return { ok: true, run, previous: previous ?? state.previous };
   };
+}
+
+async function refusedStart(
+  db: Db,
+  scope: EnvScope,
+  expectedResetId: string | null,
+): Promise<StartRunResult> {
+  const reset = await readRunStartReset(db, scope);
+  const fenced = reset?.blocked || (reset?.resetId ?? null) !== expectedResetId;
+  return { ok: false, reason: fenced ? "identity_reset" : "stale_draft" };
 }
 
 function assertApprovalMatchesRun({ approval, run }: StartRunInput): void {

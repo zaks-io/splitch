@@ -35,7 +35,9 @@ export async function runTemporaryEnvironmentTeardown(
         await teardownTemporaryEnvironment(
           {
             repo,
-            configStore: durableConfigStoreAccess(env.CONFIG_STORE_WRITER, env.CONFIG_STORE),
+            configStore: durableConfigStoreAccess(env.CONFIG_STORE_WRITER, env.CONFIG_STORE, {
+              repo,
+            }),
             credentialStore: env.CREDENTIAL_STORE,
             credentialCacheWriter: {
               writerFor: (key) => env.CREDENTIAL_CACHE_WRITER.getByName(key),

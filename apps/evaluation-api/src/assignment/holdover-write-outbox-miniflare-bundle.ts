@@ -1,5 +1,6 @@
 import ts from "typescript";
 import {
+  assignmentDoSource,
   readSource,
   stripExport,
   stripImports,
@@ -53,20 +54,13 @@ function readWorkerSources() {
       "./holdover-write-outbox-fetch",
     ]),
     writer: stripImports(readSource("assignment-store-writer.ts"), [
+      "./first-exposure",
       "@splitch/contracts",
       "@splitch/privacy",
       "./app-identity-reset-fence",
       "./assignment-store",
     ]),
-    assignmentDo: stripIsRecordHelpers(
-      stripImports(readSource("assignment-store-do.ts"), [
-        "cloudflare:workers",
-        "./app-identity-reset-fence",
-        "./assignment-store",
-        "./assignment-store-input",
-        "./assignment-store-writer",
-      ]),
-    ),
+    assignmentDo: assignmentDoSource(),
     assignmentInput: stripIsRecordHelpers(
       stripImports(readSource("assignment-store-input.ts"), ["./assignment-store"]),
     ),

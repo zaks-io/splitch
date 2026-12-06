@@ -1,4 +1,9 @@
-import { assignmentWriterName } from "@splitch/contracts";
+import {
+  AssignmentStoreEntrySchema,
+  AssignmentStoreValueSchema,
+  assignmentWriterName,
+} from "@splitch/contracts";
+import { type AssignmentWinnerInput, EvaluatePathError } from "@splitch/evaluation-core";
 import { keyVersionOf, type SaltStore } from "@splitch/privacy";
 import {
   type AssignmentIdentity,
@@ -15,6 +20,13 @@ import {
   readAssignmentValue,
   retainedAssignmentIdentities,
 } from "./assignment-store";
+import {
+  type FirstExposureCoordinator,
+  type FirstExposureInput,
+  type FirstExposureResult,
+  firstExposureAssignment,
+  parseFirstExposureReservation,
+} from "./first-exposure";
 import type { HoldoverWriteAppInventoryNamespace } from "./holdover-write-app-inventory";
 import { DurableHoldoverWriteAppInventoryClient } from "./holdover-write-app-inventory-client";
 
@@ -27,7 +39,7 @@ interface AssignmentWriterStub {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
 }
 
-export class KvAssignmentStore implements AssignmentStore {
+export class KvAssignmentStore implements AssignmentStore, FirstExposureCoordinator {
   constructor(
     private readonly kv: AssignmentKv,
     private readonly writerNamespace: AssignmentWriterNamespace,
@@ -43,6 +55,80 @@ export class KvAssignmentStore implements AssignmentStore {
       values.push(await readAssignmentValue(this.kv, entityKey, this.logger));
     }
     return assignmentValueToMap(mergeRetainedAssignmentValues(values));
+  }
+
+  async getWinners(input: AssignmentWinnerInput) {
+    const identities = await retainedAssignmentIdentities(this.saltStore, input);
+    // A remote first touch checks the active epoch when it reserves the winner.
+    const candidates = input.retainedEpochsOnly
+      ? identities.filter(
+          ({ targetingKeyHash }) => keyVersionOf(targetingKeyHash) !== input.identityVersion,
+        )
+      : identities;
+    try {
+      const winners = await Promise.all(
+        candidates.map(async ({ targetingKeyHash }) => {
+          const response = await this.writerStub({ ...input, targetingKeyHash }).fetch(
+            "https://assignment-store.local/winners",
+            {
+              method: "POST",
+              body: JSON.stringify({
+                experimentIds: input.experimentIds,
+                identityVersion: keyVersionOf(targetingKeyHash),
+              }),
+            },
+          );
+          if (!response.ok) throw new Error(`Assignment winner read returned ${response.status}`);
+          return AssignmentStoreValueSchema.parse(await response.json());
+        }),
+      );
+      return {
+        get(experimentId: string) {
+          const scoped = winners.map((epoch) => {
+            const entry = epoch[experimentId];
+            return entry ? { [experimentId]: entry } : {};
+          });
+          return mergeRetainedAssignmentValues(scoped)[experimentId];
+        },
+      };
+    } catch (cause) {
+      throw new EvaluatePathError(
+        "Assignment winner is temporarily unavailable",
+        "SERVICE_UNAVAILABLE",
+        { cause },
+      );
+    }
+  }
+
+  async commit(input: FirstExposureInput): Promise<FirstExposureResult> {
+    if (this.appInventory === undefined) throw new Error("Assignment inventory is required");
+    const assignment = firstExposureAssignment(input);
+    const inventory = new DurableHoldoverWriteAppInventoryClient(this.appInventory);
+    const reservation = parseFirstExposureReservation(
+      await inventory.reserveAssignment(assignment.appId, input),
+    );
+    if (reservation.status === "suppressed") return reservation;
+    if (reservation.pending) {
+      if (reservation.receipt === null) throw new Error("Pending Exposure receipt is required");
+      const response = await this.writerStub(assignment).fetch(
+        "https://assignment-store.local/deliver",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            experimentId: assignment.experimentId,
+            receipt: reservation.receipt,
+          }),
+        },
+      );
+      if (!response.ok) throw new Error(`First Exposure delivery returned HTTP ${response.status}`);
+      const delivered = AssignmentStoreEntrySchema.nullable().parse(await response.json());
+      if (delivered === null) return { status: "suppressed" };
+    }
+    return {
+      status: reservation.owned ? "committed" : "replayed",
+      assignment: reservation.assignment,
+    };
   }
 
   async put(input: AssignmentPutInput): Promise<AssignmentStorePutResult> {
@@ -78,9 +164,7 @@ export class KvAssignmentStore implements AssignmentStore {
         identityVersion: input.identityVersion,
       });
     }
-    const name = assignmentWriterName(input);
-    const id = this.writerNamespace.idFromName(name);
-    const stub = this.writerNamespace.get(id);
+    const stub = this.writerStub(input);
 
     const response = await stub.fetch("https://assignment-store.local/put", {
       method: "POST",
@@ -102,6 +186,10 @@ export class KvAssignmentStore implements AssignmentStore {
     }
 
     return parsePutResult(await response.json());
+  }
+
+  private writerStub(input: Parameters<typeof assignmentWriterName>[0]): AssignmentWriterStub {
+    return this.writerNamespace.get(this.writerNamespace.idFromName(assignmentWriterName(input)));
   }
 }
 
