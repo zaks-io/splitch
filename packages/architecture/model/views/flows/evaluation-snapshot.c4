@@ -12,9 +12,12 @@ views "5 Flows / Data plane" {
     splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider "Resolve the Environment configuration"
     opt "Cold isolate, re-pin, or socket outage" {
       splitch.evaluation-api.provider -> splitch.control-plane-api.config-store-writer "Subscribe, or poll for the current Environment version"
-      opt "Environment has no durable snapshot" {
+      opt "Source version check is due" {
+        splitch.control-plane-api.config-store-writer -> splitch.d1.identity.environments "Compare the committed version with the stored version"
+      }
+      opt "Missing durable snapshot or unpublished D1 commit" {
         splitch.control-plane-api.config-store-writer -> splitch.d1.flags.flag_configs "Build from committed Environment configuration"
-        splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Write the version after committing the snapshot to SQLite"
+        splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Write the version after committing the SQLite chunks"
       }
       splitch.evaluation-api.provider <- splitch.control-plane-api.config-store-writer "Current Environment version"
     }

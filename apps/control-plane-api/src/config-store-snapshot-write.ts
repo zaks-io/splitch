@@ -6,7 +6,6 @@ import { writeSnapshot } from "./config-store-kv";
 import { flagConfigResult } from "./config-store-shared";
 import { buildExperimentSnapshotFromD1, buildSnapshotFromD1 } from "./config-store-snapshot-build";
 import type { FlagConfigResyncInput } from "./config-store-snapshot-maintenance";
-import { checkFlagSnapshotSize } from "./config-store-snapshot-size";
 import type { ConfigStoreRuntimeDeps, FlagConfigWriteResult, Snapshot } from "./config-store-types";
 
 export interface ExperimentConfigSyncInput {
@@ -21,19 +20,7 @@ export function resyncFlagConfig(
 ): Promise<FlagConfigWriteResult> {
   return catchConfigStoreFailure(deps, async () => {
     const scope = envScope(input.appId, input.environmentId);
-    if (input.initialConfig) {
-      const updatedAt = (deps.now?.() ?? new Date()).toISOString();
-      const sizeFailure = await checkFlagSnapshotSize(
-        deps,
-        scope,
-        input.flagId,
-        { updatedAt },
-        undefined,
-        input.initialConfig,
-      );
-      if (sizeFailure) return sizeFailure;
-      await ensureInitialFlagConfig(deps, input, input.initialConfig);
-    }
+    if (input.initialConfig) await ensureInitialFlagConfig(deps, input, input.initialConfig);
     return writeFlagConfigSnapshot(deps, scope, input.flagId);
   });
 }

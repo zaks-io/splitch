@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { controlPlaneAuditEvents } from "../schema/control-plane-audit-events";
+import { environmentSnapshotDeletions } from "../schema/environment-snapshots";
 import { environments } from "../schema/identity";
 import { buildPendingAuditEventsPredicate } from "./audit-events";
 import type { Db } from "./client";
@@ -30,6 +31,7 @@ export interface ScheduledDueWork {
   convexWebhookDispatch: boolean;
   cloudflarePushDispatch: boolean;
   sentryWebhookDispatch: boolean;
+  environmentSnapshotDeletion: boolean;
 }
 
 export interface ScheduledDueWorkInput {
@@ -87,6 +89,7 @@ export async function probeScheduledDueWork(
       .where(buildPendingAuditEventsPredicate())
       .limit(1),
     db.select({ due: sql`1` }).from(sql`sentry_installations`).where(sentry).limit(1),
+    db.select({ due: sql`1` }).from(environmentSnapshotDeletions).limit(1),
   ] as const;
   const dispatch = { convexWebhookDispatch: false, cloudflarePushDispatch: false };
   const legacyDispatch = () =>
@@ -113,22 +116,22 @@ export async function probeScheduledDueWork(
       buildDueDeliveryEnvironmentsQuery(db, { now }),
       ...lag(),
     ]);
-    assertCompleteBatch(rows, 11);
-    results = rows;
-    delivery = { scopes: rows[8], lag: { convex: rows[9], cloudflare: rows[10] } };
-  } else if (input.minuteDeliveryMode === "cron") {
-    const rows = await db.batch([...statements, ...legacyDispatch(), ...lag()]);
     assertCompleteBatch(rows, 12);
     results = rows;
-    dispatch.convexWebhookDispatch = rows[8].length > 0;
-    dispatch.cloudflarePushDispatch = rows[9].length > 0;
-    delivery = { lag: { convex: rows[10], cloudflare: rows[11] } };
+    delivery = { scopes: rows[9], lag: { convex: rows[10], cloudflare: rows[11] } };
+  } else if (input.minuteDeliveryMode === "cron") {
+    const rows = await db.batch([...statements, ...legacyDispatch(), ...lag()]);
+    assertCompleteBatch(rows, 13);
+    results = rows;
+    dispatch.convexWebhookDispatch = rows[9].length > 0;
+    dispatch.cloudflarePushDispatch = rows[10].length > 0;
+    delivery = { lag: { convex: rows[11], cloudflare: rows[12] } };
   } else {
     const rows = await db.batch([...statements, ...legacyDispatch()]);
-    assertCompleteBatch(rows, 10);
+    assertCompleteBatch(rows, 11);
     results = rows;
-    dispatch.convexWebhookDispatch = rows[8].length > 0;
-    dispatch.cloudflarePushDispatch = rows[9].length > 0;
+    dispatch.convexWebhookDispatch = rows[9].length > 0;
+    dispatch.cloudflarePushDispatch = rows[10].length > 0;
   }
   const due = (index: number) => {
     const result = results[index];
@@ -144,6 +147,7 @@ export async function probeScheduledDueWork(
     temporaryEnvironmentTeardown: due(5),
     auditEventForwarding: due(6),
     sentryWebhookDispatch: due(7),
+    environmentSnapshotDeletion: due(8),
   };
 }
 

@@ -129,7 +129,8 @@ model {
       description """
         Both crons run privacy reconciliation, privacy export expiry, and Personal Access Token
         retention when due. The minute cron also monitors delivery lag, tears down Temporary
-        Environments, forwards audit events, and dispatches Sentry webhooks. It sweeps due
+        Environments, retries deleted Environment snapshot cleanup, forwards audit events,
+        and dispatches Sentry webhooks. It sweeps due
         Environment coordinators in coordinator mode or dispatches Convex webhooks and Cloudflare
         pushes in cron mode.
 
@@ -143,6 +144,7 @@ model {
           "reconcilePrivacyJobs",
           "purgeExpiredPrivacyArtifacts",
           "runPersonalAccessTokenRetentionJob",
+          "runEnvironmentSnapshotDeletion",
           "runIntegrationDeliveryLag",
           "runTemporaryEnvironmentTeardown",
           "runAuditEventForwarding",
@@ -180,6 +182,7 @@ model {
       description """
         One per App and Environment. Serializes configuration writes, persists the latest
         Environment snapshot in SQLite, writes it to KV, and fans out version nudges.
+        Recovers a missed publication from D1 and fences snapshot storage during teardown.
       """
       metadata {
         class "ConfigStoreDurableObject"

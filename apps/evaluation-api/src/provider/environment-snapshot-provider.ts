@@ -41,7 +41,7 @@ export class EnvironmentSnapshotProvider {
 
   constructor(
     private readonly kv: { get(key: string): Promise<string | null> },
-    private readonly updates: DurableConfigUpdates,
+    private readonly updates: Pick<DurableConfigUpdates, "ensureSubscribed" | "readSnapshot">,
     private readonly now: () => number = Date.now,
   ) {}
 
@@ -266,10 +266,7 @@ function indexSnapshot(snapshot: EnvironmentConfigSnapshot): SnapshotProvider {
       if (!experiment)
         throw new ProviderError(`Experiment "${id}" is absent from the Environment snapshot`);
       const run = experiment.liveRunId === null ? null : (runs.get(experiment.liveRunId) ?? null);
-      const config = experimentConfigFromKV(appId, experiment, run);
-      if (run?.runNumber === undefined || !config.liveRun) return config;
-      const liveRun = { ...config.liveRun, runNumber: run.runNumber };
-      return { ...config, liveRun };
+      return experimentConfigFromKV(appId, experiment, run, run?.runNumber);
     },
   };
 }

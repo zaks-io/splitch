@@ -12,6 +12,7 @@ import {
   type ConfigStoreAppIdentityDurableObjectStub,
   durableConfigStoreAppIdentityAccess,
 } from "./config-store-app-identity-access";
+import type { EnvironmentSnapshotRpc } from "./config-store-environment-snapshot";
 import {
   assertControlPlaneFlagConfigSnapshotScope,
   type ControlPlaneFlagConfigSnapshot,
@@ -25,10 +26,10 @@ import {
   type ConfigStoreWriteThrough,
   configStoreWriteThrough,
 } from "./config-store-write-through";
-
-export interface ConfigStoreDurableObjectNamespace {
-  getByName(name: string): ConfigStoreDurableObjectStub;
-}
+import {
+  purgeDeletedEnvironmentSnapshots,
+  type SnapshotDeletionFilter,
+} from "./environment-snapshot-cleanup";
 
 export interface EvaluationFlagConfigRead {
   appId: string;
@@ -40,6 +41,7 @@ export interface EvaluationFlagConfigSnapshot {
   experiment: ExperimentConfigKV | null;
   flag: FlagConfigKV;
   run: RunConfigKV | null;
+  runNumber: number | null;
   version: number;
 }
 
@@ -49,14 +51,9 @@ interface ConfigStoreLiveUpdates {
 
 interface ConfigStoreDurableObjectStub
   extends ConfigStoreWriter,
-    ConfigStoreAppIdentityDurableObjectStub {
+    ConfigStoreAppIdentityDurableObjectStub,
+    EnvironmentSnapshotRpc {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
-  readEnvironmentVersion(input: { appId: string; environmentId: string }): Promise<number>;
-  readEnvironmentSnapshot(input: {
-    appId: string;
-    environmentId: string;
-    version: number;
-  }): Promise<ArrayBuffer | null>;
   readFlagConfigForEvaluation(
     input: EvaluationFlagConfigRead,
   ): Promise<EvaluationFlagConfigSnapshot | null>;
@@ -70,6 +67,7 @@ export interface ConfigStoreDurableObjectNamespace {
 type FlagConfigRead = Pick<ConfigStoreWriter, "readFlagConfig">;
 
 export interface ConfigStoreAccess extends FlagConfigRead, ConfigStoreAppIdentityAccess {
+  purgeDeletedEnvironmentSnapshots?(filter: SnapshotDeletionFilter): Promise<void>;
   writerFor(appId: string, environmentId: string): ConfigStoreWriter;
   liveUpdatesFor(appId: string, environmentId: string): ConfigStoreLiveUpdates;
 }
@@ -96,6 +94,7 @@ export function durableConfigStoreAccess(
   options: ConfigStoreAccessOptions = {},
 ): ConfigStoreAccess & Required<Pick<ConfigStoreAccess, "assertAppIdentityTrafficAllowed">> {
   const logger = options.logger ?? console;
+  const repo = options.repo;
   const writeThrough = options.writeThrough ?? isolateWriteThrough;
   const localSnapshots = configStoreWriteThrough(writeThrough, {
     maxEntries: options.writeThroughMaxEntries,
@@ -105,6 +104,12 @@ export function durableConfigStoreAccess(
 
   return {
     ...durableConfigStoreAppIdentityAccess(namespace),
+    ...(repo
+      ? {
+          purgeDeletedEnvironmentSnapshots: (filter: SnapshotDeletionFilter) =>
+            purgeDeletedEnvironmentSnapshots(repo, namespace, filter),
+        }
+      : {}),
     async readFlagConfig(input) {
       return readFlagConfigFromKv(
         namespace,

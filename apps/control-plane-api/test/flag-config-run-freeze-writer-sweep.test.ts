@@ -136,6 +136,11 @@ const DURABLE_OBJECT_ONLY: Record<string, string> = {
   readFlagConfigForEvaluation: "reads the committed Flag Configuration snapshot; no D1 write",
   readEnvironmentVersion: "reads the published Environment version or bootstraps the read model",
   readEnvironmentSnapshot: "reads the durable Environment snapshot and repairs its KV copy",
+  purgeDeletedEnvironmentSnapshot: "clears the read model for an Environment gone from D1",
+  purgeEnvironmentSnapshotForIdentityReset:
+    "fences and purges the read model during an App identity reset",
+  releaseEnvironmentSnapshotAfterIdentityReset:
+    "releases the read model's App identity reset fence",
   webSocketMessage: "revalidates the socket's session",
   webSocketClose: "no-op; the scheduled alarm revalidates remaining sessions",
   webSocketError: "no-op",

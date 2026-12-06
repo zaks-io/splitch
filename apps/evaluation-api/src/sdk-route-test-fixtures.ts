@@ -52,6 +52,7 @@ const ORGANIZATION_ID = "org_verify";
 
 interface SdkRouteHarnessOptions {
   readonly provider?: Parameters<typeof createApp>[0]["provider"];
+  readonly providerForRequest?: () => Parameters<typeof createApp>[0]["provider"];
   /** Defaults to the public edge, which is where every SDK route is addressed. */
   readonly door?: EvaluationDoor;
   readonly authResolver?: AuthResolver;
@@ -61,6 +62,7 @@ interface SdkRouteHarnessOptions {
   readonly evaluationUsageSink?: RecordingEvaluationUsageSink;
   readonly exposureIngestSink?: ExposureIngestSink;
   readonly exposureRedemptionClaims?: ExposureRedemptionClaimStore;
+  readonly firstExposure?: Parameters<typeof createApp>[0]["firstExposure"];
   readonly holdoverWrite?: NonNullable<Parameters<typeof createApp>[0]["holdoverWrite"]>;
   readonly flagOverrides?: Partial<FlagConfigKV>;
   readonly holdovers?: Map<string, { runId: string; variant: string }>;
@@ -68,6 +70,7 @@ interface SdkRouteHarnessOptions {
   readonly legacyClientKey?: boolean;
   /** Override Exposure Ticket issued_at for ETag-stability tests. */
   readonly ticketNow?: () => Date;
+  readonly exposureNow?: () => Date;
   readonly previousTicketKey?: string;
   readonly delegationBindings?: Parameters<typeof createApp>[0]["delegationBindings"];
   readonly rateLimiter?: RateLimiter;
@@ -203,7 +206,6 @@ async function seededCredentialKv(options: SdkRouteHarnessOptions = {}): Promise
 
 export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) {
   const configKv = seededConfigKv(options);
-  const provider = harnessProvider(options, configKv);
   const credentialKv = await seededCredentialKv(options);
   const assignmentStore = routeAssignmentStore(options);
   const exposureSink = new RecordingExposureSink();
@@ -217,15 +219,15 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
     options.exposureRedemptionClaims ?? new MemoryExposureRedemptionClaimStore();
   const logger = new RecordingLogger();
   const saltStore = routeSaltStore(options);
-  const app = createApp({
+  const appDeps: Omit<Parameters<typeof createApp>[0], "provider"> = {
     logger,
     door: options.door ?? "public",
     authResolver: options.authResolver ?? controlPlaneAuthResolver,
     dataPlaneAuthResolver: makeDataPlaneAuthResolver(credentialKv),
     rateLimiter: options.rateLimiter ?? allowLimiter,
     delegationBindings: options.delegationBindings,
-    provider,
     assignmentStore,
+    firstExposure: options.firstExposure,
     holdoverWrite: options.holdoverWrite,
     holdoverWriteOutboxCleanup:
       options.door === "binding" ? stubHoldoverWriteOutboxCleanup() : undefined,
@@ -234,7 +236,7 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
       saltStore,
       sourceId: routeExposureSourceId(options),
       newEventId: () => "evt-route-1",
-      now: () => new Date("2026-07-03T00:00:00.000Z"),
+      now: routeExposureTime(options),
     },
     exposureTicket: {
       saltStore,
@@ -248,7 +250,8 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
     evaluationUsageSink,
     spans: options.spans,
     observability: options.observability,
-  });
+  };
+  const app = harnessApp(appDeps, options, configKv);
   return {
     app,
     assignmentStore,
@@ -264,6 +267,22 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
 
 function routeAssignmentStore(options: SdkRouteHarnessOptions): RecordingAssignmentStore {
   return options.assignmentStore ?? new RecordingAssignmentStore({ holdovers: options.holdovers });
+}
+
+function harnessApp(
+  deps: Omit<Parameters<typeof createApp>[0], "provider">,
+  { provider, providerForRequest }: SdkRouteHarnessOptions,
+  configKv: FakeKv,
+) {
+  const app = createApp({ ...deps, provider: provider ?? new KvProvider(configKv) });
+  if (providerForRequest)
+    app.request = (...args) =>
+      createApp({ ...deps, provider: providerForRequest() }).request(...args);
+  return app;
+}
+
+function routeExposureTime(options: SdkRouteHarnessOptions): () => Date {
+  return options.exposureNow ?? (() => new Date("2026-07-03T00:00:00.000Z"));
 }
 
 function routeSaltStore(options: SdkRouteHarnessOptions): SaltStore {
@@ -302,8 +321,4 @@ export class RecordingEvaluationCommitSink implements EvaluationCommitSink {
     for (const exposure of event.exposures) await this.exposureSink.write(exposure);
     await this.evaluationUsageSink.write(event.usage);
   }
-}
-
-function harnessProvider(options: SdkRouteHarnessOptions, configKv: FakeKv) {
-  return options.provider ?? new KvProvider(configKv);
 }

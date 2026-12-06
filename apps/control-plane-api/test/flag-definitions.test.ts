@@ -200,15 +200,12 @@ describe("control-plane Flag definition lists", () => {
 });
 
 describe("control-plane Flag definition recovery", () => {
-  it("resumes the Flag when catalog Variant insertion fails", async () => {
+  it("replays a Flag whose initial state committed before its response was saved", async () => {
     const createdApp = await createDefaultApp(h);
     const jwt = await appToken(h, createdApp.app.id);
     const repo = createRepository(h.bindings.d1);
-    const originalEnsureVariant = repo.flags.ensureCreateVariant.bind(repo.flags);
-    repo.flags.ensureCreateVariants = async (scope, flagId, values) => {
-      const first = values[0];
-      if (first) await originalEnsureVariant(scope, flagId, first);
-      throw new Error("injected catalog insert failure");
+    repo.flags.completeFlagCreate = async () => {
+      throw new Error("injected create response failure");
     };
     const failingApp = makeAppForRepo(h, repo);
     const idempotencyKey = `idem-create-flag-${crypto.randomUUID()}`;
@@ -231,7 +228,7 @@ describe("control-plane Flag definition recovery", () => {
     expect(partial).toBeDefined();
     expect(
       await durableRepo.flags.listVariants(appScope(createdApp.app.id), partial?.id ?? "missing"),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
 
     const recovered = await request(
       h,

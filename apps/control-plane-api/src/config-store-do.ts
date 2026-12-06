@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { ConfigSnapshotVersionSchema, type DeltaNudge } from "@splitch/contracts";
-import { createRepository, envScope } from "@splitch/db";
+import { appScope, createRepository, envScope } from "@splitch/db";
 import { type ConfigStoreWriter, makeConfigStore } from "./config-store";
 import type { EvaluationFlagConfigRead, EvaluationFlagConfigSnapshot } from "./config-store-access";
 import {
@@ -54,6 +54,39 @@ export class ConfigStoreDurableObject
     return this.#mutations.run(() => this.#snapshots().read(input, version));
   }
 
+  purgeDeletedEnvironmentSnapshot(scope: EnvironmentSnapshotScope): Promise<boolean> {
+    this.#assertSnapshotScope(scope);
+    return this.#mutations.run(async () => {
+      const repo = createRepository(this.env.DB);
+      if (await repo.identity.getEnvironment(appScope(scope.appId), scope.environmentId)) {
+        throw new Error("config-store: refusing to purge an existing Environment");
+      }
+      this.#liveUpdates.closeForDeletedEnvironment();
+      const complete = await this.#snapshots().teardown();
+      await this.ctx.storage.deleteAlarm();
+      return complete;
+    });
+  }
+
+  async purgeEnvironmentSnapshotForIdentityReset(
+    scope: EnvironmentSnapshotScope & { resetId: string },
+  ) {
+    this.#assertSnapshotScope(scope);
+    await this.#mutations.run(async () => {
+      this.#liveUpdates.retireEvaluationSubscriptions();
+      await this.#snapshots().purgeForIdentityReset(scope.resetId);
+    });
+  }
+
+  async releaseEnvironmentSnapshotAfterIdentityReset(
+    scope: EnvironmentSnapshotScope & { resetId: string },
+  ) {
+    this.#assertSnapshotScope(scope);
+    await this.#mutations.run(async () =>
+      this.#snapshots().releaseAfterIdentityReset(scope.resetId),
+    );
+  }
+
   async readFlagConfigForEvaluation(
     input: EvaluationFlagConfigRead,
   ): Promise<EvaluationFlagConfigSnapshot | null> {
@@ -68,6 +101,7 @@ export class ConfigStoreDurableObject
           flag: snapshot.flag,
           experiment: snapshot.experiment,
           run: snapshot.run,
+          runNumber: snapshot.runNumber,
           version: snapshot.version,
         };
   }
@@ -252,7 +286,9 @@ export class ConfigStoreDurableObject
       logger: console,
       clearEnvironmentState: async () => {
         this.#liveUpdates.closeForDeletedEnvironment();
-        await this.#snapshots().teardown();
+        if (!(await this.#snapshots().teardown()))
+          throw new Error("config-store: more Environment snapshots remain to purge");
+        await this.ctx.storage.deleteAlarm();
         await this.ctx.storage.deleteAll();
         this.#environmentSnapshots = undefined;
       },
@@ -276,6 +312,7 @@ export class ConfigStoreDurableObject
       this.ctx.storage,
       this.env.CONFIG_STORE,
       createRepository(this.env.DB),
+      () => this.#liveUpdates.retireEvaluationSubscriptions(),
     );
     return this.#environmentSnapshots;
   }

@@ -12,7 +12,6 @@ import {
   targetingRuleRows,
 } from "./config-store-shared";
 import { buildSnapshotFromD1 } from "./config-store-snapshot-build";
-import { checkFlagSnapshotSize } from "./config-store-snapshot-size";
 import { writeFlagConfigSnapshot } from "./config-store-snapshot-write";
 import { targetingRulePersistFailure } from "./config-store-targeting-rules";
 import { baselineIsUnresolvable } from "./flag-config-rollout";
@@ -56,14 +55,6 @@ export async function applyApprovedFlagConfig(
   if (!rulesChanged && !approvedPatchMovesConfig(patch)) {
     return { ok: false, reason: "APPROVAL_EMPTY_CHANGE" };
   }
-  const sizeFailure = await checkFlagSnapshotSize(
-    deps,
-    scope,
-    input.flagId,
-    patch,
-    rulesChanged ? input.proposed.targetingRules : undefined,
-  );
-  if (sizeFailure) return sizeFailure;
   return persistApprovedFlagConfig(deps, input, scope, patch, rulesChanged);
 }
 
@@ -75,6 +66,7 @@ async function persistApprovedFlagConfig(
   rulesChanged: boolean,
 ): Promise<FlagConfigWriteResult> {
   await requireWritableEnvironment(deps, scope);
+  await deps.prepareEnvironmentSnapshot?.(scope);
   if (rulesChanged) {
     const replaced = await deps.repo.flags.replaceTargetingRules(
       scope,

@@ -11,6 +11,7 @@ export async function ensureInitialFlagConfig(
   const now = (deps.now?.() ?? new Date()).toISOString();
   const scope = envScope(input.appId, input.environmentId);
   await requireWritableEnvironment(deps, input);
+  await deps.prepareEnvironmentSnapshot?.(scope);
   await deps.repo.flags.ensureInitialFlagConfig(scope, {
     id: `flag_config_${randomHex(12)}`,
     flagId: input.flagId,

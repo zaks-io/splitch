@@ -1,6 +1,7 @@
 import type { ApprovalRequest, MutationNext } from "@splitch/contracts";
 import { type Principal, renderError } from "@splitch/worker-runtime";
 import type { ConfigStoreWriter } from "./config-store";
+import { renderSnapshotSizeError } from "./config-store-snapshot-size";
 import type { FlagConfigActor } from "./config-store-types";
 import { variantNotAvailable } from "./experiment-errors";
 import {
@@ -139,19 +140,8 @@ function renderConfigFailure(
     case "TARGETING_RULE_SALT_REJECTED":
       return targetingRuleSaltRejected(result.callerSaltIndexes, requestId);
     case "ENVIRONMENT_SNAPSHOT_TOO_LARGE":
-      return snapshotTooLarge(result.message, requestId);
+      return renderSnapshotSizeError(requestId);
     default:
       return flagConfigNotFound(requestId);
   }
-}
-
-function snapshotTooLarge(message: string, requestId: string): Response {
-  return renderError(
-    {
-      code: "VALIDATION_ERROR",
-      message,
-      details: { issues: [{ path: [], code: "ENVIRONMENT_SNAPSHOT_TOO_LARGE", message }] },
-    },
-    { requestId },
-  );
 }

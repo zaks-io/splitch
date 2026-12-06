@@ -12,8 +12,12 @@ live Runs, including their Run numbers. Readers accept earlier snapshots without
 The version is the scoped D1 `environments.config_version`. The snapshot builder
 checks that the version holds across its D1 reads. The Config Store keeps the latest bytes in
 SQLite chunks of at most 1 MiB and removes superseded KV keys after one hour. The snapshot
-limit is 20 MiB of UTF-8 JSON. Config Store writes that add or change Flag Configuration check
-the proposed snapshot size before committing. These bounds fit within the
+limit is 20 MiB of UTF-8 JSON. D1 tracks the serialized size of each Flag's portion and
+maintains the Environment total in the authoring transaction. The limit applies to direct and
+Approval-applied changes, including catalog writes, Segment Conditions, and Run Start. A refusal
+rolls back the configuration write and any accompanying audit or delivery rows. Temporary
+Environment Sync applies the same guard to each Flag Configuration in its existing retryable
+copy operation. These bounds fit within the
 [Durable Object SQL limits](https://developers.cloudflare.com/durable-objects/platform/limits/)
 and the [Workers KV value limit](https://developers.cloudflare.com/kv/platform/limits/).
 
@@ -22,7 +26,16 @@ shares one load per App, Environment, and version. It checks the isolate cache, 
 When KV returns a miss, the Provider requests that version from the Config Store. The DO serves
 its durable copy and repairs the KV key, with a one-second retry window for repeated repairs of
 the same key. This recovery uses SQLite and KV. The first handshake or version poll for an
-Environment without a durable snapshot bootstraps it from committed D1 rows.
+Environment without a durable snapshot bootstraps it from committed D1 rows. When a durable
+snapshot exists, the Config Store checks the D1 version at most once per second across
+handshakes and version polls. A mismatch recovers a commit whose publication was interrupted.
+
+Permanent Environment deletion enqueues scoped cleanup in the D1 transaction, including
+App deletion and the demo reaper. The Config Store fences the deleted scope and removes the
+current and superseded KV keys and SQLite chunks. The minute sweep retries unfinished work.
+Temporary Environment teardown fences the expired scope before removing its projections.
+App identity reset advances the Environment version, purges its snapshots, and keeps the
+read model fenced until reset release.
 
 ## Draft vs live config
 
@@ -59,8 +72,8 @@ per Run.
 ```
 Worker validates input
   → calls DO(appId, environmentId).write(configDelta)
-    → DO validates invariants and checks the proposed snapshot size
-    → DO commits config and integration delivery rows to D1
+    → DO validates invariants and records publication intent
+    → D1 enforces the snapshot byte limit before committing config and delivery rows
     → DO projects per-Flag configuration and sends compatibility nudges
     → DO persists the new Environment snapshot in SQLite and publishes it to KV
     → DO sends the versioned Evaluation nudge
@@ -82,9 +95,12 @@ commit produces no projection or nudge.
 - Convex delivery retries independently from its durable delivery row. Installation health
   surfaces the latest bounded `DeliveryErrorEnvelope`.
 
-Deploy the Control Plane Worker before the Evaluation Worker. New Evaluation Workers require a
-valid Environment version in the upgrade response. Existing Environments bootstrap lazily.
-Old Evaluation Workers and Control Panel clients keep their original nudge contract.
+Apply D1 migration 0049 before the Worker rollout. It measures existing Environments and
+stops if any exceeds 20 MiB. Reduce an oversized Environment using the existing Workers
+before retrying the migration. Deploy the Control Plane Worker before the Evaluation Worker.
+New Evaluation Workers require a valid Environment version in the upgrade response.
+Existing Environments bootstrap lazily. Old Evaluation Workers and Control Panel clients
+keep their original nudge contract.
 
 ## Five-second Evaluation propagation contract
 

@@ -246,6 +246,7 @@ export async function rollbackCreatedEnvironment(
   await removeFlagConfigsForEnvironment(deps, appId, environmentId);
   await deleteEnvironmentCredentials(deps, appId, environmentId);
   await deps.repo.identity.deleteEnvironment(appScope(appId), environmentId);
+  await deps.configStore?.purgeDeletedEnvironmentSnapshots?.({ appId, environmentId });
 }
 
 async function removeFlagConfigAt(

@@ -1,93 +1,42 @@
-import type { FlagConfigKV, TargetingRule } from "@splitch/contracts";
-import type { EnvScope } from "@splitch/db";
-import {
-  buildEnvironmentSnapshot,
-  EnvironmentSnapshotSizeError,
-  encodeEnvironmentSnapshot,
-} from "./config-store-environment-snapshot";
-import type { ConfigStoreRuntimeDeps } from "./config-store-types";
-import { parseStoredRollout } from "./flag-config-rollout";
-import { requireResolvedTargetingRules, resolveTargetingRules } from "./targeting-rule-resolution";
+import { renderError } from "@splitch/worker-runtime";
 
-interface FlagPatch {
-  enabled?: boolean;
-  availableVariantNames?: string;
-  defaultVariantId?: string | null;
-  rollout?: string | null;
-  updatedAt?: string;
+export const SNAPSHOT_SIZE_MESSAGE =
+  "Environment snapshot exceeds 20 MiB. Reduce the Flag, Variant, or Targeting Rule configuration in this Environment.";
+
+const RESIZE_CODE = "ENVIRONMENT_SNAPSHOT_TOO_LARGE";
+
+export function isSnapshotSizeRefusal(cause: unknown): boolean {
+  // Match the whole D1 error. Drizzle's wrapper can echo bound input.
+  for (let depth = 0; depth < 6 && cause instanceof Error; depth++) {
+    if (
+      /^(?:D1_ERROR: )?ENVIRONMENT_SNAPSHOT_TOO_LARGE(?:: SQLITE_CONSTRAINT(?:_CHECK|_TRIGGER)?(?: \(extended: SQLITE_CONSTRAINT_(?:CHECK|TRIGGER)\))?)?$/u.test(
+        cause.message,
+      )
+    ) {
+      return true;
+    }
+    cause = cause.cause;
+  }
+  return false;
 }
 
-export async function checkFlagSnapshotSize(
-  deps: ConfigStoreRuntimeDeps,
-  scope: EnvScope,
-  flagId: string,
-  patch: FlagPatch,
-  targeting?: TargetingRule[],
-  initial?: { defaultVariantId: string },
-) {
-  if (!deps.publishEnvironmentSnapshot) return null;
-  const snapshot = await buildEnvironmentSnapshot(deps.repo, scope);
-  let flag = snapshot.flags.find((candidate) => candidate.id === flagId);
-  if (!flag && initial) {
-    flag = await initialFlag(deps, scope, flagId, initial);
-    snapshot.flags.push(flag);
-  }
-  if (!flag) throw new Error("config-store: missing Flag Configuration during snapshot size check");
-  applyFlagPatch(flag, patch);
-  if (targeting !== undefined) {
-    flag.targetingRules = requireResolvedTargetingRules(
-      await resolveTargetingRules(deps.repo, scope.appId, targeting),
-    );
-  }
-  // The D1 triggers may advance the version multiple times in a single write.
-  try {
-    encodeEnvironmentSnapshot({ ...snapshot, environmentVersion: Number.MAX_SAFE_INTEGER });
-  } catch (cause) {
-    if (!(cause instanceof EnvironmentSnapshotSizeError)) throw cause;
-    return {
-      ok: false as const,
-      reason: "ENVIRONMENT_SNAPSHOT_TOO_LARGE" as const,
-      message: cause.message,
-    };
-  }
-  await deps.prepareEnvironmentSnapshot?.(scope);
-  return null;
-}
-
-async function initialFlag(
-  deps: ConfigStoreRuntimeDeps,
-  scope: EnvScope,
-  flagId: string,
-  initial: { defaultVariantId: string },
-): Promise<FlagConfigKV> {
-  const inputs = await deps.repo.flags.readFlagSnapshotInputs(scope, flagId);
-  if (!inputs) throw new Error("config-store: missing Flag during snapshot size check");
+export function snapshotSizeError() {
   return {
-    id: flagId,
-    key: inputs.flag.key,
-    environmentId: scope.environmentId,
-    enabled: false,
-    availableVariantNames: [],
-    defaultVariantId: initial.defaultVariantId,
-    experimentId: null,
-    rollout: null,
-    targetingRules: [],
-    updatedAt: inputs.flag.updatedAt,
-    variants: inputs.variants.map(({ id, name, value, description }) => ({
-      id,
-      name,
-      value: JSON.parse(value),
-      ...(description ? { description } : {}),
-    })),
+    code: "VALIDATION_ERROR" as const,
+    message: SNAPSHOT_SIZE_MESSAGE,
+    details: { issues: [{ path: [], code: RESIZE_CODE, message: SNAPSHOT_SIZE_MESSAGE }] },
   };
 }
 
-function applyFlagPatch(flag: FlagConfigKV, patch: FlagPatch): void {
-  flag.enabled = patch.enabled ?? flag.enabled;
-  flag.defaultVariantId = patch.defaultVariantId ?? flag.defaultVariantId;
-  flag.updatedAt = patch.updatedAt ?? flag.updatedAt;
-  if (patch.availableVariantNames !== undefined) {
-    flag.availableVariantNames = JSON.parse(patch.availableVariantNames);
+export function renderSnapshotSizeError(requestId: string): Response {
+  return renderError(snapshotSizeError(), { requestId });
+}
+
+export async function catchSnapshotSizeRefusal<T>(operation: () => Promise<T>) {
+  try {
+    return await operation();
+  } catch (cause) {
+    if (!isSnapshotSizeRefusal(cause)) throw cause;
+    return { ok: false, reason: RESIZE_CODE, message: SNAPSHOT_SIZE_MESSAGE } as const;
   }
-  if (patch.rollout !== undefined) flag.rollout = parseStoredRollout(patch.rollout);
 }

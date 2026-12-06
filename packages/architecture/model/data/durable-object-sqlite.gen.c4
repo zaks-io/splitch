@@ -43,6 +43,18 @@ model {
       """
       link ../../../../apps/control-plane-api/src/config-store-environment-snapshot.ts "SQLite schema definition"
     }
+    environment_snapshot_fence = table "environment_snapshot_fence" {
+      #generated
+      summary "3 columns"
+      description """
+        | Column | Type | Nullable | Default | Key |
+        | --- | --- | --- | --- | --- |
+        | singleton | INTEGER | no |  | PK (1) |
+        | reset_id | TEXT | yes |  |  |
+        | blocked | INTEGER | no |  |  |
+      """
+      link ../../../../apps/control-plane-api/src/config-store-environment-snapshot.ts "SQLite schema definition"
+    }
     environment_snapshot_pending = table "environment_snapshot_pending" {
       #generated
       summary "3 columns"

@@ -14,6 +14,7 @@ import {
   appIdentityAdmissionValidationError,
   tryAdmitAppIdentity,
 } from "./app-identity-traffic";
+import type { FirstExposureCoordinator } from "./assignment/first-exposure";
 import { evaluate } from "./evaluate/accessor-paths";
 import type { EvaluateResult } from "./evaluate/evaluate-path";
 import type { EvaluatePathDeps, EvaluatePathInput } from "./evaluate/evaluate-path-types";
@@ -22,12 +23,15 @@ import { responseBody, sdkRuntime } from "./evaluate-response";
 import type { EvaluationCommitSink } from "./evaluation-commit-sink";
 import { EvaluationCommitSinkError } from "./evaluation-commit-sink";
 import { errorResponse } from "./evaluation-error-response";
-import type { EvaluationUsageScope } from "./evaluation-usage";
 import { evaluationRouteInput } from "./evaluation-route-input";
+import type { EvaluationUsageScope } from "./evaluation-usage";
+import type { EvaluationUsageEvent } from "./evaluation-usage-sink";
+import { commitFirstTouch, singleEvaluationUsage } from "./first-touch-evaluation";
 import { CapturingProvider } from "./provider/capturing-provider";
 import { reasonForResolution } from "./resolution-reason";
 
 interface EvaluateRouteDeps extends EvaluatePathDeps {
+  readonly firstExposure?: FirstExposureCoordinator;
   readonly exposureAssembly: ExposureAssemblyDeps;
   readonly evaluationCommitSink: EvaluationCommitSink;
   readonly spans?: PerformanceSpanRecorder;
@@ -129,9 +133,6 @@ async function evaluateResponse(
     });
   }
 
-  const body = responseBody(provider.flag, output.result);
-  if (!body.ok) return renderError(body.error, { requestId });
-
   const logicalEvaluationId = request.headers.get("idempotency-key");
   if (logicalEvaluationId === null) {
     return renderError(
@@ -140,38 +141,88 @@ async function evaluateResponse(
     );
   }
 
-  const commit = await writeEvaluationCommit(
-    output.exposures,
-    logicalEvaluationId,
-    evaluated.scope,
-    { flagKey: provider.flag.flagKey, sdkRuntime: sdkRuntime(request) },
+  return completeEvaluation(
+    {
+      output: { ...output, result: output.result },
+      flag: provider.flag,
+      scope: evaluated.scope,
+      idempotencyKey: logicalEvaluationId,
+      request,
+      requestId,
+    },
     deps,
     admission,
   );
-  if (!commit.ok) return renderError(commit.error, { requestId });
+}
+
+async function completeEvaluation(
+  evaluation: {
+    output: Parameters<typeof commitFirstTouch>[0];
+    flag: NonNullable<CapturingProvider["flag"]>;
+    scope: CredentialScope;
+    idempotencyKey: string;
+    request: Request;
+    requestId: string;
+  },
+  deps: EvaluateRouteDeps,
+  admission: AppIdentityAdmission,
+): Promise<Response> {
+  const { output, flag, scope, request, requestId } = evaluation;
+  const candidate = responseBody(flag, output.result);
+  if (!candidate.ok) return renderError(candidate.error, { requestId });
+
+  const usage = singleEvaluationUsage(
+    scope,
+    admission,
+    {
+      idempotencyKey: evaluation.idempotencyKey,
+      flagKey: flag.flagKey,
+      sdkRuntime: sdkRuntime(request),
+    },
+    output.exposures.length > 0,
+  );
+  const firstTouch = await commitFirstTouch(output, usage, admission, deps);
+  if (!firstTouch.ok) return renderError(firstTouch.error, { requestId });
+  const body =
+    firstTouch.result === output.result ? candidate : responseBody(flag, firstTouch.result);
+  if (!body.ok) return renderError(body.error, { requestId });
+  const exposures = deps.firstExposure === undefined ? output.exposures : [];
+  if (!firstTouch.usageCommitted) {
+    const commit = await writeEvaluationCommit(exposures, usage, deps, admission);
+    if (!commit.ok) return renderError(commit.error, { requestId });
+  }
 
   const stale = await appIdentityAdmissionValidationError(admission);
   if (stale !== null) return renderError(stale, { requestId });
 
-  // Only record the holdover AFTER the Exposure is accepted by ingest. Writing it
-  // first and then returning 503 would make the SDK retry hit holdover replay
-  // without another Exposure, dropping the event. Writing it last lets retries
-  // re-attempt the Exposure.
+  const legacy = await writeLegacyAssignment(output.result, exposures, deps, admission);
+  if (legacy !== null) return renderError(legacy, { requestId });
+  return variantResponse(body, firstTouch.result);
+}
+
+async function writeLegacyAssignment(
+  result: EvaluateResult,
+  exposures: readonly AssembledExposure[],
+  deps: EvaluateRouteDeps,
+  admission: AppIdentityAdmission,
+): Promise<ErrorResponse | null> {
+  if (deps.firstExposure !== undefined) return null;
   try {
-    await writeHoldoverAssignment(output.result, output.exposures, deps);
+    await writeHoldoverAssignment(result, exposures, deps);
   } catch (cause) {
     deps.logger?.error("assignment_store_put_failed", { cause });
-    return renderError(
-      errorResponse("SERVICE_UNAVAILABLE", "Assignment commit is temporarily unavailable"),
-      { requestId },
-    );
+    return errorResponse("SERVICE_UNAVAILABLE", "Assignment commit is temporarily unavailable");
   }
-  const assignmentStale = await appIdentityAdmissionValidationError(admission);
-  if (assignmentStale !== null) return renderError(assignmentStale, { requestId });
+  return appIdentityAdmissionValidationError(admission);
+}
 
+function variantResponse(
+  body: Extract<ReturnType<typeof responseBody>, { ok: true }>,
+  result: Exclude<EvaluateResult, { kind: "error" }>,
+): Response {
   const response = Response.json(DataPlaneEvaluateResponseSchema.parse(body.value));
-  if (output.result.liveRunId !== null) {
-    response.headers.set("x-run-id", output.result.liveRunId);
+  if (result.liveRunId !== null) {
+    response.headers.set("x-run-id", result.liveRunId);
   }
   if (body.variantName !== null) {
     // Variant names are user-authored and unconstrained, but header values are
@@ -181,7 +232,7 @@ async function evaluateResponse(
     // keeps this channel ASCII-safe for every name the contract admits.
     response.headers.set("x-variant-name", encodeURIComponent(body.variantName));
   }
-  response.headers.set("x-reason", reasonForResolution(output.result));
+  response.headers.set("x-reason", reasonForResolution(result));
   return response;
 }
 
@@ -217,9 +268,7 @@ async function writeHoldoverAssignment(
 
 async function writeEvaluationCommit(
   exposures: readonly AssembledExposure[],
-  idempotencyKey: string,
-  scope: EvaluationUsageScope,
-  dimensions: { readonly flagKey: string; readonly sdkRuntime: string },
+  usage: EvaluationUsageEvent,
   deps: EvaluateRouteDeps,
   admission: AppIdentityAdmission,
 ): Promise<{ ok: true } | { ok: false; error: ErrorResponse }> {
@@ -230,19 +279,7 @@ async function writeEvaluationCommit(
       { name: "Evaluate commit", op: "http.client" },
       () =>
         deps.evaluationCommitSink.write({
-          usage: {
-            idempotencyKey,
-            organizationId: scope.organizationId,
-            appId: scope.appId,
-            identityVersion: admission.identityVersion,
-            environmentId: scope.environmentId,
-            flagKey: dimensions.flagKey,
-            sdkRuntime: dimensions.sdkRuntime,
-            evaluationCount: 1,
-            isBatch: false,
-            isCached: false,
-            hasExposure: exposures.length > 0,
-          },
+          usage: { ...usage, hasExposure: exposures.length > 0 },
           exposures,
         }),
     );
@@ -258,10 +295,10 @@ async function writeEvaluationCommit(
     deps.logger?.error("evaluation_commit_sink_failed", {
       failure: cause.failure,
       status: cause.status,
-      organizationId: scope.organizationId,
-      appId: scope.appId,
-      environmentId: scope.environmentId,
-      flagKey: dimensions.flagKey,
+      organizationId: usage.organizationId,
+      appId: usage.appId,
+      environmentId: usage.environmentId,
+      flagKey: usage.flagKey,
       exposureCount: exposures.length,
       causeSummary: cause.cause instanceof Error ? cause.cause.message : cause.message,
     });
@@ -278,7 +315,11 @@ function admittedEvaluateDeps(
 ): EvaluateRouteDeps {
   return {
     ...deps,
-    assignmentStore: admittedAssignmentStore(deps.assignmentStore, admission),
+    assignmentStore: admittedAssignmentStore(
+      deps.assignmentStore,
+      admission,
+      deps.firstExposure !== undefined,
+    ),
     exposureAssembly: { ...deps.exposureAssembly, saltStore: admission.saltStore },
   };
 }

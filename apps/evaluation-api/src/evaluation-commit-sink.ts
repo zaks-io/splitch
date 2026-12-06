@@ -51,6 +51,7 @@ export function makeHttpEvaluationCommitSink(options: {
   endpoint?: string;
   fetcher?: FetcherLike;
   token?: string;
+  reservedExposure?: boolean;
 }): EvaluationCommitSink {
   return {
     async write(event) {
@@ -78,7 +79,7 @@ export function makeHttpEvaluationCommitSink(options: {
             "x-splitch-environment-id": event.usage.environmentId,
             "x-splitch-organization-id": event.usage.organizationId,
           },
-          body: JSON.stringify({ ...event.usage, exposures: event.exposures }),
+          body: JSON.stringify(evaluationCommitPayload(event, options.reservedExposure)),
         });
       } catch (cause) {
         throw new EvaluationCommitSinkError(
@@ -95,13 +96,51 @@ export function makeHttpEvaluationCommitSink(options: {
           { status: response.status },
         );
       }
+      await verifyReservedExposure(options.reservedExposure, response, event.exposures[0]);
     },
   };
 }
 
-function requestUrl(options: { endpoint?: string; fetcher?: FetcherLike }): string {
+function evaluationCommitPayload(event: EvaluationCommitEvent, reserved: boolean | undefined) {
+  return {
+    ...event.usage,
+    exposures: reserved
+      ? event.exposures.map((exposure) => ({
+          ...exposure,
+          reservedExposureAt: exposure.exposureAt,
+        }))
+      : event.exposures,
+  };
+}
+
+async function verifyReservedExposure(
+  reserved: boolean | undefined,
+  response: Response,
+  exposure: AssembledExposure | undefined,
+) {
+  if (!reserved) return;
+  const body = (await response.json()) as {
+    exposures?: Array<{ dedupKey?: string; exposureAt?: string }>;
+  } | null;
+  const accepted = body?.exposures?.[0];
+  if (
+    exposure === undefined ||
+    accepted?.dedupKey !== exposure.dedupKey ||
+    accepted.exposureAt !== exposure.exposureAt
+  ) {
+    throw new EvaluationCommitSinkError(
+      "ingest_rejected",
+      "Evaluation commit did not confirm the reserved Exposure",
+    );
+  }
+}
+
+function requestUrl(options: { endpoint?: string; reservedExposure?: boolean }): string {
   const endpoint = options.endpoint ?? "https://splitch-event-ingest.internal";
-  return new URL("/api/internal/evaluation-commits", endpoint).toString();
+  const path = options.reservedExposure
+    ? "/api/internal/reserved-evaluation-commits"
+    : "/api/internal/evaluation-commits";
+  return new URL(path, endpoint).toString();
 }
 
 function fetcherFor(options: { endpoint?: string; fetcher?: FetcherLike }): FetcherLike {

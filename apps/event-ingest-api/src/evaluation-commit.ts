@@ -40,23 +40,26 @@ export async function handleEvaluationCommit(
   request: Request,
   env: Env,
   spans: PerformanceSpanRecorder = createPerformanceSpanRecorder(env),
+  reserved = false,
 ): Promise<Response> {
-  const prepared = await prepareEvaluationCommit(request, env, spans);
+  const prepared = await prepareEvaluationCommit(request, env, spans, reserved);
   if (!prepared.ok) return renderError(prepared.error);
-  return Response.json({ ok: true, eventId: prepared.value.eventId }, { status: 202 });
+  return Response.json({ ok: true, ...prepared.value }, { status: 202 });
 }
 
 interface PreparedEvaluationCommit {
   readonly eventId: string;
+  readonly exposures?: Array<{ dedupKey: unknown; exposureAt: unknown }>;
 }
 
 async function prepareEvaluationCommit(
   request: Request,
   env: Env,
   spans: PerformanceSpanRecorder,
+  reserved: boolean,
 ): Promise<Outcome<PreparedEvaluationCommit>> {
   const input = await recordEvaluationCommitStage(spans, "scope/input", () =>
-    evaluationCommitInput(request, env),
+    evaluationCommitInput(request, env, reserved),
   );
   if (!input.ok) return input;
 
@@ -76,7 +79,7 @@ async function prepareEvaluationCommit(
       outbox.lookup(identity),
     );
     if (existing !== null) {
-      if (!isEvaluationCommitPayload(existing.payload)) return preparedCommit(existing);
+      if (!isEvaluationCommitPayload(existing.payload)) return preparedCommit(existing, reserved);
       const existingPayload = existing.payload;
       if (!existing.ready) {
         await recordEvaluationCommitStage(spans, "privacy confirmation", () =>
@@ -84,9 +87,10 @@ async function prepareEvaluationCommit(
         );
         return preparedCommit(
           await recordEvaluationCommitStage(spans, "activate", () => outbox.activate(identity)),
+          reserved,
         );
       }
-      return preparedCommit(existing);
+      return preparedCommit(existing, reserved);
     }
 
     const denied = await recordEvaluationCommitStage(spans, "admission", () =>
@@ -108,6 +112,7 @@ async function prepareEvaluationCommit(
     );
     return preparedCommit(
       await recordEvaluationCommitStage(spans, "activate", () => outbox.activate(identity)),
+      reserved,
     );
   } catch {
     return { ok: false, error: serviceUnavailable("Evaluation commit outbox is unavailable") };
@@ -137,10 +142,10 @@ function recordEvaluationCommitStage<T>(
   );
 }
 
-function preparedCommit(sealed: {
-  eventId: string;
-  payload: unknown;
-}): Outcome<PreparedEvaluationCommit> {
+function preparedCommit(
+  sealed: { eventId: string; payload: unknown },
+  attestExposures: boolean,
+): Outcome<PreparedEvaluationCommit> {
   if (!isEvaluationCommitPayload(sealed.payload)) {
     return {
       ok: false,
@@ -149,7 +154,17 @@ function preparedCommit(sealed: {
   }
   return {
     ok: true,
-    value: { eventId: sealed.eventId },
+    value: {
+      eventId: sealed.eventId,
+      ...(attestExposures
+        ? {
+            exposures: sealed.payload.exposureRows.map((row) => ({
+              dedupKey: row.dedup_key,
+              exposureAt: row.exposure_at,
+            })),
+          }
+        : {}),
+    },
   };
 }
 
@@ -190,6 +205,7 @@ async function chargeNewEvaluationCommit(
 async function evaluationCommitInput(
   request: Request,
   env: Env,
+  reserved: boolean,
 ): Promise<Outcome<{ scope: EvaluationUsageScope; payload: EvaluationCommitPayload }>> {
   const scope = await evaluationUsageScope(request, env);
   if (!scope.ok) return scope;
@@ -206,7 +222,12 @@ async function evaluationCommitInput(
     };
   }
 
-  const exposureRows = await evaluationCommitExposureRows(payload.value, scope.value, env);
+  const exposureRows = await evaluationCommitExposureRows(
+    payload.value,
+    scope.value,
+    env,
+    reserved,
+  );
   if (!exposureRows.ok) return exposureRows;
   return {
     ok: true,
@@ -226,6 +247,7 @@ async function evaluationCommitExposureRows(
   payload: Record<string, unknown>,
   scope: EvaluationUsageScope,
   env: Env,
+  reserved: boolean,
 ): Promise<Outcome<readonly Record<string, unknown>[]>> {
   const exposures = payload.exposures;
   if (!Array.isArray(exposures)) {
@@ -245,7 +267,7 @@ async function evaluationCommitExposureRows(
   }
 
   const outcomes = await Promise.all(
-    exposures.map((candidate) => evaluationCommitExposureRow(candidate, scope, env)),
+    exposures.map((candidate) => evaluationCommitExposureRow(candidate, scope, env, reserved)),
   );
   const rows: Record<string, unknown>[] = [];
   for (const outcome of outcomes) {
@@ -259,6 +281,7 @@ async function evaluationCommitExposureRow(
   candidate: unknown,
   scope: EvaluationUsageScope,
   env: Env,
+  reserved: boolean,
 ): Promise<Outcome<Record<string, unknown>>> {
   if (typeof candidate !== "object" || candidate === null || Array.isArray(candidate)) {
     return {
@@ -277,7 +300,7 @@ async function evaluationCommitExposureRow(
     fields.value.runId,
   );
   if (!runScope.ok) return runScope;
-  const event = await exposureEvent(exposurePayload, scope, runScope.value, env);
+  const event = await exposureEvent(exposurePayload, scope, runScope.value, env, reserved);
   return event.ok ? { ok: true, value: toTinybirdRow(event.value, exposurePayload) } : event;
 }
 

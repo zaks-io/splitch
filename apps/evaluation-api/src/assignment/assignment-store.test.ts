@@ -18,6 +18,7 @@ import {
   RecordingWriterNamespace,
   StaticSaltStore,
 } from "./assignment-store-test-fixtures";
+import { assignmentDoSource } from "./holdover-write-miniflare-source";
 import type { AssignmentWriterNamespace } from "./kv-assignment-store";
 import { KvAssignmentStore } from "./kv-assignment-store";
 
@@ -28,11 +29,7 @@ function productionAssignmentStoreScript(): string {
     /^import[\s\S]*?from ["']\.\/assignment-store["'];?\s*/m,
     "",
   );
-  const assignmentDo = readFileSync(join(root, "assignment-store-do.ts"), "utf8")
-    .replace(/^import \{ DurableObject \} from "cloudflare:workers";\s*/m, "")
-    .replace(/^import[\s\S]*?from ["']\.\/assignment-store["'];?\s*/m, "")
-    .replace(/^import[\s\S]*?from ["']\.\/assignment-store-input["'];?\s*/m, "")
-    .replace(/^import[\s\S]*?from ["']\.\/assignment-store-writer["'];?\s*/m, "");
+  const assignmentDo = assignmentDoSource();
   const assignmentInput = readFileSync(join(root, "assignment-store-input.ts"), "utf8")
     .replace(/^import[\s\S]*?from ["']\.\/assignment-store["'];?\s*/m, "")
     .replace(/^export /gm, "");

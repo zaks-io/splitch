@@ -42,7 +42,7 @@ import {
   type FlagConfigResyncInput,
   repairFlagConfigSnapshot,
 } from "./config-store-snapshot-maintenance";
-import { checkFlagSnapshotSize } from "./config-store-snapshot-size";
+import { catchSnapshotSizeRefusal } from "./config-store-snapshot-size";
 import {
   type ExperimentConfigSyncInput,
   resyncFlagConfig,
@@ -111,6 +111,8 @@ export function makeConfigStore(deps: ConfigStoreDeps): ConfigStoreWriter {
   const runtimeDeps = makeConfigStoreRuntimeDeps(deps);
   const mutate = <T>(input: EnvironmentWriteScope, operation: () => Promise<T>) =>
     runEnvironmentMutation(runtimeDeps, input, operation);
+  const write = <T>(input: EnvironmentWriteScope, operation: () => Promise<T>) =>
+    catchSnapshotSizeRefusal(() => mutate(input, operation));
   return {
     async readFlagConfig(input) {
       return catchConfigStoreFailure(runtimeDeps, async () => {
@@ -135,15 +137,15 @@ export function makeConfigStore(deps: ConfigStoreDeps): ConfigStoreWriter {
     },
 
     async writeFlagConfig(input) {
-      return mutate(input, () => writeFlagConfig(runtimeDeps, input));
+      return write(input, () => writeFlagConfig(runtimeDeps, input));
     },
 
     async replaceTargetingRules(input) {
-      return mutate(input, () => replaceTargetingRules(runtimeDeps, input));
+      return write(input, () => replaceTargetingRules(runtimeDeps, input));
     },
 
     async promoteFlagConfig(input) {
-      return mutate({ appId: input.appId, environmentId: input.targetEnvironmentId }, () =>
+      return write({ appId: input.appId, environmentId: input.targetEnvironmentId }, () =>
         promoteFlagConfig(runtimeDeps, input),
       );
     },
@@ -163,7 +165,7 @@ export function makeConfigStore(deps: ConfigStoreDeps): ConfigStoreWriter {
     },
 
     async applyApprovedFlagConfig(input) {
-      return mutate(input, () => applyApprovedFlagConfig(runtimeDeps, input));
+      return write(input, () => applyApprovedFlagConfig(runtimeDeps, input));
     },
 
     async syncExperimentConfig(input) {
@@ -171,7 +173,7 @@ export function makeConfigStore(deps: ConfigStoreDeps): ConfigStoreWriter {
     },
 
     async resyncFlagConfig(input) {
-      return mutate(input, async () => {
+      return write(input, async () => {
         const frozen = await targetingFreeze(runtimeDeps, input);
         if (frozen) return frozen;
         return resyncFlagConfig(runtimeDeps, input);
@@ -179,7 +181,7 @@ export function makeConfigStore(deps: ConfigStoreDeps): ConfigStoreWriter {
     },
 
     async syncFlagConfig(input) {
-      return mutate(input, () => syncFlagConfig(runtimeDeps, input));
+      return write(input, () => syncFlagConfig(runtimeDeps, input));
     },
 
     async fenceTemporaryEnvironment(input) {
@@ -330,9 +332,8 @@ async function commitFlagConfigPatch(
     updatedBy: input.actor.ref,
     updatedVia: input.actor.via,
   };
-  const sizeFailure = await checkFlagSnapshotSize(deps, scope, input.flagId, patch);
-  if (sizeFailure) return sizeFailure;
   await requireWritableEnvironment(deps, scope);
+  await deps.prepareEnvironmentSnapshot?.(scope);
   const updated = await deps.repo.flags.updateFlagConfig(
     scope,
     input.flagId,

@@ -6,6 +6,7 @@ import {
   appIdentityAdmissionValidationError,
   tryAdmitAppIdentity,
 } from "../app-identity-traffic";
+import type { FirstExposureCoordinator } from "../assignment/first-exposure";
 import { evaluate } from "../evaluate/accessor-paths";
 import type { EvaluatePathDeps, EvaluatePathInput } from "../evaluate/evaluate-path-types";
 import type { AssembledExposure, ExposureAssemblyDeps } from "../evaluate/exposure-assembly";
@@ -15,6 +16,8 @@ import type { EvaluationCommitSink } from "../evaluation-commit-sink";
 import { EvaluationCommitSinkError } from "../evaluation-commit-sink";
 import { errorResponse } from "../evaluation-error-response";
 import type { EvaluationUsageScope } from "../evaluation-usage";
+import type { EvaluationUsageEvent } from "../evaluation-usage-sink";
+import { commitFirstTouch, singleEvaluationUsage } from "../first-touch-evaluation";
 import { CapturingProvider } from "../provider/capturing-provider";
 import { parseOfrepContext } from "./context";
 import { ofrepFlagNotFound, ofrepRequestFailure, ofrepServerError } from "./errors";
@@ -22,6 +25,7 @@ import { mapEvaluateAllEntry } from "./map-flag";
 import { billingIdempotencyKey, ofrepCredentialScope } from "./scope";
 
 interface OfrepSingleDeps extends EvaluatePathDeps {
+  readonly firstExposure?: FirstExposureCoordinator;
   readonly exposureAssembly: ExposureAssemblyDeps;
   readonly evaluationCommitSink: EvaluationCommitSink;
 }
@@ -80,33 +84,86 @@ async function completeOfrepEvaluate(
   if (output.result.kind === "error" && output.result.errorCode === "FLAG_NOT_FOUND") {
     return ofrepFlagNotFound(flagKey);
   }
+  if (output.result.kind === "error" && output.result.errorCode === "SERVICE_UNAVAILABLE") {
+    return renderError(errorResponse("SERVICE_UNAVAILABLE", output.result.errorMessage), {
+      requestId,
+    });
+  }
   if (provider.flag === null) {
     return ofrepServerError("flag config was not resolved");
   }
-  const mapped = mapResolvedEntry(flagKey, output.result, provider.flag);
-  if (!mapped.ok) return mapped.response;
-
-  const commit = await writeSingleUsage(
-    output.exposures,
-    billingIdempotencyKey(request),
-    scope,
-    { flagKey, sdkRuntime: sdkRuntime(request) },
+  if (output.result.kind === "error") {
+    const mapped = mapResolvedEntry(flagKey, output.result, provider.flag);
+    return mapped.ok ? ofrepServerError("evaluation failed") : mapped.response;
+  }
+  return completeOfrepResponse(
+    {
+      output: { ...output, result: output.result },
+      flag: provider.flag,
+      scope,
+      request,
+      requestId,
+    },
     deps,
     admission,
   );
-  if (!commit.ok) return renderError(commit.error, { requestId });
+}
+
+async function completeOfrepResponse(
+  evaluation: {
+    output: Parameters<typeof commitFirstTouch>[0];
+    flag: NonNullable<CapturingProvider["flag"]>;
+    scope: EvaluationUsageScope;
+    request: Request;
+    requestId: string;
+  },
+  deps: OfrepSingleDeps,
+  admission: AppIdentityAdmission,
+): Promise<Response> {
+  const { output, flag, scope, request, requestId } = evaluation;
+  const flagKey = flag.flagKey;
+  const candidate = mapResolvedEntry(flagKey, output.result, flag);
+  if (!candidate.ok) return candidate.response;
+
+  const usage = singleEvaluationUsage(
+    scope,
+    admission,
+    { idempotencyKey: billingIdempotencyKey(request), flagKey, sdkRuntime: sdkRuntime(request) },
+    output.exposures.length > 0,
+  );
+  const firstTouch = await commitFirstTouch(output, usage, admission, deps);
+  if (!firstTouch.ok) return renderError(firstTouch.error, { requestId });
+  const mapped =
+    firstTouch.result === output.result
+      ? candidate
+      : mapResolvedEntry(flagKey, firstTouch.result, flag);
+  if (!mapped.ok) return mapped.response;
+
+  const exposures = deps.firstExposure === undefined ? output.exposures : [];
+  if (!firstTouch.usageCommitted) {
+    const commit = await writeSingleUsage(exposures, usage, deps, admission);
+    if (!commit.ok) return renderError(commit.error, { requestId });
+  }
   const stale = await appIdentityAdmissionValidationError(admission);
   if (stale !== null) return renderError(stale, { requestId });
+  const legacy = await writeLegacyAssignment(output, exposures, deps);
+  if (legacy !== null) return renderError(legacy, { requestId });
+  return Response.json(OfrepEvaluationSuccessSchema.parse(mapped.body));
+}
+
+async function writeLegacyAssignment(
+  output: Awaited<ReturnType<typeof evaluate>>,
+  exposures: readonly AssembledExposure[],
+  deps: OfrepSingleDeps,
+): Promise<ErrorResponse | null> {
+  if (deps.firstExposure !== undefined) return null;
   try {
-    await writeHoldover(output.result, output.exposures, deps);
+    await writeHoldover(output.result, exposures, deps);
   } catch (cause) {
     deps.logger?.error("ofrep_assignment_store_put_failed", { cause });
-    return renderError(
-      errorResponse("SERVICE_UNAVAILABLE", "Assignment commit is temporarily unavailable"),
-      { requestId },
-    );
+    return errorResponse("SERVICE_UNAVAILABLE", "Assignment commit is temporarily unavailable");
   }
-  return Response.json(OfrepEvaluationSuccessSchema.parse(mapped.body));
+  return null;
 }
 
 function mapResolvedEntry(
@@ -160,9 +217,7 @@ async function writeHoldover(
 
 async function writeSingleUsage(
   exposures: readonly AssembledExposure[],
-  idempotencyKey: string,
-  scope: EvaluationUsageScope,
-  dimensions: { readonly flagKey: string; readonly sdkRuntime: string },
+  usage: EvaluationUsageEvent,
   deps: OfrepSingleDeps,
   admission: AppIdentityAdmission,
 ): Promise<{ ok: true } | { ok: false; error: ErrorResponse }> {
@@ -170,19 +225,7 @@ async function writeSingleUsage(
   if (stale !== null) return { ok: false, error: stale };
   try {
     await deps.evaluationCommitSink.write({
-      usage: {
-        idempotencyKey,
-        organizationId: scope.organizationId,
-        appId: scope.appId,
-        identityVersion: admission.identityVersion,
-        environmentId: scope.environmentId,
-        flagKey: dimensions.flagKey,
-        sdkRuntime: dimensions.sdkRuntime,
-        evaluationCount: 1,
-        isBatch: false,
-        isCached: false,
-        hasExposure: exposures.length > 0,
-      },
+      usage: { ...usage, hasExposure: exposures.length > 0 },
       exposures,
     });
     return { ok: true };
@@ -199,7 +242,11 @@ async function writeSingleUsage(
 function admittedDeps(deps: OfrepSingleDeps, admission: AppIdentityAdmission): OfrepSingleDeps {
   return {
     ...deps,
-    assignmentStore: admittedAssignmentStore(deps.assignmentStore, admission),
+    assignmentStore: admittedAssignmentStore(
+      deps.assignmentStore,
+      admission,
+      deps.firstExposure !== undefined,
+    ),
     exposureAssembly: { ...deps.exposureAssembly, saltStore: admission.saltStore },
   };
 }

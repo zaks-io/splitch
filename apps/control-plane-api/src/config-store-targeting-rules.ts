@@ -10,7 +10,6 @@ import {
   targetingRuleRows,
 } from "./config-store-shared";
 import { loadFlagConfigWriteContext, toTargetingRule } from "./config-store-snapshot-build";
-import { checkFlagSnapshotSize } from "./config-store-snapshot-size";
 import { writeFlagConfigSnapshot } from "./config-store-snapshot-write";
 import { normalizeTargetingRuleRollouts } from "./flag-config-rollout";
 import { resolveTargetingRules } from "./targeting-rule-resolution";
@@ -97,15 +96,8 @@ async function commitTargetingRules(
 ): Promise<FlagConfigWriteResult> {
   const { approval, flagId } = input;
   const now = approval ? new Date(approval.reviewedAt) : (deps.now?.() ?? new Date());
-  const sizeFailure = await checkFlagSnapshotSize(
-    deps,
-    scope,
-    flagId,
-    { updatedAt: now.toISOString() },
-    input.targetingRules,
-  );
-  if (sizeFailure) return sizeFailure;
   await requireWritableEnvironment(deps, scope);
+  await deps.prepareEnvironmentSnapshot?.(scope);
   // The rule rewrite also bumps the owning Flag Configuration, so the actor lands
   // on `flag_configs` and the audit trigger can attribute the targeting change.
   const replaced = await deps.repo.flags.replaceTargetingRules(

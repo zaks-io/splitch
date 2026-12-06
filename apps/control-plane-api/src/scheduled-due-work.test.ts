@@ -22,6 +22,7 @@ const idle = {
   privacyArtifactPurge: false,
   personalAccessTokenRetention: false,
   temporaryEnvironmentTeardown: false,
+  environmentSnapshotDeletion: false,
   auditEventForwarding: false,
   convexWebhookDispatch: false,
   cloudflarePushDispatch: false,
