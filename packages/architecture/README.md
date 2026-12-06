@@ -66,7 +66,7 @@ stale after an edit, restart the server.
 | `model/views/`              | Views only, foldered by number in reading order.                           |
 | `src/generators/`           | Generators for `*.gen.c4` files.                                           |
 | `src/site/`                 | The site's brand: logo, fonts, chrome tokens, and the HTML post-build.     |
-| `public/`                   | Brand icons from `pnpm brand:assets`, copied into the site as-is.          |
+| `public/`                   | Brand icons from `pnpm brand:assets` and the security `_headers`.          |
 | `src/conformance/`          | The check against wrangler config and Worker entrypoints.                  |
 
 `model/workers/evaluation-api.c4` is the worked example: copy its shape for a new Worker.
