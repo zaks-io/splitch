@@ -1,11 +1,12 @@
-import { assignmentWriterName } from "@splitch/contracts";
 import { DurableObject } from "cloudflare:workers";
+import { assignmentWriterName } from "@splitch/contracts";
 import type { EvaluationApiEnv } from "../env";
 import { makeHttpExposureIngestSink } from "../exposure-redemption";
 import { requireDestroyedIdentityVersions } from "./app-identity-reset-fence";
 import {
   type AssignmentSnapshotEnv,
   assignmentSnapshotPreparing,
+  assignmentSnapshotReady,
   parseLegacyAssignmentEntity,
   requireAssignmentSnapshot,
 } from "./assignment-legacy-snapshot";
@@ -31,12 +32,16 @@ export interface AssignmentStoreEnv
 }
 
 const FIRST_EXPOSURE_RETRY_MS = 30_000;
+const UNREADY_SNAPSHOT_RETRY_MS = 60_000;
 
 export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStoreEnv> {
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    if (request.method === "POST" && url.pathname === "/winners") {
-      return this.getWinners(request);
+    if (
+      request.method === "POST" &&
+      (url.pathname === "/winners" || url.pathname === "/activation-winners")
+    ) {
+      return this.getWinners(request, url.pathname === "/activation-winners");
     }
     if (request.method === "GET" && url.pathname === "/export") {
       return Response.json(await this.exclusive(() => this.writer().exportEntity()));
@@ -45,7 +50,7 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
     return Response.json({ error: "not found" }, { status: 404 });
   }
 
-  private async getWinners(request: Request): Promise<Response> {
+  private async getWinners(request: Request, forActivation: boolean): Promise<Response> {
     const input: unknown = await request.json().catch(() => null);
     const { experimentIds, identityVersion } = (
       typeof input === "object" && input !== null ? input : {}
@@ -61,9 +66,14 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
         { status: 400 },
       );
     }
-    return Response.json(
-      await this.exclusive(() => this.writer().getWinners(experimentIds, identityVersion)),
-    );
+    return this.exclusive(async () => {
+      const writer = this.writer();
+      return Response.json(
+        forActivation
+          ? await writer.getActivationWinners(experimentIds, identityVersion)
+          : await writer.getWinners(experimentIds, identityVersion),
+      );
+    });
   }
 
   override async alarm(): Promise<void> {
@@ -71,21 +81,36 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
       const writer = this.writer();
       // A terminated alarm invocation must leave both kinds of work scheduled.
       await this.ctx.storage.setAlarm(Date.now() + FIRST_EXPOSURE_RETRY_MS);
-      await this.retryFirstExposure(writer);
-      try {
-        await writer.flushProjection();
-      } catch (cause) {
-        console.error("assignment_projection_retry_failed", {
-          error: cause instanceof Error ? cause.name : "UnknownError",
-        });
-      }
-      await this.scheduleNext(writer);
+      const ready = await assignmentSnapshotReady(this.env);
+      const canProject = ready || (await writer.hasPrivacyFence());
+      if (ready) await this.retryFirstExposure(writer);
+      if (canProject) await this.retryProjection(writer);
+      await this.scheduleNext(writer, ready, canProject);
     });
   }
 
-  private async scheduleNext(writer: AssignmentStoreWriter): Promise<void> {
+  private async retryProjection(writer: AssignmentStoreWriter): Promise<void> {
+    try {
+      await writer.flushProjection();
+    } catch (cause) {
+      console.error("assignment_projection_retry_failed", {
+        error: cause instanceof Error ? cause.name : "UnknownError",
+      });
+    }
+  }
+
+  private async scheduleNext(
+    writer: AssignmentStoreWriter,
+    ready: boolean,
+    canProject: boolean,
+  ): Promise<void> {
     const pending = await writer.nextPendingExperiment();
-    const due = Math.min(pending?.retryAt ?? Infinity, (await writer.nextProjection()) ?? Infinity);
+    const projection = await writer.nextProjection();
+    const retryAt = Date.now() + UNREADY_SNAPSHOT_RETRY_MS;
+    const due = Math.min(
+      Math.max(pending?.retryAt ?? Infinity, ready ? 0 : retryAt),
+      Math.max(projection ?? Infinity, canProject ? 0 : retryAt),
+    );
     if (due === Infinity) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(Math.max(due, Date.now() + 100));
   }

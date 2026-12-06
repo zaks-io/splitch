@@ -32,14 +32,17 @@ export async function prepareLegacyAssignmentSnapshot(options: {
     throw new Error("Legacy Assignment snapshot manifest does not match the approved source");
   }
   let previousKey = "";
-  const counts = { imported: 0, fenced: 0 };
+  const counts = { imported: 0, fenced: 0, retryRequired: 0 };
   for await (const entries of verifiedChunks(manifest, chunks)) {
     for (const [key, raw] of entries) {
       previousKey = requireSortedKey(key, previousKey);
-      const status = await importKey(inventory, key, raw);
-      counts[status] += 1;
+      const result = await importKey(inventory, key, raw);
+      counts[result.status] += 1;
+      if (result.retryRequired) counts.retryRequired += 1;
     }
   }
+  // A canceled deletion can expose the skipped legacy rows again.
+  if (counts.retryRequired > 0) return { state: null, ...counts };
   const state = `ready:${digest}`;
   await options.proofKv.put(assignmentSnapshotProofKey(state), state);
   return { state, ...counts };
@@ -103,15 +106,21 @@ async function importKey(inventory: HoldoverWriteAppInventoryNamespace, key: str
       body: JSON.stringify(entity),
     });
   if (!response.ok) throw new Error(`Legacy Assignment import returned HTTP ${response.status}`);
-  const result = (await response.json()) as { status: unknown; assignments?: unknown };
-  if (result.status === "fenced") return "fenced";
+  const result = (await response.json()) as {
+    status: unknown;
+    assignments?: unknown;
+    retryRequired?: unknown;
+  };
+  if (result.status === "fenced") {
+    return { status: "fenced", retryRequired: result.retryRequired === true } as const;
+  }
   if (
     result.status !== "imported" ||
     !sameWinners(AssignmentStoreValueSchema.parse(result.assignments), entity.assignments)
   ) {
     throw new Error("Legacy Assignment import returned an invalid proof");
   }
-  return "imported";
+  return { status: "imported", retryRequired: false } as const;
 }
 
 function sameWinners(left: AssignmentStoreValue, right: AssignmentStoreValue): boolean {

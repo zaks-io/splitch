@@ -31,22 +31,35 @@ export function createResetPlan(root) {
   }));
   const forbiddenIds = collectForbiddenIds(resources, dbConfig);
   const kvIds = new Set();
+  const assignmentKvIds = new Set();
   const d1Ids = new Set();
+  let assignmentWorkerName;
 
   for (const { config, source } of resources) {
     const target = requirePreviewTarget(config, source);
     collectPreviewIds(target.kv_namespaces, "id", kvIds, forbiddenIds, `${source} KV`);
+    for (const namespace of target.kv_namespaces ?? []) {
+      if (namespace.binding === "ASSIGNMENTS_KV") assignmentKvIds.add(namespace.id);
+    }
+    if (config.name === "splitch-evaluation-api") assignmentWorkerName = target.name;
     collectPreviewIds(target.d1_databases, "database_id", d1Ids, forbiddenIds, `${source} D1`);
   }
   const dbTarget = requirePreviewTarget(dbConfig, "packages/db/wrangler.jsonc", false);
   collectPreviewIds(dbTarget.d1_databases, "database_id", d1Ids, forbiddenIds, "packages/db D1");
 
   if (kvIds.size === 0) throw new Error("no shared-preview KV namespaces were found");
+  if (assignmentKvIds.size > 1 || (assignmentKvIds.size === 1 && !assignmentWorkerName)) {
+    throw new Error(
+      "shared-preview reset requires one Assignment namespace and its Evaluation Worker",
+    );
+  }
   if (d1Ids.size !== 1) {
     throw new Error(`reset requires exactly one shared-preview D1 database, found ${d1Ids.size}`);
   }
 
   return {
+    assignmentKvId: [...assignmentKvIds][0],
+    assignmentWorkerName,
     d1Id: [...d1Ids][0],
     dbConfigPath,
     dbDir: dirname(dbConfigPath),

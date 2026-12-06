@@ -214,6 +214,11 @@ Tinybird protection boundary.
 
 ### Shared Cloudflare preview
 
+The normal Evaluation deploy reads its readiness setting from the corresponding GitHub Actions
+environment. The shared-preview reset verifies the live Evaluation binding and retains only its
+matching proof key in Assignment KV. Both hosted targets use the
+[legacy Assignment snapshot runbook](./assignment-legacy-snapshot.md) for the initial cutover.
+
 Shared preview is provisioned once and updated nightly or on demand:
 
 1. Maintain one shared-preview D1 database, KV namespace set, Durable Object namespace set, Worker fleet,

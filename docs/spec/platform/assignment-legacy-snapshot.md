@@ -23,19 +23,31 @@ publication can use the complete set of durable winners.
    `ASSIGNMENT_LEGACY_STATE=prepare`. It accepts imports through the internal App inventory
    binding. Evaluation winner misses, reservations, and legacy puts fail closed in this mode.
    The existing privacy endpoints still work. Individual imports register the Entity before
-   writing compatible winner rows. They leave the source KV value intact.
+   writing compatible winner rows. They leave the source KV value intact. Use the approved
+   maintenance deployment for this mode. Normal release workflows require a verified ready state.
 4. Run `prepareLegacyAssignmentSnapshot` from a maintenance Worker bound to the destination
    `HOLDOVER_WRITE_APP_INVENTORY` Durable Object. Pass the verified manifest, the independently
    witnessed expected manifest SHA256 and namespace ID, and the source chunks in manifest order.
-   Pass the associated `ASSIGNMENTS_KV` binding as `proofKv`. The function verifies each chunk and
-   the writer's acknowledgment for every Entity. A cutoff
-   or a destroyed App epoch causes the writer to skip the snapshot entry. Review the fenced
-   count against the privacy activity during preparation. A conflicting durable winner or a pending
-   Exposure stops preparation for investigation before any new traffic is admitted.
-5. Enable the candidate with the returned `ASSIGNMENT_LEGACY_STATE=ready:<manifest-sha256>` after
-   the import finishes and the receipts match the source inventory. Preserve this setting in
-   subsequent Worker releases. The returned state is evidence of import coverage relative to the
-   approved manifest. Keep the source inventory evidence with it.
+   Pass the associated `ASSIGNMENTS_KV` binding as `proofKv`. The function verifies each chunk
+   against the manifest and compares each acknowledgment with the stored winners for that Entity.
+   It counts cutoffs, destroyed App epochs, and deleted Apps as fenced. Reconcile this count with
+   the privacy activity. While an App deletion can still be canceled, the import reports its rows
+   as fenced with `retryRequired` and returns `state: null` after checking the rest of the snapshot.
+   Retry after deletion finalizes or is canceled. A canceled App can then import its rows safely.
+5. Compare the imported and fenced totals with the source inventory. Configure the returned
+   `ready:<manifest-sha256>` as the `ASSIGNMENT_LEGACY_STATE` GitHub Actions variable in the
+   `production` or `preview` environment for this namespace. The normal deploy workflow verifies
+   the exact proof value in that target's Assignment KV before making changes. It passes the
+   environment variable to Wrangler as a Worker binding on every Evaluation deploy. Update the
+   variable when a newly approved snapshot replaces the current one. Keep the source inventory
+   evidence with the verified state.
+6. Keep traffic held after that deploy. From the approved release checkout, use the same target
+   credentials and `ASSIGNMENT_LEGACY_STATE` value as the workflow, then run
+   `node scripts/verify-assignment-legacy-readiness.mjs <production|shared-preview> --deployed`.
+   This checks the KV proof and verifies that each active Evaluation version uses its state and
+   namespace. Verify a retained winner and a first touch through Evaluation before reopening
+   traffic. The shared-preview reset checks the same live binding and preserves only its verified
+   proof key in Assignment KV. It still deletes the Assignment values.
 
 The manifest is `{ namespaceId, chunks: [{ sha256, keyCount }, ...] }`. Its digest is SHA256 of
 the UTF-8 bytes from `JSON.stringify(manifest)`. Each chunk is a UTF-8 JSON array of
@@ -51,6 +63,15 @@ Repeat preparation against the same verified snapshot after a transport interrup
 checks its stored winner before inserting, and the same row can be imported again. Preparation
 leaves KV intact and uses the existing V2 winner record format. Before activation, you can return
 to the prior build after ending the import and verifying that the old traffic path is ready.
+
+A published legacy winner represents an accepted Exposure. When its Run and Variant match a
+pending reservation, import retains the historical winner and drops the redundant delivery payload.
+The caller replays the winner because the snapshot cannot acknowledge its particular Exposure.
+An already-acknowledged delivery keeps its receipt. A conflicting durable reservation stops
+preparation. A stalled acknowledgment could mean its Exposure already reached Ingest. Check the
+Ingest records before authorizing either winner. Pending reservations absent from the complete snapshot keep their
+payloads and resume after readiness. While readiness is unavailable, the writer checks again no
+more than once a minute after its normal wakeup. Privacy purges still run.
 
 After activation, keep the durable winner reader, Exposure reservation protocol, and durable KV
 projection in any rollback build. Pause traffic and preserve the imported rows and publication

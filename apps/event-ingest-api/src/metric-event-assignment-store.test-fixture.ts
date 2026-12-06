@@ -9,10 +9,8 @@ export interface WriterRequest {
 /**
  * The Assignment Store instance, seeded independently of `ASSIGNMENTS_KV` so a
  * test can reproduce the real ordering: the instance commits first and the KV
- * mirror trails it. The route table matches
- * `AssignmentStoreDurableObjectV2.fetch`, which 404s anything but `GET
- * /export`, so a caller that mistypes the route fails here instead of in
- * production.
+ * mirror trails it. The stub serves the scoped Activation reader and the
+ * compatibility export, as the deployed writer does.
  */
 export function assignmentWriterStub(
   values: Map<string, string>,
@@ -24,14 +22,20 @@ export function assignmentWriterStub(
       async fetch(request: Request) {
         const path = new URL(request.url).pathname;
         requests.push({ method: request.method, name: String(id), path });
-        if (request.method !== "GET" || path !== "/export") {
-          return Response.json({ error: "not found" }, { status: 404 });
+        const assignments = JSON.parse(values.get(String(id)) ?? "{}") as Record<string, unknown>;
+        if (request.method === "POST" && path === "/activation-winners") {
+          const { experimentIds } = (await request.json()) as { experimentIds: string[] };
+          return Response.json({
+            assignments: Object.fromEntries(
+              Object.entries(assignments).filter(([id]) => experimentIds.includes(id)),
+            ),
+            tombstoned: false,
+          });
         }
-        return Response.json({
-          assignments: JSON.parse(values.get(String(id)) ?? "{}"),
-          tombstoned: false,
-          proof: "assignment-do-winners-exported-v1",
-        });
+        if (request.method === "GET" && path === "/export") {
+          return Response.json({ assignments, tombstoned: false });
+        }
+        return Response.json({ error: "not found" }, { status: 404 });
       },
     }),
   };

@@ -1,4 +1,8 @@
-import type { AssignmentStoreValue, HashedAssignmentPutInput } from "./assignment-store";
+import type {
+  AssignmentStoreEntry,
+  AssignmentStoreValue,
+  HashedAssignmentPutInput,
+} from "./assignment-store";
 import type { FirstExposureDelivery } from "./first-exposure";
 
 // The DO is per-ENTITY (assignmentWriterName), so storage keys carry the
@@ -41,4 +45,10 @@ export interface AssignmentWriterAppResetProof {
   assignments: AssignmentStoreValue;
   fencedIdentityVersions: readonly string[];
   proof: "assignment-do-app-reset-v1";
+}
+
+export function assignmentEntry(
+  row: Pick<StoredAssignment, "runId" | "variant">,
+): AssignmentStoreEntry {
+  return { runId: row.runId, variant: row.variant };
 }

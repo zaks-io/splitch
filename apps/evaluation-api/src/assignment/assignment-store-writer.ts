@@ -20,6 +20,7 @@ import {
   type AssignmentWriterAppResetProof,
   type AssignmentWriterExport,
   type AssignmentWriterStorage,
+  assignmentEntry,
   type StoredAssignment,
 } from "./assignment-winner-storage";
 import type { FirstExposureDelivery, FirstExposureReservation } from "./first-exposure";
@@ -50,6 +51,19 @@ export class AssignmentStoreWriter {
   ): Promise<AssignmentStoreValue> {
     await this.assertIdentityVersion(identityVersion);
     await this.requireSnapshot();
+    return this.readWinners(experimentIds, false);
+  }
+
+  async getActivationWinners(experimentIds: readonly string[], identityVersion: string) {
+    if (await isAppIdentityVersionReset(this.storage, identityVersion)) {
+      return { assignments: {}, tombstoned: true };
+    }
+    await this.requireSnapshot();
+    const assignments = await this.readWinners(experimentIds, true);
+    return { assignments, tombstoned: await this.hasPrivacyFence() };
+  }
+
+  private async readWinners(experimentIds: readonly string[], confirmedOnly: boolean) {
     const keys = experimentIds.map((id) => `${ASSIGNMENT_WINNER_PREFIX}${id}`);
     const winners: AssignmentStoreValue = {};
     // Durable Object Storage accepts at most 128 keys per get.
@@ -58,7 +72,8 @@ export class AssignmentStoreWriter {
       for (const [key, row] of rows) {
         if (key !== `${ASSIGNMENT_WINNER_PREFIX}${row.experimentId}`)
           throw new Error("Invalid stored Assignment identity");
-        winners[row.experimentId] = entryFrom(row);
+        if (confirmedOnly && row.firstExposure?.delivery) continue;
+        winners[row.experimentId] = assignmentEntry(row);
       }
     }
     return winners;
@@ -82,7 +97,7 @@ export class AssignmentStoreWriter {
       return {
         result: {
           status: existing === undefined ? "stored" : "existing",
-          assignment: entryFrom(winner),
+          assignment: assignmentEntry(winner),
         } satisfies AssignmentStorePutResult,
         version,
       };
@@ -146,7 +161,7 @@ export class AssignmentStoreWriter {
       firstExposure.projected ||
       stored.projectionVersion !== undefined
     ) {
-      return entryFrom(stored);
+      return assignmentEntry(stored);
     }
     await assertAppWritable(stored.appId);
     if (firstExposure.delivery !== null) await deliver(firstExposure.delivery);
@@ -158,7 +173,7 @@ export class AssignmentStoreWriter {
       projectionVersion,
       firstExposure: { ...firstExposure, delivery: null },
     });
-    return entryFrom(stored);
+    return assignmentEntry(stored);
   }
 
   async nextPendingExperiment(): Promise<{ id: string; retryAt: number } | undefined> {
@@ -179,7 +194,7 @@ export class AssignmentStoreWriter {
 
   flushProjection(version?: number): Promise<number | undefined> {
     return this.projection.flush(async () => {
-      if (!(await this.isFenced())) await this.requireSnapshot();
+      if (!(await this.hasPrivacyFence())) await this.requireSnapshot();
       return this.confirmedWinners();
     }, version);
   }
@@ -244,11 +259,11 @@ export class AssignmentStoreWriter {
   }
 
   async importLegacy(identity: AssignmentEntityAddress, assignments: AssignmentStoreValue) {
-    if (await this.isFenced()) return { status: "fenced" } as const;
-    await this.storage.transaction((transaction) =>
+    if (await this.hasPrivacyFence()) return { status: "fenced" } as const;
+    const stored = await this.storage.transaction((transaction) =>
       storeLegacyAssignmentWinners(transaction, identity, assignments),
     );
-    return { status: "imported", assignments } as const;
+    return { status: "imported", assignments: stored } as const;
   }
 
   async exportEntity(): Promise<AssignmentWriterExport> {
@@ -259,11 +274,11 @@ export class AssignmentStoreWriter {
       if (!experimentId || assignment.experimentId !== experimentId) {
         throw new Error("assignment-store: durable winner key is invalid");
       }
-      assignments[experimentId] = entryFrom(assignment);
+      assignments[experimentId] = assignmentEntry(assignment);
     }
     return {
       assignments,
-      tombstoned: await this.isFenced(),
+      tombstoned: await this.hasPrivacyFence(),
       proof: "assignment-do-winners-exported-v1",
     };
   }
@@ -287,12 +302,12 @@ export class AssignmentStoreWriter {
     const winners: AssignmentStoreValue = {};
     for (const assignment of stored.values()) {
       if (!assignment.firstExposure?.delivery)
-        winners[assignment.experimentId] = entryFrom(assignment);
+        winners[assignment.experimentId] = assignmentEntry(assignment);
     }
     return winners;
   }
 
-  private async isFenced(): Promise<boolean> {
+  async hasPrivacyFence(): Promise<boolean> {
     return (
       (await this.storage.get(ENTITY_DELETION_CUTOFF_KEY)) !== undefined ||
       (await readAppIdentityResetFence(this.storage)).length > 0
@@ -311,13 +326,9 @@ function waitForProjectionTime(retryAt: number): Promise<void> {
 function reservation(stored: StoredAssignment, receipt: string): FirstExposureReservation {
   return {
     status: "reserved",
-    assignment: entryFrom(stored),
+    assignment: assignmentEntry(stored),
     owned: stored.firstExposure?.receipt === receipt,
     pending: stored.firstExposure?.projected === false && stored.projectionVersion === undefined,
     receipt: stored.firstExposure?.receipt ?? null,
   };
-}
-
-function entryFrom(input: Pick<StoredAssignment, "runId" | "variant">): AssignmentStoreEntry {
-  return { runId: input.runId, variant: input.variant };
 }
