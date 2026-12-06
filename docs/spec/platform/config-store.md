@@ -1,31 +1,28 @@
 # Config store: draft/live config, liveRunId, and write failure contract
 
-The edge-serving config that Workers read and the authoring config editors write are the **same
-KV/D1 store** — no separate config-copy seam (ADR-0017). This file pins what "live config" means, how
-`liveRunId` is managed, and the failure contract for config writes.
+D1 is authoritative for authored configuration. The Config Store Durable Object publishes an
+[immutable Environment snapshot](../sdk/convex-component.md#configuration-snapshot) for Evaluation.
+It also maintains the per-Flag KV projections used by Control Plane and compatibility readers.
 
-## Live config shape (what the edge reads from KV)
+## Environment snapshots
 
-KV key: `app:{appId}:{environmentId}:flag:{flagKey}` — Flag Configuration is per-Environment
-(ADR-0027); the same Flag Key resolves to a distinct config per Environment.
+The Evaluation snapshot uses `config:snapshot:{appId}:{environmentId}:{environmentVersion}` in
+`CONFIG_STORE`. It contains the complete Flag inventory and the controlling Experiments and
+live Runs, including their Run numbers. Readers accept earlier snapshots without Run numbers.
+The version is the scoped D1 `environments.config_version`. The snapshot builder
+checks that the version holds across its D1 reads. The Config Store keeps the latest bytes in
+SQLite chunks of at most 1 MiB and removes superseded KV keys after one hour. The snapshot
+limit is 20 MiB of UTF-8 JSON. Config Store writes that add or change Flag Configuration check
+the proposed snapshot size before committing. These bounds fit within the
+[Durable Object SQL limits](https://developers.cloudflare.com/durable-objects/platform/limits/)
+and the [Workers KV value limit](https://developers.cloudflare.com/kv/platform/limits/).
 
-```
-AppFlagConfig {
-  flagKey:       string          // required — Flag Key, unique within App
-  environmentId: string          // required — owning Environment; config is per-Environment (ADR-0027)
-  enabled:       boolean         // required — false → Default Variant for all Entities
-  variants:      Variant[]       // required — full set; one is the default
-  defaultVariantId: string       // required — Variant ID to return when no rule matches or disabled (canonical: contracts/storage-schemas-kv.md FlagConfigKV)
-  targetingRules: ResolvedTargetingRule[] // concrete Conditions only; first match wins
-  liveRunId:     string | null   // null if no started Experiment Run is controlling this Flag
-  salt:          string          // required — stable hash salt for Fractional Evaluation
-  schemaVersion: number          // required — KV envelope version; see [contracts-and-validation.md](./contracts-and-validation.md)
-}
-```
-
-`liveRunId` is the explicit, persisted field the edge stamps on Exposures. It is
-written when Start creates a new Run. "Latest in D1" is never used to infer the live Run —
-`liveRunId` is the only source of truth.
+Single-Flag Evaluation, Verify, evaluate-all, and OFREP pin one snapshot per request. The Provider
+shares one load per App, Environment, and version. It checks the isolate cache, then Workers KV.
+When KV returns a miss, the Provider requests that version from the Config Store. The DO serves
+its durable copy and repairs the KV key, with a one-second retry window for repeated repairs of
+the same key. This recovery uses SQLite and KV. The first handshake or version poll for an
+Environment without a durable snapshot bootstraps it from committed D1 rows.
 
 ## Draft vs live config
 
@@ -62,52 +59,46 @@ per Run.
 ```
 Worker validates input
   → calls DO(appId, environmentId).write(configDelta)
-    → DO validates invariants (Run immutability, schema shape)
-    → DO commits config plus active Convex delivery rows to D1 in one transaction
-    → DO writes through to KV (read replica)
-    → DO broadcasts the internal version-carrying delta-nudge
+    → DO validates invariants and checks the proposed snapshot size
+    → DO commits config and integration delivery rows to D1
+    → DO projects per-Flag configuration and sends compatibility nudges
+    → DO persists the new Environment snapshot in SQLite and publishes it to KV
+    → DO sends the versioned Evaluation nudge
     → request wakes due per-Environment integration coordinators
-  → Worker returns 200 with new version to caller
+  → Worker returns the updated Flag Configuration
 ```
 
-**Persisted-before-announced:** the DO commits config and its external delivery rows before any
-internal broadcast or external dispatch. A nudge can never describe unpersisted state. If D1 commit
-fails, the DO returns an error and no KV write, broadcast, or webhook delivery occurs.
+The Evaluation nudge follows the durable snapshot and its KV publication. A rejected D1
+commit produces no projection or nudge.
 
 ## Config write failure contract
 
-D1 is the authoritative source. KV is a read-replica cache.
+- If D1 commits and the Environment snapshot cannot publish, the Config Store retires the
+  versioned sockets. Reconnect, version polling, or the DO alarm resumes publication. Failed
+  builds retain a durable rebuild marker. Failed KV writes after a durable snapshot commit
+  retry the stored bytes.
+- A Control Plane per-Flag projection miss uses its existing D1 repair path. Existing
+  Evaluation Workers can continue using the per-Flag read RPC during rollout.
+- Convex delivery retries independently from its durable delivery row. Installation health
+  surfaces the latest bounded `DeliveryErrorEnvelope`.
 
-- **D1 write fails:** DO returns error to the Worker; Worker returns 4xx/5xx to caller. No KV write,
-  broadcast, or webhook delivery. No partial state. Caller retries.
-- **D1 succeeds, KV write fails:** Config is durable in D1. The Evaluation Worker reads the current
-  snapshot through the Config Store DO and never treats a stale or malformed KV payload as current.
-  Control-plane reads rebuild the KV projection from D1.
-- **D1 succeeds, broadcast fails:** config remains committed. Evaluation reconnect invalidates the
-  Environment cache and obtains the current authoritative snapshot before serving. When subscription
-  fails, each request drops the Environment cache and reads through the DO; an authoritative-read
-  failure remains fail loud. Panel reconnect invalidates and refetches (ADR-0019).
-- **D1 succeeds, Convex delivery fails:** config remains committed. The durable delivery row retries
-  independently; installation health shows the complete latest bounded `DeliveryErrorEnvelope`.
-  The component keeps its last validated snapshot until a newer version is announced, serves it
-  as `STALE` for up to five seconds while pull catches up, then fails loud with `ERROR` until a
-  current snapshot commits.
-
-Flag Configuration reads **always** obtain an authoritative D1 snapshot through the Config Store DO
-on cold start, cache miss, or reconnect. A version below the latest nudge fails with `STALE`; it is
-never cached or served. See [contracts-and-validation.md](./contracts-and-validation.md) for the KV
-schema-version envelope and fallback rules.
+Deploy the Control Plane Worker before the Evaluation Worker. New Evaluation Workers require a
+valid Environment version in the upgrade response. Existing Environments bootstrap lazily.
+Old Evaluation Workers and Control Panel clients keep their original nudge contract.
 
 ## Five-second Evaluation propagation contract
 
-Every committed Flag Configuration write carries its monotonic D1 version in both the authoritative
-DO snapshot and `DeltaNudge`. Each Evaluation isolate maintains a cross-request cache and one subscription per
-`(App, Environment)`. A flag nudge invalidates only that Flag Configuration. The next evaluation
-reads the authoritative snapshot through the DO and may serve it only when its version is at least
-the announced version. Five seconds or more from announcement is an observable propagation breach.
+The subscription handshake and each Evaluation nudge report the Environment version. A reconnect
+with the same version reuses the isolate cache. During an outage, a subscription shares one DO
+version poll per second at most. A request that observes a newer version requires that version
+or a later announcement before it resolves configuration. An unavailable announced snapshot
+produces `STALE`. At five seconds from the announcement, Evaluation emits
+`flag_config_propagation_breach` with the App, Environment, announced and last served versions,
+and elapsed time. Warm requests inside the socket pin window make no D1 or configuration DO
+calls.
 
-The Assignment Store's separate holdover projection retains its accepted approximately 60-second
-window because a miss deterministically recomputes the same assignment (ADR-0009).
+The Assignment Store's separate holdover projection retains its approximately 60-second
+propagation window (ADR-0009).
 
 ## Sources
 

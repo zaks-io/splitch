@@ -18,7 +18,7 @@ export function makeConfigStoreRuntimeDeps(deps: ConfigStoreDeps): ConfigStoreRu
   const runtime: ConfigStoreRuntimeDeps = {
     ...deps,
     kv: unresolvedKv,
-    snapshotMutations: makeConfigStoreMutationQueue(),
+    snapshotMutations: deps.snapshotMutations ?? makeConfigStoreMutationQueue(),
     observeEnvironment(environment) {
       runtime.kv =
         environment === null

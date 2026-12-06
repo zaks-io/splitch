@@ -1,12 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
-import {
-  authorizesLiveUpdateConnection,
-  type DeltaNudge,
-  type LiveUpdateAuthorizationContext,
-  parseLiveUpdateConnectionContext,
-} from "@splitch/contracts";
+import { ConfigSnapshotVersionSchema, type DeltaNudge } from "@splitch/contracts";
 import { createRepository, envScope } from "@splitch/db";
-import { serializeFault } from "@splitch/observability/worker";
 import { type ConfigStoreWriter, makeConfigStore } from "./config-store";
 import type { EvaluationFlagConfigRead, EvaluationFlagConfigSnapshot } from "./config-store-access";
 import {
@@ -24,11 +18,11 @@ import {
   recordConfigStoreEntityPrivacyRequest,
 } from "./config-store-app-identity-ledger";
 import {
-  isPanelSessionContext,
-  LIVE_UPDATE_CONTEXT_HEADER,
-  parseConfigStoreConnectionContext,
-  parsePanelSessionContext,
-} from "./config-store-live-update-context";
+  type EnvironmentSnapshotScope,
+  EnvironmentSnapshots,
+} from "./config-store-environment-snapshot";
+import { ConfigStoreLiveUpdates } from "./config-store-live-updates";
+import { makeConfigStoreMutationQueue } from "./config-store-mutation-queue";
 import { makeDurableConfigStoreProjectionJournal } from "./config-store-projection-journal";
 import { buildEvaluationSnapshotFromD1 } from "./config-store-snapshot-build";
 import { makeDurableSnapshotRevisionAllocator } from "./config-store-snapshot-revision";
@@ -39,6 +33,26 @@ export class ConfigStoreDurableObject
   implements ConfigStoreWriter
 {
   #configStore: ConfigStoreWriter | undefined;
+  #environmentSnapshots: EnvironmentSnapshots | undefined;
+  readonly #mutations = makeConfigStoreMutationQueue();
+  readonly #liveUpdates = new ConfigStoreLiveUpdates(
+    this.ctx,
+    this.env,
+    this.#mutations,
+    (scope) => this.#matchesSnapshotScope(scope),
+    (scope) => this.#snapshots().version(scope),
+  );
+
+  readEnvironmentVersion(input: EnvironmentSnapshotScope): Promise<number> {
+    this.#assertSnapshotScope(input);
+    return this.#mutations.run(() => this.#snapshots().version(input));
+  }
+
+  readEnvironmentSnapshot(input: EnvironmentSnapshotScope & { version: number }) {
+    if (!this.#matchesSnapshotScope(input)) return Promise.resolve(null);
+    const version = ConfigSnapshotVersionSchema.parse(input.version);
+    return this.#mutations.run(() => this.#snapshots().read(input, version));
+  }
 
   async readFlagConfigForEvaluation(
     input: EvaluationFlagConfigRead,
@@ -150,51 +164,27 @@ export class ConfigStoreDurableObject
     return this.store().teardownTemporaryEnvironment(input);
   }
 
-  override async fetch(request: Request): Promise<Response> {
-    if (request.method !== "GET" || request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
-      return new Response("expected WebSocket upgrade", { status: 426 });
-    }
-
-    const context = parseLiveUpdateConnectionContext(
-      parseConfigStoreConnectionContext(request.headers.get(LIVE_UPDATE_CONTEXT_HEADER)),
-    );
-    if (!context || !(await this.isAuthorized(context))) {
-      return new Response("live update authorization required", { status: 403 });
-    }
-    if ((await this.ctx.storage.get<boolean>(LIVE_UPDATES_AVAILABLE_KEY)) === false) {
-      return new Response("live updates unavailable", { status: 503 });
-    }
-
-    const pair = new WebSocketPair();
-    const client = pair[0];
-    const server = pair[1];
-    server.serializeAttachment(context);
-    this.ctx.acceptWebSocket(server);
-    await this.rescheduleExpiryAlarm();
-    return new Response(null, { status: 101, webSocket: client });
+  override fetch(request: Request): Promise<Response> {
+    return this.#liveUpdates.fetch(request);
   }
 
-  override async webSocketMessage(socket: WebSocket): Promise<void> {
-    await this.revalidate(socket);
+  override webSocketMessage(socket: WebSocket): Promise<void> {
+    return this.#liveUpdates.revalidate(socket);
   }
 
-  override webSocketClose(): Promise<void> {
-    return this.rescheduleExpiryAlarm();
-  }
+  override webSocketClose(): void {}
 
   override webSocketError(): void {}
 
   override async alarm(): Promise<void> {
-    await Promise.all(this.ctx.getWebSockets().map((socket) => this.revalidate(socket)));
-    await this.rescheduleExpiryAlarm();
+    await this.#mutations.run(async () => {
+      await this.#liveUpdates.revalidatePanelSessions();
+      if (await this.#snapshots().maintain()) this.#liveUpdates.retireEvaluationSubscriptions();
+    });
   }
 
-  async setLiveUpdatesAvailable(available: boolean): Promise<void> {
-    await this.ctx.storage.put(LIVE_UPDATES_AVAILABLE_KEY, available);
-    if (available) return;
-    for (const socket of this.ctx.getWebSockets()) {
-      socket.close(SERVICE_RESTART_CLOSE_CODE, "live update server unavailable");
-    }
+  setLiveUpdatesAvailable(available: boolean): Promise<void> {
+    return this.#liveUpdates.setAvailable(available);
   }
 
   /**
@@ -253,70 +243,51 @@ export class ConfigStoreDurableObject
       repo: createRepository(this.env.DB),
       kv: this.env.CONFIG_STORE,
       projectionJournal: makeDurableConfigStoreProjectionJournal(this.ctx.storage),
-      broadcaster: { broadcast: (nudge) => this.broadcast(nudge) },
+      broadcaster: { broadcast: (nudge) => this.#liveUpdates.broadcast(nudge) },
+      snapshotMutations: this.#mutations,
+      prepareEnvironmentSnapshot: (scope) => this.#snapshots().invalidate(scope),
+      publishEnvironmentSnapshot: (scope, nudge) => this.#publishEnvironmentSnapshot(scope, nudge),
+      retireEvaluationSubscriptions: () => this.#liveUpdates.retireEvaluationSubscriptions(),
       nextSnapshotRevision: makeDurableSnapshotRevisionAllocator(this.ctx.storage),
       logger: console,
       clearEnvironmentState: async () => {
-        for (const socket of this.ctx.getWebSockets()) {
-          socket.close(AUTHORIZATION_POLICY_CLOSE_CODE, "Environment deleted");
-        }
+        this.#liveUpdates.closeForDeletedEnvironment();
+        await this.#snapshots().teardown();
         await this.ctx.storage.deleteAll();
+        this.#environmentSnapshots = undefined;
       },
     });
     return this.#configStore;
   }
 
-  private broadcast(nudge: DeltaNudge): void {
-    const payload = JSON.stringify(nudge);
-    for (const socket of this.ctx.getWebSockets()) {
-      try {
-        socket.send(payload);
-      } catch (cause) {
-        console.warn("config_store_live_update_send_failed", { cause: serializeFault(cause) });
-      }
-    }
-  }
-
-  private async revalidate(socket: WebSocket): Promise<void> {
-    const context = parseLiveUpdateConnectionContext(socket.deserializeAttachment());
-    if (!context || !(await this.isAuthorized(context))) {
-      socket.close(AUTHORIZATION_POLICY_CLOSE_CODE, "live update authorization expired");
-    }
-  }
-
-  private async isAuthorized(context: LiveUpdateAuthorizationContext): Promise<boolean> {
-    if (!isPanelSessionContext(context)) return true;
+  async #publishEnvironmentSnapshot(scope: EnvironmentSnapshotScope, nudge: DeltaNudge) {
+    this.#assertSnapshotScope(scope);
     try {
-      const rawSession = await this.env.SESSION_STORE.get(
-        `${PANEL_SESSION_KEY_PREFIX}${context.sessionTokenHash}`,
-        "text",
-      );
-      return authorizesLiveUpdateConnection(rawSession, context);
-    } catch {
-      return false;
+      const environmentVersion = await this.#snapshots().publish(scope);
+      this.#liveUpdates.broadcastVersioned({ ...nudge, environmentVersion });
+    } catch (cause) {
+      this.#liveUpdates.retireEvaluationSubscriptions();
+      throw cause;
     }
   }
 
-  private async rescheduleExpiryAlarm(): Promise<void> {
-    const expiries = this.ctx
-      .getWebSockets()
-      .map((socket) => parsePanelSessionContext(socket.deserializeAttachment())?.expiresAt)
-      .filter((expiresAt): expiresAt is number => expiresAt !== undefined);
-    const nextExpiry = Math.min(...expiries);
-    if (Number.isFinite(nextExpiry)) {
-      await this.ctx.storage.setAlarm(
-        Math.min(nextExpiry * 1_000, Date.now() + SESSION_REVALIDATION_INTERVAL_MS),
-      );
-    } else {
-      await this.ctx.storage.deleteAlarm();
+  #snapshots(): EnvironmentSnapshots {
+    this.#environmentSnapshots ??= new EnvironmentSnapshots(
+      this.ctx.storage,
+      this.env.CONFIG_STORE,
+      createRepository(this.env.DB),
+    );
+    return this.#environmentSnapshots;
+  }
+
+  #assertSnapshotScope(scope: EnvironmentSnapshotScope): void {
+    if (!this.#matchesSnapshotScope(scope)) {
+      throw new Error("config-store: request addressed to the wrong Environment");
     }
+  }
+
+  #matchesSnapshotScope(scope: EnvironmentSnapshotScope): boolean {
+    const namespace = this.env.CONFIG_STORE_WRITER as unknown as DurableObjectNamespace;
+    return this.ctx.id.equals(namespace.idFromName(`${scope.appId}:${scope.environmentId}`));
   }
 }
-
-const AUTHORIZATION_POLICY_CLOSE_CODE = 1008;
-
-const PANEL_SESSION_KEY_PREFIX = "session:";
-
-const SESSION_REVALIDATION_INTERVAL_MS = 60_000;
-const LIVE_UPDATES_AVAILABLE_KEY = "liveUpdatesAvailable";
-const SERVICE_RESTART_CLOSE_CODE = 1012;

@@ -9,7 +9,7 @@ import {
 import { entryFor } from "./evaluate-all-entry";
 import { errorResponse } from "./evaluation-error-response";
 import type { EvaluationUsageScope } from "./evaluation-usage";
-import type { FlagConfig } from "./provider/provider";
+import { CapturingProvider } from "./provider/capturing-provider";
 
 export interface EvaluateAllResolveDeps extends EvaluatePathDeps {
   readonly exposureTicket: MintExposureTicketDeps;
@@ -27,9 +27,13 @@ export async function resolveAllEvaluations(
     }
   | { ok: false; error: ErrorResponse }
 > {
-  let flags: FlagConfig[];
+  let flagKeys: string[];
   try {
-    flags = await deps.provider.getFlags(scope.appId, scope.environmentId);
+    flagKeys = deps.provider.getFlagKeys
+      ? await deps.provider.getFlagKeys(scope.appId, scope.environmentId)
+      : (await deps.provider.getFlags(scope.appId, scope.environmentId)).map(
+          (flag) => flag.flagKey,
+        );
   } catch (cause) {
     deps.logger?.error("evaluate_all_get_flags_failed", { cause });
     return {
@@ -45,7 +49,7 @@ export async function resolveAllEvaluations(
     ...deps.exposureTicket,
     now: () => ticketNow,
   };
-  if (flags.some((flag) => flag.flagKey === "__proto__")) {
+  if (flagKeys.includes("__proto__")) {
     return {
       ok: false,
       error: errorResponse(
@@ -56,20 +60,21 @@ export async function resolveAllEvaluations(
   }
 
   const entries = await Promise.all(
-    flags.map(async (flag) => {
+    flagKeys.map(async (flagKey) => {
+      const provider = new CapturingProvider(pathDeps.provider);
       const routeInput: EvaluatePathInput = {
         appId: scope.appId,
         environmentId: scope.environmentId,
-        flagKey: flag.flagKey,
+        flagKey,
         evaluationContext: {
           targetingKey: body.targetingKey,
           idType: body.idType,
           attributes: body.attributes,
         },
       };
-      const output = await evaluateAllFlag(routeInput, pathDeps);
-      const entry = await entryFor(output.result, flag, ticketDeps);
-      return [flag.flagKey, entry] as const;
+      const output = await evaluateAllFlag(routeInput, { ...pathDeps, provider });
+      const entry = await entryFor(output.result, provider.flag, ticketDeps);
+      return [flagKey, entry] as const;
     }),
   );
   const evaluations = Object.fromEntries(entries) as Record<string, EvaluateAllEntry>;

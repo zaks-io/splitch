@@ -92,31 +92,7 @@ export function renderFlagConfigWriteResult(
       ...(next !== undefined ? { next } : {}),
     });
   }
-  if (result.reason === "VARIANT_NOT_AVAILABLE") {
-    return variantNotAvailable(flagId, environmentId, result.missingVariants, requestId);
-  }
-  if (result.reason === "ENVIRONMENT_EXPIRED") {
-    return renderError(
-      environmentExpiredError({ id: environmentId, expiresAt: result.expiredAt }),
-      { requestId },
-    );
-  }
-  if (result.reason === "ROLLOUT_AMBIGUOUS") {
-    return rolloutAmbiguous(result.availableVariantNames, requestId);
-  }
-  if (result.reason === "SEGMENT_NOT_FOUND") {
-    return flagSegmentNotFound(result.missingSegmentIds, requestId);
-  }
-  if (result.reason === "TARGETING_RULE_ID_CONFLICT") {
-    return targetingRuleIdConflict(result.targetingRules, requestId);
-  }
-  if (result.reason === "TARGETING_RULE_SALT_REJECTED") {
-    return targetingRuleSaltRejected(result.callerSaltIndexes, requestId);
-  }
-  if (result.reason === "RUN_FROZEN") return runFrozenResponse(result, requestId);
-  // Direct writers never produce APPROVAL_NOT_APPLIED, CHANGED_FIELDS_UNDETERMINED,
-  // or APPROVAL_EMPTY_CHANGE.
-  return flagConfigNotFound(requestId);
+  return renderConfigFailure(result, flagId, environmentId, requestId);
 }
 
 export function renderPromotionResult(
@@ -135,29 +111,47 @@ export function renderPromotionResult(
       ...(next !== undefined ? { next } : {}),
     });
   }
-  if (result.reason === "VARIANT_NOT_AVAILABLE") {
-    return variantNotAvailable(flagId, environmentId, result.missingVariants, requestId);
+  return renderConfigFailure(result, flagId, environmentId, requestId);
+}
+
+function renderConfigFailure(
+  result: Extract<FlagConfigWriteResult, { ok: false }>,
+  flagId: string,
+  environmentId: string,
+  requestId: string,
+): Response {
+  switch (result.reason) {
+    case "VARIANT_NOT_AVAILABLE":
+      return variantNotAvailable(flagId, environmentId, result.missingVariants, requestId);
+    case "RUN_FROZEN":
+      return runFrozenResponse(result, requestId);
+    case "ENVIRONMENT_EXPIRED":
+      return renderError(
+        environmentExpiredError({ id: environmentId, expiresAt: result.expiredAt }),
+        { requestId },
+      );
+    case "ROLLOUT_AMBIGUOUS":
+      return rolloutAmbiguous(result.availableVariantNames, requestId);
+    case "SEGMENT_NOT_FOUND":
+      return flagSegmentNotFound(result.missingSegmentIds, requestId);
+    case "TARGETING_RULE_ID_CONFLICT":
+      return targetingRuleIdConflict(result.targetingRules, requestId);
+    case "TARGETING_RULE_SALT_REJECTED":
+      return targetingRuleSaltRejected(result.callerSaltIndexes, requestId);
+    case "ENVIRONMENT_SNAPSHOT_TOO_LARGE":
+      return snapshotTooLarge(result.message, requestId);
+    default:
+      return flagConfigNotFound(requestId);
   }
-  if (result.reason === "ENVIRONMENT_EXPIRED") {
-    return renderError(
-      environmentExpiredError({ id: environmentId, expiresAt: result.expiredAt }),
-      { requestId },
-    );
-  }
-  if (result.reason === "ROLLOUT_AMBIGUOUS") {
-    return rolloutAmbiguous(result.availableVariantNames, requestId);
-  }
-  if (result.reason === "SEGMENT_NOT_FOUND") {
-    return flagSegmentNotFound(result.missingSegmentIds, requestId);
-  }
-  if (result.reason === "TARGETING_RULE_ID_CONFLICT") {
-    return targetingRuleIdConflict(result.targetingRules, requestId);
-  }
-  if (result.reason === "TARGETING_RULE_SALT_REJECTED") {
-    return targetingRuleSaltRejected(result.callerSaltIndexes, requestId);
-  }
-  if (result.reason === "RUN_FROZEN") return runFrozenResponse(result, requestId);
-  // Direct writers never produce APPROVAL_NOT_APPLIED, CHANGED_FIELDS_UNDETERMINED,
-  // or APPROVAL_EMPTY_CHANGE.
-  return flagConfigNotFound(requestId);
+}
+
+function snapshotTooLarge(message: string, requestId: string): Response {
+  return renderError(
+    {
+      code: "VALIDATION_ERROR",
+      message,
+      details: { issues: [{ path: [], code: "ENVIRONMENT_SNAPSHOT_TOO_LARGE", message }] },
+    },
+    { requestId },
+  );
 }

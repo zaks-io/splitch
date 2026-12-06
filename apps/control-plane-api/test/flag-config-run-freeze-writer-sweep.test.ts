@@ -134,8 +134,10 @@ const DURABLE_OBJECT_ONLY: Record<string, string> = {
   env: "bindings the base class assigns",
   fetch: "WebSocket upgrade only; refuses any other request with 426",
   readFlagConfigForEvaluation: "reads the committed Flag Configuration snapshot; no D1 write",
+  readEnvironmentVersion: "reads the published Environment version or bootstraps the read model",
+  readEnvironmentSnapshot: "reads the durable Environment snapshot and repairs its KV copy",
   webSocketMessage: "revalidates the socket's session",
-  webSocketClose: "reschedules the expiry alarm",
+  webSocketClose: "no-op; the scheduled alarm revalidates remaining sessions",
   webSocketError: "no-op",
   alarm: "revalidates live sockets",
   setLiveUpdatesAvailable: "flips a DO storage flag and closes sockets",
@@ -153,7 +155,6 @@ const DURABLE_OBJECT_ONLY: Record<string, string> = {
   broadcast: "sends a delta nudge over open sockets",
   revalidate: "closes a socket whose authorization expired",
   isAuthorized: "reads the session; no D1 write",
-  rescheduleExpiryAlarm: "DO alarm bookkeeping",
 };
 
 describe("every ConfigStore writer is classified against the freeze", () => {

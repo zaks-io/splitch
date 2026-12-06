@@ -123,8 +123,7 @@ commit step removed):
 
 ```
 1. Validate credential (KV); resolve app_id + environment_id from it
-2. Load Provider config for ALL Flags in the Environment (version-aware cache; committed changes
-   propagate within five seconds)
+2. Pin the current Environment snapshot and discover its Flag keys from memory (no KV listing)
 3. held = AssignmentStore.getAll(appId, idType, targetingKey)     [ONE read for all Experiments]
 4. For each Flag: resolve via the SAME evaluate-path resolver as `evaluate`
      - holdover in `held` -> replay variantName verbatim; no ticket
@@ -132,6 +131,9 @@ commit step removed):
      - no seal, no AssignmentStore.put, no Exposure — structural (ADR-0048)
 5. Compute ETag over the canonical body; return
 ```
+
+A failure to load the Environment snapshot returns 503. A Flag that cannot resolve returns its own
+error entry in the 200 response. OFREP bulk uses the same inventory and resolution path.
 
 There is **no second evaluation engine**: step 4 is the single resolver `evaluate` uses, invoked
 per Flag. The route is wired to no Exposure or Assignment Store write path, the same structural
@@ -179,7 +181,7 @@ never a silent swap to defaults (ADR-0036).
 
 - **Port:** `evaluateAll(credential, evaluationContext) -> { evaluations, etag }` — no Exposure or holdover write
 - **Left side:** browser client init/revalidation; server SDK `evaluateAll` (SSR bootstrap)
-- **Right side:** Evaluation Worker: validates credential, loads all Flag configs (KV), reads
+- **Right side:** Evaluation Worker: validates credential, pins the current Environment snapshot, reads
   holdovers once (`getAll`), resolves per Flag with the shared resolver, mints opaque Exposure
   identities and Exposure Tickets for fresh live-Run assignments; records billable usage without
   writing Exposures or holdovers

@@ -148,6 +148,7 @@ describe("Config Store fault diagnostics", () => {
     const object = new ConfigStoreDurableObject(
       {
         storage: {},
+        getTags: () => [],
         getWebSockets: () => [
           {
             send: () => {

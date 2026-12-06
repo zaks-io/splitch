@@ -1,0 +1,31 @@
+views "5 Flows / Data plane" {
+  dynamic view flow-evaluation-snapshot {
+    title "Evaluation Environment snapshot"
+    order 10
+    description """
+      The Evaluation Worker pins one immutable snapshot per request. An isolate cache miss reads
+      Workers KV. A KV miss reads the Config Store's current SQLite snapshot and repairs the
+      versioned KV key. An existing Environment without a durable copy bootstraps from D1.
+    """
+    link ../../../../../docs/spec/platform/config-store.md "Config Store"
+
+    splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider "Resolve the Environment configuration"
+    opt "Cold isolate, re-pin, or socket outage" {
+      splitch.evaluation-api.provider -> splitch.control-plane-api.config-store-writer "Subscribe, or poll for the current Environment version"
+      opt "Environment has no durable snapshot" {
+        splitch.control-plane-api.config-store-writer -> splitch.d1.flags.flag_configs "Build from committed Environment configuration"
+        splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Write the version after committing the snapshot to SQLite"
+      }
+      splitch.evaluation-api.provider <- splitch.control-plane-api.config-store-writer "Current Environment version"
+    }
+    opt "Version absent from isolate memory" {
+      splitch.evaluation-api.provider -> splitch.kv.config-store "Get config:snapshot by App, Environment, and version"
+      opt "Workers KV miss" {
+        splitch.evaluation-api.provider -> splitch.control-plane-api.config-store-writer "readEnvironmentSnapshot() for the announced version"
+        splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Repair the key from the stored SQLite chunks"
+        splitch.evaluation-api.provider <- splitch.control-plane-api.config-store-writer "Durable snapshot bytes or unavailable"
+      }
+    }
+    splitch.evaluation-api.evaluate <- splitch.evaluation-api.provider "Pinned snapshot configuration or fail-loud error"
+  }
+}

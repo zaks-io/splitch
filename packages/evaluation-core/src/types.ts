@@ -49,6 +49,8 @@ export interface Provider {
   ): Promise<ExperimentConfig>;
   getFlag(appId: string, environmentId: string, flagKey: string): Promise<FlagConfig>;
   getFlags(appId: string, environmentId: string): Promise<FlagConfig[]>;
+  /** An inventory that can report a Flag even when its individual resolution fails. */
+  getFlagKeys?(appId: string, environmentId: string): Promise<string[]>;
 }
 
 export interface AssignmentStoreEntry {

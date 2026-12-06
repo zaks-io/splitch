@@ -42,6 +42,7 @@ import {
   type FlagConfigResyncInput,
   repairFlagConfigSnapshot,
 } from "./config-store-snapshot-maintenance";
+import { checkFlagSnapshotSize } from "./config-store-snapshot-size";
 import {
   type ExperimentConfigSyncInput,
   resyncFlagConfig,
@@ -244,9 +245,7 @@ async function writeFlagConfig(
     return { ok: false, reason: "ROLLOUT_AMBIGUOUS", availableVariantNames: available };
   }
 
-  const committed = await commitFlagConfigPatch(deps, scope, input, snapshot);
-  if (!committed) return { ok: false, reason: "FLAG_NOT_FOUND" };
-  return writeFlagConfigSnapshot(deps, scope, input.flagId);
+  return commitFlagConfigPatch(deps, scope, input, snapshot);
 }
 
 async function previewFlagConfig(
@@ -317,25 +316,29 @@ async function commitFlagConfigPatch(
   scope: EnvScope,
   input: PatchFlagConfigInput,
   current: Snapshot,
-): Promise<boolean> {
+): Promise<FlagConfigWriteResult> {
   // Resolved against the CURRENT stored rollout so an existing salt survives a
   // percentage change (see flag-config-rollout.ts); `undefined` leaves it alone.
   const rollout = nextBaselineRollout(current.flag.rollout, input.rollout);
+  const patch = {
+    ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
+    ...(input.availableVariantNames !== undefined
+      ? { availableVariantNames: json(input.availableVariantNames) }
+      : {}),
+    ...(rollout !== undefined ? { rollout: rollout === null ? null : json(rollout) } : {}),
+    updatedAt: input.approval?.reviewedAt ?? (deps.now?.() ?? new Date()).toISOString(),
+    updatedBy: input.actor.ref,
+    updatedVia: input.actor.via,
+  };
+  const sizeFailure = await checkFlagSnapshotSize(deps, scope, input.flagId, patch);
+  if (sizeFailure) return sizeFailure;
   await requireWritableEnvironment(deps, scope);
   const updated = await deps.repo.flags.updateFlagConfig(
     scope,
     input.flagId,
-    {
-      ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
-      ...(input.availableVariantNames !== undefined
-        ? { availableVariantNames: json(input.availableVariantNames) }
-        : {}),
-      ...(rollout !== undefined ? { rollout: rollout === null ? null : json(rollout) } : {}),
-      updatedAt: input.approval?.reviewedAt ?? (deps.now?.() ?? new Date()).toISOString(),
-      updatedBy: input.actor.ref,
-      updatedVia: input.actor.via,
-    },
+    patch,
     input.approval,
   );
-  return updated !== null;
+  if (!updated) return { ok: false, reason: "FLAG_NOT_FOUND" };
+  return writeFlagConfigSnapshot(deps, scope, input.flagId);
 }

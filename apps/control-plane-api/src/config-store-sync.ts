@@ -4,6 +4,7 @@ import { requireWritableEnvironment } from "./config-store-expiry-fence";
 import { ensureInitialFlagConfig } from "./config-store-initial-config";
 import { json, targetingRuleRows } from "./config-store-shared";
 import { toTargetingRule } from "./config-store-snapshot-build";
+import { checkFlagSnapshotSize } from "./config-store-snapshot-size";
 import { writeFlagConfigSnapshot } from "./config-store-snapshot-write";
 import { targetingRulePersistFailure } from "./config-store-targeting-rules";
 import type {
@@ -40,6 +41,15 @@ export async function syncFlagConfig(
   const rules = source ? rows.map(toTargetingRule) : [];
   const now = deps.now?.() ?? new Date();
   const patch = syncConfigPatch(source, input, now);
+  const sizeFailure = await checkFlagSnapshotSize(
+    deps,
+    scope,
+    input.flagId,
+    patch,
+    rules,
+    input.initialConfig,
+  );
+  if (sizeFailure) return sizeFailure;
   await ensureInitialFlagConfig(deps, input, input.initialConfig);
   await requireWritableEnvironment(deps, input);
   const replaced = await deps.repo.flags.replaceTargetingRules(

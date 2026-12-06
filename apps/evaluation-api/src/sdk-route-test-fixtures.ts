@@ -51,6 +51,7 @@ const controlPlaneAuthResolver: AuthResolver = () => ({ ok: false, reason: "UNAU
 const ORGANIZATION_ID = "org_verify";
 
 interface SdkRouteHarnessOptions {
+  readonly provider?: Parameters<typeof createApp>[0]["provider"];
   /** Defaults to the public edge, which is where every SDK route is addressed. */
   readonly door?: EvaluationDoor;
   readonly authResolver?: AuthResolver;
@@ -202,6 +203,7 @@ async function seededCredentialKv(options: SdkRouteHarnessOptions = {}): Promise
 
 export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) {
   const configKv = seededConfigKv(options);
+  const provider = harnessProvider(options, configKv);
   const credentialKv = await seededCredentialKv(options);
   const assignmentStore = routeAssignmentStore(options);
   const exposureSink = new RecordingExposureSink();
@@ -222,7 +224,7 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
     dataPlaneAuthResolver: makeDataPlaneAuthResolver(credentialKv),
     rateLimiter: options.rateLimiter ?? allowLimiter,
     delegationBindings: options.delegationBindings,
-    provider: new KvProvider(configKv),
+    provider,
     assignmentStore,
     holdoverWrite: options.holdoverWrite,
     holdoverWriteOutboxCleanup:
@@ -300,4 +302,8 @@ export class RecordingEvaluationCommitSink implements EvaluationCommitSink {
     for (const exposure of event.exposures) await this.exposureSink.write(exposure);
     await this.evaluationUsageSink.write(event.usage);
   }
+}
+
+function harnessProvider(options: SdkRouteHarnessOptions, configKv: FakeKv) {
+  return options.provider ?? new KvProvider(configKv);
 }

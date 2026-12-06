@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ConfigSnapshotVersionSchema } from "./config-snapshot";
 
 /**
  * DeltaNudge — the schema-opaque "something changed, go look" signal the per-App
@@ -34,3 +35,8 @@ export const DeltaNudgeSchema = z
   })
   .strict();
 export type DeltaNudge = z.infer<typeof DeltaNudgeSchema>;
+
+export const VersionedDeltaNudgeSchema = DeltaNudgeSchema.extend({
+  environmentVersion: ConfigSnapshotVersionSchema,
+});
+export type VersionedDeltaNudge = z.infer<typeof VersionedDeltaNudgeSchema>;

@@ -6,6 +6,7 @@ import { writeSnapshot } from "./config-store-kv";
 import { flagConfigResult } from "./config-store-shared";
 import { buildExperimentSnapshotFromD1, buildSnapshotFromD1 } from "./config-store-snapshot-build";
 import type { FlagConfigResyncInput } from "./config-store-snapshot-maintenance";
+import { checkFlagSnapshotSize } from "./config-store-snapshot-size";
 import type { ConfigStoreRuntimeDeps, FlagConfigWriteResult, Snapshot } from "./config-store-types";
 
 export interface ExperimentConfigSyncInput {
@@ -19,8 +20,21 @@ export function resyncFlagConfig(
   input: FlagConfigResyncInput,
 ): Promise<FlagConfigWriteResult> {
   return catchConfigStoreFailure(deps, async () => {
-    if (input.initialConfig) await ensureInitialFlagConfig(deps, input, input.initialConfig);
-    return writeFlagConfigSnapshot(deps, envScope(input.appId, input.environmentId), input.flagId);
+    const scope = envScope(input.appId, input.environmentId);
+    if (input.initialConfig) {
+      const updatedAt = (deps.now?.() ?? new Date()).toISOString();
+      const sizeFailure = await checkFlagSnapshotSize(
+        deps,
+        scope,
+        input.flagId,
+        { updatedAt },
+        undefined,
+        input.initialConfig,
+      );
+      if (sizeFailure) return sizeFailure;
+      await ensureInitialFlagConfig(deps, input, input.initialConfig);
+    }
+    return writeFlagConfigSnapshot(deps, scope, input.flagId);
   });
 }
 
@@ -62,6 +76,7 @@ async function writeLoadedSnapshot(
 ): Promise<FlagConfigWriteResult> {
   const refused = await environmentWriteFailure(deps, scope);
   if (refused) return refused;
+  await deps.prepareEnvironmentSnapshot?.(scope);
   const snapshot = await loadSnapshot();
   if (!snapshot) return { ok: false, reason: "FLAG_NOT_FOUND" };
 
@@ -70,7 +85,11 @@ async function writeLoadedSnapshot(
   const snapshotRevision = await deps.nextSnapshotRevision({ flagId, operation: "write" });
   const expired = await environmentWriteFailure(deps, scope);
   if (expired) return expired;
-  await writeSnapshot(deps.kv, scope, snapshot, result.config, snapshotRevision);
-  await deps.broadcaster.broadcast(result.nudge);
+  try {
+    await writeSnapshot(deps.kv, scope, snapshot, result.config, snapshotRevision);
+    await deps.broadcaster.broadcast(result.nudge);
+  } finally {
+    await deps.publishEnvironmentSnapshot?.(scope, result.nudge);
+  }
   return { ...result, snapshotRevision };
 }

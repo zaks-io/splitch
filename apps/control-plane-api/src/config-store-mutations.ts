@@ -16,6 +16,7 @@ import {
   targetingRuleRows,
 } from "./config-store-shared";
 import { buildSnapshotFromD1 } from "./config-store-snapshot-build";
+import { checkFlagSnapshotSize } from "./config-store-snapshot-size";
 import { writeFlagConfigSnapshot } from "./config-store-snapshot-write";
 import { targetingRulePersistFailure } from "./config-store-targeting-rules";
 import { baselineIsUnresolvable, mintSalt } from "./flag-config-rollout";
@@ -276,6 +277,25 @@ async function commitPromotion(
     return flagConfigResult(input.flagId, current);
   }
   const configPatch = promotionConfigPatch(input, prepared, now);
+  const sizeFailure = await checkFlagSnapshotSize(
+    deps,
+    targetScope,
+    input.flagId,
+    configPatch,
+    input.select.targeting ? prepared.targetingRules : undefined,
+  );
+  if (sizeFailure) return sizeFailure;
+  return persistPromotion(deps, input, targetScope, prepared.targetingRules, configPatch, now);
+}
+
+async function persistPromotion(
+  deps: ConfigStoreRuntimeDeps,
+  input: PromoteFlagConfigInput,
+  targetScope: EnvScope,
+  rules: TargetingRule[],
+  configPatch: ReturnType<typeof promotionConfigPatch>,
+  now: Date,
+): Promise<FlagConfigWriteResult> {
   const audit = input.audit
     ? {
         ...input.audit,
@@ -300,13 +320,13 @@ async function commitPromotion(
     const replaced = await deps.repo.flags.replaceTargetingRules(
       targetScope,
       input.flagId,
-      targetingRuleRows(prepared.targetingRules, now),
+      targetingRuleRows(rules, now),
       configPatch,
       input.approval,
       audit,
     );
     if (!replaced.ok) {
-      return targetingRulePersistFailure(replaced, prepared.targetingRules, "FLAG_NOT_FOUND");
+      return targetingRulePersistFailure(replaced, rules, "FLAG_NOT_FOUND");
     }
   } else if (
     !(await deps.repo.flags.updateFlagConfig(

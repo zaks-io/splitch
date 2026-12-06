@@ -29,6 +29,7 @@ export function runEnvironmentMutation<T>(
       return refused ?? (await catchConfigStoreFailure(deps, operation));
     } catch (cause) {
       if (cause instanceof EnvironmentWriteRefusedError) return cause.failure;
+      deps.retireEvaluationSubscriptions?.();
       throw cause;
     }
   });

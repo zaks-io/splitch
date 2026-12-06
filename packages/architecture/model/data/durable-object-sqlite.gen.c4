@@ -16,6 +16,57 @@ model {
       link ../../../../apps/auth-api/src/auth-abuse-rate-limit-do.ts "SQLite schema definition"
     }
   }
+  extend splitch.control-plane-api.config-store-writer {
+    environment_snapshot = table "environment_snapshot" {
+      #generated
+      summary "6 columns"
+      description """
+        | Column | Type | Nullable | Default | Key |
+        | --- | --- | --- | --- | --- |
+        | singleton | INTEGER | no |  | PK (1) |
+        | app_id | TEXT | no |  |  |
+        | environment_id | TEXT | no |  |  |
+        | version | INTEGER | no |  |  |
+        | published | INTEGER | no |  |  |
+        | size | INTEGER | no |  |  |
+      """
+      link ../../../../apps/control-plane-api/src/config-store-environment-snapshot.ts "SQLite schema definition"
+    }
+    environment_snapshot_chunk = table "environment_snapshot_chunk" {
+      #generated
+      summary "2 columns"
+      description """
+        | Column | Type | Nullable | Default | Key |
+        | --- | --- | --- | --- | --- |
+        | ordinal | INTEGER | no |  | PK (1) |
+        | payload | BLOB | no |  |  |
+      """
+      link ../../../../apps/control-plane-api/src/config-store-environment-snapshot.ts "SQLite schema definition"
+    }
+    environment_snapshot_pending = table "environment_snapshot_pending" {
+      #generated
+      summary "3 columns"
+      description """
+        | Column | Type | Nullable | Default | Key |
+        | --- | --- | --- | --- | --- |
+        | singleton | INTEGER | no |  | PK (1) |
+        | app_id | TEXT | no |  |  |
+        | environment_id | TEXT | no |  |  |
+      """
+      link ../../../../apps/control-plane-api/src/config-store-environment-snapshot.ts "SQLite schema definition"
+    }
+    environment_snapshot_retirement = table "environment_snapshot_retirement" {
+      #generated
+      summary "2 columns"
+      description """
+        | Column | Type | Nullable | Default | Key |
+        | --- | --- | --- | --- | --- |
+        | key | TEXT | yes |  | PK (1) |
+        | retire_at | INTEGER | no |  |  |
+      """
+      link ../../../../apps/control-plane-api/src/config-store-environment-snapshot.ts "SQLite schema definition"
+    }
+  }
   extend splitch.control-plane-api.panel-delegation-replay {
     redemptions = table "redemptions" {
       #generated

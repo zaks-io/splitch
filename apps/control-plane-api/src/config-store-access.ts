@@ -51,6 +51,12 @@ interface ConfigStoreDurableObjectStub
   extends ConfigStoreWriter,
     ConfigStoreAppIdentityDurableObjectStub {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+  readEnvironmentVersion(input: { appId: string; environmentId: string }): Promise<number>;
+  readEnvironmentSnapshot(input: {
+    appId: string;
+    environmentId: string;
+    version: number;
+  }): Promise<ArrayBuffer | null>;
   readFlagConfigForEvaluation(
     input: EvaluationFlagConfigRead,
   ): Promise<EvaluationFlagConfigSnapshot | null>;
