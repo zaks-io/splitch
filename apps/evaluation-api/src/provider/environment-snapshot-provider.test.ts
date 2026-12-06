@@ -221,9 +221,9 @@ async function routeHarness(request: () => Provider) {
     provider: {
       getFlag: (...args) => provider.getFlag(...args),
       getFlags: (...args) => provider.getFlags(...args),
-      getFlagKeys: (...args) => {
-        if (!provider.getFlagKeys) throw new Error("missing Flag inventory");
-        return provider.getFlagKeys(...args);
+      getFlagInventory: (...args) => {
+        if (!provider.getFlagInventory) throw new Error("missing Flag inventory");
+        return provider.getFlagInventory(...args);
       },
       getExperiment: (...args) => provider.getExperiment(...args),
     },

@@ -56,8 +56,8 @@ A positive KV lookup replays the winner. An Exposure candidate follows this orde
 3. The caller asks the writer to deliver. A competing call drives delivery of the existing
    reservation. Only the stored payload goes to Event Ingest. The writer awaits confirmation,
    then checkpoints it and publishes the winner to KV.
-4. Inline Evaluation serves the winner if identity admission is still current. The winning
-   Evaluation's usage and Exposure seal together. A competing Evaluation seals usage only.
+4. Inline Evaluation records usage after resolving the winner and checking identity admission.
+   Alarm delivery retries only the Exposure. A competing Evaluation records its own usage.
    Ticket redemption acknowledges its own confirmed reservation or suppresses a different one.
 
 Pure bulk prefetch can read winners and mint Tickets. It leaves the reservation to redemption.
@@ -65,14 +65,13 @@ This protocol covers the first Run as well as later Runs.
 
 ## Failure contract
 
-| Failure                                                   | Recovery                                                                                                                                                                                                     |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Caller stops after reservation                            | The writer alarm delivers the stored payload. Another request can also finish it.                                                                                                                            |
-| Event Ingest unavailable or acknowledgment lost           | The reservation keeps the Exposure and its original identity and fire time. Combined commits replay the sealed result for the same key. A repeated Ticket queue handoff carries the same Exposure dedup key. |
-| KV write-through fails after the seal                     | The writer retries KV projection from the checkpointed seal.                                                                                                                                                 |
-| App/Entity deletion or identity reset                     | App admission or the writer's source cutoff fences stale work. Cleanup removes pending records with the Assignment, and Event Ingest retains its own privacy gates.                                          |
-| Queue publication fails after a combined commit is sealed | Event Ingest retries publication from its outbox.                                                                                                                                                            |
-| Tinybird permanent failure                                | The raw delivery pipeline retains its reconciliation and DLQ behavior.                                                                                                                                       |
+| Failure                                         | Recovery                                                                                                                                                            |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Caller stops after reservation                  | The writer alarm delivers the stored payload. Another request can also finish it.                                                                                   |
+| Event Ingest unavailable or acknowledgment lost | The reservation keeps the Exposure and its original identity and fire time. Every retry sends the same Exposure dedup key.                                          |
+| KV write-through fails after the seal           | The writer retries KV projection from the checkpointed seal.                                                                                                        |
+| App/Entity deletion or identity reset           | App admission or the writer's source cutoff fences stale work. Cleanup removes pending records with the Assignment, and Event Ingest retains its own privacy gates. |
+| Tinybird permanent failure                      | The raw delivery pipeline retains its reconciliation and DLQ behavior.                                                                                              |
 
 Older `/put` callers retain their established behavior. Already-sealed Ticket claims and local
 integration uploads still complete through their existing holdover-write outbox. This outbox

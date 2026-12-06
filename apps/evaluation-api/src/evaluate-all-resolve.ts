@@ -1,4 +1,5 @@
 import type { ErrorResponse, EvaluateAllEntry, EvaluateAllRequest } from "@splitch/contracts";
+import type { FlagConfig } from "@splitch/evaluation-core";
 import { memoizeGetAll } from "./assignment/memoize-get-all";
 import { evaluateAllFlag } from "./evaluate/accessor-paths";
 import type { EvaluatePathDeps, EvaluatePathInput } from "./evaluate/evaluate-path-types";
@@ -27,13 +28,11 @@ export async function resolveAllEvaluations(
     }
   | { ok: false; error: ErrorResponse }
 > {
-  let flagKeys: string[];
+  let flags: readonly Pick<FlagConfig, "flagKey" | "experimentId">[];
   try {
-    flagKeys = deps.provider.getFlagKeys
-      ? await deps.provider.getFlagKeys(scope.appId, scope.environmentId)
-      : (await deps.provider.getFlags(scope.appId, scope.environmentId)).map(
-          (flag) => flag.flagKey,
-        );
+    flags = deps.provider.getFlagInventory
+      ? await deps.provider.getFlagInventory(scope.appId, scope.environmentId)
+      : await deps.provider.getFlags(scope.appId, scope.environmentId);
   } catch (cause) {
     deps.logger?.error("evaluate_all_get_flags_failed", { cause });
     return {
@@ -42,14 +41,17 @@ export async function resolveAllEvaluations(
     };
   }
 
-  const assignmentStore = memoizeGetAll(deps.assignmentStore);
+  const experimentIds = [
+    ...new Set(flags.flatMap((flag) => (flag.experimentId === null ? [] : [flag.experimentId]))),
+  ];
+  const assignmentStore = memoizeGetAll(deps.assignmentStore, experimentIds);
   const pathDeps: EvaluatePathDeps = { ...deps, assignmentStore };
   const ticketNow = (deps.exposureTicket.now ?? (() => new Date()))();
   const ticketDeps: MintExposureTicketDeps = {
     ...deps.exposureTicket,
     now: () => ticketNow,
   };
-  if (flagKeys.includes("__proto__")) {
+  if (flags.some(({ flagKey }) => flagKey === "__proto__")) {
     return {
       ok: false,
       error: errorResponse(
@@ -60,7 +62,7 @@ export async function resolveAllEvaluations(
   }
 
   const entries = await Promise.all(
-    flagKeys.map(async (flagKey) => {
+    flags.map(async ({ flagKey }) => {
       const provider = new CapturingProvider(pathDeps.provider);
       const routeInput: EvaluatePathInput = {
         appId: scope.appId,

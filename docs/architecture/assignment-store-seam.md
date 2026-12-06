@@ -121,7 +121,7 @@ so the canonical control-plane/data-plane split applies. Verified against Cloudf
 ```
 
 - **`getAll` → Workers KV only.** Edge-local ~10ms, eventually consistent, the read-replica fan-out. The
-  initial Assignment Store read. On an ambiguous miss, Evaluation calls `getWinner` on the per-Entity writer.
+  initial Assignment Store read. On an ambiguous miss, Evaluation calls `getWinners` on the per-Entity writer.
 - **`put` → one Durable Object per `(appId, idType, targetingKeyHash)`.** Single-threaded and globally
   unique per key, so its `get`-then-`put-if-absent` is atomic — two POPs racing the same Entity's
   first-touch cannot both win. On commit the DO write-throughs to KV.

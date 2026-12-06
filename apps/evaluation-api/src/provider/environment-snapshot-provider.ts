@@ -25,7 +25,7 @@ interface Announcement {
   observed: boolean;
 }
 
-type SnapshotProvider = Provider & Required<Pick<Provider, "getFlagKeys">>;
+type SnapshotProvider = Provider & Required<Pick<Provider, "getFlagInventory">>;
 
 interface LoadedSnapshot {
   provider: SnapshotProvider;
@@ -66,8 +66,8 @@ export class EnvironmentSnapshotProvider {
       async getFlags(appId, environmentId) {
         return (await get(appId, environmentId)).getFlags(appId, environmentId);
       },
-      async getFlagKeys(appId, environmentId) {
-        return (await get(appId, environmentId)).getFlagKeys(appId, environmentId);
+      async getFlagInventory(appId, environmentId) {
+        return (await get(appId, environmentId)).getFlagInventory(appId, environmentId);
       },
       async getExperiment(appId, environmentId, experimentId) {
         return (await get(appId, environmentId)).getExperiment(appId, environmentId, experimentId);
@@ -243,6 +243,10 @@ export class EnvironmentSnapshotProvider {
 function indexSnapshot(snapshot: EnvironmentConfigSnapshot): SnapshotProvider {
   const { appId, environmentId } = snapshot;
   const flags = indexBy(snapshot.flags, (flag) => flag.key, environmentId);
+  const inventory = Array.from(flags.values(), ({ key, experimentId }) => ({
+    flagKey: key,
+    experimentId,
+  }));
   const experiments = indexBy(snapshot.experiments, (experiment) => experiment.id, environmentId);
   const runs = indexBy(snapshot.runs, (run) => run.id);
   return {
@@ -258,8 +262,8 @@ function indexSnapshot(snapshot: EnvironmentConfigSnapshot): SnapshotProvider {
     async getFlags() {
       return Array.from(flags.values(), (flag) => flagConfigFromKV(appId, flag));
     },
-    async getFlagKeys() {
-      return [...flags.keys()];
+    async getFlagInventory() {
+      return inventory;
     },
     async getExperiment(_appId, _environmentId, id) {
       const experiment = experiments.get(id);

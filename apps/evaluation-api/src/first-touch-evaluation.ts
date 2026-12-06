@@ -31,31 +31,32 @@ export function singleEvaluationUsage(
 
 export async function commitFirstTouch(
   output: EvaluateAccessorResult & { result: Resolution },
-  usage: EvaluationUsageEvent,
+  evaluationId: string,
   admission: AppIdentityAdmission,
   deps: {
     firstExposure?: FirstExposureCoordinator;
     logger?: { error(message: string, detail: unknown): void };
   },
-): Promise<
-  { ok: true; result: Resolution; usageCommitted: boolean } | { ok: false; error: ErrorResponse }
-> {
+): Promise<{ ok: true; result: Resolution } | { ok: false; error: ErrorResponse }> {
   const exposure = output.exposures[0];
   if (deps.firstExposure === undefined || exposure === undefined) {
-    return { ok: true, result: output.result, usageCommitted: false };
+    return { ok: true, result: output.result };
   }
   const stale = await appIdentityAdmissionValidationError(admission);
   if (stale !== null) return { ok: false, error: stale };
   try {
     const commit = await deps.firstExposure.commit({
-      delivery: { usage, exposure },
+      delivery: { evaluationId, exposure },
       sourceCreatedAtMs: Date.parse(exposure.exposureAt),
     });
     if (commit.status === "suppressed") return assignmentUnavailable();
     const { runId, variant } = commit.assignment;
-    const usageCommitted = commit.status === "committed";
-    if (usageCommitted && runId === output.result.liveRunId && variant === output.result.variant) {
-      return { ok: true, result: output.result, usageCommitted };
+    if (
+      commit.status === "committed" &&
+      runId === output.result.liveRunId &&
+      variant === output.result.variant
+    ) {
+      return { ok: true, result: output.result };
     }
     return {
       ok: true,
@@ -68,7 +69,6 @@ export async function commitFirstTouch(
         liveRunId: null,
         exposure: null,
       },
-      usageCommitted,
     };
   } catch (cause) {
     deps.logger?.error("first_touch_evaluation_failed", { cause });

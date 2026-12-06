@@ -13,7 +13,7 @@ KV. The App identity authority supplies identity leases per
 
 ```
 getAll({appId, idType, targetingKey})                  -> Map<experimentId, {runId, variant}>
-getWinner({appId, experimentId, idType, targetingKey})  -> {runId, variant} | null
+getWinners({appId, experimentIds, idType, targetingKey})  -> lookup by Experiment ID
 put({appId, experimentId, idType, targetingKey, runId, variant, sourceCreatedAtMs})
                                                        -> {status: 'stored' | 'existing', assignment}
 putHashed({appId, experimentId, idType, targetingKeyHash, runId, variant, sourceCreatedAtMs})
@@ -68,8 +68,9 @@ ADR-0009's input-gate rule still applies: no non-storage I/O between the writer'
   reservation. Delivery stays pending until Event Ingest confirms the reserved Exposure. The
   writer checkpoints that confirmation and publishes the Assignment to KV. Inline retries or the
   alarm can finish a pending seal or a failed KV projection. The exact Exposure identity and
-  fire time survive acknowledgment loss. Event Ingest retains its existing combined usage/Exposure
-  idempotency. An ambiguous ticket queue handoff can retransmit the same dedup key.
+  fire time survive acknowledgment loss. After repeated delivery failures, the alarm backs off
+  to an hour. The writer retries only the Exposure. The request records usage under its own
+  billing identity after resolving the winner.
 - **First Run also reserves.** Run 2 can start while Run 1 waits for its ingest response. Both
   must use the same claim. The first-Run regression measured two direct Assignment calls
   (`/reserve-assignment`, `/deliver`) compared with one before (`/put-assignment`). The
@@ -79,7 +80,7 @@ ADR-0009's input-gate rule still applies: no non-storage I/O between the writer'
   KV hits avoid the reservation and delivery calls.
 - **Bulk prefetch stays read-only.** On a later or unknown Run, a KV miss can read a reserved
   winner and omit the Ticket. The Run number comes from the internal Config Store snapshot.
-  A known first Run skips that read. A Ticket minted before a winner exists can later lose the
+  Bulk groups the requested Experiments by whether their lookup needs the active identity epoch. A Ticket minted before a winner exists can later lose the
   claim during redemption.
 
 - **Existing records and older callers.** A legacy writer row is a committed winner. Old
@@ -90,11 +91,11 @@ ADR-0009's input-gate rule still applies: no non-storage I/O between the writer'
 
 ## Rollout
 
-Deploy Event Ingest's reserved routes before switching Evaluation traffic to the new Worker.
-The reserved routes attest the event identity and original fire time. An older Event Ingest
-returns a routing error on those paths and the writer retains the pending payload for retry.
+Deploy Event Ingest's reserved Exposure route before switching Evaluation traffic to the new Worker.
+The reserved route attests the event identity and original fire time. An older Event Ingest
+returns a routing error on that path and the writer retains the pending payload for retry.
 The remote guarantee applies once requests and old write-behind work using the previous
 Exposure-before-Assignment ordering have drained. Older SDKs can keep sending the existing SDK
 requests and Tickets. Old Evaluation Worker code does not understand pending writer records.
 Once reservations exist, roll back with a build that retains the reservation reader and
-delivery protocol. Keep the reserved ingest routes available while any reservations are pending.
+delivery protocol. Keep the reserved ingest route available while any reservations are pending.

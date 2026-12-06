@@ -1,11 +1,6 @@
 import type { AssembledExposure } from "./evaluate/exposure-assembly";
 
-/**
- * Appends a sealed Exposure via Event Ingest's Exposure-only route
- * (`POST /api/internal/exposures`). Distinct from evaluate's combined commit path
- * (`/api/internal/evaluation-commits`); both land in the same Tinybird raw_events
- * pipeline. No Evaluation usage billing (ADR-0048).
- */
+/** Sends the stored Exposure through Event Ingest. Evaluation records its own usage. */
 export interface ExposureIngestSink {
   write(exposure: AssembledExposure): Promise<void>;
 }

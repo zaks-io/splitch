@@ -23,6 +23,7 @@ const ENTITY_DELETION_CUTOFF_KEY = "privacy:entity-deletion-cutoff";
 
 export interface AssignmentWriterStorage {
   get<T>(key: string): Promise<T | undefined>;
+  get<T>(keys: string[]): Promise<Map<string, T>>;
   put<T>(key: string, value: T): Promise<void>;
   delete(key: string): Promise<boolean | undefined>;
   list<T>(options: { prefix: string }): Promise<Map<string, T>>;
@@ -37,6 +38,7 @@ interface StoredAssignment extends HashedAssignmentPutInput {
     readonly delivery: FirstExposureDelivery | null;
     readonly projected: boolean;
     readonly retryAt?: number;
+    readonly retryDelayMs?: number;
   };
 }
 
@@ -67,13 +69,23 @@ export class AssignmentStoreWriter {
     void waitUntil;
   }
 
-  async getWinner(
-    experimentId: string,
+  async getWinners(
+    experimentIds: readonly string[],
     identityVersion: string,
-  ): Promise<AssignmentStoreEntry | null> {
+  ): Promise<AssignmentStoreValue> {
     await this.assertIdentityVersion(identityVersion);
-    const winner = await this.storage.get<StoredAssignment>(`${STORAGE_KEY_PREFIX}${experimentId}`);
-    return winner === undefined ? null : entryFrom(winner);
+    const keys = experimentIds.map((id) => `${STORAGE_KEY_PREFIX}${id}`);
+    const winners: AssignmentStoreValue = {};
+    // Durable Object Storage accepts at most 128 keys per get.
+    for (let offset = 0; offset < keys.length; offset += 128) {
+      const rows = await this.storage.get<StoredAssignment>(keys.slice(offset, offset + 128));
+      for (const [key, row] of rows) {
+        if (key !== `${STORAGE_KEY_PREFIX}${row.experimentId}`)
+          throw new Error("Invalid stored Assignment identity");
+        winners[row.experimentId] = entryFrom(row);
+      }
+    }
+    return winners;
   }
 
   async put(input: HashedAssignmentPutInput): Promise<AssignmentStorePutResult> {
@@ -153,13 +165,14 @@ export class AssignmentStoreWriter {
     return next;
   }
 
-  async deferFirstExposure(experimentId: string, retryAt: number): Promise<void> {
+  async deferFirstExposure(experimentId: string, now: number): Promise<void> {
     const key = `${STORAGE_KEY_PREFIX}${experimentId}`;
     const stored = await this.storage.get<StoredAssignment>(key);
     if (stored?.firstExposure?.projected === false) {
+      const retryDelayMs = Math.min((stored.firstExposure.retryDelayMs ?? 15_000) * 2, 3_600_000);
       await this.storage.put(key, {
         ...stored,
-        firstExposure: { ...stored.firstExposure, retryAt },
+        firstExposure: { ...stored.firstExposure, retryDelayMs, retryAt: now + retryDelayMs },
       });
     }
   }

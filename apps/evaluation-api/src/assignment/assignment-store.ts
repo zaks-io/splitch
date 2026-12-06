@@ -40,11 +40,6 @@ export interface HashedAssignmentPutInput {
   variant: string;
 }
 
-export type HashedAssignmentWinnerInput = Pick<
-  HashedAssignmentPutInput,
-  "appId" | "experimentId" | "idType" | "targetingKeyHash"
->;
-
 export interface AssignmentStore extends AssignmentStoreReader {
   getAll(input: AssignmentIdentity): Promise<Map<string, AssignmentStoreEntry>>;
   put(input: AssignmentPutInput): Promise<AssignmentStorePutResult>;

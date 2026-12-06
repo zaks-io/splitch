@@ -99,9 +99,13 @@ describe("authoritative first Exposure across a Run boundary", () => {
       expect(attempts).toEqual([
         expect.objectContaining({ runId: "run-41", variantName: "control" }),
       ]);
-      expect(evaluationUsageSink.writes).toEqual([
-        expect.objectContaining({ idempotencyKey: "run-42", hasExposure: false }),
-      ]);
+      expect(evaluationUsageSink.writes).toHaveLength(2);
+      expect(evaluationUsageSink.writes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ idempotencyKey: "run-41", hasExposure: true }),
+          expect.objectContaining({ idempotencyKey: "run-42", hasExposure: false }),
+        ]),
+      );
     } finally {
       release.resolve();
     }
@@ -109,9 +113,10 @@ describe("authoritative first Exposure across a Run boundary", () => {
 
   it("lets the writer alarm deliver an interrupted handoff without another Evaluation", async () => {
     let interrupt = true;
-    const { app, attempts, projection, writer, winningAssignment } = await harness({
-      interruptDelivery: () => interrupt,
-    });
+    const { app, attempts, projection, writer, winningAssignment, evaluationUsageSink } =
+      await harness({
+        interruptDelivery: () => interrupt,
+      });
     const lost = await app.request(SDK, sdkRouteInit(CLIENT_KEY));
     expect(lost.status).toBe(503);
     expect(attempts).toEqual([]);
@@ -125,6 +130,7 @@ describe("authoritative first Exposure across a Run boundary", () => {
       expect.objectContaining({ runId: "run-42", variantName: "treatment" }),
     ]);
     expect(await projection()).toContain("run-42");
+    expect(evaluationUsageSink.writes).toEqual([]);
   });
 
   it("resumes a Run 41 handoff on a Run 42 request with a different idempotency key", async () => {
@@ -179,15 +185,6 @@ describe("retrying an accepted first Exposure", () => {
       await expect(winningAssignment()).resolves.toEqual({ runId: "run-42", variant: "treatment" });
     },
   );
-});
-
-it("measures the legacy first-Run first touch as one Assignment call", async () => {
-  const { app, assignmentHops, useRun } = await harness({
-    routeOptions: { firstExposure: undefined },
-  });
-  useRun(41);
-  expect((await app.request(SDK, sdkRouteInit(CLIENT_KEY))).status).toBe(200);
-  expect(assignmentHops).toEqual(["/put-assignment"]);
 });
 
 describe("first Exposure Ticket redemption", () => {
