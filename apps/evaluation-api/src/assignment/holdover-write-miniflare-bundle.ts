@@ -2,6 +2,8 @@
  * Shared TypeScript concatenation harness for Miniflare tests that load the
  * real App inventory + Entity outbox + assignment-store DO classes.
  */
+import { fileURLToPath } from "node:url";
+import { buildSync } from "esbuild";
 import ts from "typescript";
 import { holdoverWriteFaultHooks } from "./holdover-write-miniflare-faults";
 import { holdoverWriteInventoryClientStubs } from "./holdover-write-miniflare-harness";
@@ -17,6 +19,19 @@ import {
   stripImports,
   stripIsRecordHelpers,
 } from "./holdover-write-miniflare-source";
+
+const firstExposureModule = buildSync({
+  stdin: {
+    contents:
+      'export { parseFirstExposureInput, firstExposureAssignment, firstExposureReceipt } from "./first-exposure"; export { makeHttpExposureIngestSink } from "../exposure-redemption";',
+    resolveDir: fileURLToPath(new URL(".", import.meta.url)),
+  },
+  bundle: true,
+  format: "iife",
+  globalName: "firstExposureModule",
+  write: false,
+}).outputFiles[0]?.text;
+if (!firstExposureModule) throw new Error("First Exposure test worker bundle is missing");
 
 export function bundleHoldoverWriteInventoryAndOutboxWorker(
   options?: HoldoverWriteMiniflareOptions,
@@ -196,6 +211,8 @@ function renderWorkerSource(
   } = options;
   return `
 import { DurableObject } from "cloudflare:workers";
+${firstExposureModule}
+const { parseFirstExposureInput, firstExposureAssignment, firstExposureReceipt, makeHttpExposureIngestSink } = firstExposureModule;
 ${holdoverWriteInventoryClientStubs(
   registerFailsRemaining,
   suppressPutFailsRemaining,

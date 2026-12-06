@@ -15,6 +15,7 @@ import {
 import type { ControlPlaneApiEnv } from "./env";
 
 const APP_IDENTITY_TRAFFIC_LEASE_MS = 10_000;
+const RUN_SNAPSHOT_RETRY_LEASE_MS = 15_000;
 const APP_IDENTITY_TRAFFIC_LEASE_KEY = "app-identity-traffic-lease-expires-at";
 
 export function putConfigStoreAppIdentityIfAbsent(
@@ -51,9 +52,11 @@ export function readConfigStoreAppIdentity(
 export async function leaseConfigStoreAppIdentity(
   ctx: DurableObjectState,
   appId: string,
+  runSnapshotRetry = false,
 ): Promise<{ readonly value: string | null; readonly expiresAt: number }> {
   assertAppIdentityScope(ctx, appId);
-  const expiresAt = Date.now() + APP_IDENTITY_TRAFFIC_LEASE_MS;
+  const expiresAt =
+    Date.now() + (runSnapshotRetry ? RUN_SNAPSHOT_RETRY_LEASE_MS : APP_IDENTITY_TRAFFIC_LEASE_MS);
   const value = await ctx.storage.transaction(async (txn) => {
     const currentExpiry = (await txn.get<number>(APP_IDENTITY_TRAFFIC_LEASE_KEY)) ?? 0;
     await txn.put(APP_IDENTITY_TRAFFIC_LEASE_KEY, Math.max(currentExpiry, expiresAt));

@@ -57,8 +57,9 @@ This is a load-bearing implementation invariant. The pipeline must enforce it:
 For up to about 60 seconds after a writer commit, a cross-POP read can miss the holdover in KV.
 For remote single-Flag Evaluation and Ticket redemption, every Exposure candidate, including one
 from the first Run, contends for the same per-Entity Experiment slot. Only the reserved payload
-reaches ingest. An inline Evaluation replays the winning Variant after the writer confirms
-delivery. A competing Ticket returns `suppressed`.
+reaches ingest. An inline Evaluation that finds a retained winner can replay its Variant while its original
+Exposure is pending. A caller that competes for a pending reservation waits for its delivery.
+A competing Ticket returns `suppressed`.
 
 Bulk prefetch can check the winner before minting on a later or unknown Run. It makes no
 reservation, so a Ticket minted before first touch can later lose. See
