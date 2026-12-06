@@ -10,12 +10,12 @@ import { attemptRunSnapshot, type RunSnapshotDelivery } from "./run-snapshot-del
 
 const run = { appId: "app_1", environmentId: "env_prod", experimentId: "exp_1", runId: "run_1" };
 
-function ship(delivery: RunSnapshotDelivery) {
+function ship(delivery: RunSnapshotDelivery, attempt = 1, acknowledge = async () => true) {
   const repo = {
     runSnapshotDeliveries: {
-      claim: async () => ({ attempt: 1, payload: "{}" }),
+      claim: async () => ({ attempt, payload: "{}" }),
       ownsClaim: async () => true,
-      acknowledge: async () => true,
+      acknowledge,
       retry: async () => true,
     },
   } as unknown as Repository;
@@ -113,6 +113,42 @@ describe("Run Snapshot delivery faults", () => {
     apiUrl: "https://tinybird.local",
     token: "token",
     ...overrides,
+  });
+
+  it.each([
+    [1, 10_000, 5_000],
+    [2, 15_000, 12_000],
+    [3, 2_500, 2_500],
+  ])("keeps attempt %i within its identity lease of %i ms", async (attempt, lease, timeout) => {
+    vi.spyOn(Date, "now").mockReturnValue(1_000);
+    const signal = vi.spyOn(AbortSignal, "timeout");
+    const leaseAppIdentity = vi.fn(async () => Date.now() + lease);
+    const shipped = await ship(
+      delivery({
+        leaseAppIdentity,
+        fetch: async () => Response.json({ successful_rows: 1, quarantined_rows: 0 }),
+      }),
+      attempt,
+    );
+    expect(shipped).toBe(true);
+    expect(leaseAppIdentity).toHaveBeenCalledExactlyOnceWith(run.appId, attempt > 1);
+    expect(signal).toHaveBeenCalledExactlyOnceWith(timeout);
+  });
+
+  it("reports a Tinybird acknowledgment when local settlement is unavailable", async () => {
+    const onFault = vi.fn();
+    const result = await ship(
+      delivery({
+        fetch: async () => Response.json({ successful_rows: 1, quarantined_rows: 0 }),
+        onFault,
+      }),
+      1,
+      async () => {
+        throw new Error("D1 unavailable");
+      },
+    );
+    expect(result).toBe(true);
+    expect(onFault).toHaveBeenCalledOnce();
   });
 
   it("routes a ship failure to onFault with the Run identifiers", async () => {

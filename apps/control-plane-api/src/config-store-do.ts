@@ -204,10 +204,10 @@ export class ConfigStoreDurableObject
    */
   readAppIdentity(
     appId: string,
-    options?: { readonly lease: true },
+    options?: { readonly lease: true; readonly runSnapshotRetry?: boolean },
   ): Promise<string | null | { readonly value: string | null; readonly expiresAt: number }> {
     return options?.lease === true
-      ? leaseConfigStoreAppIdentity(this.ctx, appId)
+      ? leaseConfigStoreAppIdentity(this.ctx, appId, options.runSnapshotRetry)
       : readConfigStoreAppIdentity(this.ctx, appId);
   }
 

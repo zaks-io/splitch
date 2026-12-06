@@ -190,6 +190,22 @@ describe("guarded Run Start batch", () => {
     expect(await snapshotPayload(approval.resultingResourceId)).toBeNull();
   });
 
+  it("identifies a completed reset that cleared a prepared live Run", async () => {
+    const scope = envScope(seed.a.appId, seed.a.environmentId);
+    const requestId = await seedPendingRequest();
+    const input = startInput(commitFor(requestId, NOW), NOW);
+    await local.d1
+      .prepare("INSERT INTO run_start_resets (app_id, reset_id, blocked) VALUES (?, ?, 0)")
+      .bind(seed.a.appId, "reset_after_prepare")
+      .run();
+    const result = await repo.experiments.startRun(scope, {
+      ...input,
+      expectedDraft: { ...input.expectedDraft, liveRunId: "run_closed_by_reset" },
+    });
+    expect(result).toEqual({ ok: false, reason: "identity_reset" });
+    expect(await snapshotPayload(input.run.id)).toBeNull();
+  });
+
   it.each([false, true])(
     "rolls back Start if its scoped Snapshot cannot be written (approval=%s)",
     async (approved) => {

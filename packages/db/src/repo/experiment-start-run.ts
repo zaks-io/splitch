@@ -1,9 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { experiments, runs } from "../schema/index";
-import type { Db } from "./client";
-import { readRunStartReset } from "./run-snapshot-deliveries";
 import type { ApprovalCommit } from "./approval-types";
 import { type AuditContext, auditStatement } from "./audit-event-write";
+import type { Db } from "./client";
 import { approvalAppliedStatements } from "./experiment-start-approval";
 import {
   endCurrentRunStatement,
@@ -13,6 +12,7 @@ import {
   startGuardParams,
   updateExperimentStartedStatement,
 } from "./experiment-start-run-sql";
+import { readRunStartReset } from "./run-snapshot-deliveries";
 import type { EnvScope } from "./scope";
 import { assertMintedScope } from "./scope";
 import type { ScopedTable } from "./scoped-table";
@@ -67,7 +67,7 @@ export function makeStartRun(
     assertMintedScope(scope);
     assertApprovalMatchesRun(input);
     assertControlInFrozenVariantSet(input.expectedDraft.defaultVariantId, input.run.variantSet);
-    const state = await loadStartState(experimentsTable, runsTable, scope, input);
+    const state = await loadStartState(db, experimentsTable, runsTable, scope, input);
     if (!state.ok) return state;
 
     const committed = await runStartBatch(d1, scope, input);
@@ -86,7 +86,7 @@ async function refusedStart(
   db: Db,
   scope: EnvScope,
   expectedResetId: string | null,
-): Promise<StartRunResult> {
+): Promise<Extract<StartRunResult, { ok: false }>> {
   const reset = await readRunStartReset(db, scope);
   const fenced = reset?.blocked || (reset?.resetId ?? null) !== expectedResetId;
   return { ok: false, reason: fenced ? "identity_reset" : "stale_draft" };
@@ -125,18 +125,16 @@ function assertControlInFrozenVariantSet(controlVariantId: string, variantSetJso
 }
 
 async function loadStartState(
+  db: Db,
   experimentsTable: ScopedTable<typeof experiments>,
   runsTable: ScopedTable<typeof runs>,
   scope: EnvScope,
   input: StartRunInput,
-): Promise<
-  | { ok: true; previous: RunRow | null }
-  | { ok: false; reason: "experiment_not_found" | "stale_draft" }
-> {
+): Promise<{ ok: true; previous: RunRow | null } | Extract<StartRunResult, { ok: false }>> {
   const current = await experimentsTable.findOne(scope, eq(experiments.id, input.experimentId));
   if (!current) return { ok: false, reason: "experiment_not_found" };
   if (!hasExpectedDraft(current, input.expectedDraft)) {
-    return { ok: false, reason: "stale_draft" };
+    return refusedStart(db, scope, input.expectedResetId);
   }
 
   const runningRows = await runsTable.findMany(
