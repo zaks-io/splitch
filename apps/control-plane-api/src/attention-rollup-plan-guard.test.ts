@@ -69,7 +69,7 @@ describe("attention rollup plan completeness guard against real planEnvironment 
     await seedRunningExperiments(repo, QA_ENVIRONMENT_ID, 210);
     const deps: AttentionRollupDeps = {
       repo,
-      analysisResults: { read: () => Promise.reject(new Error("unused")) },
+      runAttention: { read: () => Promise.reject(new Error("unused")) },
     };
 
     const plan = await planEnvironment(deps, ids.appId, QA_ENVIRONMENT_ID);
@@ -88,7 +88,6 @@ function completePlan(environmentId: string, runningTotal: number): EnvironmentP
 
 function readsFor(environmentId: string, count: number): EnvironmentPlan["reads"] {
   return Array.from({ length: count }, (_, index) => ({
-    appId: "app_guard",
     environmentId,
     experimentId: `exp_${environmentId}_${index}`,
     runId: `run_${environmentId}_${index}`,

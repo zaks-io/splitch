@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import worker from "./index";
 
-vi.mock("cloudflare:workers", () => ({ WorkerEntrypoint: class {} }));
+vi.mock("cloudflare:workers", () => ({ WorkerEntrypoint: class {}, DurableObject: class {} }));
 
 it.each(["/", "/health"])(
   "keeps the Analysis smoke baseline on %s outside the router",

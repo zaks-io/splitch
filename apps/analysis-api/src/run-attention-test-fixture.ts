@@ -1,14 +1,5 @@
 import type { ArmResult, StatsOutput } from "@splitch/contracts";
 
-/**
- * Stats fixtures for the Overview tests, one per attention state.
- *
- * Every state carries DISTINCT numbers. Identical seeds across states have twice
- * masked real bugs in this repo: a classifier that reads the wrong Run, or a
- * response assembled from the wrong Environment, still looks correct when every
- * fixture is the same row.
- */
-
 const varianceTechniques = {
   winsorized: false,
   winsorize_pct: null,

@@ -7,8 +7,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@splitch/ui/components/card";
-import { decisionReasonLabel } from "#lib/overview/overview-view";
 import { OverviewUnavailable } from "#components/overview/overview-unavailable";
+import { decisionReasonLabel } from "#lib/overview/overview-view";
 
 export function OverviewDecisionCard({
   experiments,
@@ -27,9 +27,13 @@ export function OverviewDecisionCard({
       </CardHeader>
       <CardContent>
         {experiments.status === "unavailable" ? (
-          <OverviewUnavailable experiments={experiments} onRetry={onRetry} />
+          <OverviewUnavailable experiments={experiments} onRetry={onRetry} scopeHref={scopeHref} />
         ) : experiments.needingDecision.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No Experiment is waiting on a decision.</p>
+          <p className="text-muted-foreground text-sm">
+            {experiments.unavailableRuns
+              ? "No available Run is waiting on a decision."
+              : "No Experiment is waiting on a decision."}
+          </p>
         ) : (
           <ul className="grid gap-2">
             {experiments.needingDecision.map((experiment) => (

@@ -1,10 +1,6 @@
 import { appScope } from "@splitch/db";
-import { DELEGATED_IDENTITY_HEADER } from "@splitch/worker-runtime";
 import { describe, expect, it, vi } from "vitest";
-import {
-  type AnalysisResultsReader,
-  createAnalysisResultsReader,
-} from "./attention-analysis-reader";
+import { createRunAttentionReader, type RunAttentionReader } from "./attention-analysis-reader";
 import {
   ATTENTION_TEST_TIMEOUT,
   authFor,
@@ -12,9 +8,9 @@ import {
   harness,
   OTHER_APP_ID,
   QA_ENVIRONMENT_ID,
+  readySummary,
   repository,
   setupAttentionRollupFixture,
-  statsOutput,
   USER_ID,
 } from "./attention-rollup-fixture";
 import { seedOtherOrganization } from "./attention-rollup-seeds";
@@ -29,15 +25,13 @@ describe("attention rollup Organization isolation", { timeout: ATTENTION_TEST_TI
     // matching the caller's own data.
     const other = await seedOtherOrganization(repository());
     const scopes: Array<{ appId: string; environmentId: string }> = [];
-    const analysisResults: AnalysisResultsReader = {
-      async read(scope) {
-        scopes.push(scope);
-        return scope.appId === other.appId
-          ? statsOutput({ srm: true, guardrail: true })
-          : statsOutput();
+    const runAttention: RunAttentionReader = {
+      async read(appId, runs) {
+        scopes.push(...runs.map((run) => ({ appId, ...run })));
+        return runs.map(() => readySummary({ srm: appId === other.appId }));
       },
     };
-    const app = harness(analysisResults, authFor(ids.appId, USER_ID));
+    const app = harness(runAttention, authFor(ids.appId, USER_ID));
 
     const own = await app.request(`/apps/${ids.appId}/attention-rollup`, {
       headers: { authorization: "Bearer valid" },
@@ -66,7 +60,7 @@ describe("attention rollup Organization isolation", { timeout: ATTENTION_TEST_TI
 
   it("fails loud when the analysis boundary is unavailable", async () => {
     const app = harness(
-      createAnalysisResultsReader({ fetch: async () => new Response(null, { status: 503 }) }),
+      createRunAttentionReader({ fetch: async () => new Response(null, { status: 503 }) }),
       authFor(ids.appId, USER_ID),
     );
 
@@ -86,14 +80,17 @@ describe("attention rollup Organization isolation", { timeout: ATTENTION_TEST_TI
   // fault that waiting never clears (ADR-0036).
   it("refuses a Run-provenance mismatch as non-retryable INTERNAL_SERVER_ERROR", async () => {
     const app = harness(
-      createAnalysisResultsReader({
-        fetch: async () =>
-          Response.json({
-            state: "ready",
-            run_id: "run_some_other_run",
-            control_variant: "control",
-            stats: statsOutput(),
-          }),
+      createRunAttentionReader({
+        fetch: async (request) => {
+          const { runs } = (await request.json()) as { runs: Array<{ runId: string }> };
+          return Response.json({
+            appId: ids.appId,
+            items: runs.map((run) => ({
+              run: { ...run, runId: "run_some_other_run" },
+              reading: readySummary(),
+            })),
+          });
+        },
       }),
       authFor(ids.appId, USER_ID),
     );
@@ -110,7 +107,7 @@ describe("attention rollup Organization isolation", { timeout: ATTENTION_TEST_TI
   });
 
   it("rejects cross-App scope and stale membership before analysis reads", async () => {
-    const read = vi.fn<AnalysisResultsReader["read"]>();
+    const read = vi.fn<RunAttentionReader["read"]>();
     const reader = { read };
     const crossApp = harness(reader, authFor(OTHER_APP_ID, USER_ID));
     const staleMembership = harness(reader, authFor(ids.appId, "user_not_a_member"));
@@ -134,7 +131,7 @@ describe("attention rollup Organization isolation", { timeout: ATTENTION_TEST_TI
       role: "member",
       createdAt: NOW,
     });
-    const read = vi.fn<AnalysisResultsReader["read"]>();
+    const read = vi.fn<RunAttentionReader["read"]>();
     const app = harness({ read }, authFor(ids.appId, "user_not_in_org"));
 
     const response = await app.request(`/apps/${ids.appId}/attention-rollup`, {
@@ -155,7 +152,7 @@ describe("attention rollup Organization isolation", { timeout: ATTENTION_TEST_TI
       role: "member",
       createdAt: NOW,
     });
-    const read = vi.fn<AnalysisResultsReader["read"]>();
+    const read = vi.fn<RunAttentionReader["read"]>();
     const app = harness({ read }, authFor(ids.appId, "user_org_only"));
 
     const response = await app.request(`/apps/${ids.appId}/attention-rollup`, {
@@ -167,89 +164,50 @@ describe("attention rollup Organization isolation", { timeout: ATTENTION_TEST_TI
   });
 });
 
-describe("Analysis results boundary", { timeout: ATTENTION_TEST_TIMEOUT }, () => {
-  it("uses a least-privilege scoped identity over the service binding", async () => {
-    const fetcher = {
-      fetch: vi.fn(async (_request: Request) =>
-        Response.json({
-          state: "ready",
-          run_id: ids.liveRunId,
-          control_variant: "control",
-          stats: statsOutput({ srm: true }),
-        }),
-      ),
-    };
-    const reader = createAnalysisResultsReader(fetcher);
-
-    await expect(
-      reader.read(
-        {
-          appId: ids.appId,
-          environmentId: ids.environmentId,
-          experimentId: ids.experimentId,
-          runId: ids.liveRunId,
-        },
-        USER_ID,
-      ),
-    ).resolves.toMatchObject({ srm: { srm_is_mismatch: true } });
-
-    const request = fetcher.fetch.mock.calls[0]?.[0];
-    expect(request?.url).toBe(
-      `https://delegated.splitch.internal/apps/${ids.appId}/envs/${ids.environmentId}/experiments/${ids.experimentId}/results`,
-    );
-    expect(request?.method).toBe("POST");
-    await expect(request?.clone().json()).resolves.toEqual({ runId: ids.liveRunId });
-    expect(request?.headers.get("authorization")).toBeNull();
-    expect(request?.headers.get("x-splitch-panel-session")).toBeNull();
-    expect(JSON.parse(request?.headers.get(DELEGATED_IDENTITY_HEADER) ?? "{}")).toEqual({
-      operation: "experiment_results_post",
-      actorId: USER_ID,
-      orgId: null,
-      appId: ids.appId,
-      environmentId: ids.environmentId,
-    });
-  });
-
-  it.each(["EXPERIMENT_NOT_FOUND", "RUN_NOT_FOUND"] as const)(
-    "maps a typed %s result to null without fabricating attention",
-    async (code) => {
-      const reader = createAnalysisResultsReader({
-        fetch: async () =>
-          Response.json(
-            { code, message: "analysis result not found", details: {} },
-            { status: 404 },
-          ),
-      });
-
-      await expect(
-        reader.read(
-          {
+it.each(["missing", "stale"] as const)(
+  "isolates a %s Run summary from another Environment",
+  async (reason) => {
+    const app = harness(
+      createRunAttentionReader({
+        fetch: async (request) => {
+          const { runs } = (await request.json()) as { runs: Array<{ runId: string }> };
+          return Response.json({
             appId: ids.appId,
-            environmentId: ids.environmentId,
-            experimentId: ids.experimentId,
-            runId: ids.liveRunId,
-          },
-          USER_ID,
-        ),
-      ).resolves.toBeNull();
-    },
-  );
-
-  it("fails loud for an untyped upstream 404", async () => {
-    const reader = createAnalysisResultsReader({
-      fetch: async () => new Response(null, { status: 404 }),
-    });
-
-    await expect(
-      reader.read(
-        {
-          appId: ids.appId,
-          environmentId: ids.environmentId,
-          experimentId: ids.experimentId,
-          runId: ids.liveRunId,
+            items: runs.map((run, index) => ({
+              run,
+              reading:
+                index === 0
+                  ? { state: "unavailable", reason, retryable: true }
+                  : readySummary({ srm: true }),
+            })),
+          });
         },
-        USER_ID,
-      ),
-    ).rejects.toThrow("analysis results unavailable");
-  });
-});
+      }),
+      authFor(ids.appId, USER_ID),
+    );
+    const response = await app.request(`/apps/${ids.appId}/attention-rollup`, {
+      headers: { authorization: "Bearer valid" },
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      items: expect.arrayContaining([
+        {
+          environmentId: ids.devEnvironmentId,
+          state: "unavailable",
+          srm: false,
+          guardrail: false,
+          unavailableRuns: [
+            {
+              experimentId: "exp_attention_dev",
+              runId: "run_attention_dev",
+              reason,
+              retryable: true,
+            },
+          ],
+        },
+        { environmentId: ids.environmentId, state: "attention", srm: true, guardrail: false },
+      ]),
+    });
+  },
+  ATTENTION_TEST_TIMEOUT,
+);

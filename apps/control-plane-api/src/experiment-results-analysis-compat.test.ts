@@ -2,10 +2,6 @@ import { ExperimentResultsResponseSchema } from "@splitch/contracts";
 import { parsePanelExperimentResultsOutput } from "@splitch/control-plane-sdk/panel-experiments";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app";
-import {
-  AnalysisResultsUnavailableError,
-  createAnalysisResultsReader,
-} from "./attention-analysis-reader";
 import { binding, deps, RESULTS_PATH } from "./delegated-routes-test-fixtures";
 import { LATEST_RUN_ID, results } from "./panel-experiment-results-test-harness";
 import { analysisEnvelope, statsOutput } from "./panel-experiments-test-fixtures";
@@ -70,14 +66,6 @@ describe("Analysis additive fields across the Control Plane deploy window", () =
     expect(body.stats.arm_results[0]).not.toHaveProperty("future_arm_field");
   });
 
-  it("unwraps attention Results with unchanged stats after stripping additive fields", async () => {
-    const reader = createAnalysisResultsReader({
-      fetch: async () => Response.json(additiveEnvelope(SCOPE.runId)),
-    });
-
-    await expect(reader.read(SCOPE, "user_1")).resolves.toEqual(statsOutput());
-  });
-
   it("still rejects unknown inbound Results request fields before calling Analysis", async () => {
     const forwarded: Request[] = [];
     const analysis = binding(forwarded, Response.json(additiveEnvelope(SCOPE.runId)));
@@ -119,11 +107,5 @@ describe("Analysis additive fields across the Control Plane deploy window", () =
     await expect(
       results(vi.fn(async () => Response.json(malformed(LATEST_RUN_ID)))),
     ).rejects.toThrow();
-    const reader = createAnalysisResultsReader({
-      fetch: async () => Response.json(malformed(SCOPE.runId)),
-    });
-    await expect(reader.read(SCOPE, "user_1")).rejects.toBeInstanceOf(
-      AnalysisResultsUnavailableError,
-    );
   });
 });

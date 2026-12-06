@@ -7,6 +7,10 @@ import { architectureDir, repoPath, workerApps } from "../workspace";
 import type { Generator } from "./generator";
 
 const sources: Record<string, { className: string; parents: readonly string[] }> = {
+  "apps/analysis-api/src/run-attention-do.ts": {
+    className: "AppRunAttentionDurableObject",
+    parents: ["splitch.analysis-api.run-attention"],
+  },
   "apps/control-plane-api/src/config-store-environment-snapshot.ts": {
     className: "ConfigStoreDurableObject",
     parents: ["splitch.control-plane-api.config-store-writer"],

@@ -140,7 +140,9 @@ describe("Org App list attention", () => {
     };
 
     expect(appAttentionSeverity(app(mixed))).toBe("attention");
-    expect(appAttentionSummary(app(mixed))).toBe("Needs attention in prod");
+    expect(appAttentionSummary(app(mixed))).toBe(
+      "Needs attention in prod. Some Run results are unavailable.",
+    );
   });
 });
 
