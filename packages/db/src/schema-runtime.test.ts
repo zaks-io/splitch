@@ -181,6 +181,7 @@ describe("remaining applied D1 schema", () => {
         "entity_deletions",
         "environment_snapshot_deletions",
         "environment_snapshot_flag_sizes",
+        "environment_snapshot_publications",
         "environment_snapshot_totals",
         "environments",
         "event_definition_versions",

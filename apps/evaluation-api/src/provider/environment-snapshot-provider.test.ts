@@ -20,6 +20,22 @@ import type { Provider } from "./provider";
 const keyFor = (version: number) => configSnapshotKey(APP_ID, ENVIRONMENT_ID, version);
 const flag = flagConfigKV({ key: FLAG_KEY, experimentId: null, enabled: false });
 
+it("times a cold snapshot miss from its first valid handshake", async () => {
+  const h = harness();
+  h.setVersion(2);
+  await expect(h.read()).rejects.toMatchObject({ resolutionReason: "STALE" });
+  expect(h.breach).not.toHaveBeenCalled();
+  h.advance(5_000);
+  await expect(h.read()).rejects.toMatchObject({ resolutionReason: "STALE" });
+  expect(h.breach).toHaveBeenCalledExactlyOnceWith({
+    appId: APP_ID,
+    environmentId: ENVIRONMENT_ID,
+    announcedVersion: 2,
+    servedVersion: 0,
+    elapsedMs: 5_000,
+  });
+});
+
 describe("Environment snapshots", () => {
   it("keeps an unchanged re-pin warm and coalesces a changed version's KV miss", async () => {
     const h = harness();

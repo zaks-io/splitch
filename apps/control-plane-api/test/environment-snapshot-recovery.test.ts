@@ -1,7 +1,9 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { configSnapshotKey } from "@splitch/contracts";
+import { createRepository } from "@splitch/db";
 import { beforeAll, expect, it } from "vitest";
+import { EnvironmentSnapshots } from "../src/config-store-environment-snapshot";
 import { ids, seedConfigGraph } from "../src/config-store-fixture-data";
 import { LIVE_UPDATE_CONTEXT_HEADER } from "../src/config-store-live-update-context";
 
@@ -9,6 +11,37 @@ const scope = { appId: ids.appId, environmentId: ids.environmentId };
 const writer = () => env.CONFIG_STORE_WRITER.getByName(`${scope.appId}:${scope.environmentId}`);
 beforeAll(async () => {
   await seedConfigGraph(env.DB);
+});
+
+it("re-arms retirement and clears healthy keys when one KV delete fails", async () => {
+  await runInDurableObject(writer(), async (_object, ctx) => {
+    const store = new EnvironmentSnapshots(
+      ctx.storage,
+      {
+        get: env.CONFIG_STORE.get.bind(env.CONFIG_STORE),
+        put: env.CONFIG_STORE.put.bind(env.CONFIG_STORE),
+        async delete(key) {
+          if (key === "blocked") throw new Error("KV unavailable");
+        },
+      },
+      createRepository(env.DB),
+      () => {},
+      () => {},
+    );
+    const sql = ctx.storage.sql;
+    sql.exec("INSERT INTO environment_snapshot_retirement VALUES ('blocked', 0), ('healthy', 0)");
+    await ctx.storage.deleteAlarm();
+    await expect(store.maintain()).rejects.toThrow(/retire/);
+    const remaining = sql
+      .exec(
+        "SELECT key, retire_at FROM environment_snapshot_retirement WHERE key IN ('blocked', 'healthy')",
+      )
+      .toArray();
+    expect(remaining).toMatchObject([{ key: "blocked" }]);
+    expect(remaining[0]?.retire_at).toBeGreaterThan(Date.now());
+    expect(await ctx.storage.getAlarm()).toBeGreaterThan(Date.now());
+    sql.exec("DELETE FROM environment_snapshot_retirement WHERE key = 'blocked'");
+  });
 });
 
 async function subscribe() {

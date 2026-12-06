@@ -14,8 +14,9 @@ import {
 } from "./config-store-app-identity-access";
 import {
   configWriterName,
+  durableEnvironmentSnapshotAccess,
+  type EnvironmentSnapshotAccess,
   type EnvironmentSnapshotRpc,
-  refreshAfterFlagBatch,
 } from "./config-store-environment-snapshot-rpc";
 import {
   assertControlPlaneFlagConfigSnapshotScope,
@@ -70,8 +71,10 @@ export interface ConfigStoreDurableObjectNamespace {
 
 type FlagConfigRead = Pick<ConfigStoreWriter, "readFlagConfig">;
 
-export interface ConfigStoreAccess extends FlagConfigRead, ConfigStoreAppIdentityAccess {
-  refreshEnvironmentSnapshot?(appId: string, environmentId: string): Promise<void>;
+export interface ConfigStoreAccess
+  extends FlagConfigRead,
+    ConfigStoreAppIdentityAccess,
+    Partial<EnvironmentSnapshotAccess> {
   purgeDeletedEnvironmentSnapshots?(filter: SnapshotDeletionFilter): Promise<void>;
   writerFor(appId: string, environmentId: string): ConfigStoreWriter;
   liveUpdatesFor(appId: string, environmentId: string): ConfigStoreLiveUpdates;
@@ -104,9 +107,7 @@ export function durableConfigStoreAccess(
   });
 
   return {
-    refreshEnvironmentSnapshot(appId, environmentId) {
-      return refreshAfterFlagBatch(namespace, { appId, environmentId }, logger);
-    },
+    ...durableEnvironmentSnapshotAccess(namespace, logger),
     ...durableConfigStoreAppIdentityAccess(namespace),
     ...(repo
       ? {

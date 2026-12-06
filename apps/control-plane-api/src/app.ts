@@ -23,6 +23,7 @@ import { type DelegationBindings, mountDelegatedRoutes } from "./delegated-route
 import type { EntityPrivacyConsumer } from "./entity-privacy-consumer";
 import { mountEntityPrivacyRoutes } from "./entity-privacy-handlers";
 import type { PrivacyJobMessage } from "./entity-privacy-jobs";
+import { renderIdentityResetWriteRefusal } from "./environment-create-conflict";
 import type { EnvironmentExposureStatusCleanup } from "./environment-exposure-status-cleanup";
 import { registerEventDefinitionRoutes } from "./event-definition-handlers";
 import { makeExperimentHandlers } from "./experiment-handlers";
@@ -129,7 +130,7 @@ export function controlPlaneRegistrar(deps: AppDeps): Registrar {
           return await handler(args);
         } catch (cause) {
           if (isSnapshotSizeRefusal(cause)) return renderSnapshotSizeError(args.requestId);
-          throw cause;
+          return renderIdentityResetWriteRefusal(cause, args.requestId);
         }
       });
     },

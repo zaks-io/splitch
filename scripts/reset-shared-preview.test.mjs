@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createResetPlan } from "./lib/shared-preview-reset-plan.mjs";
@@ -69,6 +70,10 @@ test("runs only preview-scoped reset commands and Copy Pipe on demand", () => {
   const root = createFixture();
   const calls = [];
   const plan = createResetPlan(root);
+  const db = new DatabaseSync(":memory:");
+  db.exec(
+    "CREATE TABLE environments(config_version INTEGER); INSERT INTO environments VALUES(1900000000)",
+  );
   let cleanupChecks = 0;
   let cleanupWaits = 0;
   const previous = { ...process.env };
@@ -90,13 +95,14 @@ test("runs only preview-scoped reset commands and Copy Pipe on demand", () => {
         if (command === "tb" && args.includes("ls")) {
           return { stdout: "shared_preview\n" };
         }
-        const d1 = fixtureD1Result(args, () => ++cleanupChecks === 1);
+        const d1 = fixtureD1Result(args, db, () => ++cleanupChecks === 1);
         if (d1) return d1;
         if (args.includes("key") && args.includes("list")) return fixtureKvResult(calls);
         return { stdout: "" };
       },
     });
   } finally {
+    db.close();
     for (const name of Object.keys(process.env)) {
       if (!(name in previous)) delete process.env[name];
     }
@@ -106,6 +112,10 @@ test("runs only preview-scoped reset commands and Copy Pipe on demand", () => {
   const rendered = calls.flatMap(({ command, args }) => [command, ...args]).join(" ");
   assert.equal(cleanupWaits, 1);
   assert.equal(cleanupChecks, 2);
+  assert.doesNotMatch(
+    rendered,
+    /(?:DELETE FROM|COUNT\(\*\) AS value FROM) "shared_preview_snapshot_version"/,
+  );
   assert.doesNotMatch(rendered, /DELETE FROM "environment_snapshot_(?:deletions|totals)"/);
   assert.match(rendered, /shared-preview:seed-smoke --config-version=1900000001/);
   assert.match(rendered, /--env shared-preview/);
@@ -139,7 +149,7 @@ function fixtureKvResult(calls) {
   return { stdout: JSON.stringify(callsToList.length === 1 ? [{ name: "preview-key" }] : []) };
 }
 
-function fixtureD1Result(args, firstCleanupCheck) {
+function fixtureD1Result(args, db, firstCleanupCheck) {
   const sql = args[args.indexOf("--command") + 1];
   if (sql?.includes("sqlite_master")) {
     return {
@@ -147,6 +157,7 @@ function fixtureD1Result(args, firstCleanupCheck) {
         {
           results: [
             { name: "apps" },
+            { name: "shared_preview_snapshot_version" },
             { name: "environments" },
             { name: "environment_snapshot_deletions" },
             { name: "environment_snapshot_totals" },
@@ -157,8 +168,14 @@ function fixtureD1Result(args, firstCleanupCheck) {
       ]),
     };
   }
-  if (sql?.includes("max(config_version)"))
-    return { stdout: JSON.stringify([{ results: [{ value: 1_900_000_000 }] }]) };
+  if (sql?.includes("max(config_version)")) {
+    const [create, allocate] = sql.split(";");
+    db.exec(create);
+    const allocation = db.prepare(allocate).get();
+    db.exec("DELETE FROM environments");
+    assert.equal(db.prepare(allocate).get().value, allocation.value + 1);
+    return { stdout: JSON.stringify([{ results: [allocation] }]) };
+  }
   if (sql?.includes("COUNT(*)")) {
     const isCleanup = sql.includes("environment_snapshot_deletions");
     const value = isCleanup && firstCleanupCheck() ? 1 : 0;

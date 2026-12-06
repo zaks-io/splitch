@@ -1,7 +1,7 @@
 import { and, eq, gt, lte, sql } from "drizzle-orm";
 import { runSnapshotDeliveries, runStartResets } from "../schema/run-snapshot-deliveries";
 import type { Db } from "./client";
-import { assertMintedScope, type EnvScope } from "./scope";
+import { assertMintedScope, type EnvScope, type TenantScope } from "./scope";
 
 const deliveries = runSnapshotDeliveries;
 
@@ -9,7 +9,7 @@ export function dueRunSnapshotDeliveries(now: string) {
   return lte(deliveries.dueAt, now);
 }
 
-export function readRunStartReset(db: Db, scope: EnvScope) {
+export function readRunStartReset(db: Db, scope: TenantScope) {
   assertMintedScope(scope);
   return db
     .select({ resetId: runStartResets.resetId, blocked: runStartResets.blocked })
@@ -29,7 +29,7 @@ export function makeRunSnapshotDeliveryRepo(db: Db) {
   }
 
   return {
-    startReset: (scope: EnvScope) => readRunStartReset(db, scope),
+    startReset: (scope: TenantScope) => readRunStartReset(db, scope),
     // System sweep. Only scoped claims can read payloads or change delivery state.
     listDue(now: string, limit: number) {
       return db

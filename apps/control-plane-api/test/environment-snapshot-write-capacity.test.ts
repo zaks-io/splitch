@@ -1,11 +1,14 @@
+import { env } from "cloudflare:workers";
 import { appScope, createRepository, envScope } from "@splitch/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { durableConfigStoreAccess } from "../src/config-store-access";
 import {
   appToken,
   baseFlag,
   createDefaultApp,
   createFlag,
   type FlagDefinitionHarness,
+  makeAppForRepo,
   makeFlagDefinitionHarness,
   request,
 } from "../src/flag-definition-test-harness";
@@ -24,6 +27,37 @@ afterEach(async () => {
 });
 
 describe("Environment snapshot capacity during catalog writes", () => {
+  it("lets a kill-switch disable commit at the snapshot limit", async () => {
+    const repo = createRepository(env.DB);
+    h.app = makeAppForRepo(
+      h,
+      repo,
+      durableConfigStoreAccess(env.CONFIG_STORE_WRITER, env.CONFIG_STORE, { repo }),
+    );
+    const { app, environments } = await createDefaultApp(h);
+    const jwt = await appToken(h, app.id);
+    const dev = environments.find(({ key }) => key === "dev");
+    if (!dev) throw new Error("Expected the dev Environment");
+    const flag = await createFlag(h, app.id, jwt);
+    const path = `/apps/${app.id}/envs/${dev.id}/flags/${flag.id}/config`;
+    const enable = await request(h, "PATCH", path, jwt, {
+      enabled: true,
+      idempotency_key: "capacity-enable",
+    });
+    expect(enable.status, await enable.clone().text()).toBe(200);
+    await reserveSnapshotCapacity(h.bindings.d1, dev.id, 0);
+    const disable = await request(h, "PATCH", path, jwt, {
+      enabled: false,
+      idempotency_key: "capacity-disable",
+    });
+    expect(disable.status, await disable.clone().text()).toBe(200);
+    const stored = await createRepository(h.bindings.d1).flags.getFlagConfig(
+      envScope(app.id, dev.id),
+      flag.id,
+    );
+    expect(stored?.enabled).toBe(false);
+  });
+
   it("commits only one of two concurrent Flag creates whose combined size exceeds capacity", async () => {
     const { app, environments } = await createDefaultApp(h);
     const jwt = await appToken(h, app.id);

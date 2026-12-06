@@ -23,6 +23,7 @@ const idle = {
   personalAccessTokenRetention: false,
   temporaryEnvironmentTeardown: false,
   environmentSnapshotDeletion: false,
+  environmentSnapshotPublication: false,
   auditEventForwarding: false,
   runSnapshotDelivery: false,
   sentryWebhookDispatch: false,

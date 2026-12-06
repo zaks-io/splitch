@@ -13,7 +13,8 @@ The version is the scoped D1 `environments.config_version`. The snapshot builder
 checks that the version holds across its D1 reads. The Config Store keeps the latest bytes in
 SQLite chunks of at most 1 MiB and removes superseded KV keys after one hour. The snapshot
 limit is 20 MiB of UTF-8 JSON. D1 tracks the serialized size of each Flag's portion and
-maintains the Environment total in the authoring transaction. The limit applies to direct and
+maintains the Environment total in the authoring transaction. Each Flag reserves the width of
+`"enabled":false` so a kill-switch disable can commit at capacity. The limit applies to direct and
 Approval-applied changes, including catalog writes, Segment Conditions, and Run Start. A refusal
 rolls back the configuration write and any accompanying audit or delivery rows. Temporary
 Environment Sync applies the same guard to each Flag Configuration in its existing retryable
@@ -100,6 +101,21 @@ Worker validates input
 The Evaluation nudge follows the durable snapshot and its KV publication. A rejected D1
 commit produces no projection or nudge.
 
+Flag creation and Run Start commit outside the Environment writer. Their D1 batches enqueue
+publication at the committed Environment version. Before creating a Flag, the Worker arms the
+existing alarm on each Environment writer that has started publishing. The commit verifies those
+writers and their deadline. If another Environment starts publishing during preflight, the Worker
+retries with that writer included. A cold writer that starts after commit reads the committed
+version on its first handshake. An armed writer checks the D1 version each second during the
+bounded preflight window, so a request that stops after commit can still notify existing sockets.
+
+Direct and Approval-applied Run Start pre-arm the target writer and record the affected Experiment. Before publishing a
+version that includes the Start, the writer completes the separate Activation projection for that
+Experiment, including the bindings for its retained Runs. A newer Start supersedes the pending
+version for the same Experiment. The writer acknowledges only work covered by the version it
+published. The minute sweep visits a bounded page of due D1 work and wakes those writers even
+when their original requests are gone.
+
 ## Config write failure contract
 
 - If D1 commits and the Environment snapshot cannot publish, the Config Store retires the
@@ -107,13 +123,16 @@ commit produces no projection or nudge.
   builds retain a durable rebuild marker. Failed KV writes after a durable snapshot commit
   retry the stored bytes.
 - A Control Plane per-Flag projection miss uses its existing D1 repair path. Existing
-  Evaluation Workers can continue using the per-Flag read RPC during rollout.
+  Evaluation Workers can use the per-Flag read RPC during rollout. It returns a Run only after
+  any pending Activation publication succeeds.
 - Convex delivery retries independently from its durable delivery row. Installation health
   surfaces the latest bounded `DeliveryErrorEnvelope`.
 
-Apply D1 migration 0049 before the Worker rollout. It measures existing Environments and
+Apply D1 migrations 0049 and 0050 before the Worker rollout. Migration 0049 measures existing Environments and
 stops if any exceeds 20 MiB. Reduce an oversized Environment using the existing Workers
-before retrying the migration. Deploy the Control Plane Worker before the Evaluation Worker.
+before retrying the migration. Deploy the Control Plane Worker to 100% with `wrangler deploy` before deploying Evaluation.
+Flag Create and Run Start require the new publication RPC on every Config Store writer.
+A gradual Control Plane rollout can route these calls to a writer on the previous version.
 New Evaluation Workers require a valid Environment version in the upgrade response.
 Existing Environments bootstrap lazily. Old Evaluation Workers and Control Panel clients
 keep their original nudge contract.

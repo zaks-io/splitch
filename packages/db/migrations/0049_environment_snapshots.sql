@@ -48,7 +48,8 @@ CREATE VIEW environment_snapshot_flag_measurements AS
 SELECT c.environment_id, c.flag_id,
   length(CAST(json_object(
     'id', f.id, 'key', f.key, 'environmentId', c.environment_id, 'experimentId', x.id,
-    'enabled', json(CASE WHEN c.enabled THEN 'true' ELSE 'false' END),
+    -- Reserve the wider boolean so the kill switch can disable a Flag at capacity.
+    'enabled', json('false'),
     'defaultVariantId', c.default_variant_id, 'variants', json('[]'),
     'availableVariantNames', json('[]'), 'targetingRules', json('[]'), 'rollout', NULL,
     'updatedAt', c.updated_at

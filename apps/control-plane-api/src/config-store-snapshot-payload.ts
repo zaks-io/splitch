@@ -69,6 +69,47 @@ export function readSnapshotBytes(sql: SqlStorage, current: StoredSnapshot): Arr
   return bytes.buffer;
 }
 
+export function clearStoredSnapshot(storage: DurableObjectStorage): void {
+  storage.transactionSync(() => {
+    storage.sql.exec("DELETE FROM environment_snapshot");
+    storage.sql.exec("DELETE FROM environment_snapshot_retry");
+    storage.sql.exec("DELETE FROM environment_snapshot_chunk");
+    storage.sql.exec("DELETE FROM environment_snapshot_pending");
+  });
+}
+
 export function storedSnapshotKey(current: StoredSnapshot): string {
   return configSnapshotKey(current.app_id, current.environment_id, current.version);
+}
+
+export async function retireExpiredSnapshotKeys(
+  sql: SqlStorage,
+  kv: Pick<KVNamespace, "delete">,
+  schedule: (at: number) => Promise<void>,
+): Promise<void> {
+  const due = sql
+    .exec<{ key: string }>(
+      "SELECT key FROM environment_snapshot_retirement WHERE retire_at <= ? ORDER BY retire_at LIMIT 100",
+      Date.now(),
+    )
+    .toArray();
+  const failures: unknown[] = [];
+  for (const { key } of due) {
+    try {
+      await kv.delete(key);
+      sql.exec("DELETE FROM environment_snapshot_retirement WHERE key = ?", key);
+    } catch (cause) {
+      failures.push(cause);
+      sql.exec(
+        "UPDATE environment_snapshot_retirement SET retire_at = ? WHERE key = ?",
+        Date.now() + 60_000,
+        key,
+      );
+    }
+  }
+  const next = sql
+    .exec<{ at: number | null }>("SELECT MIN(retire_at) AS at FROM environment_snapshot_retirement")
+    .one().at;
+  if (next !== null) await schedule(Math.max(next, Date.now() + 1_000));
+  if (failures.length) throw new AggregateError(failures, "Could not retire Environment snapshots");
 }
