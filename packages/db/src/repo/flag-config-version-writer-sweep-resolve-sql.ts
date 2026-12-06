@@ -25,7 +25,7 @@ const SQL_TARGET_PART = `(?:${SQL_IDENTIFIER}|«\\d+»)`;
 const SQL_GAP = String.raw`(?:\s|\/\*[\s\S]*?\*\/|--[^\r\n]*(?:\r?\n|$))+`;
 const SQL_TARGET_GAP = `(?:${SQL_GAP}|(?=['"\`\\[«]))`;
 const UPDATE_TARGET = new RegExp(
-  String.raw`\bUPDATE${SQL_TARGET_GAP}(?:OR${SQL_GAP}(?:ROLLBACK|ABORT|REPLACE|FAIL|IGNORE)${SQL_TARGET_GAP})?(?:ONLY${SQL_TARGET_GAP})?(${SQL_TARGET_PART}(?:\s*\.\s*${SQL_TARGET_PART})*)`,
+  String.raw`\bUPDATE${SQL_TARGET_GAP}(?:OR${SQL_GAP}(?:ROLLBACK|ABORT|REPLACE|FAIL|IGNORE)${SQL_TARGET_GAP})?(?:ONLY${SQL_TARGET_GAP})?(${SQL_TARGET_PART}(?:(?:${SQL_GAP})?\.(?:${SQL_GAP})?${SQL_TARGET_PART})*)`,
   "gi",
 );
 const TARGET_PART = new RegExp(`${SQL_IDENTIFIER}|«(\\d+)»`, "g");
@@ -47,11 +47,17 @@ function staticString(checker: ts.TypeChecker, node: ts.Expression): string | un
 function templateExpressionParts(
   checker: ts.TypeChecker,
   template: ts.TemplateExpression,
+  tagged: boolean,
 ): SqlParts {
   const statics = [template.head.text];
   const exprs: ts.Expression[] = [];
   for (const span of template.templateSpans) {
-    const literal = staticString(checker, span.expression);
+    const expr = span.expression;
+    let text: ts.Expression | undefined = expr;
+    if (tagged) {
+      text = ts.isCallExpression(expr) && isSqlRawCall(expr) ? expr.arguments[0] : undefined;
+    }
+    const literal = text && staticString(checker, text);
     if (literal !== undefined) {
       statics[statics.length - 1] += literal + span.literal.text;
       continue;
@@ -62,8 +68,12 @@ function templateExpressionParts(
   return { statics, exprs };
 }
 
-function templateNodeParts(checker: ts.TypeChecker, template: ts.Expression): SqlParts | undefined {
-  if (ts.isTemplateExpression(template)) return templateExpressionParts(checker, template);
+function templateNodeParts(
+  checker: ts.TypeChecker,
+  template: ts.Expression,
+  tagged = false,
+): SqlParts | undefined {
+  if (ts.isTemplateExpression(template)) return templateExpressionParts(checker, template, tagged);
   const literal = staticString(checker, template);
   return literal === undefined ? undefined : literalParts(literal);
 }
@@ -205,7 +215,7 @@ function isSqlRawCall(call: ts.CallExpression): boolean {
 
 function rawSqlPartsFromNode(checker: ts.TypeChecker, node: ts.Node): SqlParts | undefined {
   if (ts.isTaggedTemplateExpression(node)) {
-    return templateNodeParts(checker, node.template);
+    return templateNodeParts(checker, node.template, true);
   }
   if (!ts.isCallExpression(node) || (!isSqlRawCall(node) && !isPrepareCall(node))) {
     return undefined;

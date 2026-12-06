@@ -27,7 +27,7 @@ export function OverviewDecisionCard({
       </CardHeader>
       <CardContent>
         {experiments.status === "unavailable" ? (
-          <OverviewUnavailable experiments={experiments} onRetry={onRetry} />
+          <OverviewUnavailable experiments={experiments} onRetry={onRetry} scopeHref={scopeHref} />
         ) : experiments.needingDecision.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             {experiments.unavailableRuns

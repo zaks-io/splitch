@@ -29,7 +29,7 @@ export function OverviewFailureCard({
       </CardHeader>
       <CardContent>
         {experiments.status === "unavailable" ? (
-          <OverviewUnavailable experiments={experiments} onRetry={onRetry} />
+          <OverviewUnavailable experiments={experiments} onRetry={onRetry} scopeHref={scopeHref} />
         ) : experiments.failing.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             {experiments.unavailableRuns

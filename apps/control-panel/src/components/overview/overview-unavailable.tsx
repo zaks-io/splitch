@@ -1,6 +1,16 @@
-import type { OverviewExperiments } from "@splitch/contracts";
+import type { OverviewExperiments, RunAttentionUnavailableReason } from "@splitch/contracts";
 import { WidgetErrorState } from "@splitch/ui/state/widget-error-state";
 import { experimentsUnavailableCopy } from "#lib/overview/overview-view";
+
+const reasonLabels: Record<RunAttentionUnavailableReason, string> = {
+  missing: "Waiting for the first summary",
+  stale: "Summary is being refreshed",
+  unsupported_analysis_version: "Unsupported Analysis version",
+  invalid_analysis_inputs: "Invalid Analysis inputs",
+  analysis_provenance: "Analysis could not verify the source data",
+  outcome_history_expired: "Outcome history has expired",
+  analysis_unavailable: "Analysis is unavailable",
+};
 
 /**
  * The degraded rendering for an Experiment card whose Analysis read failed.
@@ -12,9 +22,11 @@ import { experimentsUnavailableCopy } from "#lib/overview/overview-view";
 export function OverviewUnavailable({
   experiments,
   onRetry,
+  scopeHref,
 }: {
   experiments: OverviewExperiments;
   onRetry: () => void;
+  scopeHref: string;
 }) {
   const copy = unavailableCopy(experiments);
   if (!copy) return null;
@@ -39,6 +51,23 @@ export function OverviewUnavailable({
             }
           : {})}
       />
+      {experiments.status === "ok" && experiments.unavailableRuns ? (
+        <ul className="mt-3 grid gap-2">
+          {experiments.unavailableRuns.map((experiment) => (
+            <li key={experiment.runId}>
+              <a
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-accent"
+                href={`${scopeHref}/experiments/${encodeURIComponent(experiment.id)}/results`}
+              >
+                <span className="min-w-0 wrap-anywhere font-medium text-foreground">
+                  {experiment.name}
+                </span>
+                <span className="text-muted-foreground">{reasonLabels[experiment.reason]}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
