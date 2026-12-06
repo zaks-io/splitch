@@ -74,9 +74,10 @@ ExposureBatchRequest {
   client-side.
 - After the batch gates pass, each item is **accepted, deduplicated, or rejected independently** by
   `exposureId`; an invalid item does not block valid siblings.
-- Retry identity is per item: the SDK reuses `exposureId` when re-flushing an unacknowledged item;
-  reusing an `exposureId` with a different ticket is `EVENT_ID_CONFLICT`. Application code never
-  manages these IDs. For an application-managed `evaluate` retry, the application instead supplies
+- The SDK reuses the client `exposureId` to correlate an unacknowledged item with its response.
+  Each signed Ticket determines its own delivery identity, including when two Tickets carry the
+  same client ID. A legacy claim-backed Worker can return `EVENT_ID_CONFLICT` for that case.
+  Application code never manages these IDs. For an application-managed `evaluate` retry, the application instead supplies
   and reuses an `idempotencyKey`.
 
 ### Response

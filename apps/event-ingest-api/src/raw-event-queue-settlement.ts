@@ -154,10 +154,10 @@ async function transferTerminalFailure(
     markRawEventTerminal(env, item.row, item.deliveryId, terminal),
   );
   const chunks = rawFailureChunks(marked, terminal);
-  const queue = requiredRawEventDeadLetterQueue(env, datasource, items[0]?.exposure?.shard);
   for (let index = 0; index < chunks.length; index += 1) {
     const chunk = chunks[index] ?? [];
     try {
+      const queue = requiredRawEventDeadLetterQueue(env, datasource, items[0]?.exposure?.shard);
       await queue.sendBatch(chunk.map((entry) => ({ body: entry.envelope })));
       const transferred = await recordItems(
         chunk.map((entry) => entry.item),
@@ -165,8 +165,14 @@ async function transferTerminalFailure(
       );
       await settleCompletedAdmissions(transferred, env, (item) => item.message.ack());
     } catch (error) {
-      for (const pending of chunks.slice(index).flat())
-        retryRawEventMessage(pending.item.message, error);
+      await retryTerminalTransfer(
+        chunks
+          .slice(index)
+          .flat()
+          .map(({ item }) => item),
+        env,
+        error,
+      );
       return;
     }
   }
@@ -193,11 +199,21 @@ export async function resumeTerminalFailure(
       );
       await markRawEventTransferred(env, item.row, item.deliveryId);
     } catch (error) {
-      retryRawEventMessage(item.message, error);
+      await retryTerminalTransfer([item], env, error);
       return;
     }
   }
   await settleCompletedAdmissions([item], env, (completed) => completed.message.ack());
+}
+
+async function retryTerminalTransfer(items: readonly RawEventDelivery[], env: Env, error: unknown) {
+  // The terminal record survives the permit. A redelivery rechecks the generation and
+  // resumes its DLQ handoff without starting another Tinybird append.
+  const sharded = items.filter((item) => item.exposure);
+  for (const item of items) if (!item.exposure) retryRawEventMessage(item.message, error);
+  await settleCompletedAdmissions(sharded, env, (item) =>
+    retryRawEventMessage(item.message, error),
+  );
 }
 
 export function retryRawEventMessage(
