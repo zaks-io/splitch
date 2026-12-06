@@ -84,7 +84,7 @@ The response includes `next: { chunk, offset }`, the total `chunks`, and `import
 `retryRequired`, and `state`. Advance until `state` contains `ready:<manifest-sha256>`. Once
 `next.chunk` equals `chunks`, a nonzero `retryRequired` means that reversible fences remain.
 Resume after the corresponding privacy operations settle. Each call rechecks at most one pending
-slice. A successful retry updates its counts and clears that slice from the retry queue. The
+slice, advancing through the queue even while a previous slice remains fenced. A successful retry updates its counts and clears that slice from the retry queue. The
 importer publishes a proof after coverage is durable and `retryRequired` reaches zero.
 
 After a transport interruption, send the same call to the same named importer. It retains the

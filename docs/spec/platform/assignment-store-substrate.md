@@ -116,7 +116,8 @@ During a rolling deployment, an older writer may have only the whole-Entity expo
 writers, Event Ingest also reads the KV projections in batches of up to 100 keys. An unfenced
 KV-only winner remains eligible for import. If a bound durable reservation lacks a matching
 confirmed projection, or a surviving bound reservation has a privacy fence, the legacy protocol
-cannot prove its delivery. Ingest returns a retryable error before claiming the Metric Event.
+cannot prove its delivery. Ingest leaves the Metric Event unclaimed. An API Key receives a retryable 503. A Client Key
+receives the same 409 as an Entity without a confirmed Exposure.
 A cutoff with no surviving winner discards the stale projection.
 
 ## DO scale (unlimited)

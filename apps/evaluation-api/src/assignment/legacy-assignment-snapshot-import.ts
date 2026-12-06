@@ -35,6 +35,7 @@ interface Checkpoint {
   namespaceId: string;
   next: SlicePosition;
   previousKey: string;
+  lastRetry?: string;
   counts: LegacyAssignmentImportCounts;
   state: string | null;
 }
@@ -128,13 +129,24 @@ export class LegacyAssignmentSnapshotImport extends DurableObject<LegacyAssignme
   }
 
   private async retrySlice(checkpoint: Checkpoint, manifest: LegacyAssignmentSnapshotManifest) {
-    const pending = await this.ctx.storage.list<RetrySlice>({ prefix: RETRY_PREFIX, limit: 1 });
+    const options = { prefix: RETRY_PREFIX, limit: 1 };
+    let pending = await this.ctx.storage.list<RetrySlice>({
+      ...options,
+      startAfter: checkpoint.lastRetry,
+    });
+    if (pending.size === 0 && checkpoint.lastRetry !== undefined) {
+      pending = await this.ctx.storage.list<RetrySlice>(options);
+    }
     const first = pending.entries().next().value;
     if (first === undefined) throw new Error("Missing legacy Assignment snapshot retry checkpoint");
     const [key, { position, counts }] = first;
     // The same pinned slice already passed the cross-chunk ordering check during scanning.
     const result = await this.importSlice(manifest, checkpoint.digest, position, "");
-    const next = { ...checkpoint, counts: replaceCounts(checkpoint.counts, result.counts, counts) };
+    const next = {
+      ...checkpoint,
+      lastRetry: key,
+      counts: replaceCounts(checkpoint.counts, result.counts, counts),
+    };
     await this.saveSlice(next, key, { position, counts: result.counts });
     return next;
   }

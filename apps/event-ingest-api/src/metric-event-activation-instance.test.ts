@@ -152,10 +152,15 @@ describe("Activation fallback for retained Assignments", () => {
     expect(fixture.writerRequests.some(({ path }) => path === "/export")).toBe(false);
   });
 
-  it.each([true, false])(
-    "checks publication with an older writer (published %s)",
-    async (published) => {
-      const fixture = await trustedFixture();
+  it.each([
+    { key: "api_key", published: true, fenced: false, status: 202 },
+    { key: "api_key", published: false, fenced: false, status: 503 },
+    { key: "client_key", published: false, fenced: false, status: 409 },
+    { key: "client_key", published: true, fenced: true, status: 409 },
+  ] as const)(
+    "checks legacy publication for $key (published $published, fenced $fenced)",
+    async ({ key, published, fenced, status }) => {
+      const fixture = await makeMetricEventFixture({}, key);
       fixture.config.set(
         activationConfigKey(METRIC_APP_ID, METRIC_ENVIRONMENT_ID),
         activationConfig(),
@@ -170,16 +175,27 @@ describe("Activation fallback for retained Assignments", () => {
       fixture.env.ASSIGNMENT_STORE_WRITER = {
         ...writers,
         get: (id) => ({
-          fetch: (request) =>
-            request.method === "POST"
-              ? Promise.resolve(new Response(null, { status: 404 }))
-              : writers.get(id).fetch(request),
+          fetch: async (request) => {
+            if (request.method === "POST") return new Response(null, { status: 404 });
+            const result = await writers.get(id).fetch(request);
+            if (!fenced) return result;
+            const { assignments } = (await result.json()) as { assignments: unknown };
+            return Response.json({ assignments, tombstoned: true });
+          },
         }),
       };
       if (!published) fixture.assignments.clear();
       const response = await sendActivation(fixture, metricEventBody());
-      expect(response.status).toBe(published ? 202 : 503);
-      expect(fixture.claims.size).toBe(published ? 1 : 0);
+      expect(response.status).toBe(status);
+      expect(fixture.claims.size).toBe(status === 202 ? 1 : 0);
+      if (key === "client_key") {
+        expect(response.headers.get("retry-after")).toBeNull();
+        expect(await response.json()).toEqual({
+          code: "ACTIVATION_NOT_AVAILABLE",
+          message: "Activation is not available for this Metric Event",
+          details: {},
+        });
+      }
       expect(fixture.writerRequests.length).toBeGreaterThan(0);
       expect(fixture.writerRequests.every(({ path }) => path === "/export")).toBe(true);
     },
