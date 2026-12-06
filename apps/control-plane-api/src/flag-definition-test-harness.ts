@@ -6,7 +6,7 @@ import { ALLOW_POLICY } from "./app-environment-model";
 import type { ConfigStoreAccess } from "./config-store-access";
 import type { EnvironmentExposureStatusCleanup } from "./environment-exposure-status-cleanup";
 import { type FixtureSigner, makeFixtureSigner } from "./fixture-signer";
-import type { RunSnapshotDelivery } from "./run-snapshot";
+import type { RunSnapshotDelivery } from "./run-snapshot-delivery";
 import { makeTestApp as createApp } from "./test-app-fixture";
 import { AUDIENCE, ISSUER, NOW_MS } from "./test-constants";
 import type { LocalBindings } from "./test-fixtures";

@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
     personalAccessTokenRetention: vi.fn(),
     temporaryEnvironmentTeardown: vi.fn(),
     auditEventForwarding: vi.fn(),
+    runSnapshotDelivery: vi.fn(),
     convexWebhookDispatch: vi.fn(),
     cloudflarePushDispatch: vi.fn(),
     sentryWebhookDispatch: vi.fn(),
@@ -50,6 +51,9 @@ vi.mock("./temporary-environment-teardown-scheduled", () => ({
   runTemporaryEnvironmentTeardown: mocks.jobs.temporaryEnvironmentTeardown,
 }));
 vi.mock("./audit-events", () => ({ forwardAuditEvents: mocks.jobs.auditEventForwarding }));
+vi.mock("./run-snapshot-delivery", () => ({
+  runScheduledRunSnapshotDelivery: mocks.jobs.runSnapshotDelivery,
+}));
 vi.mock("./convex-deployments-scheduled", () => ({
   runConvexDeploymentReprobes: mocks.jobs.deploymentReprobes,
 }));
@@ -73,6 +77,7 @@ const keys: Array<keyof ScheduledDueWork> = [
   "personalAccessTokenRetention",
   "temporaryEnvironmentTeardown",
   "auditEventForwarding",
+  "runSnapshotDelivery",
   "convexWebhookDispatch",
   "cloudflarePushDispatch",
   "sentryWebhookDispatch",

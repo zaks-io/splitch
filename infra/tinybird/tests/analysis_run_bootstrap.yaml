@@ -1,4 +1,4 @@
-- name: returns_the_pinned_run_as_a_typed_json_payload
+- name: returns_one_pinned_run_with_duplicate_and_superseded_snapshots
   parameters: "app_id=app_checkout&environment_id=env_prod&experiment_id=exp_checkout&run_id=run_checkout_1"
   expected_http_status: 200
   expected_result: |

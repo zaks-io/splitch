@@ -36,6 +36,7 @@ export function productionAppIdentityResetPurgers(
         env.DB.prepare(
           "UPDATE experiments SET live_run_id = NULL, updated_at = ? WHERE app_id = ? AND live_run_id IS NOT NULL",
         ).bind(now, appId),
+        env.DB.prepare("DELETE FROM run_snapshot_deliveries WHERE app_id = ?").bind(appId),
       ]);
       const rows = await environmentRows();
       for (const environment of rows) {

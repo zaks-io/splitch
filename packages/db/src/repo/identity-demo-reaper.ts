@@ -77,6 +77,7 @@ type AppScopedTable =
   | "conclusion_approval_requests"
   | "experiment_conclusions"
   | "run_srm_alarms"
+  | "run_snapshot_deliveries"
   | "approval_reviews"
   | "approval_requests"
   | "runs"
@@ -106,6 +107,7 @@ const APP_CHILD_DELETE_ORDER: readonly AppScopedDeleteSpec[] = [
   { table: "conclusion_approval_requests", returning: "approval_request_id" },
   { table: "experiment_conclusions", returning: "id" },
   { table: "run_srm_alarms", returning: "run_id" },
+  { table: "run_snapshot_deliveries", returning: "run_id" },
   { table: "approval_reviews", returning: "id" },
   { table: "approval_requests", returning: "id" },
   { table: "runs", returning: "id" },

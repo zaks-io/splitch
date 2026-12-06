@@ -99,6 +99,23 @@ export function updateExperimentStartedStatement(
     .bind(input.run.id, input.updatedAt, input.updatedBy ?? null, ...guardParams);
 }
 
+export function insertRunSnapshotDeliveryStatement(
+  d1: D1Database,
+  scope: EnvScope,
+  input: StartRunInput,
+) {
+  // The preceding statement consumed the draft only when this Start won the guard.
+  return d1
+    .prepare(
+      `INSERT INTO run_snapshot_deliveries (run_id, app_id, environment_id, experiment_id, payload, due_at)
+       SELECT id, app_id, environment_id, experiment_id, ?, started_at
+       FROM runs
+       WHERE changes() = 1 AND id = ? AND app_id = ? AND environment_id = ?
+       RETURNING run_id`,
+    )
+    .bind(input.snapshotPayload, input.run.id, scope.appId, scope.environmentId);
+}
+
 export function hasExpectedDraft(
   experiment: ExperimentRow,
   expected: StartRunExpectedDraft,

@@ -108,6 +108,24 @@ at Start.
 UNIQUE constraint: `(experiment_id, salt)` — salt unique per Experiment.
 UNIQUE constraint: `(experiment_id, run_number)` — run numbers are dense and unique per Experiment.
 
+### `run_snapshot_deliveries`
+
+Each guarded Start inserts the exact serialized Tinybird Run Snapshot in the same D1 batch as the
+Run. The delivery row is keyed by `run_id` and cascades when the Run is hard-deleted.
+
+| Column           | Type    | Constraints                                                  |
+| ---------------- | ------- | ------------------------------------------------------------ |
+| `run_id`         | text    | PK, FK → runs, on delete cascade                             |
+| `app_id`         | text    | not null, copied from the Run                                |
+| `environment_id` | text    | not null, copied from the Run                                |
+| `experiment_id`  | text    | not null, copied from the Run                                |
+| `payload`        | text    | immutable JSON, scope and Run ID match the delivery row      |
+| `attempt`        | integer | not null, increments on claim and fences delivery settlement |
+| `due_at`         | text    | next retry or lease expiry, null after exhaustion            |
+
+Acknowledged rows are deleted. App identity reset clears outstanding rows for the App.
+See [ADR-0047](../../adr/0047-run-inputs-reach-analysis-as-a-tinybird-run-snapshot-written-at-start.md).
+
 ### `run_srm_alarms`
 
 Durable analysis-v2 SRM alarm per Run and kind. The Control Plane Results / Conclude path

@@ -192,6 +192,9 @@ see [../frontend/screen-inventory.md](../frontend/screen-inventory.md)). Symmetr
 Returns:
 `{ experimentId, run: RunObject, previousRunId, approvalRequest: ApprovalRequest | null, frozenTargetingRules, runSnapshotShipped?, next? }`.
 `approvalRequest` is null under `allow` and the applied request under `confirm`.
+On an allowed Start, `runSnapshotShipped` reports whether the immediate Tinybird append was
+acknowledged. If delivery fails, the Run remains started and the Control Plane retries its frozen
+Run Snapshot independently of the caller.
 When Start commits a Run, `next` points at `experiment_results_get` with `earliestAt` from the
 frozen planned duration and `targetN` in `args` (plan 1.5); omitted when not determinable.
 See [run-state-machine.md](run-state-machine.md) for transition details.

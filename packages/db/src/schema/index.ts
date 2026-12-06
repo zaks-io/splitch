@@ -40,3 +40,4 @@ export {
 } from "./personal-access-token-step-up";
 export { personalAccessTokens } from "./personal-access-tokens";
 export { entityDeletions, privacyJobs, privacyRequests } from "./privacy";
+export { runSnapshotDeliveries } from "./run-snapshot-deliveries";

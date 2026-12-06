@@ -93,8 +93,8 @@ it.each([
   });
   await tick();
   expect(batch).toHaveBeenCalledTimes(1);
-  expect(batch.mock.calls[0]?.[0]).toHaveLength(11);
-  expect(prepare).toHaveBeenCalledTimes(12);
+  expect(batch.mock.calls[0]?.[0]).toHaveLength(12);
+  expect(prepare).toHaveBeenCalledTimes(13);
   expect(standalone).not.toHaveBeenCalled();
   const due = state === "pending" || state === "expired lease";
   expect(wake).toHaveBeenCalledTimes(due ? 1 : 0);

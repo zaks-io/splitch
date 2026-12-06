@@ -1,17 +1,15 @@
 import type { ApprovalRequest, ErrorCode } from "@splitch/contracts";
 import { type ApprovalCommit, envScope } from "@splitch/db";
-import { nowIso } from "./app-environment-model";
 import type { ApprovalApplicationDeps } from "./approval-application";
-import { syncExperimentConfigFromD1 } from "./experiment-handler-shared";
 import { json } from "./experiment-model";
 import { prepareStart } from "./experiment-start";
-import { decisionSpecFromProposal, runCommitmentColumns } from "./experiment-start-decision-spec";
+import { commitExperimentStart } from "./experiment-start-commit";
+import { decisionSpecFromProposal } from "./experiment-start-decision-spec";
 import {
   lockedGoalMetricIdsFromPrepared,
   resolveStartPreRegistration,
   runMetricIdsFromPrepared,
 } from "./experiment-start-preregistration";
-import { shipCommittedRunSnapshot } from "./run-snapshot";
 
 export async function applyExperimentStart(
   deps: ApprovalApplicationDeps,
@@ -52,57 +50,23 @@ export async function applyExperimentStart(
     lockedGoalMetricIdsFromPrepared(prepared.value),
   );
   if (!preRegistration.ok) return await responseError(preRegistration.response);
-  const preRegistrationJson = preRegistration.value === null ? null : json(preRegistration.value);
-  const committed = await deps.repo.experiments.startRun(scope, {
-    experimentId: experiment.id,
-    flagId: experiment.flagId,
-    expectedDraft: {
-      draftAllocation: experiment.draftAllocation,
-      draftSalt: experiment.draftSalt,
-      draftTargetingRules: experiment.draftTargetingRules,
-      draftSegmentIds: experiment.draftSegmentIds,
-      defaultVariantId: prepared.value.controlVariantId,
-      liveRunId: experiment.liveRunId,
-    },
-    run: {
-      id: commit.resultingResourceId,
-      targetingKeyField: experiment.targetingKeyField,
-      targetingKeyType: experiment.targetingKeyType,
-      // The Activation Metric defines the Run's analysis entry population and
-      // window anchor, so both Start doors must freeze it identically.
-      activationMetricId: experiment.activationMetricId,
-      salt: prepared.value.salt,
-      allocation: json(prepared.value.allocation),
-      variantSet: json(prepared.value.variantSet),
-      targetingRules: json(prepared.value.targetingRules),
-      confidenceLevel: experiment.confidenceLevel,
-      ...runCommitmentColumns(decisionSpec, preRegistrationJson),
-      decisionFamily: json(prepared.value.decisionFamily),
-      guardrailDecisions: json(prepared.value.guardrailDecisions),
-      metricVarianceConfig: json(prepared.value.metricVarianceConfig),
-      configHash: prepared.value.configHash,
-      startedAt: commit.reviewedAt,
+  const committed = await commitExperimentStart(
+    deps,
+    deps.configStore,
+    scope,
+    experiment,
+    prepared.value,
+    {
+      actor: { approval: commit },
       startReason:
         typeof request.diff.proposed.startReason === "string"
           ? request.diff.proposed.startReason
-          : undefined,
-      createdAt: commit.reviewedAt,
-      createdBy: commit.reviewedBy,
+          : null,
+      decisionSpec,
+      preRegistrationJson: preRegistration.value === null ? null : json(preRegistration.value),
     },
-    endedAt: commit.reviewedAt,
-    updatedAt: commit.reviewedAt,
-    updatedBy: commit.reviewedBy,
-    approval: commit,
-  });
-  if (!committed.ok) return startRunFailure(committed.reason, experiment);
-  await syncExperimentConfigFromD1(deps.configStore, scope, experiment.id);
-  await shipCommittedRunSnapshot(
-    deps.runSnapshotDelivery,
-    committed.run,
-    scope,
-    prepared.value.metricQueryConfig,
-    nowIso(deps),
   );
+  if (!committed.ok) return startRunFailure(committed.reason, experiment);
   return { ok: true as const };
 }
 

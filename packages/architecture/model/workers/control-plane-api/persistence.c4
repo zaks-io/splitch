@@ -60,6 +60,15 @@ model {
   splitch.control-plane-api.experiments -[writes]-> splitch.d1.experiments.runs "Starts and Ends Runs" {
     metadata { binding "DB" }
   }
+  splitch.control-plane-api.experiments -[writes]-> splitch.d1.run-snapshot-deliveries.run_snapshot_deliveries "Freezes the Run Snapshot in the Start batch and records immediate delivery" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.run-snapshot-deliveries.run_snapshot_deliveries "Leases and settles due deliveries and clears rows for expired provisional Organizations" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.run-snapshot-deliveries.run_snapshot_deliveries "Clears outstanding App deliveries before the Tinybird purge" {
+    metadata { binding "DB" }
+  }
   splitch.control-plane-api.experiments -[writes]-> splitch.d1.experiment-conclusions.conclusion_approval_requests "links a Conclusion proposal to its Approval Request" {
     metadata { binding "DB" }
   }

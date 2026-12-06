@@ -3,7 +3,7 @@ views "5 Flows / Experiments" {
     title "Experiment Run Start and Run Snapshot"
     order 1
     description """
-      The Control Plane freezes allocation, the Control Variant, Metric inputs, and Run commitments before Start. After the D1 commit it syncs the active Run projection and appends the Run Snapshot to Tinybird.
+      Both Start paths commit the Run and the exact Run Snapshot payload together. After commit, the Control Plane syncs the active Run projection and attempts the Tinybird append. The minute cron retries unacknowledged payloads from D1.
     """
     link ../../../../../docs/spec/control-plane/endpoints-experiment-run.md "Run endpoints"
     link ../../../../../docs/spec/domain-model/run-lifecycle.md "Run lifecycle"
@@ -23,11 +23,17 @@ views "5 Flows / Experiments" {
       }
       else "Start allowed" {
         splitch.control-plane-api.experiments -> splitch.d1.experiments.runs "Commit the immutable running Run"
+        splitch.control-plane-api.experiments -> splitch.d1.run-snapshot-deliveries.run_snapshot_deliveries "Record the Run Snapshot in the same guarded batch"
         splitch.control-plane-api.experiments -> splitch.control-plane-api.config-store-writer "syncExperimentConfig()"
         splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Project live Run configuration"
         splitch.control-plane-api.experiments -> splitch.tinybird.run_snapshots "Append the committed Run Snapshot"
         splitch.cli.experiments <- splitch.control-plane-api.public-door.routes-experiments "Started Run"
       }
+    }
+    opt "Run Snapshot delivery is due" {
+      splitch.control-plane-api.scheduled-jobs -> splitch.d1.run-snapshot-deliveries.run_snapshot_deliveries "runScheduledRunSnapshotDelivery(): claim the due payload with a lease"
+      splitch.control-plane-api.scheduled-jobs -> splitch.tinybird.run_snapshots "Replay the exact payload"
+      splitch.control-plane-api.scheduled-jobs -> splitch.d1.run-snapshot-deliveries.run_snapshot_deliveries "Acknowledge or reschedule the matching attempt"
     }
   }
 

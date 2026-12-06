@@ -29,25 +29,25 @@ import { resolveTargetingRules } from "./targeting-rule-resolution";
 
 type Result<T> = { ok: true; value: T } | { ok: false; response: Response };
 
+export interface PreparedStart {
+  allocation: Record<string, number>;
+  salt: string;
+  variantSet: Variant[];
+  controlVariantId: string;
+  targetingRules: ResolvedTargetingRule[];
+  configHash: string;
+  decisionFamily: MetricRef[];
+  guardrailDecisions: GuardrailDecision[];
+  metricQueryConfig: MetricQueryConfig[];
+  metricVarianceConfig: MetricVarianceConfig[];
+}
+
 export async function prepareStart(
   repo: Repository,
   scope: EnvScope,
   experiment: ExperimentRow,
   requestId: string,
-): Promise<
-  Result<{
-    allocation: Record<string, number>;
-    salt: string;
-    variantSet: Variant[];
-    controlVariantId: string;
-    targetingRules: ResolvedTargetingRule[];
-    configHash: string;
-    decisionFamily: MetricRef[];
-    guardrailDecisions: GuardrailDecision[];
-    metricQueryConfig: MetricQueryConfig[];
-    metricVarianceConfig: MetricVarianceConfig[];
-  }>
-> {
+): Promise<Result<PreparedStart>> {
   const allocation = jsonObject<Record<string, number>>(experiment.draftAllocation);
   if (!allocation) {
     return {

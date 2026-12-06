@@ -16,6 +16,7 @@ import { makeIdentityRepo } from "./identity";
 import { makeIntegrationDeliveryScheduleRepo } from "./integration-delivery-schedule";
 import { makePersonalAccessTokenRepo } from "./personal-access-tokens";
 import { makePrivacyRepo } from "./privacy";
+import { makeRunSnapshotDeliveryRepo } from "./run-snapshot-deliveries";
 import { makeRunSrmAlarmRepo } from "./run-srm-alarms";
 import { probeScheduledDueWork, type ScheduledDueWorkInput } from "./scheduled-due-work";
 import { makeSentryIntegrationRepo } from "./sentry-integrations";
@@ -55,6 +56,7 @@ export function createRepository(d1: D1Database) {
     identity: makeIdentityRepo(db, d1),
     personalAccessTokens: makePersonalAccessTokenRepo(db, d1),
     privacy: makePrivacyRepo(db, d1),
+    runSnapshotDeliveries: makeRunSnapshotDeliveryRepo(db),
     approvals: makeApprovalRepo(db, d1),
     runSrmAlarms: makeRunSrmAlarmRepo(db, d1),
   };
