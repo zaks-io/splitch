@@ -1,8 +1,6 @@
-import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { authRouteProblems, honoRoutes } from "./auth-routes";
+import { authRouteProblems, mountedAuthRoutes } from "./auth-routes";
 import { loadModel, type ModelSnapshot } from "./model";
-import { workerApps } from "./workspace";
 
 let model: ModelSnapshot;
 
@@ -18,8 +16,8 @@ const module = (fqn: string, endpoints: string[]) => ({
 });
 
 describe("Auth API routes", () => {
-  it("models every route the Auth API mounts in exactly one route module", () => {
-    const routes = honoRoutes(join(workerApps["auth-api"], "src"));
+  it("models every route the Auth API mounts in exactly one route module", async () => {
+    const routes = await mountedAuthRoutes();
     expect(routes.length).toBeGreaterThan(10);
     expect(authRouteProblems(routes, model.elements)).toEqual([]);
   });

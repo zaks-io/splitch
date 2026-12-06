@@ -30,12 +30,23 @@ views "5 Flows / Identity" {
         }
       }
     }
-    opt "Access token expired" {
+    opt "Access token expired, binding changed, or a request returned 401" {
       splitch.cli.login -> splitch.auth-api.public-door.routes-token "POST /oauth2/token with refresh_token grant"
       splitch.auth-api.public-door.routes-token -> splitch.auth-api.device-login "exchangeRefreshToken()"
+      splitch.auth-api.device-login -> splitch.d1.identity.device_refresh_sessions "Look up the refresh session"
+      splitch.auth-api.device-login -> splitch.d1.identity.app_memberships "Resolve the requested App or Organization binding" {
+        notes """
+          The binding resolves before WorkOS sees the refresh token. WorkOS refresh tokens are single-use, so a User who lost membership fails this request without stranding the session.
+        """
+      }
       splitch.auth-api.device-login -> workos "Refresh the WorkOS session"
-      splitch.auth-api.device-login -> splitch.d1.identity.org_memberships "Resolve current Organization scope"
+      splitch.auth-api.device-login -> splitch.kv.session-store "Remember the member profile"
       splitch.auth-api.device-login -> splitch.auth-api.token-issuance "Mint the access token"
+      splitch.auth-api.device-login -> splitch.d1.identity.device_refresh_sessions "Rotate the refresh session" {
+        notes """
+          Signing happens before rotation: rotation deletes the presented token's hash, so a signing fault after it would strand the CLI.
+        """
+      }
       splitch.cli.login <- splitch.auth-api.public-door.routes-token "Access and refresh tokens"
     }
     opt "splitch logout" {
@@ -100,7 +111,7 @@ views "5 Flows / Identity" {
     title "MCP OAuth discovery and delegation"
     order 4
     description """
-      The MCP Worker returns protected resource metadata to direct an agent to the Auth API. A tool call uses an authenticated MCP session and sends an operation-bound delegation to the Control Plane's replay guard.
+      The MCP Worker returns protected resource metadata that names the authorization server. Production and shared preview name WorkOS AuthKit and accept only AuthKit tokens; without `MCP_OAUTH_AUTHORIZATION_SERVER`, as in local development, it names the Auth API instead. A tool call uses an authenticated MCP session and sends an operation-bound delegation to the Control Plane's replay guard.
     """
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-discovery.md "MCP discovery"
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/mcp-tool-derivation.md "Tool derivation"
@@ -110,14 +121,30 @@ views "5 Flows / Identity" {
     agent <- splitch.mcp-server.public-door "401 with resource_metadata"
     agent -> splitch.mcp-server.public-door "GET /.well-known/oauth-protected-resource/mcp"
     agent <- splitch.mcp-server.public-door "Authorization server metadata URL"
-    agent -> splitch.auth-api.public-door.routes-discovery "GET /.well-known/oauth-authorization-server and /auth.md"
-    splitch.auth-api.public-door.routes-discovery -> splitch.auth-api.oauth-discovery "Return Auth API discovery"
-    agent -> splitch.auth-api.public-door.routes-token "POST /oauth2/token for the MCP resource"
-    splitch.auth-api.public-door.routes-token -> splitch.auth-api.token-issuance "Exchange the identity assertion for an MCP-bound token"
-    agent <- splitch.auth-api.public-door.routes-token "Access token for the MCP resource"
+    alt {
+      when "Hosted: production and shared preview name WorkOS AuthKit" {
+        agent -> workos "Discover AuthKit, authorize, and POST /oauth2/token"
+        agent <- workos "AuthKit access token for the MCP resource"
+      }
+      else "Local: no AuthKit server is configured, so the metadata names the Auth API" {
+        agent -> splitch.auth-api.public-door.routes-discovery "GET /.well-known/oauth-authorization-server and /auth.md"
+        splitch.auth-api.public-door.routes-discovery -> splitch.auth-api.oauth-discovery "Return Auth API discovery"
+        agent -> splitch.auth-api.public-door.routes-token "POST /oauth2/token for the MCP resource"
+        splitch.auth-api.public-door.routes-token -> splitch.auth-api.token-issuance "Exchange the identity assertion for an MCP-bound token"
+        agent <- splitch.auth-api.public-door.routes-token "Access token for the MCP resource"
+      }
+    }
     agent -> splitch.mcp-server.public-door "POST /mcp initialize, then tools/call"
     splitch.mcp-server.public-door -> splitch.mcp-server.transport "Route Streamable HTTP"
     splitch.mcp-server.transport -> splitch.mcp-server.authentication "Authenticate the bearer"
+    alt {
+      when "Hosted" {
+        splitch.mcp-server.authentication -> workos "Verify the signature with AuthKit JWKS"
+      }
+      else "Local" {
+        splitch.mcp-server.authentication -> splitch.auth-api.public-door.routes-discovery "Verify the signature with Auth API JWKS"
+      }
+    }
     splitch.mcp-server.authentication -> splitch.kv.session-store "Check token status and revocation"
     splitch.mcp-server.transport -> splitch.mcp-server.sessions "Create or validate the MCP session"
     splitch.mcp-server.transport -> splitch.mcp-server.tool-dispatch "Validate the tool call and bind its context"

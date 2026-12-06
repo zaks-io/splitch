@@ -19,7 +19,11 @@ const routed: ModelSnapshot = {
   links: [],
   flows: [],
   journeys: [],
-  viewScopes: ["splitch.auth-api", door, "splitch.cli"],
+  scopedViews: [
+    { of: "splitch.auth-api", nodes: [door, handler], edges: 1 },
+    { of: door, nodes: [door, route, handler], edges: 1 },
+    { of: "splitch.cli", nodes: ["splitch.cli.login"], edges: 0 },
+  ],
 };
 
 const step = (source: string, target: string, response = false) => ({
@@ -73,13 +77,41 @@ describe("diagram navigation", () => {
 
   it("names a route with no outgoing relationship", () => {
     expect(navigationProblems({ ...routed, relationships: [] })).toEqual([
-      `${route}: route leads nowhere; relate it to the component that serves it`,
+      `${route}: route reaches no component of splitch.auth-api; relate it to its handler`,
+    ]);
+  });
+
+  it("names a route that reaches only a system outside its Worker", () => {
+    const elements = [...routed.elements, { fqn: "workos", kind: "externalService", metadata: {} }];
+    const relationships = [{ source: route, target: "workos", kind: "calls", metadata: {} }];
+    expect(navigationProblems({ ...routed, elements, relationships })).toEqual([
+      `${route}: route reaches no component of splitch.auth-api; relate it to its handler`,
     ]);
   });
 
   it("names an element with children and no scoped view", () => {
-    expect(navigationProblems({ ...routed, viewScopes: ["splitch.auth-api", door] })).toEqual([
+    const scopedViews = routed.scopedViews.filter(({ of }) => of !== "splitch.cli");
+    expect(navigationProblems({ ...routed, scopedViews })).toEqual([
       "splitch.cli: has children but no scoped view to open them",
+    ]);
+  });
+
+  it("names a scoped view that hides one of its element's children", () => {
+    const scopedViews = routed.scopedViews.map((view) =>
+      view.of === door ? { ...view, nodes: [door, handler] } : view,
+    );
+    expect(navigationProblems({ ...routed, scopedViews })).toEqual([
+      `${door}: no scoped view shows ${route}`,
+    ]);
+  });
+
+  it("names a scoped view that draws none of its element's relationships", () => {
+    const relationships = [
+      ...routed.relationships,
+      { source: "splitch.cli", target: route, kind: "calls", metadata: {} },
+    ];
+    expect(navigationProblems({ ...routed, relationships })).toEqual([
+      "splitch.cli: its scoped views draw none of its relationships",
     ]);
   });
 });

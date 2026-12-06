@@ -2,8 +2,8 @@ import { type ModelElement, type ModelSnapshot, within } from "./model";
 
 /**
  * Checks that keep the diagrams navigable: a caller reaches the route that serves it rather than a
- * Worker's generic door, every route leads to the code that handles it, and every element with
- * children opens into a view of them.
+ * Worker's generic door, every route leads to a component of its Worker that handles it, and every
+ * element with children opens into a view that shows them and its relationships.
  */
 export function navigationProblems(model: ModelSnapshot): string[] {
   return [...doorProblems(model), ...routeProblems(model), ...drillDownProblems(model)];
@@ -46,15 +46,34 @@ function doorProblems(model: ModelSnapshot): string[] {
 }
 
 function routeProblems(model: ModelSnapshot): string[] {
-  return routedDoors(model)
-    .flatMap((door) => childrenOf(model.elements, door))
-    .filter(({ fqn }) => !model.relationships.some(({ source }) => source === fqn))
-    .map(({ fqn }) => `${fqn}: route leads nowhere; relate it to the component that serves it`);
+  return routedDoors(model).flatMap((door) => {
+    const worker = parentOf(door);
+    const handled = (route: string) =>
+      model.relationships.some(
+        ({ source, target }) => source === route && within(target, worker) && !within(target, door),
+      );
+    return childrenOf(model.elements, door)
+      .filter(({ fqn }) => !handled(fqn))
+      .map(
+        ({ fqn }) => `${fqn}: route reaches no component of ${worker}; relate it to its handler`,
+      );
+  });
 }
 
 function drillDownProblems(model: ModelSnapshot): string[] {
-  const scoped = new Set(model.viewScopes);
-  return model.elements
-    .filter(({ fqn }) => childrenOf(model.elements, fqn).length > 0 && !scoped.has(fqn))
-    .map(({ fqn }) => `${fqn}: has children but no scoped view to open them`);
+  return model.elements.flatMap(({ fqn }) => {
+    const children = childrenOf(model.elements, fqn).map((child) => child.fqn);
+    if (children.length === 0) return [];
+    const views = model.scopedViews.filter((view) => view.of === fqn);
+    if (views.length === 0) return [`${fqn}: has children but no scoped view to open them`];
+    // A broad element may split its children across several views; together they must show all.
+    const hidden = children.filter((child) => !views.some((view) => view.nodes.includes(child)));
+    if (hidden.length > 0) return [`${fqn}: no scoped view shows ${hidden.join(", ")}`];
+    const related = model.relationships.some(
+      ({ source, target }) => source === fqn || target === fqn,
+    );
+    return related && views.every((view) => view.edges === 0)
+      ? [`${fqn}: its scoped views draw none of its relationships`]
+      : [];
+  });
 }

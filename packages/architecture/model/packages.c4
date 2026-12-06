@@ -3,10 +3,7 @@ model {
 
     shared-packages = library "Shared workspace packages" {
       description "Workspace libraries used by more than one Worker or exposed through the public SDK."
-      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/agent-verification.md "Agent verification"
-      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/local-quality-gates.md "Local quality gates"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/sdk-release.md "Package release runbook"
-      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0031-mutation-testing-is-advisory-before-it-is-a-gate.md "ADR-0031 · Advisory mutation testing"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/monorepo-and-toolchain.md "Monorepo and toolchain"
       link ../../../pnpm-workspace.yaml "Workspace"
 

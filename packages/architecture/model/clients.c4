@@ -14,6 +14,7 @@ model {
   agent -> splitch.auth-api.public-door.routes-device-authorization "starts device login"
   agent -> splitch.auth-api.public-door.routes-token "exchanges an identity assertion or device code for tokens"
   agent -> splitch.auth-api.public-door.routes-claim "claims its anonymous Organization for a User"
+  agent -> workos "obtains a hosted MCP access token from AuthKit"
   developer -> splitch.marketing.public-door "reads the quickstart and SDK docs"
   developer -> splitch.cli "creates Flags and credentials"
   developer -> customer "integrates splitch"

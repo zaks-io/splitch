@@ -60,7 +60,11 @@ views "6 Journeys / Agent" {
     agent -> splitch.auth-api.public-door.routes-agent-identity "requests an anonymous identity with a Turnstile token"
     agent <- splitch.auth-api.public-door.routes-agent-identity "receives a provisional Organization, starter App, and identity assertion"
     agent -> splitch.auth-api.public-door.routes-token "exchanges the identity assertion for a token scoped to MCP"
-    agent -> splitch.mcp-server.context "selects the starter App and its development Environment"
+    agent -> splitch.mcp-server.context "selects the starter App and its development Environment" {
+      notes """
+        Only a local MCP Worker accepts this Auth API token. Production and shared preview set `MCP_OAUTH_AUTHORIZATION_SERVER` to WorkOS AuthKit and verify bearers against AuthKit's issuer and JWKS, so they reject it. See [[view:flow-mcp-oauth]].
+      """
+    }
     alt {
       when "The signed-in Panel User is already a member of the provisional Organization" {
         human -> splitch.control-panel.claim "opens the Organization claim form and supplies the identity assertion and email" {

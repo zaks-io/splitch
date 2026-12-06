@@ -4,7 +4,7 @@ model {
     public-door = entrypoint "Public fetch handler" {
       description """
         The default export behind api.splitch.dev: the bearer-token control-plane API, the OpenAPI
-        document, and the integration snapshot and installation routes.
+        document, and Environment-level installation list and revoke routes.
       """
       metadata {
         entrypoint "default"

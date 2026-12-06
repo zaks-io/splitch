@@ -51,8 +51,17 @@ export interface ModelSnapshot {
   flows: ModelFlow[];
   /** Dynamic views in the "6 Journeys" folder. */
   journeys: ModelFlow[];
-  /** Elements that own a scoped element view, so the viewer can drill into them. */
-  viewScopes: string[];
+  /** Scoped element views, which the viewer opens when someone drills into their element. */
+  scopedViews: ModelScopedView[];
+}
+
+interface ModelScopedView {
+  /** The element the view opens. */
+  of: string;
+  /** Every element the view shows. */
+  nodes: string[];
+  /** How many relationships the view draws. */
+  edges: number;
 }
 
 interface DynamicView {
@@ -136,7 +145,17 @@ export async function loadModel(directory = architectureDir): Promise<ModelSnaps
     links,
     flows: dynamicIn("5 Flows/"),
     journeys: dynamicIn("6 Journeys/"),
-    viewScopes: views.flatMap((view) => (view.isScopedElementView() ? [view.viewOf.id] : [])),
+    scopedViews: views.flatMap((view) =>
+      view.isScopedElementView()
+        ? [
+            {
+              of: view.viewOf.id,
+              nodes: view.$view.nodes.map(({ id }) => String(id)),
+              edges: view.$view.edges.length,
+            },
+          ]
+        : [],
+    ),
   };
 }
 

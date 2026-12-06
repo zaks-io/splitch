@@ -101,9 +101,14 @@ stale after an edit, restart the server.
   journeys name the route module, never the bare door, and each route module relates to the
   component that serves it, so a click always leads to the code. The Control Plane and Evaluation
   route modules are generated from the route registry, and `<worker>/routes.c4` adds their handlers
-  and endpoint specs. The Auth API's are hand-written with an `endpoints` list.
+  and endpoint specs. The Auth API's are hand-written with an `endpoints` list. A route the
+  registry does not mount, such as the Control Plane's health endpoints, sits beside the generated
+  modules as a plain child of the door.
 - Every element with children has a scoped view (`view x of element`), which LikeC4 opens when the
   element is clicked. Use `include *` in it to show the children with their callers and dependencies.
+  When the relationships attach to the element itself, as for a KV namespace or Durable Object, also
+  `include splitch.** -> element, element -> splitch.**` so its callers appear. A broad element may
+  split its children across several scoped views; together they must show every child.
 - Markdown blocks use `"""`. `likec4 format` writes them that way, and `lint` checks it.
 
 ## Checks
@@ -122,9 +127,11 @@ stale after an edit, restart the server.
   no journey, or a person or the coding agent starts none;
 - a D1 table has no writer, or a route, command, or tool has no modeled area;
 - a relationship, flow step, or journey step from outside a Worker stops at a door that has route
-  modules, a route module relates to no component, or an element with children has no scoped view;
-- the Auth API mounts a route that no route module lists, or a route module lists one it no longer
-  mounts;
+  modules, or a route module relates to no component of its own Worker;
+- an element with children has no scoped view, its scoped views together leave a child out, or
+  they draw none of the element's own relationships;
+- the Auth API's Hono app mounts a route that no route module lists, or a route module lists one
+  it no longer mounts;
 - a generated file is stale (run `pnpm --filter @splitch/architecture generate` and commit);
 - a spec or ADR has no element, relationship, or deployment link (a view link alone does not count), or a repository link points at a missing file;
 - a hand-written file uses reserved language from CONTEXT.md.

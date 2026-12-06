@@ -35,6 +35,7 @@ views "4 Data / Runtime storage" {
     title "Config Store keys"
     description "The Config Store's key families, with the components that read and write them."
     include *
+    include splitch.** -> splitch.kv.config-store, splitch.kv.config-store -> splitch.**
     autoLayout LeftRight
   }
 
@@ -42,6 +43,7 @@ views "4 Data / Runtime storage" {
     title "Credential Store keys"
     description "The Credential Store's key families, with the components that read and write them."
     include *
+    include splitch.** -> splitch.kv.credential-store, splitch.kv.credential-store -> splitch.**
     autoLayout LeftRight
   }
 
@@ -49,6 +51,7 @@ views "4 Data / Runtime storage" {
     title "Session Store keys"
     description "The Session Store's key families, with the components that read and write them."
     include *
+    include splitch.** -> splitch.kv.session-store, splitch.kv.session-store -> splitch.**
     autoLayout LeftRight
   }
 
@@ -56,13 +59,15 @@ views "4 Data / Runtime storage" {
     title "Assignment Store keys"
     description "The Assignment Store's key families, with the components that read and write them."
     include *
+    include splitch.** -> splitch.kv.assignments, splitch.kv.assignments -> splitch.**
     autoLayout LeftRight
   }
 
   view config-store-writer-storage of splitch.control-plane-api.config-store-writer {
     title "Config Store writer storage"
-    description "The App identity record the writer keeps in its own storage, with the callers that write configuration through it."
+    description "The App identity record the writer keeps in its own storage, the callers that write configuration through it, and the stores it writes."
     include *
+    include splitch.** -> splitch.control-plane-api.config-store-writer, splitch.control-plane-api.config-store-writer -> splitch.**
     autoLayout LeftRight
   }
 
@@ -70,6 +75,7 @@ views "4 Data / Runtime storage" {
     title "Auth abuse rate limit SQLite"
     description "This Durable Object's SQLite tables and the components that call it."
     include *
+    include splitch.** -> splitch.auth-api.abuse-rate-limit, splitch.auth-api.abuse-rate-limit -> splitch.**
     autoLayout LeftRight
   }
 
@@ -77,6 +83,7 @@ views "4 Data / Runtime storage" {
     title "Panel delegation replay guard SQLite"
     description "This Durable Object's SQLite tables and the components that call it."
     include *
+    include splitch.** -> splitch.control-plane-api.panel-delegation-replay, splitch.control-plane-api.panel-delegation-replay -> splitch.**
     autoLayout LeftRight
   }
 
@@ -84,20 +91,23 @@ views "4 Data / Runtime storage" {
     title "Control Plane MCP delegation replay guard SQLite"
     description "This Durable Object's SQLite tables and the components that call it."
     include *
+    include splitch.** -> splitch.control-plane-api.mcp-delegation-replay, splitch.control-plane-api.mcp-delegation-replay -> splitch.**
     autoLayout LeftRight
   }
 
   view evaluation-api-mcp-delegation-replay-sqlite of splitch.evaluation-api.mcp-delegation-replay {
     title "Evaluation MCP delegation replay guard SQLite"
-    description "This Durable Object's SQLite tables and the components that call it."
+    description "This retained Durable Object binding\'s SQLite tables. No component calls it: MCP requests enter through the Control Plane."
     include *
+    include splitch.** -> splitch.evaluation-api.mcp-delegation-replay, splitch.evaluation-api.mcp-delegation-replay -> splitch.**
     autoLayout LeftRight
   }
 
   view analysis-api-mcp-delegation-replay-sqlite of splitch.analysis-api.mcp-delegation-replay {
     title "Analysis MCP delegation replay guard SQLite"
-    description "This Durable Object's SQLite tables and the components that call it."
+    description "This retained Durable Object binding\'s SQLite tables. No component calls it: MCP requests enter through the Control Plane."
     include *
+    include splitch.** -> splitch.analysis-api.mcp-delegation-replay, splitch.analysis-api.mcp-delegation-replay -> splitch.**
     autoLayout LeftRight
   }
 
@@ -105,6 +115,7 @@ views "4 Data / Runtime storage" {
     title "Ingest admission gate SQLite"
     description "This Durable Object's SQLite tables and the components that call it."
     include *
+    include splitch.** -> splitch.event-ingest-api.ingest-admission-gate, splitch.event-ingest-api.ingest-admission-gate -> splitch.**
     autoLayout LeftRight
   }
 

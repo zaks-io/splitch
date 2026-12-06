@@ -16,6 +16,9 @@ model {
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/README.md "Specification index"
     link https://github.com/zaks-io/splitch/blob/main/docs/adr/README.md "Decision index"
     link https://github.com/zaks-io/splitch/blob/main/docs/adr/0066-the-architecture-model-is-likec4-checked-against-deploy-config.md "ADR-0066 · LikeC4 conformance checks"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/agent-verification.md "Agent verification"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/local-quality-gates.md "Local quality gates"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0031-mutation-testing-is-advisory-before-it-is-a-gate.md "ADR-0031 · Advisory mutation testing"
     link https://github.com/zaks-io/splitch/blob/main/docs/architecture/references.md "Design references"
     link https://github.com/zaks-io/splitch/blob/main/docs/architecture/system-architecture.md "System architecture"
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/storage-map.md "Storage map"
@@ -144,6 +147,7 @@ model {
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-and-cli-surfaces.md "MCP and CLI parity"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/personal-access-token-permissions.md "Personal Access Token permissions and CLI token mode"
       link ../../../apps/cli/CONTEXT.md "Context"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/sdk-release.md "Release runbook"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0023-remote-mcp-and-cli-as-parity-skins-over-a-shared-typed-client.md "ADR-0023"
     }
 

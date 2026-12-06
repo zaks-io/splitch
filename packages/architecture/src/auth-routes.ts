@@ -1,37 +1,23 @@
-import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import ts from "typescript";
+import { pathToFileURL } from "node:url";
 import { type ModelElement, metadataList } from "./model";
+import { workerApps } from "./workspace";
 
 const authDoor = "splitch.auth-api.public-door";
-const methods = new Set(["get", "post", "put", "patch", "delete"]);
 
-/** `METHOD /path` for each route a Hono `app.<method>("/path", …)` call mounts in a source directory. */
-export function honoRoutes(directory: string): string[] {
-  const files = readdirSync(directory).filter(
-    (file) => file.endsWith(".ts") && !file.endsWith(".test.ts"),
-  );
-  const routes: string[] = [];
-  for (const file of files) {
-    const path = join(directory, file);
-    const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest);
-    const visit = (node: ts.Node) => {
-      const route = mountedRoute(node);
-      if (route) routes.push(route);
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
-  }
-  return routes;
+interface RoutedApp {
+  routes: ReadonlyArray<{ method: string; path: string }>;
 }
 
-function mountedRoute(node: ts.Node): string | undefined {
-  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return;
-  const { expression: receiver, name } = node.expression;
-  const [path] = node.arguments;
-  if (!ts.isIdentifier(receiver) || receiver.text !== "app" || !methods.has(name.text)) return;
-  if (!path || !ts.isStringLiteral(path)) return;
-  return `${name.text.toUpperCase()} ${path.text}`;
+/**
+ * `METHOD /path` for each route the Auth API's Hono app mounts, read from Hono's own route table so
+ * helpers, sub-routers, and prefixes count exactly as the Worker serves them. Building the app
+ * touches no dependency; handlers read them only per request.
+ */
+export async function mountedAuthRoutes(): Promise<string[]> {
+  const source = pathToFileURL(join(workerApps["auth-api"], "src", "app.ts")).href;
+  const { createApp }: { createApp: (deps: never) => RoutedApp } = await import(source);
+  return createApp({ now: () => 0 } as never).routes.map(({ method, path }) => `${method} ${path}`);
 }
 
 /** Each mounted route appears in exactly one Auth API route module, and no module lists extras. */
