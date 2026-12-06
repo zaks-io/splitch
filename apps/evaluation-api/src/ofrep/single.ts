@@ -131,7 +131,7 @@ async function completeOfrepResponse(
     { idempotencyKey: billingIdempotencyKey(request), flagKey, sdkRuntime: sdkRuntime(request) },
     output.exposures.length > 0,
   );
-  const firstTouch = await commitFirstTouch(output, usage, admission, deps);
+  const firstTouch = await commitFirstTouch(output, usage.idempotencyKey, admission, deps);
   if (!firstTouch.ok) return renderError(firstTouch.error, { requestId });
   const mapped =
     firstTouch.result === output.result
@@ -140,10 +140,13 @@ async function completeOfrepResponse(
   if (!mapped.ok) return mapped.response;
 
   const exposures = deps.firstExposure === undefined ? output.exposures : [];
-  if (!firstTouch.usageCommitted) {
-    const commit = await writeSingleUsage(exposures, usage, deps, admission);
-    if (!commit.ok) return renderError(commit.error, { requestId });
-  }
+  const commit = await writeSingleUsage(
+    exposures,
+    { ...usage, hasExposure: firstTouch.result.exposure !== null },
+    deps,
+    admission,
+  );
+  if (!commit.ok) return renderError(commit.error, { requestId });
   const stale = await appIdentityAdmissionValidationError(admission);
   if (stale !== null) return renderError(stale, { requestId });
   const legacy = await writeLegacyAssignment(output, exposures, deps);
@@ -225,7 +228,7 @@ async function writeSingleUsage(
   if (stale !== null) return { ok: false, error: stale };
   try {
     await deps.evaluationCommitSink.write({
-      usage: { ...usage, hasExposure: exposures.length > 0 },
+      usage,
       exposures,
     });
     return { ok: true };

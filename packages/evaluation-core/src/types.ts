@@ -59,11 +59,13 @@ export interface AssignmentStoreEntry {
 
 export interface AssignmentWinnerInput {
   appId: string;
-  experimentId: string;
+  experimentIds: readonly string[];
   idType: string;
   targetingKey: string;
   identityVersion?: string;
   retainedEpochsOnly?: boolean;
+  /** A single Evaluation can reserve the active generation after resolving this Run. */
+  canReserve?: boolean;
 }
 
 export interface AssignmentStoreReader {
@@ -74,7 +76,7 @@ export interface AssignmentStoreReader {
     identityVersion?: string;
   }): Promise<Map<string, AssignmentStoreEntry>>;
   /** Authoritative lookup when a KV miss could hide an existing winner. */
-  getWinner?(input: AssignmentWinnerInput): Promise<AssignmentStoreEntry | null>;
+  getWinners?(input: AssignmentWinnerInput): Promise<Map<string, AssignmentStoreEntry>>;
   put(input: {
     appId: string;
     experimentId: string;

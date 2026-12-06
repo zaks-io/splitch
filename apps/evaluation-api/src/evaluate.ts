@@ -181,16 +181,19 @@ async function completeEvaluation(
     },
     output.exposures.length > 0,
   );
-  const firstTouch = await commitFirstTouch(output, usage, admission, deps);
+  const firstTouch = await commitFirstTouch(output, usage.idempotencyKey, admission, deps);
   if (!firstTouch.ok) return renderError(firstTouch.error, { requestId });
   const body =
     firstTouch.result === output.result ? candidate : responseBody(flag, firstTouch.result);
   if (!body.ok) return renderError(body.error, { requestId });
   const exposures = deps.firstExposure === undefined ? output.exposures : [];
-  if (!firstTouch.usageCommitted) {
-    const commit = await writeEvaluationCommit(exposures, usage, deps, admission);
-    if (!commit.ok) return renderError(commit.error, { requestId });
-  }
+  const commit = await writeEvaluationCommit(
+    exposures,
+    { ...usage, hasExposure: firstTouch.result.exposure !== null },
+    deps,
+    admission,
+  );
+  if (!commit.ok) return renderError(commit.error, { requestId });
 
   const stale = await appIdentityAdmissionValidationError(admission);
   if (stale !== null) return renderError(stale, { requestId });
@@ -279,7 +282,7 @@ async function writeEvaluationCommit(
       { name: "Evaluate commit", op: "http.client" },
       () =>
         deps.evaluationCommitSink.write({
-          usage: { ...usage, hasExposure: exposures.length > 0 },
+          usage,
           exposures,
         }),
     );

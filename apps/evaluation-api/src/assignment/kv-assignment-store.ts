@@ -1,4 +1,8 @@
-import { AssignmentStoreEntrySchema, assignmentWriterName } from "@splitch/contracts";
+import {
+  AssignmentStoreEntrySchema,
+  AssignmentStoreValueSchema,
+  assignmentWriterName,
+} from "@splitch/contracts";
 import { type AssignmentWinnerInput, EvaluatePathError } from "@splitch/evaluation-core";
 import { keyVersionOf, type SaltStore } from "@splitch/privacy";
 import {
@@ -11,7 +15,6 @@ import {
   type AssignmentStoreLogger,
   type AssignmentStorePutResult,
   assignmentValueToMap,
-  type HashedAssignmentWinnerInput,
   hashedAssignmentIdentity,
   mergeRetainedAssignmentValues,
   readAssignmentValue,
@@ -54,7 +57,7 @@ export class KvAssignmentStore implements AssignmentStore, FirstExposureCoordina
     return assignmentValueToMap(mergeRetainedAssignmentValues(values));
   }
 
-  async getWinner(input: AssignmentWinnerInput): Promise<AssignmentStoreEntry | null> {
+  async getWinners(input: AssignmentWinnerInput): Promise<Map<string, AssignmentStoreEntry>> {
     const identities = await retainedAssignmentIdentities(this.saltStore, input);
     // A remote first touch checks the active epoch when it reserves the winner.
     const candidates = input.retainedEpochsOnly
@@ -62,26 +65,24 @@ export class KvAssignmentStore implements AssignmentStore, FirstExposureCoordina
           ({ targetingKeyHash }) => keyVersionOf(targetingKeyHash) !== input.identityVersion,
         )
       : identities;
-    const winners = await Promise.all(
-      candidates.map(async ({ targetingKeyHash }) => {
-        const winner = await this.getWinnerByHash({ ...input, targetingKeyHash });
-        return winner === null ? {} : { [input.experimentId]: winner };
-      }),
-    );
-    return mergeRetainedAssignmentValues(winners)[input.experimentId] ?? null;
-  }
-
-  private async getWinnerByHash(
-    input: HashedAssignmentWinnerInput,
-  ): Promise<AssignmentStoreEntry | null> {
     try {
-      const stub = this.writerStub(input);
-      const url = new URL("https://assignment-store.local/winner");
-      url.searchParams.set("experimentId", input.experimentId);
-      url.searchParams.set("identityVersion", keyVersionOf(input.targetingKeyHash));
-      const response = await stub.fetch(url.toString());
-      if (!response.ok) throw new Error(`Assignment winner read returned ${response.status}`);
-      return AssignmentStoreEntrySchema.nullable().parse(await response.json());
+      const winners = await Promise.all(
+        candidates.map(async ({ targetingKeyHash }) => {
+          const response = await this.writerStub({ ...input, targetingKeyHash }).fetch(
+            "https://assignment-store.local/winners",
+            {
+              method: "POST",
+              body: JSON.stringify({
+                experimentIds: input.experimentIds,
+                identityVersion: keyVersionOf(targetingKeyHash),
+              }),
+            },
+          );
+          if (!response.ok) throw new Error(`Assignment winner read returned ${response.status}`);
+          return AssignmentStoreValueSchema.parse(await response.json());
+        }),
+      );
+      return assignmentValueToMap(mergeRetainedAssignmentValues(winners));
     } catch (cause) {
       throw new EvaluatePathError(
         "Assignment winner is temporarily unavailable",

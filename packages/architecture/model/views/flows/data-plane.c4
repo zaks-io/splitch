@@ -27,13 +27,11 @@ views "5 Flows / Data plane" {
       splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "Reserve the winner and delivery"
       opt "Winner needs delivery or KV projection" {
         splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "POST /deliver"
-        splitch.evaluation-api.assignment-store-writer -> splitch.event-ingest-api.evaluation-door "POST /api/internal/reserved-evaluation-commits" {
-          navigateTo flow-evaluation-commit-delivery
-        }
+        splitch.evaluation-api.assignment-store-writer -> splitch.event-ingest-api.evaluation-door "POST /api/internal/reserved-exposures"
         splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Write the confirmed winner to KV"
       }
     }
-    opt "Usage due without an Exposure" {
+    opt "Evaluation ready to serve" {
       splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "Seal usage only"
       splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door "POST /api/internal/evaluation-commits"
     }

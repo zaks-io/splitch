@@ -83,15 +83,18 @@ async function resolveHoldover(
     deps.logger?.warn("assignment_store_get_all_failed", { cause });
   }
   if (cached !== undefined) return cached;
-  if (!mayHoldPriorRunAssignment(experiment)) return null;
-  return (await deps.assignmentStore.getWinner?.({ ...identity, experimentId })) ?? null;
-}
-
-function mayHoldPriorRunAssignment(experiment: ExperimentConfig): boolean {
-  if (experiment.liveRun === null)
-    return experiment.status === "ended" || experiment.status === "archived";
-  // A legacy snapshot without an ordinal may have a predecessor.
-  return experiment.liveRun.runNumber !== 1;
+  const run = experiment.liveRun;
+  if (!run && experiment.status !== "ended" && experiment.status !== "archived") return null;
+  // An unconditional first Run has one deterministic allocation for the active epoch.
+  // A retained epoch can already own a pending Exposure even during that first Run.
+  const unconditional = run !== null && run.targetingRules.length === 0;
+  const winners = await deps.assignmentStore.getWinners?.({
+    ...identity,
+    experimentIds: [experimentId],
+    retainedEpochsOnly: unconditional && run.runNumber === 1,
+    canReserve: unconditional,
+  });
+  return winners?.get(experimentId) ?? null;
 }
 
 function evaluateFlagOnly(

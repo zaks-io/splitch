@@ -36,7 +36,6 @@ const INTERNAL_SINK_PATHS = [
   "/api/internal/evaluations",
   "/api/internal/evaluation-commits",
   "/api/internal/reserved-exposures",
-  "/api/internal/reserved-evaluation-commits",
 ];
 
 /** Every operation the single EVENT_INGEST binding carries, as a callable request. */
@@ -102,38 +101,6 @@ describe("Evaluation binding entrypoint", () => {
     expect(response.status).toBe(202);
     expect(fetch).not.toHaveBeenCalled();
     expect(env.__queuedRows).toHaveLength(0);
-  });
-
-  it("attests the sealed Exposure when a reserved commit acknowledgment is retried", async () => {
-    const exposureAt = "2026-07-01T12:00:00.000Z";
-    const env = makeEnv();
-    const path = "/api/internal/reserved-evaluation-commits";
-    const first = await internal(
-      path,
-      {
-        ...usagePayload(),
-        hasExposure: true,
-        exposures: [{ ...baseExposure(), reservedExposureAt: exposureAt }],
-      },
-      env,
-    );
-    const retry = await internal(
-      path,
-      {
-        ...usagePayload(),
-        hasExposure: true,
-        exposures: [{ ...baseExposure(), eventId: "new-event", reservedExposureAt: fixedNow }],
-      },
-      env,
-    );
-
-    expect(first.response.status).toBe(202);
-    const receipt = await first.response.json();
-    expect(receipt).toMatchObject({
-      exposures: [{ exposureAt, dedupKey: expect.stringMatching(/^sha256:/) }],
-    });
-    expect(retry.response.status).toBe(202);
-    await expect(retry.response.json()).resolves.toEqual(receipt);
   });
 
   it("retains the reserved Ticket time at queue handoff", async () => {
@@ -238,7 +205,8 @@ describe("Evaluation binding entrypoint", () => {
   });
 });
 
-async function internal(path: string, body: unknown, env = makeEnv()) {
+async function internal(path: string, body: unknown) {
+  const env = makeEnv();
   vi.spyOn(Date, "now").mockReturnValue(new Date(fixedNow).getTime());
   const fetch = mockTinybirdFetch();
   const ctx = new TestExecutionContext();

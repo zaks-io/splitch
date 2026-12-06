@@ -1,6 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
 import type { EvaluationApiEnv } from "../env";
-import { makeHttpEvaluationCommitSink } from "../evaluation-commit-sink";
 import { makeHttpExposureIngestSink } from "../exposure-redemption";
 import { requireDestroyedIdentityVersions } from "./app-identity-reset-fence";
 import type { AssignmentKv } from "./assignment-store";
@@ -27,18 +26,22 @@ const FIRST_EXPOSURE_RETRY_MS = 30_000;
 export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStoreEnv> {
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname === "/winner") {
-      const experimentId = url.searchParams.get("experimentId");
-      const identityVersion = url.searchParams.get("identityVersion");
-      if (!experimentId || !identityVersion) {
+    if (request.method === "POST" && url.pathname === "/winners") {
+      const { experimentIds, identityVersion } = (await request.json()) as Record<string, unknown>;
+      if (
+        !Array.isArray(experimentIds) ||
+        !experimentIds.every((id) => typeof id === "string" && id.length > 0) ||
+        typeof identityVersion !== "string" ||
+        !identityVersion
+      ) {
         return Response.json(
-          { error: "Experiment and identity generation are required" },
+          { error: "Experiments and identity generation are required" },
           { status: 400 },
         );
       }
       return Response.json(
         await this.ctx.blockConcurrencyWhile(() =>
-          this.writer().getWinner(experimentId, identityVersion),
+          this.writer().getWinners(experimentIds, identityVersion),
         ),
       );
     }
@@ -69,7 +72,7 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
           experimentId: pending.id,
           error: cause instanceof Error ? cause.name : "UnknownError",
         });
-        await writer.deferFirstExposure(pending.id, Date.now() + FIRST_EXPOSURE_RETRY_MS);
+        await writer.deferFirstExposure(pending.id, Date.now());
       }
       await this.scheduleNext(writer);
     });
@@ -143,7 +146,7 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
     }
   }
 
-  private async sendFirstExposure({ exposure, usage }: FirstExposureDelivery): Promise<void> {
+  private async sendFirstExposure({ exposure }: FirstExposureDelivery): Promise<void> {
     const binding = this.env.EVENT_INGEST;
     if (binding === undefined && this.env.EVENT_INGEST_URL === undefined) {
       throw new Error("Event Ingest binding is unavailable");
@@ -157,11 +160,7 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
         return binding ? binding.fetch(url, timed) : fetch(url, timed);
       },
     };
-    if (usage === undefined) {
-      await makeHttpExposureIngestSink(options).write(exposure);
-    } else {
-      await makeHttpEvaluationCommitSink(options).write({ usage, exposures: [exposure] });
-    }
+    await makeHttpExposureIngestSink(options).write(exposure);
   }
 
   private async delete(path: string, body: Record<string, unknown>): Promise<Response> {

@@ -6,7 +6,6 @@ const ingestPath = "/api/internal/exposures";
 const evaluationIngestPath = "/api/internal/evaluations";
 const evaluationCommitPath = "/api/internal/evaluation-commits";
 const reservedExposurePath = "/api/internal/reserved-exposures";
-const reservedEvaluationCommitPath = "/api/internal/reserved-evaluation-commits";
 
 /**
  * Binding-only writes the Evaluation Worker makes for its own App and
@@ -29,10 +28,6 @@ export const internalRoutes: Readonly<
   [reservedExposurePath]: {
     requestId: "reserved-exposure-request",
     handle: (request, env) => handleIngest(request, env, true),
-  },
-  [reservedEvaluationCommitPath]: {
-    requestId: "reserved-evaluation-commit-request",
-    handle: (request, env) => handleEvaluationCommit(request, env, undefined, true),
   },
   [evaluationIngestPath]: {
     requestId: "evaluation-ingest-request",

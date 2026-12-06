@@ -11,7 +11,6 @@ import {
 } from "./assignment/kv-assignment-store";
 import { RecordingAssignmentStore } from "./evaluate/evaluate-path-test-fixtures";
 import type { AssembledExposure } from "./evaluate/exposure-assembly";
-import type { EvaluationUsageEvent } from "./evaluation-usage-sink";
 import type { ConfigUpdateListener } from "./provider/config-updates";
 import { experimentConfigKV, flagConfigKV, runConfigKV } from "./provider/fixtures";
 import { APP_ID, EXPERIMENT_ID, makeSdkRouteHarness } from "./sdk-route-test-fixtures";
@@ -20,9 +19,6 @@ const IDENTITY = { appId: APP_ID, idType: "user", targetingKey: "user-1" };
 const PRIOR_EXPOSURE_TIME = "2026-07-01T00:00:00Z";
 type RouteOptions = NonNullable<Parameters<typeof makeSdkRouteHarness>[0]>;
 
-interface IngestRequest extends Partial<EvaluationUsageEvent> {
-  exposures?: ReservedExposure[];
-}
 type ReservedExposure = AssembledExposure & { reservedExposureAt: string };
 
 export async function firstTouchWorker(options: {
@@ -49,19 +45,23 @@ export async function firstTouchWorker(options: {
     bindings: { SPLITCH_EVENT_INGEST_TOKEN: ["fixture", "ingest"].join("-") },
     serviceBindings: {
       EVENT_INGEST: async (request: Pick<Request, "url" | "json">) => {
-        const combined =
-          new URL(request.url).pathname === "/api/internal/reserved-evaluation-commits";
-        const body = (await request.json()) as ReservedExposure & IngestRequest;
-        const exposure = combined ? body.exposures?.[0] : body;
-        if (exposure === undefined) throw new Error("Expected a reserved Exposure");
+        if (new URL(request.url).pathname !== "/api/internal/reserved-exposures") {
+          throw new Error("Pending Assignment must only deliver its Exposure");
+        }
+        const exposure = (await request.json()) as ReservedExposure;
         attempts.push(exposure);
         try {
           await options.beforeIngest?.(exposure);
-          const key = combined ? String(body.idempotencyKey) : exposure.dedupKey;
+          const key = exposure.dedupKey;
           const committed = accepted.get(key) ?? exposure;
           accepted.set(key, committed);
           await options.afterIngest?.(committed);
-          return ingestAcknowledgment(combined, committed);
+          return Response.json({
+            ok: true,
+            eventId: committed.eventId,
+            runId: committed.runId,
+            exposureAt: committed.reservedExposureAt,
+          });
         } catch {
           return new Response(null, { status: 503 });
         }
@@ -76,7 +76,7 @@ export async function firstTouchWorker(options: {
     "HOLDOVER_WRITE_APP_INVENTORY",
   )) as unknown as HoldoverWriteAppInventoryNamespace;
   const assignmentHops: string[] = [];
-  const saltStore = new StaticSaltStore();
+  const saltStore = options.routeOptions?.saltStore ?? new StaticSaltStore();
   const store = new KvAssignmentStore(
     new RecordingKv(),
     {
@@ -109,12 +109,13 @@ export async function firstTouchWorker(options: {
   );
   const assignmentStore = Object.assign(new RecordingAssignmentStore(), {
     getAll: store.getAll.bind(store),
-    getWinner: store.getWinner.bind(store),
+    getWinners: store.getWinners.bind(store),
     put: store.put.bind(store),
     putHashed: store.putHashed.bind(store),
   });
 
   let activeRun = 42;
+  let status: "running" | "ended" | "archived" = "running";
   let listener: ConfigUpdateListener | undefined;
   const harness = await makeSdkRouteHarness({
     liveRun: true,
@@ -126,19 +127,8 @@ export async function firstTouchWorker(options: {
         async ensureSubscribed(_appId, _environmentId, subscribed) {
           listener = subscribed;
         },
-        async readCurrentFlagConfig() {
-          return {
-            flag: flagConfigKV(),
-            experiment: experimentConfigKV({ liveRunId: `run-${activeRun}` }),
-            run: runConfigKV({
-              id: `run-${activeRun}`,
-              allocation:
-                activeRun === 41 ? { control: 100, treatment: 0 } : { control: 0, treatment: 100 },
-              targetingRules: [],
-            }),
-            runNumber: activeRun - 40,
-            version: activeRun,
-          };
+        async readCurrentFlagConfig(_app, _environment, key) {
+          return currentConfig(key, activeRun, status);
         },
       },
     },
@@ -156,12 +146,19 @@ export async function firstTouchWorker(options: {
     assignmentHops,
     appInventory: new DurableHoldoverWriteAppInventoryClient(inventory),
     targetingKeyHash,
+    endRun: (next: "ended" | "archived") => {
+      status = next;
+      listener?.onReconnect();
+    },
     useRun: (run: 41 | 42) => {
       activeRun = run;
       listener?.onReconnect();
     },
     writer,
-    winningAssignment: () => store.getWinner(assignment),
+    winningAssignment: async () =>
+      (await store.getWinners({ ...assignment, experimentIds: [EXPERIMENT_ID] })).get(
+        EXPERIMENT_ID,
+      ) ?? null,
     seedWinner: () =>
       store.put({
         ...assignment,
@@ -176,20 +173,28 @@ export async function firstTouchWorker(options: {
   };
 }
 
-function ingestAcknowledgment(combined: boolean, exposure: ReservedExposure): Response {
-  return Response.json(
-    combined
-      ? {
-          ok: true,
-          exposures: [{ dedupKey: exposure.dedupKey, exposureAt: exposure.reservedExposureAt }],
-        }
-      : {
-          ok: true,
-          eventId: exposure.eventId,
-          runId: exposure.runId,
-          exposureAt: exposure.reservedExposureAt,
-        },
-  );
+function currentConfig(key: string, activeRun: number, status: "running" | "ended" | "archived") {
+  const experimentId = key === "checkout-banner" ? EXPERIMENT_ID : `exp-${key}`;
+  return {
+    flag: flagConfigKV({ key, id: `flag-${key}`, experimentId }),
+    experiment: experimentConfigKV({
+      id: experimentId,
+      status,
+      liveRunId: status === "running" ? `run-${activeRun}` : null,
+    }),
+    run:
+      status !== "running"
+        ? null
+        : runConfigKV({
+            id: `run-${activeRun}`,
+            experimentId,
+            allocation:
+              activeRun === 41 ? { control: 100, treatment: 0 } : { control: 0, treatment: 100 },
+            targetingRules: [],
+          }),
+    runNumber: activeRun - 40,
+    version: activeRun,
+  };
 }
 
 async function writerBundle() {
