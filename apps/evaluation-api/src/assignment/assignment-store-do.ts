@@ -27,23 +27,7 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "POST" && url.pathname === "/winners") {
-      const { experimentIds, identityVersion } = (await request.json()) as Record<string, unknown>;
-      if (
-        !Array.isArray(experimentIds) ||
-        !experimentIds.every((id) => typeof id === "string" && id.length > 0) ||
-        typeof identityVersion !== "string" ||
-        !identityVersion
-      ) {
-        return Response.json(
-          { error: "Experiments and identity generation are required" },
-          { status: 400 },
-        );
-      }
-      return Response.json(
-        await this.ctx.blockConcurrencyWhile(() =>
-          this.writer().getWinners(experimentIds, identityVersion),
-        ),
-      );
+      return this.getWinners(request);
     }
     if (request.method === "GET" && url.pathname === "/export") {
       return Response.json(
@@ -52,6 +36,29 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
     }
     if (request.method === "POST") return this.post(url.pathname, request);
     return Response.json({ error: "not found" }, { status: 404 });
+  }
+
+  private async getWinners(request: Request): Promise<Response> {
+    const input: unknown = await request.json().catch(() => null);
+    const { experimentIds, identityVersion } = (
+      typeof input === "object" && input !== null ? input : {}
+    ) as Record<string, unknown>;
+    if (
+      !Array.isArray(experimentIds) ||
+      !experimentIds.every((id) => typeof id === "string" && id.length > 0) ||
+      typeof identityVersion !== "string" ||
+      !identityVersion
+    ) {
+      return Response.json(
+        { error: "Experiments and identity generation are required" },
+        { status: 400 },
+      );
+    }
+    return Response.json(
+      await this.ctx.blockConcurrencyWhile(() =>
+        this.writer().getWinners(experimentIds, identityVersion),
+      ),
+    );
   }
 
   override async alarm(): Promise<void> {

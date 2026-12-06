@@ -76,7 +76,9 @@ export interface AssignmentStoreReader {
     identityVersion?: string;
   }): Promise<Map<string, AssignmentStoreEntry>>;
   /** Authoritative lookup when a KV miss could hide an existing winner. */
-  getWinners?(input: AssignmentWinnerInput): Promise<Map<string, AssignmentStoreEntry>>;
+  getWinners?(
+    input: AssignmentWinnerInput,
+  ): Promise<Pick<ReadonlyMap<string, AssignmentStoreEntry>, "get">>;
   put(input: {
     appId: string;
     experimentId: string;

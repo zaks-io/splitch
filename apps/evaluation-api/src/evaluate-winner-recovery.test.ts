@@ -1,6 +1,7 @@
-import { flagConfigKey } from "@splitch/contracts";
+import { assignmentWriterName, flagConfigKey } from "@splitch/contracts";
 import type { Miniflare } from "miniflare";
 import { afterEach, expect, it } from "vitest";
+import { hashedAssignmentIdentity } from "./assignment/assignment-store";
 import { firstTouchWorker } from "./first-touch-test-fixtures";
 import { ofrepInit } from "./ofrep/public-shapes";
 import { flagConfigKV } from "./provider/fixtures";
@@ -77,6 +78,72 @@ it("keeps a first-Run winner pending in a retained identity epoch", async () => 
   await expect(replay.json()).resolves.toEqual({ variant: false });
   expect(assignmentHops.filter((path) => path === "/reserve-assignment")).toHaveLength(1);
   expect(attempts).toHaveLength(0);
+});
+
+it("skips the active writer during bulk prefetch on an unconditional first Run", async () => {
+  const { app, assignmentHops, useRun } = await harness();
+  useRun(41);
+  const response = await app.request("/api/sdk/evaluate-all", evaluateAllRouteInit(CLIENT_KEY));
+  expect(response.status).toBe(200);
+  expect(assignmentHops).toEqual([]);
+});
+
+it("isolates a conflicting retained Assignment to its Experiment in bulk", async () => {
+  const saltStore = {
+    currentKeyVersion: async () => "v2",
+    retainedKeyVersions: async () => ["v2", "v1"],
+    saltFor: async (_app: string, version: string) =>
+      new TextEncoder().encode(`test-salt-${version}`),
+  };
+  const { app, configKv } = await harness({ routeOptions: { saltStore } });
+  if (!runtime) throw new Error("Missing Assignment writer test runtime");
+  const writers = await runtime.getDurableObjectNamespace("ASSIGNMENT_STORE_WRITER");
+  const sibling = "sibling";
+  configKv.put(
+    flagConfigKey(APP_ID, ENVIRONMENT_ID, sibling),
+    flagConfigKV({ key: sibling, experimentId: `exp-${sibling}` }),
+  );
+  for (const identityVersion of ["v1", "v2"]) {
+    const identity = { appId: APP_ID, idType: "user", targetingKey: "user-1", identityVersion };
+    const { targetingKeyHash } = await hashedAssignmentIdentity(saltStore, identity);
+    // Seed conflicting historical records at their writers. App admission rejects a stale epoch.
+    const writer = writers.get(
+      writers.idFromName(assignmentWriterName({ ...identity, targetingKeyHash })),
+    );
+    const stored = await writer.fetch("https://assignment-store.local/put", {
+      method: "POST",
+      body: JSON.stringify({
+        appId: APP_ID,
+        idType: identity.idType,
+        identityVersion,
+        targetingKeyHash,
+        experimentId: "exp-7",
+        runId: "run-41",
+        variant: identityVersion === "v1" ? "control" : "treatment",
+        sourceCreatedAtMs: Date.parse("2026-07-01T00:00:00Z"),
+      }),
+    });
+    expect(stored.status).toBe(200);
+  }
+  const response = await app.request("/api/sdk/evaluate-all", evaluateAllRouteInit(CLIENT_KEY));
+  expect(response.status).toBe(200);
+  await expect(response.json()).resolves.toMatchObject({
+    evaluations: {
+      [FLAG_KEY]: { reason: "ERROR" },
+      [sibling]: { variantName: "treatment", errorCode: null },
+    },
+  });
+});
+
+it("returns a bad request for a malformed internal winner read", async () => {
+  const { writer } = await harness();
+  for (const body of ["null", "{"]) {
+    const response = await writer.fetch("https://assignment-store.local/winners", {
+      method: "POST",
+      body,
+    });
+    expect(response.status).toBe(400);
+  }
 });
 
 it.each(["sdk", "ofrep"])(
