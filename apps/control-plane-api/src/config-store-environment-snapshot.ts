@@ -2,8 +2,9 @@ import { appScope, envScope, type Repository } from "@splitch/db";
 import { serializeFault } from "@splitch/observability/worker";
 import type { EnvironmentSnapshotScope } from "./config-store-environment-snapshot-rpc";
 import {
-  type StoredSnapshot,
   readSnapshotBytes,
+  retireExpiredSnapshotKeys,
+  type StoredSnapshot,
   storedSnapshotKey,
   storeSnapshotRevision,
 } from "./config-store-snapshot-payload";
@@ -47,7 +48,7 @@ export class EnvironmentSnapshots {
 
   constructor(
     private readonly storage: DurableObjectStorage,
-    private readonly kv: KVNamespace,
+    private readonly kv: Pick<KVNamespace, "put" | "delete">,
     private readonly repo: Repository,
     private readonly announceRecovery: (scope: EnvironmentSnapshotScope, version: number) => void,
     private readonly retireSubscriptions: () => void,
@@ -202,24 +203,8 @@ export class EnvironmentSnapshots {
       else if (current && !current.published)
         await this.recover({ appId: current.app_id, environmentId: current.environment_id });
     } finally {
-      await this.retireExpiredKeys();
+      await retireExpiredSnapshotKeys(this.sql, this.kv, (at) => this.schedule(at));
     }
-  }
-
-  private async retireExpiredKeys(): Promise<void> {
-    for (const { key } of this.sql.exec<{ key: string }>(
-      "SELECT key FROM environment_snapshot_retirement WHERE retire_at <= ? ORDER BY retire_at LIMIT 100",
-      Date.now(),
-    )) {
-      await this.kv.delete(key);
-      this.sql.exec("DELETE FROM environment_snapshot_retirement WHERE key = ?", key);
-    }
-    const next = this.sql
-      .exec<{ at: number | null }>(
-        "SELECT MIN(retire_at) AS at FROM environment_snapshot_retirement",
-      )
-      .one().at;
-    if (next !== null) await this.schedule(Math.max(next, Date.now() + 1_000));
   }
 
   async teardown(): Promise<boolean> {

@@ -105,7 +105,22 @@ export class DurableConfigUpdates {
     await state.connecting;
     if (state.connected) return;
     if (state.protocolFailure) throw state.protocolFailure;
-    listener.onReconnect(await this.pollVersion({ appId, environmentId }, state));
+    await this.confirmPolledVersion({ appId, environmentId }, state, listener);
+  }
+
+  private async confirmPolledVersion(
+    scope: Scope,
+    state: Subscription,
+    listener: ConfigUpdateListener,
+  ) {
+    let version: number;
+    try {
+      version = await this.pollVersion(scope, state);
+    } catch (cause) {
+      if (state.connected) return;
+      throw cause;
+    }
+    if (!state.connected) listener.onReconnect(version);
   }
 
   private pollVersion(scope: Scope, state: Subscription): Promise<number> {

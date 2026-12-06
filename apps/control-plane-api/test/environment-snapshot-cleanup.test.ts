@@ -7,8 +7,12 @@ import {
   productionAppIdentityResetPurgers,
   productionAppIdentityResetReleasers,
 } from "../src/app-identity-reset-runtime";
-import { durableConfigStoreAccess } from "../src/config-store-access";
+import {
+  type ConfigStoreDurableObjectNamespace,
+  durableConfigStoreAccess,
+} from "../src/config-store-access";
 import type { ControlPlaneApiEnv } from "../src/env";
+import { purgeDeletedEnvironmentSnapshots } from "../src/environment-snapshot-cleanup";
 import {
   allowAllPolicies,
   appToken,
@@ -45,6 +49,31 @@ async function published(appId: string, environmentId: string) {
 }
 
 describe("Environment snapshot destructive lifecycles", () => {
+  it("purges a later Environment while the oldest batch keeps failing", async () => {
+    const ids = Array.from({ length: 51 }, (_, i) => `env-${String(i).padStart(2, "0")}`);
+    const repo = createRepository(env.DB);
+    await env.DB.batch(
+      ids.map((id) =>
+        env.DB.prepare(
+          "INSERT INTO environment_snapshot_deletions (app_id, environment_id, queued_at) VALUES ('cleanup', ?, 0)",
+        ).bind(id),
+      ),
+    );
+    const namespace = {
+      getByName() {
+        return {
+          purgeDeletedEnvironmentSnapshot: async ({ environmentId }: { environmentId: string }) =>
+            environmentId === "env-50",
+        };
+      },
+    } as unknown as ConfigStoreDurableObjectNamespace;
+    const later = envScope("cleanup", "env-50");
+    await expect(purgeDeletedEnvironmentSnapshots(repo, namespace)).rejects.toThrow(/cleanup/);
+    expect(await repo.environmentSnapshotDeletions.listForEnvironment(later)).toHaveLength(1);
+    await expect(purgeDeletedEnvironmentSnapshots(repo, namespace)).rejects.toThrow(/cleanup/);
+    expect(await repo.environmentSnapshotDeletions.listForEnvironment(later)).toHaveLength(0);
+  });
+
   it("drains a permanent Environment's cleanup on retry and preserves its sibling", async () => {
     const { app, environments } = await createDefaultApp(h);
     const jwt = await appToken(h, app.id);

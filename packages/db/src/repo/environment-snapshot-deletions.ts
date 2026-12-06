@@ -42,6 +42,18 @@ export function makeEnvironmentSnapshotDeletionRepo(db: Db) {
     listForApp(scope: TenantScope, limit: number) {
       return pending(eq(environmentSnapshotDeletions.appId, scope.appId)).limit(limit);
     },
+    async requeue(scope: EnvScope) {
+      assertMintedScope(scope);
+      await db
+        .update(environmentSnapshotDeletions)
+        .set({ queuedAt: sql`max(unixepoch() + 1, ${environmentSnapshotDeletions.queuedAt} + 1)` })
+        .where(
+          and(
+            eq(environmentSnapshotDeletions.appId, scope.appId),
+            eq(environmentSnapshotDeletions.environmentId, scope.environmentId),
+          ),
+        );
+    },
     async acknowledge(scope: EnvScope) {
       await db
         .delete(environmentSnapshotDeletions)

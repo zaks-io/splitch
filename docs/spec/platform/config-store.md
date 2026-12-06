@@ -13,7 +13,8 @@ The version is the scoped D1 `environments.config_version`. The snapshot builder
 checks that the version holds across its D1 reads. The Config Store keeps the latest bytes in
 SQLite chunks of at most 1 MiB and removes superseded KV keys after one hour. The snapshot
 limit is 20 MiB of UTF-8 JSON. D1 tracks the serialized size of each Flag's portion and
-maintains the Environment total in the authoring transaction. The limit applies to direct and
+maintains the Environment total in the authoring transaction. Each Flag reserves the width of
+`"enabled":false` so a kill-switch disable can commit at capacity. The limit applies to direct and
 Approval-applied changes, including catalog writes, Segment Conditions, and Run Start. A refusal
 rolls back the configuration write and any accompanying audit or delivery rows. Temporary
 Environment Sync applies the same guard to each Flag Configuration in its existing retryable

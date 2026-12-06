@@ -38,6 +38,7 @@ export async function purgeDeletedEnvironmentSnapshots(
       await queue.acknowledge(envScope(appId, environmentId));
     } catch (cause) {
       failures.push(cause);
+      await queue.requeue(envScope(appId, environmentId)).catch((error) => failures.push(error));
     }
   }
   if (rows.length > BATCH_SIZE) failures.push(new Error("App has more snapshots to purge"));
