@@ -212,8 +212,10 @@ App generation permit for the message through Tinybird settlement. A reset waits
 permits and suppresses later deliveries for the old generation. Cached SDK telemetry continues
 to use the replay-window endpoint and contributes zero billable Evaluations.
 
-A Queue send error emits `evaluation_usage_flush_failed` at error level with the lost count in
-Workers Logs and Sentry. An interrupted isolate can lose unflushed counts. After Queue acceptance,
+A Queue send error emits `evaluation_usage_flush_failed` with the affected count and flush ID in
+Workers Logs and Sentry. After 15 seconds, the producer reports an unacknowledged send and
+any remaining unsent batches before its request lifetime ends. A timed-out send may still have
+reached the Queue. An interrupted isolate can lose unflushed counts. After Queue acceptance,
 the existing retry and DLQ rules apply. If ingest admission is still denied on the final Queue attempt,
 Event Ingest reports `evaluation_usage_flush_failed` with the affected count and flush ID. The DLQ
 retains the message for replay. Its usage can be absent at billing close until replay succeeds.
