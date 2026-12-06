@@ -91,7 +91,9 @@ ADR-0009's input-gate rule still applies: no non-storage I/O between the writer'
 
 ## Rollout
 
-Deploy Event Ingest's reserved Exposure route before switching Evaluation traffic to the new Worker.
+Deploy the Control Plane's frozen Run lookup, then Event Ingest's reserved Exposure route,
+then switch Evaluation traffic to the new Worker. A retained Run uses its frozen Targeting Key
+type when the live Experiment has changed. An unavailable lookup leaves delivery pending.
 The reserved route attests the event identity and original fire time. An older Event Ingest
 returns a routing error on that path and the writer retains the pending payload for retry.
 The remote guarantee applies once requests and old write-behind work using the previous
