@@ -27,12 +27,12 @@ export type { ConvexInstallationRow, ConvexInstallationWrite } from "./repo/conv
 export type { FlagChangeEventRow } from "./repo/flag-change-events";
 export type { FlagChangeLogFilter, FlagChangeLogRow } from "./repo/flag-change-log-reads";
 export type { ReplaceTargetingRulesResult } from "./repo/flag-config-direct-write";
+export type { CreateFlagResult } from "./repo/flag-create";
 export type { FlagDeletionCodeRemovalRecord } from "./repo/flag-deletion-code-removal";
 export type { FlagDefinitionPatch } from "./repo/flag-lifecycle-reads";
 export type { UpdateVariantResult } from "./repo/flag-variant-approval";
 export type { RemoveVariantResult, TargetingRuleVariantRef } from "./repo/flag-variant-ops";
 export type { VariantFrozenChange, VariantRunFreeze } from "./repo/flag-variant-run-freeze";
-export type { CreateFlagResult } from "./repo/flags";
 export type {
   ApprovalCommit,
   ApprovalDisposition,

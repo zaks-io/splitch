@@ -32,6 +32,7 @@ import type {
 } from "./approval-service-types";
 import { currentPolicyProjection } from "./approval-target";
 import { auditContext } from "./audit-context";
+import { isSnapshotSizeRefusal, snapshotSizeError } from "./config-store-snapshot-size";
 import { mapApprovedFlagConfigFailure } from "./map-approved-flag-config-failure";
 
 export async function prepareAndApplyApproval(
@@ -123,6 +124,16 @@ async function attemptApplication(
   } catch (cause) {
     const current = await deps.repo.approvals.getRequest(appScope(row.appId), row.id);
     if (current?.status === "applied") throw cause;
+    if (isSnapshotSizeRefusal(cause)) {
+      return recordApplicationFailure(
+        deps,
+        row,
+        commit,
+        snapshotSizeError(),
+        "rolled_back",
+        input.requestId,
+      );
+    }
     // An exception can land on either side of the target write, and nothing
     // here observed which. Guessing "rolled back" would tell an operator there
     // is nothing to clean up when there may be.

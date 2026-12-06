@@ -130,9 +130,10 @@ model {
       description """
         Both crons run privacy reconciliation, privacy export expiry, and Personal Access Token
         retention when due. The minute cron also monitors delivery lag, tears down Temporary
-        Environments, forwards audit events, retries Run Snapshots, and dispatches Sentry webhooks.
-        It sweeps due Environment coordinators in coordinator mode or dispatches Convex webhooks
-        and Cloudflare pushes in cron mode.
+        Environments, retries Environment snapshot publication and deletion, retries Run Snapshots, forwards audit events,
+        and dispatches Sentry webhooks. It sweeps due
+        Environment coordinators in coordinator mode or dispatches Convex webhooks and Cloudflare
+        pushes in cron mode.
 
         The daily cron runs at 08:00 UTC. It reprobes dormant Convex deployments, reaps expired
         demos, adopts Metric Event claim retention, archives decided Approval Requests, and prunes
@@ -144,6 +145,8 @@ model {
           "reconcilePrivacyJobs",
           "purgeExpiredPrivacyArtifacts",
           "runPersonalAccessTokenRetentionJob",
+          "runEnvironmentSnapshotDeletion",
+          "runEnvironmentSnapshotPublicationSweep",
           "runIntegrationDeliveryLag",
           "runTemporaryEnvironmentTeardown",
           "runAuditEventForwarding",
@@ -180,14 +183,17 @@ model {
 
     config-store-writer = durableObject "Config Store writer" {
       description """
-        One per App and Environment. Serializes configuration writes, projects them to KV, and
-        fans out live-update nudges over hibernating WebSockets.
+        One per App and Environment. Serializes configuration writes, persists the latest
+        Environment snapshot in SQLite, writes it to KV, and fans out version nudges.
+        Recovers committed Flag creation and Run Start from D1. A Run's Activation bindings
+        are projected before its version is announced. Fences snapshot storage during teardown.
       """
       metadata {
         class "ConfigStoreDurableObject"
         binding "CONFIG_STORE_WRITER"
       }
       link ../../../../apps/control-plane-api/src/config-store-do.ts "Source"
+      link ../../../../apps/control-plane-api/src/config-store-environment-snapshot.ts "Environment snapshot persistence"
       link ../../../../docs/adr/0019-control-plane-live-updates-over-hibernating-websocket-delta-nudge-tanstack-query-store.md "ADR-0019"
     }
 

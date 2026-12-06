@@ -97,6 +97,7 @@ async function commitTargetingRules(
   const { approval, flagId } = input;
   const now = approval ? new Date(approval.reviewedAt) : (deps.now?.() ?? new Date());
   await requireWritableEnvironment(deps, scope);
+  await deps.prepareEnvironmentSnapshot?.(scope);
   // The rule rewrite also bumps the owning Flag Configuration, so the actor lands
   // on `flag_configs` and the audit trigger can attribute the targeting change.
   const replaced = await deps.repo.flags.replaceTargetingRules(

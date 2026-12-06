@@ -105,6 +105,8 @@ A caller can always determine which case occurred by inspecting whether `runId` 
 
 The live config the edge reads carries `liveRunId`. Start writes the new `liveRunId`. Drafts never
 reach the edge. The five-second Flag Configuration propagation contract applies.
+The Config Store completes the separate Activation projection before making the new Run available
+to Evaluation. A committed Start remains pending for publication while Activation is unavailable.
 
 ## Sources
 

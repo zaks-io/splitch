@@ -101,13 +101,15 @@ model {
       link ../../../../apps/evaluation-api/src/control-plane-auth.ts "Source"
     }
 
-    provider = component "KV Provider" {
+    provider = component "Environment snapshot Provider" {
       #hot-path
       description """
-        The stateless read-side resolver for Flag and Run configuration, with an in-isolate cache
-        refreshed by configuration update notices.
+        Pins one immutable Environment snapshot for each Evaluation request. Warm reads resolve
+        Flag and Run configuration in memory. A version miss loads KV or the Config Store's
+        durable copy.
       """
       link ../../../../apps/evaluation-api/src/provider/runtime-provider.ts "Runtime provider"
+      link ../../../../apps/evaluation-api/src/provider/environment-snapshot-provider.ts "Environment snapshot cache"
       link ../../../../apps/evaluation-api/src/provider/config-updates.ts "Config updates"
     }
 
@@ -257,7 +259,7 @@ model {
       binding "SESSION_STORE"
     }
   }
-  splitch.evaluation-api.provider -[reads]-> splitch.kv.config-store "Flag and Run configuration" {
+  splitch.evaluation-api.provider -[reads]-> splitch.kv.config-store "Loads an Environment snapshot on an isolate cache miss" {
     metadata {
       binding "CONFIG_STORE"
     }
@@ -273,7 +275,7 @@ model {
 
   // Other Workers
 
-  splitch.evaluation-api.provider -[rpc]-> splitch.control-plane-api.config-store-writer "configuration snapshots, update notices, App identity" {
+  splitch.evaluation-api.provider -[rpc]-> splitch.control-plane-api.config-store-writer "Subscribes to version changes, recovers KV misses, and reads App identity" {
     metadata {
       binding "CONFIG_STORE_WRITER"
     }

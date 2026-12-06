@@ -47,7 +47,7 @@ export function resolutionEntry(
 
 export async function entryFor(
   result: EvaluateResult,
-  flag: FlagConfig,
+  flag: FlagConfig | null,
   ticketDeps: MintExposureTicketDeps,
 ): Promise<EvaluateAllEntry> {
   if (result.kind === "error") {
@@ -61,6 +61,7 @@ export async function entryFor(
     };
   }
 
+  if (!flag) throw new Error("Resolved Evaluation is missing its Flag Configuration");
   const value = valueForVariantName(flag.variants, result.variant);
   if (!value.ok) {
     return {

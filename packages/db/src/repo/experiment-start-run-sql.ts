@@ -116,6 +116,23 @@ export function insertRunSnapshotDeliveryStatement(
     .bind(input.snapshotPayload, input.run.id, scope.appId, scope.environmentId);
 }
 
+export function enqueueRunPublicationStatement(
+  d1: D1Database,
+  scope: EnvScope,
+  input: StartRunInput,
+) {
+  return d1
+    .prepare(`
+    INSERT INTO environment_snapshot_publications (app_id, environment_id, target_id, kind, version)
+    SELECT e.app_id, e.id, x.id, 'experiment', e.config_version
+    FROM environments e JOIN experiments x ON x.environment_id = e.id AND x.app_id = e.app_id
+    WHERE e.app_id = ? AND e.id = ? AND x.id = ? AND x.live_run_id = ?
+    ON CONFLICT(app_id, environment_id, kind, target_id) DO UPDATE
+    SET version = excluded.version, due_at = min(due_at, excluded.due_at)
+  `)
+    .bind(scope.appId, scope.environmentId, input.experimentId, input.run.id);
+}
+
 export function hasExpectedDraft(
   experiment: ExperimentRow,
   expected: StartRunExpectedDraft,

@@ -1,3 +1,4 @@
+import { isNotNull } from "drizzle-orm";
 import {
   foreignKey,
   index,
@@ -6,7 +7,6 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import { isNotNull } from "drizzle-orm";
 import { createdAt, updatedAt, userRef } from "./columns";
 import { apps, environments } from "./identity";
 
@@ -161,6 +161,9 @@ export const targetingRules = sqliteTable(
   },
   (t) => [
     uniqueIndex("targeting_rules_scope_id_unique").on(t.appId, t.environmentId, t.flagId, t.id),
+    index("environment_snapshot_targeting_segment")
+      .on(t.appId, t.segmentId)
+      .where(isNotNull(t.segmentId)),
     foreignKey({
       columns: [t.appId, t.segmentId],
       foreignColumns: [segments.appId, segments.id],

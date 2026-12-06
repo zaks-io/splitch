@@ -1,6 +1,7 @@
 import {
   type ConfigSnapshot,
-  ConfigSnapshotSchema,
+  type EnvironmentConfigSnapshot,
+  parseOwnedEnvironmentSnapshot,
   ExperimentConfigKVSchema,
   FlagConfigKVSchema,
   type ResolvedTargetingRule,
@@ -17,9 +18,26 @@ export async function buildIntegrationSnapshot(
   scope: EnvScope,
   environmentVersion: number,
 ): Promise<ConfigSnapshot> {
+  return buildSnapshot(repo, scope, environmentVersion, false);
+}
+
+export function buildEvaluationEnvironmentSnapshot(
+  repo: Repository,
+  scope: EnvScope,
+  environmentVersion: number,
+): Promise<EnvironmentConfigSnapshot> {
+  return buildSnapshot(repo, scope, environmentVersion, true);
+}
+
+async function buildSnapshot(
+  repo: Repository,
+  scope: EnvScope,
+  environmentVersion: number,
+  includeRunNumber: boolean,
+): Promise<EnvironmentConfigSnapshot> {
   const flags = await repo.flags.flags.findMany(appScope(scope.appId));
   if (flags.length === 0)
-    return ConfigSnapshotSchema.parse({
+    return parseOwnedEnvironmentSnapshot({
       schemaVersion: 1,
       environmentVersion,
       appId: scope.appId,
@@ -96,19 +114,22 @@ export async function buildIntegrationSnapshot(
         `integration-snapshot: Experiment "${experiment.id}" points at missing Run "${experiment.liveRunId}"`,
       );
     return [
-      RunConfigKVSchema.parse({
-        id: run.id,
-        experimentId: run.experimentId,
-        salt: run.salt,
-        allocation: JSON.parse(run.allocation) as Record<string, number>,
-        variantSet: JSON.parse(run.variantSet) as Variant[],
-        targetingRules: JSON.parse(run.targetingRules) as ResolvedTargetingRule[],
-        configHash: run.configHash,
-        startedAt: run.startedAt,
-      }),
+      {
+        ...RunConfigKVSchema.parse({
+          id: run.id,
+          experimentId: run.experimentId,
+          salt: run.salt,
+          allocation: JSON.parse(run.allocation) as Record<string, number>,
+          variantSet: JSON.parse(run.variantSet) as Variant[],
+          targetingRules: JSON.parse(run.targetingRules) as ResolvedTargetingRule[],
+          configHash: run.configHash,
+          startedAt: run.startedAt,
+        }),
+        ...(includeRunNumber ? { runNumber: run.runNumber } : {}),
+      },
     ];
   });
-  return ConfigSnapshotSchema.parse({
+  return parseOwnedEnvironmentSnapshot({
     schemaVersion: 1,
     environmentVersion,
     appId: scope.appId,

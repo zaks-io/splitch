@@ -75,12 +75,16 @@ function appScopedSchemaTables() {
     .sort();
 }
 
-test("cleanup deletes from every app_id table in the Drizzle schema", () => {
+test("cleanup deletes App data and preserves the Environment snapshot deletion outbox", () => {
   const sql = buildCleanupSql();
   const schemaTables = appScopedSchemaTables();
   assert.ok(schemaTables.length > 0, "schema parse found no app_id tables");
   const graph = schemaGraph();
   for (const table of schemaTables) {
+    if (table === "environment_snapshot_deletions") {
+      assert.doesNotMatch(sql, /DELETE FROM environment_snapshot_deletions /);
+      continue;
+    }
     if (graph.get(table).cascadeParents.some((parent) => sql.includes(`DELETE FROM ${parent} `)))
       continue;
     assert.match(

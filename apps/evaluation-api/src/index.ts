@@ -55,7 +55,7 @@ import { ExposureRedemptionClaimDurableObject } from "./exposure-redemption-do";
 import { observedKvReads } from "./kv-read-spans";
 import { makeEnvSaltStore } from "./local-salt-store";
 import { exposureTicketKeyFromEnv } from "./local-ticket-key";
-import { runtimeKvProvider } from "./provider/runtime-provider";
+import { runtimeProvider } from "./provider/runtime-provider";
 
 const service = "splitch-evaluation-api";
 
@@ -181,7 +181,7 @@ async function handleRequest(
       "event-ingest-api": env.EVENT_INGEST,
       "control-plane-api": env.CONTROL_PLANE_API,
     },
-    provider: runtimeKvProvider(
+    provider: runtimeProvider(
       env,
       (breach) => reportPropagationBreach("flag_config_propagation_breach", { ...breach }),
       tracing,

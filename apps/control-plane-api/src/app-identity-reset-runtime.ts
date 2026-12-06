@@ -41,7 +41,15 @@ export function productionAppIdentityResetPurgers(
         env.DB.prepare(
           "UPDATE experiments SET live_run_id = NULL, updated_at = ? WHERE app_id = ? AND live_run_id IS NOT NULL",
         ).bind(now, appId),
+        // Prevent a bootstrap from recreating the pre-reset version key, even
+        // when the App had no live Run to advance its Environment version.
+        env.DB.prepare(
+          "UPDATE environments SET config_version = config_version + 1 WHERE app_id = ?",
+        ).bind(appId),
         env.DB.prepare("DELETE FROM run_snapshot_deliveries WHERE app_id = ?").bind(appId),
+        env.DB.prepare("DELETE FROM environment_snapshot_publications WHERE app_id = ?").bind(
+          appId,
+        ),
       ]);
       const rows = await environmentRows();
       for (const environment of rows) {
@@ -61,6 +69,12 @@ export function productionAppIdentityResetPurgers(
       if (resetAppId && resetAppId !== appId)
         throw new Error("App identity purgers changed App scope");
       resetAppId = appId;
+      for (const environment of await environmentRows()) {
+        const scope = { appId, environmentId: environment.id, resetId };
+        await env.CONFIG_STORE_WRITER.getByName(
+          `${appId}:${environment.id}`,
+        ).purgeEnvironmentSnapshotForIdentityReset(scope);
+      }
       const configKeys =
         (await deleteKvPrefix(env.CONFIG_STORE, `app:${appId}:`)) +
         (await deleteKvPrefix(env.CONFIG_STORE, `live_run:${appId}:`));
@@ -133,6 +147,13 @@ export function productionAppIdentityResetReleasers(
   return {
     evaluation: async (record) => {
       await env.EVALUATION_API.completeAppIdentityReset(appId, resetId, record.currentVersion);
+      const repo = createRepository(env.DB);
+      for (const environment of await repo.identity.listEnvironments(appScope(appId))) {
+        const scope = { appId, environmentId: environment.id, resetId };
+        await env.CONFIG_STORE_WRITER.getByName(
+          `${appId}:${environment.id}`,
+        ).releaseEnvironmentSnapshotAfterIdentityReset(scope);
+      }
       return `evaluation-release:${record.currentVersion}`;
     },
     event_ingest: async (record) => {

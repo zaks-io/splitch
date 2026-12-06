@@ -18,6 +18,9 @@ model {
   splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.identity.app_deletion_sagas "checkpoints App teardown" {
     metadata { binding "DB" }
   }
+  splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_deletions "acknowledges scoped snapshot cleanup after Environment and App deletion" {
+    metadata { binding "DB" }
+  }
   splitch.control-plane-api.flags -[writes]-> splitch.d1.flags.flags "creates, changes, and removes Flag definitions" {
     metadata { binding "DB" }
   }
@@ -25,6 +28,18 @@ model {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.flags -[writes]-> splitch.d1.flags.flag_configs "creates the per-Environment configuration for a Flag" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.flags -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_publications "queues publication in the Flag creation transaction" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.experiments -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_publications "queues Activation and Evaluation publication in the Start transaction" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_publications "reads pending Activation work and acknowledges completed versions" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_publications "reads bounded due work and defers failed recovery" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.flags -[writes]-> splitch.d1.flag-change-events.flag_change_events "records Flag changes through D1 triggers and patches removal evidence" {
@@ -36,6 +51,12 @@ model {
   splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.flags.targeting_rules "replaces Targeting Rules" {
     metadata { binding "DB" }
   }
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_flag_sizes "remeasures the edited Flag through D1 triggers" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_totals "applies the Environment byte limit in the authoring transaction" {
+    metadata { binding "DB" }
+  }
   splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.privacy.entity_deletions "records Entity deletion suppression" {
     metadata { binding "DB" }
   }
@@ -45,7 +66,7 @@ model {
   splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.privacy.privacy_jobs "creates privacy jobs with the privacy request" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.identity.environments "fences temporary Environments for teardown" {
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.identity.environments "checks the committed snapshot version and fences Temporary Environments for teardown" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.config-store-writer -[reads]-> splitch.d1.experiments.experiments "reads configuration for projection" {
@@ -63,7 +84,7 @@ model {
   splitch.control-plane-api.experiments -[reads]-> splitch.d1.run-snapshot-deliveries.run_start_resets "Checks the App reset in the guarded Start batch" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.run-snapshot-deliveries.run_start_resets "Blocks Starts during purge and releases the new reset ID" {
+  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.run-snapshot-deliveries.run_start_resets "Blocks Starts, new Environments, and new SDK credentials during purge" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.run-snapshot-deliveries.run_start_resets "Clears the Start fence when a provisional Organization expires" {
@@ -208,6 +229,9 @@ model {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.identity.environments "reads the Environment version for integration delivery" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_deletions "reads pending snapshot cleanup and acknowledges completed purges" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.flags.flag_configs "builds Cloudflare delivery snapshots" {

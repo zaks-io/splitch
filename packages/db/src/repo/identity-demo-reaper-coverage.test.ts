@@ -13,15 +13,21 @@ type TableConfig = ReturnType<typeof getTableConfig>;
  * only surfaces once a demo org has actually used the feature.
  */
 describe("demo reap delete plan", () => {
-  it("clears App state while retaining only the audit delivery bridge", () => {
+  it("clears App state while retaining the durable external delivery records", () => {
     const appScoped = tables()
       .filter((config) => config.columns.some((column) => column.name === "app_id"))
       .map((config) => config.name);
     expect(appScoped.length).toBeGreaterThan(0);
     // Audit facts outlive their subject until the age-plus-forwarded retention rule permits pruning.
-    expect(appScoped.filter((name) => !DEMO_REAP_DELETE_ORDER.includes(name))).toEqual([
+    expect(appScoped.filter((name) => !DEMO_REAP_DELETE_ORDER.includes(name)).sort()).toEqual([
       "control_plane_audit_events",
+      "environment_snapshot_deletions",
+      "environment_snapshot_publications",
     ]);
+    const cascade = getTableConfig(schema.environmentSnapshotPublications).foreignKeys.find(
+      (key) => getTableConfig(key.reference().foreignTable).name === "environments",
+    );
+    expect(cascade?.onDelete).toBe("cascade");
     expect(getTableConfig(schema.controlPlaneAuditEvents).foreignKeys).toEqual([]);
   });
 

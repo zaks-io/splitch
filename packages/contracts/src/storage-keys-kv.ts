@@ -13,7 +13,16 @@
  * config keys, by contrast, are per-Environment (ADR-0027) and carry it.
  */
 
-/** `app:{appId}:{environmentId}:flag:{flagKey}` — hot-path FlagConfigKV read. */
+/** Immutable Environment snapshot for Evaluation. */
+export function configSnapshotKey(
+  appId: string,
+  environmentId: string,
+  environmentVersion: number,
+): string {
+  return `config:snapshot:${appId}:${environmentId}:${environmentVersion}`;
+}
+
+/** `app:{appId}:{environmentId}:flag:{flagKey}` — per-Flag projection. */
 export function flagConfigKey(appId: string, environmentId: string, flagKey: string): string {
   return `app:${appId}:${environmentId}:flag:${flagKey}`;
 }
