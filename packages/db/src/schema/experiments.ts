@@ -1,4 +1,13 @@
-import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 import { createdAt, updatedAt, userRef } from "./columns";
 import { flags } from "./flags";
 import { apps, environments } from "./identity";
@@ -71,7 +80,12 @@ export const experiments = sqliteTable(
     createdBy: userRef("created_by"),
     updatedBy: userRef("updated_by"),
   },
-  (t) => [uniqueIndex("experiments_app_env_key_unique").on(t.appId, t.environmentId, t.key)],
+  (t) => [
+    uniqueIndex("experiments_app_env_key_unique").on(t.appId, t.environmentId, t.key),
+    index("environment_snapshot_running_experiment")
+      .on(t.appId, t.environmentId, t.flagId)
+      .where(sql`${t.status} = 'running'`),
+  ],
 );
 
 /**
