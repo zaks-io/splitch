@@ -79,6 +79,18 @@ model {
       """
       link ../../../../apps/control-plane-api/src/config-store-environment-snapshot.ts "SQLite schema definition"
     }
+    environment_snapshot_retry = table "environment_snapshot_retry" {
+      #generated
+      summary "3 columns"
+      description """
+        | Column | Type | Nullable | Default | Key |
+        | --- | --- | --- | --- | --- |
+        | singleton | INTEGER | no |  | PK (1) |
+        | attempts | INTEGER | no |  |  |
+        | retry_at | INTEGER | no |  |  |
+      """
+      link ../../../../apps/control-plane-api/src/config-store-environment-snapshot.ts "SQLite schema definition"
+    }
   }
   extend splitch.control-plane-api.panel-delegation-replay {
     redemptions = table "redemptions" {
