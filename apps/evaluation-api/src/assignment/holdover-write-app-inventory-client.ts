@@ -1,4 +1,5 @@
 import type { AssignmentStorePutResult, HashedAssignmentPutInput } from "./assignment-store";
+import type { FirstExposureInput } from "./first-exposure";
 import type { HoldoverWriteAppDeletionSagaPhase } from "./holdover-write-app-deletion-saga";
 import {
   type HoldoverWriteAppDeletionBeginResult,
@@ -64,6 +65,10 @@ export class DurableHoldoverWriteAppInventoryClient implements HoldoverWriteAppI
   ): Promise<AssignmentStorePutResult> {
     const body = await this.postJson(input.appId, "/put-assignment", input);
     return parseAssignmentPutResult(body);
+  }
+
+  reserveAssignment(appId: string, input: FirstExposureInput): Promise<unknown> {
+    return this.postJson(appId, "/reserve-assignment", input);
   }
 
   async beginDeletion(

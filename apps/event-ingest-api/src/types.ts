@@ -34,6 +34,12 @@ interface WorkerProtocolBindings {
         options?: { readonly lease: true },
       ): Promise<string | null | { readonly value: string | null; readonly expiresAt: number }>;
       putAppIdentityIfAbsent?(appId: string, value: string): Promise<string>;
+      readRunTargetingKeyType?(
+        appId: string,
+        environmentId: string,
+        experimentId: string,
+        runId: string,
+      ): Promise<string | null>;
     };
   };
   CREDENTIAL_STORE?: KVNamespace;

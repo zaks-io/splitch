@@ -10,6 +10,8 @@ export interface EvaluationConfigSnapshot {
   experiment: ExperimentConfigKV | null;
   flag: FlagConfigKV;
   run: RunConfigKV | null;
+  /** Absent on snapshots from older Control Plane Workers. */
+  runNumber?: number | null;
   version: number;
 }
 

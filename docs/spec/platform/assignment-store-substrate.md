@@ -10,6 +10,9 @@ AssignmentStore:
   getAll({ appId, idType, targetingKey, identityVersion? })
     → Promise<Map<experimentId, { runId: string; variant: string }>>
 
+  getWinners({ appId, experimentIds, idType, targetingKey, identityVersion? })
+    → Promise<{ get(experimentId): { runId, variant } | undefined }>
+
   put({ appId, experimentId, idType, targetingKey, identityVersion?,
         runId, sourceCreatedAtMs, variant })
     → Promise<{ status: 'stored' | 'existing'; assignment: { runId, variant } }>
@@ -20,7 +23,7 @@ AssignmentStore:
 ```
 
 `getAll` returns all stored holdovers for this Entity across all Experiments in one call. The map
-key is `experimentId` (string). A missing entry means no holdover — new Entity.
+key is `experimentId` (string). A missing entry means KV has no visible holdover for that Experiment.
 
 `idType` is explicit in both key and call signature even when an Experiment pins one Entity type.
 It is a cheap guard against Targeting Key _value_ collisions across Entity types (a `session` id
@@ -43,8 +46,8 @@ physical key. The raw Targeting Key never appears in KV key names or DO names.
   Zod-validated on read)
 - Latency: ~10ms edge-local (read from nearest POP replica)
 - Consistency: eventually consistent; up to ~60s propagation lag across POPs
-- **No Assignment Store DO read-fallback on evaluate.** Holdover reads use KV. Privacy identity
-  authority and config reads use their own DOs independently.
+- Evaluation starts with KV. It asks the writer for the Experiment's winner on an ambiguous miss.
+  Privacy identity authority and configuration use their own Durable Objects.
 
 ### `put` → per-Entity Durable Object
 
@@ -52,8 +55,8 @@ physical key. The raw Targeting Key never appears in KV key names or DO names.
 - One DO per Entity serializes every Experiment entry merged into that Entity's KV value
 - Atomic `get → check absent → put`: the DO's input gate ensures no intervening non-storage I/O
   between get and put (use `blockConcurrencyWhile` or keep the storage access synchronous)
-- **First writer wins:** if the Experiment winner already exists, `put` preserves it and
-  reasserts its KV projection before returning `existing`
+- **First writer wins:** remote first touch reserves the Entity's Experiment slot and stores the
+  retry payload atomically. Legacy `put` refuses a pending Exposure. Request callers receive a retryable error. The legacy outbox owns retries up to its configured limit.
 - **Write-through to KV on commit:** after storing, the DO merges its `{ runId, variant }`
   entry into the Entity-keyed KV value (a single envelope-level `schemaVersion`) under its
   `experimentId`, so subsequent
@@ -72,36 +75,21 @@ This is distinct from the KV consistency window: the DO is the serialization poi
 read-replica. The DO's durability guarantee means "exactly one true first-touch winner." KV's
 consistency window means "up to ~60s before all POPs see the winner's Variant."
 
-## DO write failure contract
-
-- **DO winner persists, KV write-through fails:** `put` rejects. The winner remains durable and a
-  retry reasserts that same winner into KV before returning success. Write-through is awaited,
-  including when the winner already exists; it is not fire-and-forget.
-- **DO `put` fails:** the Exposure may already be durably accepted by Event Ingest. Remote
-  `evaluate` returns `503 SERVICE_UNAVAILABLE` instead of claiming a successful Assignment commit.
-  Exposure Ticket and trusted-adapter paths use the durable holdover-write outbox, with bounded
-  alarm retries and an observable poisoned state. See
-  [holdover-write-contract.md](../pipeline/holdover-write-contract.md).
-
 ## Consistency window
 
-For up to ~60s after a DO write-through, cross-POP reads may miss the holdover in KV and recompute
-`assign()` instead of replaying. This is bounded to:
-`returning Entity × live Run boundary × cross-POP × within ~60s propagation window`.
+A first touch on SDK or OFREP single Evaluation, or Exposure Ticket redemption, reserves
+the Assignment and its delivery before ingest. The writer replays the reserved payload
+on request retry or alarm. A reservation does not publish to KV until ingest confirms the
+Exposure. A failed KV write remains recoverable without ingesting again, because the writer
+checkpoints the confirmed seal first. The App inventory admits and indexes the writer before
+the reservation. Entity deletion and App reset purge pending records with the Assignment.
 
-For new Entities it cannot produce wrong behavior: `assign()` is deterministic, so a KV miss
-produces the identical Variant the DO just stored.
-
-For an Entity held over across a Run boundary it can. Evaluate resolves fresh under the new Run and
-seals that Exposure before `put` returns the earlier Run's winner as `existing`, and the result is
-discarded. The Entity sees the new Run's Variant once and can count in both Runs' denominators,
-against ADR-0006. ADR-0064 withdrew ADR-0009's "no Run dataset is ever corrupted"; SPL-812 tracks the
-fix. Until it lands, the store guarantees one first-touch winner per Entity and Experiment, not a
-clean Run dataset.
-
-**No DO read-fallback on KV miss.** A KV miss is the normal case for every new Entity. Paying a
-DO round-trip on the common path is the wrong trade for the new-Entity case (ADR-0009). SPL-812's
-fix keeps that hop off the new-Entity path unless an ADR accepts its measured cost.
+KV can lag a writer commit. On a miss in a later or unknown Run, remote read-only resolution
+checks the writer. An existing winner yields its Variant and no Ticket. A confirmed KV hit
+skips the writer. Any live Run can reserve first touch because a subsequent Run can start
+while the preceding request is in flight. See
+[ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md) for
+timing and rollout.
 
 ## DO scale (unlimited)
 

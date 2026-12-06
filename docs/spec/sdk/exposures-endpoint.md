@@ -2,9 +2,9 @@
 
 The write half of the ADR-0048 decoupling. A payload-backed client reports that an Entity actually
 encountered its assigned Variant by **redeeming the Exposure Ticket** that
-[`evaluate-all`](./evaluate-all-endpoint.md) issued for that Flag. The Worker verifies the ticket,
-seals the canonical Exposure — identical payload to the one `evaluate` seals inline
-([exposure-accessor.md](./exposure-accessor.md)) — and then triggers the Assignment Store `put`.
+[`evaluate-all`](./evaluate-all-endpoint.md) issued for that Flag. The Worker verifies the ticket and
+tries to reserve its canonical Exposure at the Assignment writer. The writer delivers the winning
+payload using the same Exposure fields as inline `evaluate` ([exposure-accessor.md](./exposure-accessor.md)).
 Every Exposure-relevant field is derived from the **verified ticket**, never from client assertion:
 a client cannot claim a Variant it was not assigned.
 
@@ -91,9 +91,9 @@ ExposureBatchResponse {
 ```
 
 `deduplicated` means this `exposureId` was already durably accepted — the ack a re-flush expects.
-`suppressed` means Entity/App deletion cutoff owned the slot — **not** holdover completion; the
-SDK drops the queue item the same way as `accepted`/`deduplicated` (no retry), but callers must
-not treat it as a successful Assignment Store write.
+`suppressed` means a deletion cutoff or an existing Assignment prevented the ticket from
+completing. The SDK drops the queue item without retrying. Only `accepted` and `deduplicated`
+confirm successful redemption.
 
 ## Redemption semantics
 
@@ -102,20 +102,17 @@ For each accepted item, in order:
 ```
 1. Verify MAC (current or previous ticketKey) and TTL      -> EXPOSURE_TICKET_INVALID / _EXPIRED
 2. Verify ticket tenant == credential tenant               -> EXPOSURE_TICKET_INVALID
-3. Seal the canonical Exposure payload in the Event Ingest raw_events outbox
-   (field-for-field the table in exposure-accessor.md; exposure_at = server_received_at = now;
-    event_id = exposureId; dedup_key derived from the canonical row identity)
-4. Await Assignment Store holdover-write ownership on the Evaluation Worker:
-   seal durable outbox ownership for the ticket, then attempt putIfAbsent → KV
-   write-through inline. Ownership or KV-complete success may ack; transport /
-   ownership failure rejects so the SDK retains the queue item. Exhausted
-   retries fail loud (`INTERNAL_SERVER_ERROR`). Deletion cutoff returns
-   per-item `suppressed` (not `accepted`).
+3. For a new claim, reserve the Entity and Experiment slot with the signed Run and Variant.
+   A competing reservation returns `suppressed`. A deletion cutoff also suppresses the item.
+4. Deliver the stored Exposure. The writer can retry the original payload after a crash or
+   ambiguous acknowledgment. It publishes the Assignment to KV after ingest confirms the payload.
+5. Seal and acknowledge the redemption claim. Already-sealed claims from earlier Workers
+   can still resume through the legacy holdover-write outbox.
 ```
 
-Ingest-write failure rejects the item loud and performs no Assignment Store write.
-Confirm/acknowledge claim-store faults still schedule the holdover Assignment Store
-write before returning `rejected` (the Exposure row already committed). Per-item
+An Ingest-write failure returns a retryable rejection. The reservation owns the original payload
+and its alarm. A claim-store fault after ingest can retry confirmation without generating a
+new Exposure identity. Per-item
 rejection codes fall into two classes the SDK must distinguish:
 
 | Class         | Codes                                                                                                                                                      | SDK behavior                                           |
@@ -183,9 +180,8 @@ canonical registry) — do not invent a parallel code.
 
 ## Seam contract
 
-- **Port:** `redeemExposures(credential, items) -> per-item results` — side effect: canonical
-  Exposure seal + awaited Assignment Store holdover-write ownership (inline put attempt,
-  durable outbox retry on failure), per accepted item
+- **Port:** `redeemExposures(credential, items) -> per-item results`. The writer confirms the
+  winning Exposure handoff and the Assignment projection before the item can succeed.
 - **Left side:** the browser client's exposure queue ([browser-client.md](./browser-client.md));
   any SDK holding redeemable tickets
 - **Right side:** Evaluation Worker (owner of the Exposure pipeline seam and Assignment Store
@@ -194,8 +190,8 @@ canonical registry) — do not invent a parallel code.
 - **Failure contract:** batch gate failure → whole-request error envelope, zero rows; item
   failure → per-item `rejected` + code, siblings unaffected; transient item rejection
   (`SERVICE_UNAVAILABLE`) → SDK retries with the same `exposureId`; deterministic item
-  rejection → SDK drops after a loud log; deletion cutoff → per-item `suppressed` (drop,
-  not success); nothing is ever silently dropped (ADR-0036)
+  rejection → SDK drops after a loud log; deletion cutoff or a conflicting Assignment winner
+  → per-item `suppressed` (ADR-0036)
 
 ## Sources
 

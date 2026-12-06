@@ -31,7 +31,11 @@ export function requiredIdentity(
   };
 }
 
-export async function handleIngest(request: Request, env: Env): Promise<Response> {
+export async function handleIngest(
+  request: Request,
+  env: Env,
+  reserved = false,
+): Promise<Response> {
   const timing = createIngestPhaseTiming(env, { route: "internal_exposure", stream: "raw_events" });
   const credential = await timing.measure("auth", () => credentialScope(request, env));
   if (!credential.ok) return timedResponse(timing, renderError(credential.error));
@@ -51,12 +55,13 @@ export async function handleIngest(request: Request, env: Env): Promise<Response
       fields.value.experimentId,
       fields.value.idType,
       fields.value.runId,
+      reserved ? { variantName: payload.value.variantName } : undefined,
     ),
   );
   if (!runScope.ok) return timedResponse(timing, renderError(runScope.error));
 
   const event = await timing.measure("event", () =>
-    exposureEvent(payload.value, credential.value, runScope.value, env),
+    exposureEvent(payload.value, credential.value, runScope.value, env, reserved),
   );
   if (!event.ok) return timedResponse(timing, renderError(event.error));
   const row = await timing.measure("row", () => toTinybirdRow(event.value, payload.value));
@@ -92,7 +97,12 @@ export async function handleIngest(request: Request, env: Env): Promise<Response
 
   timing.emit("accepted", { serializedBytes: ingestAdmissionCost([row]).byteCost });
   return Response.json(
-    { ok: true, eventId: event.value.eventId, runId: event.value.runId },
+    {
+      ok: true,
+      eventId: event.value.eventId,
+      runId: event.value.runId,
+      ...(reserved ? { exposureAt: event.value.exposureAt } : {}),
+    },
     { status: 202 },
   );
 }

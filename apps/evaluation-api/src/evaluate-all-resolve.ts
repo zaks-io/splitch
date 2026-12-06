@@ -38,7 +38,10 @@ export async function resolveAllEvaluations(
     };
   }
 
-  const assignmentStore = memoizeGetAll(deps.assignmentStore);
+  const experimentIds = [
+    ...new Set(flags.flatMap((flag) => (flag.experimentId === null ? [] : [flag.experimentId]))),
+  ];
+  const assignmentStore = memoizeGetAll(deps.assignmentStore, experimentIds);
   const pathDeps: EvaluatePathDeps = { ...deps, assignmentStore };
   const ticketNow = (deps.exposureTicket.now ?? (() => new Date()))();
   const ticketDeps: MintExposureTicketDeps = {
