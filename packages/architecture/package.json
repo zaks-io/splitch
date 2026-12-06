@@ -5,8 +5,10 @@
   "type": "module",
   "sideEffects": false,
   "scripts": {
-    "build": "likec4 build --base ./ --use-hash-history -o dist .",
+    "build": "rm -rf dist && likec4 build . && tsx src/site/brand-html.ts",
     "clean": "rm -rf dist coverage",
+    "deploy": "wrangler deploy",
+    "deploy:dry-run": "wrangler deploy --dry-run",
     "dev": "env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY -u MINIMAX_API_KEY -u OLLAMA_HOST -u OPENAI_API_KEY -u OPENROUTER_API_KEY likec4 serve .",
     "generate": "tsx src/generate.ts",
     "lint": "biome lint src && likec4 validate --max-warnings 0 . && likec4 format --check .",
@@ -14,6 +16,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
     "@splitch/analysis-api": "workspace:*",
     "@splitch/auth-api": "workspace:*",
     "@splitch/cloudflare": "workspace:*",
@@ -26,8 +30,9 @@
     "@splitch/marketing": "workspace:*",
     "@splitch/mcp-server": "workspace:*",
     "@types/node": "^26.6.3",
+    "@types/react": "^19.3.0",
     "drizzle-orm": "^0.45.3",
-    "likec4": "1.60.0",
+    "likec4": "1.61.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tsx": "4.23.15",
