@@ -13,10 +13,10 @@ views "6 Journeys / Developer" {
     developer <- splitch.cli.credentials "receives the active Client Key"
     developer -> customer.server.server-sdk "installs @splitch/sdk and initializes the client with the Client Key"
     end-user -> customer.server.server-sdk "uses the feature that calls evaluate with a Targeting Key"
-    customer.server.server-sdk -> splitch.evaluation-api.public-door "POST /api/sdk/evaluate" {
+    customer.server.server-sdk -> splitch.evaluation-api.public-door.routes-data-plane "POST /api/sdk/evaluate" {
       navigateTo flow-server-evaluate
     }
-    customer.server.server-sdk <- splitch.evaluation-api.public-door "receives the value and Resolution Details"
+    customer.server.server-sdk <- splitch.evaluation-api.public-door.routes-data-plane "receives the value and Resolution Details"
   }
 
   dynamic view journey-first-app {
@@ -91,12 +91,12 @@ views "6 Journeys / Developer" {
     developer <- splitch.control-panel.settings "copies the Client Key material"
     developer -> customer.browser.browser-sdk "configures createSplitchBrowserClient with the Client Key and Evaluation Context"
     end-user -> customer.browser.browser-sdk "opens the page that uses the Flag"
-    customer.browser.browser-sdk -> splitch.evaluation-api.public-door "requests Precomputed Evaluations with evaluate-all" {
+    customer.browser.browser-sdk -> splitch.evaluation-api.public-door.routes-data-plane "requests Precomputed Evaluations with evaluate-all" {
       navigateTo flow-browser-evaluate
     }
-    customer.browser.browser-sdk <- splitch.evaluation-api.public-door "receives Resolution Details for the active Evaluation Context"
+    customer.browser.browser-sdk <- splitch.evaluation-api.public-door.routes-data-plane "receives Resolution Details for the active Evaluation Context"
     end-user <- customer.browser.browser-sdk "sees the feature for the resolved Variant"
-    customer.browser.browser-sdk -> splitch.evaluation-api.public-door "redeems an Exposure Ticket on first Flag read when a live Run supplies one" {
+    customer.browser.browser-sdk -> splitch.evaluation-api.public-door.routes-data-plane "redeems an Exposure Ticket on first Flag read when a live Run supplies one" {
       navigateTo flow-exposure-ticket
     }
   }
@@ -111,7 +111,7 @@ views "6 Journeys / Developer" {
     splitch.cli.credentials -> splitch.control-plane-api.credentials "provisions the API Key for the chosen Environment"
     developer -> splitch.cli.integrations "runs splitch cloudflare setup with the application Wrangler config"
     splitch.cli.integrations -> customer.cloudflare "deploys the integration Worker with Wrangler"
-    splitch.cli.integrations -> splitch.evaluation-api.public-door "registers the Worker for the API Key's Environment" {
+    splitch.cli.integrations -> splitch.evaluation-api.public-door.routes-cloudflare "registers the Worker for the API Key's Environment" {
       navigateTo flow-integration-installations
     }
     developer <- splitch.cli.integrations "sees the first applied configuration and the new SPLITCH binding"
@@ -129,7 +129,7 @@ views "6 Journeys / Developer" {
     splitch.cli.credentials -> splitch.control-plane-api.credentials "provisions the API Key"
     developer -> customer.convex.convex-component "mounts @splitch/convex and sets SPLITCH_API_KEY as a Convex environment variable"
     developer -> customer.convex.convex-component "calls flags.install from an Action"
-    customer.convex.convex-component -> splitch.evaluation-api.public-door "registers the installation and HTTPS callback" {
+    customer.convex.convex-component -> splitch.evaluation-api.public-door.routes-convex "registers the installation and HTTPS callback" {
       navigateTo flow-integration-installations
     }
     developer <- customer.convex.convex-component "checks installation status and initial configuration sync"

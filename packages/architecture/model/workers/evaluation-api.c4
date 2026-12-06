@@ -220,13 +220,6 @@ model {
 
   // Routing inside the Worker
 
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.evaluate "evaluate, peek, verify"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.evaluate-all "evaluate-all"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.exposure-redemption "exposures"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.ofrep "OFREP"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.integration-exposures "Convex and Cloudflare exposures"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.event-delegation "track, activate"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.commit-sink "cached evaluation telemetry"
   splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.evaluate "test evaluation (dry run)"
   splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.control-plane-auth "authorizes delegated callers"
   splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.entity-privacy "export, delete"

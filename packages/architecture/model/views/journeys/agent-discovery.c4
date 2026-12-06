@@ -22,7 +22,7 @@ views "6 Journeys / Agent" {
     agent -> splitch.marketing.docs "opens the code agent guide or a linked error or SDK page"
     agent -> splitch.marketing.markdown "retrieves a supported guide as Markdown"
     agent -> splitch.marketing.agent-skills "reads the agent skill index and fetches the splitch skill"
-    agent -> splitch.control-plane-api.public-door "fetches the OpenAPI document linked from the homepage"
+    agent -> splitch.control-plane-api.public-door.routes-analysis "fetches the OpenAPI document linked from the homepage"
   }
 
   dynamic view journey-mcp-personal-access-token {

@@ -37,7 +37,7 @@ model {
   end-user -> customer.cloudflare "uses the feature backed by local Flag evaluation"
   end-user -> customer.convex.convex-component "uses the feature backed by local Flag evaluation"
 
-  splitch.control-panel.flags -[calls]-> splitch.evaluation-api.public-door "verifies the Flag using the Environment Client Key"
+  splitch.control-panel.flags -[calls]-> splitch.evaluation-api.public-door.routes-data-plane "verifies the Flag using the Environment Client Key"
   splitch.cli.integrations -> customer.cloudflare "deploys the customer-owned integration Worker with Wrangler"
   splitch.control-panel.shell -[rpc]-> splitch.control-plane-api.panel-door "creates an Organization through a signed Panel call" {
     metadata { binding "CONTROL_PLANE_API" }

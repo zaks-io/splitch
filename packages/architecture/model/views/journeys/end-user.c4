@@ -13,15 +13,15 @@ views "6 Journeys / End user" {
         end-user <- customer.browser.browser-sdk "gets the server-rendered experience using the hydrated evaluations"
       }
       else "The browser has to fetch evaluations" {
-        customer.browser.browser-sdk -> splitch.evaluation-api.public-door "requests evaluate-all for the Evaluation Context" {
+        customer.browser.browser-sdk -> splitch.evaluation-api.public-door.routes-data-plane "requests evaluate-all for the Evaluation Context" {
           navigateTo flow-browser-evaluate
         }
-        customer.browser.browser-sdk <- splitch.evaluation-api.public-door "receives Resolution Details and any Exposure Tickets"
+        customer.browser.browser-sdk <- splitch.evaluation-api.public-door.routes-data-plane "receives Resolution Details and any Exposure Tickets"
       }
     }
     end-user -> customer.browser.browser-sdk "encounters the feature and reads the Variant"
     opt "The first local read has an Exposure Ticket" {
-      customer.browser.browser-sdk -> splitch.evaluation-api.public-door "redeems the Exposure Ticket for the live Run" {
+      customer.browser.browser-sdk -> splitch.evaluation-api.public-door.routes-data-plane "redeems the Exposure Ticket for the live Run" {
         navigateTo flow-exposure-ticket
       }
     }
@@ -35,14 +35,14 @@ views "6 Journeys / End user" {
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/quickstart.md "First Exposure"
 
     end-user -> customer.server.server-sdk "opens the feature participating in a live Experiment Run"
-    customer.server.server-sdk -> splitch.evaluation-api.public-door "evaluates the Flag with the Entity's Targeting Key" {
+    customer.server.server-sdk -> splitch.evaluation-api.public-door.routes-data-plane "evaluates the Flag with the Entity's Targeting Key" {
       navigateTo flow-server-evaluate
     }
-    customer.server.server-sdk <- splitch.evaluation-api.public-door "receives the Variant and Resolution Details"
+    customer.server.server-sdk <- splitch.evaluation-api.public-door.routes-data-plane "receives the Variant and Resolution Details"
     end-user <- customer.server.server-sdk "gets the experience for the resolved Variant"
     opt "The end user performs the measured action" {
       end-user -> customer.server.server-sdk "completes the action"
-      customer.server.server-sdk -> splitch.evaluation-api.public-door "sends a Metric Event using the same Targeting Key" {
+      customer.server.server-sdk -> splitch.evaluation-api.public-door.routes-data-plane "sends a Metric Event using the same Targeting Key" {
         navigateTo flow-metric-event-ingest
       }
     }

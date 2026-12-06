@@ -12,27 +12,43 @@ views "6 Journeys / Developer" {
         Use `cloudflare-installations list` or `convex-installations list`. For a local Cloudflare setup, `cloudflare status` reads the installation recorded for the application.
       """
     }
-    splitch.cli.integrations -> splitch.control-plane-api.public-door "lists Cloudflare or Convex installation health for the Environment" {
-      navigateTo flow-installation-reads
+    alt {
+      when "Checking Cloudflare" {
+        splitch.cli.integrations -> splitch.control-plane-api.public-door.routes-cloudflare "lists Cloudflare installation health for the Environment" {
+          navigateTo flow-installation-reads
+        }
+      }
+      else "Checking Convex" {
+        splitch.cli.integrations -> splitch.control-plane-api.public-door.routes-convex "lists Convex installation health for the Environment" {
+          navigateTo flow-installation-reads
+        }
+      }
     }
     opt "The repository has a Cloudflare installation" {
-      splitch.cli.integrations -> splitch.evaluation-api.public-door "reads the recorded Cloudflare installation status with the API Key"
+      splitch.cli.integrations -> splitch.evaluation-api.public-door.routes-cloudflare "reads the recorded Cloudflare installation status with the API Key"
     }
     alt {
       when "Retry delivery of Environment Configuration" {
         developer -> splitch.cli.integrations "runs splitch integration-deliveries create for the installation"
-        splitch.cli.integrations -> splitch.control-plane-api.public-door "requests another delivery of the current Environment Configuration" {
+        splitch.cli.integrations -> splitch.control-plane-api.public-door.routes-integration-delivery "requests another delivery of the current Environment Configuration" {
           navigateTo flow-integration-delivery
         }
       }
       when "Remove the Cloudflare integration from the local project" {
         developer -> splitch.cli.integrations "runs splitch cloudflare remove"
-        splitch.cli.integrations -> splitch.evaluation-api.public-door "revokes the installation with the API Key"
+        splitch.cli.integrations -> splitch.evaluation-api.public-door.routes-cloudflare "revokes the installation with the API Key"
         developer <- splitch.cli.integrations "sees the result after the CLI removes the generated service binding"
       }
       else "Revoke an Environment installation from management" {
         developer -> splitch.cli.integrations "runs splitch cloudflare-installations revoke or splitch convex-installations revoke"
-        splitch.cli.integrations -> splitch.control-plane-api.public-door "revokes the selected installation"
+        alt {
+          when "Revoking Cloudflare" {
+            splitch.cli.integrations -> splitch.control-plane-api.public-door.routes-cloudflare "revokes the selected installation"
+          }
+          else "Revoking Convex" {
+            splitch.cli.integrations -> splitch.control-plane-api.public-door.routes-convex "revokes the selected installation"
+          }
+        }
       }
     }
   }

@@ -11,23 +11,23 @@ views "6 Journeys / Administrator" {
         Use `sentry-installations list` and `sentry-installations get` to inspect delivery without reading secrets.
       """
     }
-    splitch.cli.integrations -> splitch.control-plane-api.public-door "requests the Sentry installation projection"
+    splitch.cli.integrations -> splitch.control-plane-api.public-door.routes-sentry "requests the Sentry installation projection"
     alt {
       when "Connect a Sentry Organization" {
         human -> splitch.cli.integrations "runs splitch sentry-installations create with the Generic provider webhook URL"
-        splitch.cli.integrations -> splitch.control-plane-api.public-door "registers the Organization installation and returns the signing secret once" {
+        splitch.cli.integrations -> splitch.control-plane-api.public-door.routes-sentry "registers the Organization installation and returns the signing secret once" {
           navigateTo flow-integration-installations
         }
         human -> sentry "configures the Generic provider with the returned secret"
       }
       when "Replace the signing secret" {
         human -> splitch.cli.integrations "runs splitch sentry-secret-rotations create"
-        splitch.cli.integrations -> splitch.control-plane-api.public-door "rotates the signing secret"
+        splitch.cli.integrations -> splitch.control-plane-api.public-door.routes-sentry "rotates the signing secret"
         human -> sentry "updates the Generic provider with the replacement secret"
       }
       else "Stop delivering Flag changes" {
         human -> splitch.cli.integrations "runs splitch sentry-installations delete"
-        splitch.cli.integrations -> splitch.control-plane-api.public-door "disconnects the installation"
+        splitch.cli.integrations -> splitch.control-plane-api.public-door.routes-sentry "disconnects the installation"
       }
     }
   }

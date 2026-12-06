@@ -1,0 +1,145 @@
+model {
+  extend splitch.control-plane-api.public-door {
+    health = component "Health endpoints" {
+      description "GET / and GET /health. The Worker wrapper handles these requests before the API router."
+      link ../../../../../apps/control-plane-api/src/index.ts "Worker wrapper configuration"
+    }
+  }
+
+  extend splitch.control-plane-api {
+    health-response = component "Health response" {
+      description "Returns the service name, platform target, and deployed commit when present."
+      link ../../../../../apps/control-plane-api/src/health.ts "Source"
+    }
+
+    openapi-document = component "OpenAPI document" {
+      description "Builds the public OpenAPI document from the shared route registry."
+      link ../../../../../apps/control-plane-api/src/app.ts "Source"
+    }
+
+    unavailable-operations = component "Unavailable operations" {
+      description "Checks authority and returns SERVICE_UNAVAILABLE for registered operations whose workflows are still pending."
+      link ../../../../../apps/control-plane-api/src/unavailable-handler.ts "Source"
+    }
+  }
+
+  extend splitch.control-plane-api.public-door.routes-account {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-org-app.md "Organization endpoints"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/personal-access-tokens.md "Effective Personal Access Token authority"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-analysis {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-test-eval-analytics.md "Test evaluation, Analysis, and schema discovery endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-app-audit {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/d1-and-tinybird-data-access.md#app-audit-read "App audit read"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-app-environment {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-org-app.md "App and membership endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-approvals {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-flag-segment.md#approval-request-endpoints "Approval Request and Review endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-attention {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-org-app.md "App attention rollup endpoint"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-cloudflare {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/cloudflare-integration-api.md "Cloudflare integration API"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-convex {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/convex-integration-api.md "Convex integration API"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-credentials {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-credentials.md "Client Key and API Key endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-environments {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-org-app.md "Environment endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-event-definitions {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-metric.md "Event Definition and Version endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-experiment-conclusions {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/conclusion-and-winner-promotion.md "Conclusion and winner Promotion endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-experiments {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-experiment-run.md "Experiment and Run endpoints"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-metric.md#metric-endpoints "Metric endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-flag-changes {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-flag-segment.md "Flag change log endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-flag-health {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-flag-segment.md "Stale Flags and inventory health endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-flag-lifecycle-reads {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-flag-segment.md "Expired Flags and removal brief endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-flags {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-flag-segment.md "Flag, Flag Configuration, and Promotion endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-integration-delivery {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/convex-integration-api.md#deliver-outstanding-integration-configuration "Configuration delivery endpoint"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-personal-access-tokens {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/personal-access-tokens.md "Personal Access Token endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-privacy {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-privacy-data.md "Privacy request endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-segments {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-flag-segment.md "Segment endpoints"
+  }
+
+  extend splitch.control-plane-api.public-door.routes-sentry {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/sentry-integration.md "Sentry installation and secret rotation endpoints"
+  }
+
+  splitch.control-plane-api.public-door.health -> splitch.control-plane-api.health-response "Calls controlPlaneHealthResponse()"
+  splitch.control-plane-api.public-door.routes-account -> splitch.control-plane-api.organization-apps "Lists, reads, creates, and updates Organizations and manages their memberships"
+  splitch.control-plane-api.public-door.routes-account -> splitch.control-plane-api.authorization "Returns the caller's effective scopes and Personal Access Token permissions"
+  splitch.control-plane-api.public-door.routes-account -> splitch.control-plane-api.unavailable-operations "Returns SERVICE_UNAVAILABLE for Organization deletion"
+  splitch.control-plane-api.public-door.routes-analysis -> splitch.control-plane-api.analysis-requests "Forwards Experiment results, usage, and Exposure status queries to Analysis"
+  splitch.control-plane-api.public-door.routes-analysis -> splitch.control-plane-api.test-evaluation "Forwards Flag test evaluation to Evaluation"
+  splitch.control-plane-api.public-door.routes-analysis -> splitch.control-plane-api.openapi-document "Serves GET /.well-known/openapi.json"
+  splitch.control-plane-api.public-door.routes-app-audit -> splitch.control-plane-api.analysis-requests "Forwards App audit queries to Analysis"
+  splitch.control-plane-api.public-door.routes-app-environment -> splitch.control-plane-api.organization-apps "Lists, reads, creates, updates, and deletes Apps and manages App membership"
+  splitch.control-plane-api.public-door.routes-approvals -> splitch.control-plane-api.approvals "Lists and reads Approval Requests and records Reviews"
+  splitch.control-plane-api.public-door.routes-attention -> splitch.control-plane-api.analysis-requests "Builds the App's Experiment attention rollup from scoped Run results"
+  splitch.control-plane-api.public-door.routes-cloudflare -> splitch.control-plane-api.installations "Lists and revokes Cloudflare installations with a control-plane token"
+  splitch.control-plane-api.public-door.routes-convex -> splitch.control-plane-api.installations "Lists and revokes Convex installations with a control-plane token"
+  splitch.control-plane-api.public-door.routes-credentials -> splitch.control-plane-api.credentials "Reads, updates, and rotates Client Keys and lists, creates, and revokes API Keys"
+  splitch.control-plane-api.public-door.routes-environments -> splitch.control-plane-api.organization-apps "Lists, reads, creates, updates, syncs, and deletes Environments"
+  splitch.control-plane-api.public-door.routes-event-definitions -> splitch.control-plane-api.measurement "Lists, reads, creates, and updates Event Definitions and creates and reads Versions"
+  splitch.control-plane-api.public-door.routes-experiment-conclusions -> splitch.control-plane-api.experiments "Records Run Conclusions and retries winner Promotion from an existing Conclusion"
+  splitch.control-plane-api.public-door.routes-experiments -> splitch.control-plane-api.experiments "Manages Experiment drafts, plans and Starts Runs, and lists, reads, and Ends Runs"
+  splitch.control-plane-api.public-door.routes-experiments -> splitch.control-plane-api.measurement "Lists, reads, creates, updates, and deletes Metrics"
+  splitch.control-plane-api.public-door.routes-flag-changes -> splitch.control-plane-api.flags "Lists and exports Flag changes"
+  splitch.control-plane-api.public-door.routes-flag-health -> splitch.control-plane-api.flags "Lists stale Flags and reads Flag inventory health"
+  splitch.control-plane-api.public-door.routes-flag-lifecycle-reads -> splitch.control-plane-api.flags "Lists expired Flags and builds Flag removal briefs"
+  splitch.control-plane-api.public-door.routes-flags -> splitch.control-plane-api.flags "Manages Flag definitions, Variants, Flag Configuration, Targeting Rules, and Promotion"
+  splitch.control-plane-api.public-door.routes-integration-delivery -> splitch.control-plane-api.installations "Requests delivery of the current Environment Configuration"
+  splitch.control-plane-api.public-door.routes-personal-access-tokens -> splitch.control-plane-api.credentials "Lists, creates, updates, rotates, and revokes Personal Access Tokens"
+  splitch.control-plane-api.public-door.routes-privacy -> splitch.control-plane-api.privacy-requests "Starts Entity exports and deletion, reads request status, and serves signed export downloads"
+  splitch.control-plane-api.public-door.routes-privacy -> splitch.control-plane-api.unavailable-operations "Returns SERVICE_UNAVAILABLE for User export or deletion and Organization or App exports"
+  splitch.control-plane-api.public-door.routes-segments -> splitch.control-plane-api.measurement "Lists, reads, creates, updates, and deletes Segments"
+  splitch.control-plane-api.public-door.routes-sentry -> splitch.control-plane-api.installations "Lists, reads, registers, and disconnects Sentry installations and rotates signing secrets"
+}
