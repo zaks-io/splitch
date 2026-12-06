@@ -15,7 +15,7 @@ AssignmentStore.getAll({ appId, idType, targetingKey, identityVersion? })
   -> Map<experimentId, { runId: string; variant: string }>
 
 AssignmentStore.getWinners({ appId, experimentIds, idType, targetingKey, identityVersion? })
-  -> { runId: string; variant: string } | null
+  -> lookup.get(experimentId): { runId: string; variant: string } | undefined
 
 AssignmentStore.put({ appId, experimentId, idType, targetingKey, runId, variant,
                       identityVersion?, sourceCreatedAtMs? })
@@ -74,12 +74,14 @@ The DO's `get → decide → put-if-absent` must execute within `blockConcurrenc
 
 ## Failure contract
 
-| Failure                                            | Behavior                                                                                                  |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Reservation fails                                  | The caller returns an error or suppresses a deleted source. No candidate Exposure is sent.                |
-| Writer delivery or acknowledgment fails            | The writer retains the winning payload and the alarm or a client retry reuses its identity and fire time. |
-| KV projection fails after ingest confirmation      | The writer retains the winner and retries projection from the confirmed state.                            |
-| KV read fails or retained identity epochs disagree | Evaluation fails before sending an Exposure.                                                              |
+| Failure                                              | Behavior                                                                                                  |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Reservation fails                                    | The caller returns an error or suppresses a deleted source. No candidate Exposure is sent.                |
+| Writer delivery or acknowledgment fails              | The writer retains the winning payload and the alarm or a client retry reuses its identity and fire time. |
+| KV projection fails after ingest confirmation        | The writer retains the winner and retries projection from the confirmed state.                            |
+| Typed KV read failure or conflicting retained epochs | Evaluation fails before sending an Exposure.                                                              |
+
+An untyped read failure from an alternate adapter logs a warning and falls through to the writer lookup.
 
 The writer owns first-touch serialization, and Event Ingest owns delivery after seal. See the
 [holdover write contract](../pipeline/holdover-write-contract.md).

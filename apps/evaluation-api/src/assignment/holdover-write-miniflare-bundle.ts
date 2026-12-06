@@ -13,6 +13,7 @@ import {
   assignmentDoSource,
   assignmentProjectionSource,
   assignmentTestClock,
+  firstExposureModule,
   readSource,
   stripExport,
   stripImport,
@@ -201,6 +202,8 @@ function renderWorkerSource(
   return `
 import { DurableObject } from "cloudflare:workers";
 ${assignmentTestClock()}
+${firstExposureModule}
+const { parseFirstExposureInput, firstExposureAssignment, firstExposureReceipt, makeHttpExposureIngestSink } = firstExposureModule;
 ${holdoverWriteInventoryClientStubs(
   registerFailsRemaining,
   suppressPutFailsRemaining,

@@ -207,11 +207,11 @@ it("drains an in-flight projection before Entity deletion and preserves newer wi
   const newer = exposure(hash, "newer", "control", cutoff + 1);
   try {
     await harness.firstTouch(old);
-    await harness.firstTouch(newer);
+    const newerTouch = harness.firstTouch(newer);
     await publishing.promise;
     const purge = harness.purge(hash, "/delete", { deleteBeforeTsMs: cutoff });
     release.resolve();
-    await purge;
+    await Promise.all([newerTouch, purge]);
     expect(await harness.exportWinners(hash)).toMatchObject({
       assignments: { newer: winner("newer", "control") },
     });

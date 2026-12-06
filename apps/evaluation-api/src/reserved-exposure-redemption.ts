@@ -1,7 +1,7 @@
 import { type ExposureBatchResult, RETRYABLE_EXPOSURE_REJECTION_CODE } from "@splitch/contracts";
 import type { AppIdentityAdmission } from "./app-identity-traffic";
 import type { FirstExposureCoordinator } from "./assignment/first-exposure";
-import { errorCauseChain } from "./error-cause-chain";
+import { serializeFault } from "@splitch/observability/worker";
 import type { AssembledExposure } from "./evaluate/exposure-assembly";
 import type { ExposureTicketPayload } from "./evaluate/exposure-ticket";
 import type { ExposureRedemptionClaimStore } from "./exposure-redemption-claim-core";
@@ -37,7 +37,7 @@ export async function completeReservedExposure(
     await releaseClaimQuietly(claim, deps);
     deps.logger?.error("first_touch_ticket_delivery_failed", {
       exposureId: claim.exposureId,
-      causeChain: errorCauseChain(cause),
+      fault: serializeFault(cause),
     });
     return rejected(claim.exposureId, RETRYABLE_EXPOSURE_REJECTION_CODE);
   }

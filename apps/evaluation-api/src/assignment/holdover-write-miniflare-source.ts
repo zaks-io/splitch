@@ -2,7 +2,22 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { buildSync } from "esbuild";
+
 const root = dirname(fileURLToPath(import.meta.url));
+
+export const firstExposureModule = buildSync({
+  stdin: {
+    contents:
+      'export { parseFirstExposureInput, firstExposureAssignment, firstExposureReceipt } from "./first-exposure"; export { makeHttpExposureIngestSink } from "../exposure-redemption";',
+    resolveDir: root,
+  },
+  bundle: true,
+  format: "iife",
+  globalName: "firstExposureModule",
+  write: false,
+}).outputFiles[0]?.text;
+if (!firstExposureModule) throw new Error("First Exposure test worker bundle is missing");
 
 export function readSource(name: string): string {
   return readFileSync(join(root, name), "utf8");
