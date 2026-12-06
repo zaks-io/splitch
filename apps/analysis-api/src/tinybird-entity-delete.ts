@@ -66,8 +66,14 @@ async function deleteEntity(scope: EntityTinybirdPrivacyScope, options: EntityDe
         { method: "POST", body },
         options.timeoutMs,
       );
-      await waitForJob(options.fetchFn, options.apiUrl, options.token, initial, options);
-      return `tinybird:${datasource}:${jobProof(initial)}`;
+      const jobUrl = await waitForJob(
+        options.fetchFn,
+        options.apiUrl,
+        options.token,
+        initial,
+        options,
+      );
+      return `tinybird:${datasource}:${jobUrl?.pathname ?? jobProof(initial)}`;
     }),
   );
 }
@@ -77,10 +83,12 @@ async function appendRows(
   endpoint: URL,
   rows: readonly Record<string, string>[],
 ): Promise<number> {
+  // Workerd's global fetch rejects a call with an options object as its receiver.
+  const { fetchFn } = options;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs);
   try {
-    const response = await options.fetchFn(endpoint, {
+    const response = await fetchFn(endpoint, {
       method: "POST",
       headers: {
         authorization: `Bearer ${options.token}`,
