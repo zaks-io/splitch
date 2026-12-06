@@ -9,6 +9,15 @@ export function dueRunSnapshotDeliveries(now: string) {
   return lte(deliveries.dueAt, now);
 }
 
+export function readRunStartReset(db: Db, scope: EnvScope) {
+  assertMintedScope(scope);
+  return db
+    .select({ resetId: runStartResets.resetId, blocked: runStartResets.blocked })
+    .from(runStartResets)
+    .where(eq(runStartResets.appId, scope.appId))
+    .get();
+}
+
 export function makeRunSnapshotDeliveryRepo(db: Db) {
   function scopedRun(scope: EnvScope, runId: string) {
     assertMintedScope(scope);
@@ -20,14 +29,7 @@ export function makeRunSnapshotDeliveryRepo(db: Db) {
   }
 
   return {
-    startReset(scope: EnvScope) {
-      assertMintedScope(scope);
-      return db
-        .select({ resetId: runStartResets.resetId, blocked: runStartResets.blocked })
-        .from(runStartResets)
-        .where(eq(runStartResets.appId, scope.appId))
-        .get();
-    },
+    startReset: (scope: EnvScope) => readRunStartReset(db, scope),
     // System sweep. Only scoped claims can read payloads or change delivery state.
     listDue(now: string, limit: number) {
       return db

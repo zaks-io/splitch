@@ -66,6 +66,9 @@ model {
   splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.run-snapshot-deliveries.run_start_resets "Blocks Starts during purge and releases the new reset ID" {
     metadata { binding "DB" }
   }
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.run-snapshot-deliveries.run_start_resets "Clears the Start fence when a provisional Organization expires" {
+    metadata { binding "DB" }
+  }
   splitch.control-plane-api.experiments -[writes]-> splitch.d1.run-snapshot-deliveries.run_snapshot_deliveries "Freezes the Run Snapshot in the Start batch and records immediate delivery" {
     metadata { binding "DB" }
   }

@@ -67,7 +67,17 @@ it.each(["direct", "approval"])(
         resume.resolve();
       }
       const stale = await beforeReset;
-      expect(stale.status).toBe(409);
+      const retryable = { code: "SERVICE_UNAVAILABLE", details: { retryAfterMs: 1_000 } };
+      if (door === "direct") {
+        expect(stale.status).toBe(503);
+        expect(await stale.json()).toMatchObject(retryable);
+      } else {
+        expect(stale.status).toBe(409);
+        expect(await stale.json()).toMatchObject({
+          code: "APPROVAL_APPLICATION_FAILED",
+          details: { applicationError: retryable, recommendedAction: "RETRY_REVIEW" },
+        });
+      }
       for (const table of ["runs", "run_snapshot_deliveries"]) {
         expect(
           await db

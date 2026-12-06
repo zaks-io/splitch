@@ -1,5 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { experiments, runs } from "../schema/index";
+import type { Db } from "./client";
+import { readRunStartReset } from "./run-snapshot-deliveries";
 import type { ApprovalCommit } from "./approval-types";
 import { type AuditContext, auditStatement } from "./audit-event-write";
 import { approvalAppliedStatements } from "./experiment-start-approval";
@@ -53,9 +55,10 @@ export type StartRunInput = {
 
 export type StartRunResult =
   | { ok: true; run: RunRow; previous: RunRow | null }
-  | { ok: false; reason: "experiment_not_found" | "stale_draft" };
+  | { ok: false; reason: "experiment_not_found" | "stale_draft" | "identity_reset" };
 
 export function makeStartRun(
+  db: Db,
   d1: D1Database,
   experimentsTable: ScopedTable<typeof experiments>,
   runsTable: ScopedTable<typeof runs>,
@@ -68,7 +71,7 @@ export function makeStartRun(
     if (!state.ok) return state;
 
     const committed = await runStartBatch(d1, scope, input);
-    if (!committed) return { ok: false, reason: "stale_draft" };
+    if (!committed) return refusedStart(db, scope, input.expectedResetId);
 
     const run = await runsTable.findOne(scope, eq(runs.id, input.run.id));
     if (!run) throw new Error("startRun: committed Run could not be reloaded");
@@ -77,6 +80,16 @@ export function makeStartRun(
       : null;
     return { ok: true, run, previous: previous ?? state.previous };
   };
+}
+
+async function refusedStart(
+  db: Db,
+  scope: EnvScope,
+  expectedResetId: string | null,
+): Promise<StartRunResult> {
+  const reset = await readRunStartReset(db, scope);
+  const fenced = reset?.blocked || (reset?.resetId ?? null) !== expectedResetId;
+  return { ok: false, reason: fenced ? "identity_reset" : "stale_draft" };
 }
 
 function assertApprovalMatchesRun({ approval, run }: StartRunInput): void {

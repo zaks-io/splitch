@@ -44,6 +44,17 @@ export interface PreparedStart {
   metricVarianceConfig: MetricVarianceConfig[];
 }
 
+export function startResetUnavailable(requestId: string): Response {
+  return renderError(
+    {
+      code: "SERVICE_UNAVAILABLE",
+      message: "Retry Run Start after the App identity reset",
+      details: { retryAfterMs: 1_000 },
+    },
+    { requestId },
+  );
+}
+
 export async function prepareStart(
   repo: Repository,
   scope: EnvScope,
@@ -63,18 +74,7 @@ export async function prepareStart(
 
   // Capture the reset before freezing Run inputs. The Start batch compares it again.
   const reset = await repo.runSnapshotDeliveries.startReset(scope);
-  if (reset?.blocked)
-    return {
-      ok: false,
-      response: renderError(
-        {
-          code: "SERVICE_UNAVAILABLE",
-          message: "App identity reset is in progress",
-          details: { retryAfterMs: 1_000 },
-        },
-        { requestId },
-      ),
-    };
+  if (reset?.blocked) return { ok: false, response: startResetUnavailable(requestId) };
   const variants = await frozenVariantSet(repo, scope, experiment, allocation, requestId);
   if (!variants.ok) return variants;
 
