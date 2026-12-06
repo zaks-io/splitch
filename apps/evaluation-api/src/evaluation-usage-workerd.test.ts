@@ -104,7 +104,7 @@ it("flushes actual Evaluation Worker responses through a workerd Queue with zero
       await dispatch(`/ofrep/v1/evaluate/flags/${FLAG_KEY}`, ofrepInit(CLIENT_KEY)),
       await dispatch("/ofrep/v1/evaluate/flags", ofrepInit(CLIENT_KEY)),
     ];
-    for (const response of responses) expect(response.status, await response.text()).toBe(200);
+    for (const response of responses) expect(response.status).toBe(200);
 
     await vi.waitFor(
       () =>
