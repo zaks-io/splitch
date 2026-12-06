@@ -1,7 +1,7 @@
 import type { ApprovalRequest } from "@splitch/contracts";
 import { type ApprovalCommit, appScope, type Repository } from "@splitch/db";
-import { applyFlagDelete } from "./approval-application-flag-delete";
 import { applyExperimentStart } from "./approval-application-experiment-start";
+import { applyFlagDelete } from "./approval-application-flag-delete";
 import type { ApplicationOutcome } from "./approval-service-types";
 import type { ConfigStoreAccess } from "./config-store-access";
 import {
@@ -14,7 +14,7 @@ import {
 } from "./flag-definition-errors";
 import { targetingRulesReferencingVariant } from "./flag-definition-guards";
 import { resyncFlagSnapshots } from "./flag-definition-handler-utils";
-import type { RunSnapshotDelivery } from "./run-snapshot";
+import type { RunSnapshotDelivery } from "./run-snapshot-delivery";
 import { republishApplicationError } from "./segment-republication";
 import { applyApprovedSegmentUpdate } from "./segment-update";
 

@@ -1,20 +1,6 @@
 import type { MetricQueryConfig } from "@splitch/contracts";
 import type { EnvScope } from "@splitch/db";
-import { serializeFault } from "@splitch/observability/worker";
-import type { ControlPlaneApiEnv } from "./env";
 import type { RunRow } from "./experiment-model";
-
-export interface RunSnapshotDelivery {
-  apiUrl?: string;
-  token?: string;
-  fetch?: typeof fetch;
-  /**
-   * Fault sink for a failed ship. The Start response is honestly 200 (the Run
-   * committed), so this is the only channel that reaches Sentry (ADR-0047);
-   * `console.error` alone is stripped from Sentry by the observability wiring.
-   */
-  onFault?: (detail: Record<string, unknown>, cause: unknown) => void;
-}
 
 export interface RunSnapshotRow {
   app_id: string;
@@ -45,15 +31,30 @@ export interface RunSnapshotRow {
   config_hash: string;
 }
 
-export function runSnapshotDeliveryFromEnv(env: ControlPlaneApiEnv): RunSnapshotDelivery {
-  return {
-    apiUrl: env.TINYBIRD_API_URL,
-    token: env.TINYBIRD_RUN_SNAPSHOT_TOKEN,
-  };
-}
-
 export function runSnapshotRow(
-  run: RunRow,
+  run: Pick<
+    RunRow,
+    | "id"
+    | "experimentId"
+    | "startedAt"
+    | "confidenceLevel"
+    | "horizon"
+    | "targetN"
+    | "sampleSizeLocked"
+    | "analysisVersion"
+    | "targetNSource"
+    | "plannedDurationDays"
+    | "plannedDurationOverrideReason"
+    | "preRegistration"
+    | "allocation"
+    | "variantSet"
+    | "controlVariantId"
+    | "activationMetricId"
+    | "decisionFamily"
+    | "guardrailDecisions"
+    | "metricVarianceConfig"
+    | "configHash"
+  >,
   scope: EnvScope,
   metricQueryConfig: MetricQueryConfig[],
   snapshotAt: string,
@@ -100,78 +101,6 @@ export function runSnapshotRow(
     dimensions: "[]",
     config_hash: run.configHash,
   };
-}
-
-async function shipRunSnapshot(
-  delivery: RunSnapshotDelivery | undefined,
-  row: RunSnapshotRow,
-): Promise<void> {
-  if (!delivery?.apiUrl) throw new Error("Tinybird Run Snapshot API URL is unavailable");
-  if (!delivery.token) throw new Error("Tinybird Run Snapshot token is unavailable");
-  const url = new URL("/v0/events", delivery.apiUrl);
-  url.searchParams.set("name", "run_snapshots");
-  let response: Response;
-  try {
-    response = await (delivery.fetch ?? fetch)(url, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${delivery.token}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(row),
-    });
-  } catch (cause) {
-    throw new Error("Tinybird Run Snapshot append failed with HTTP status unavailable", { cause });
-  }
-  if (!response.ok) {
-    throw new Error(`Tinybird Run Snapshot append failed with HTTP ${response.status}`);
-  }
-  // A 2xx can still quarantine the row (schema mismatch), which would report
-  // "shipped" for a snapshot the analysis engine can never read. An unparseable
-  // body is accepted: the success shape is Tinybird's to define, and the row
-  // count is only asserted where Tinybird states it.
-  const body = (await response.json().catch(() => null)) as {
-    successful_rows?: number;
-    quarantined_rows?: number;
-  } | null;
-  if (body && ((body.quarantined_rows ?? 0) > 0 || body.successful_rows === 0)) {
-    throw new Error(
-      `Tinybird Run Snapshot append quarantined the row (successful=${body.successful_rows}, quarantined=${body.quarantined_rows})`,
-    );
-  }
-}
-
-export async function shipCommittedRunSnapshot(
-  delivery: RunSnapshotDelivery | undefined,
-  run: RunRow,
-  scope: EnvScope,
-  metricQueryConfig: MetricQueryConfig[],
-  snapshotAt: string,
-): Promise<boolean> {
-  try {
-    await shipRunSnapshot(delivery, runSnapshotRow(run, scope, metricQueryConfig, snapshotAt));
-    return true;
-  } catch (cause) {
-    const detail = {
-      appId: scope.appId,
-      environmentId: scope.environmentId,
-      experimentId: run.experimentId,
-      runId: run.id,
-      fault: serializeFault(cause),
-    };
-    // Same containment rule as `containObservability`: a throwing fault sink
-    // must not corrupt a correct 200 into a 500 on top of the lost report.
-    try {
-      if (delivery?.onFault) {
-        delivery.onFault(detail, cause);
-      } else {
-        console.error("run-snapshot: Run Snapshot did not ship", detail);
-      }
-    } catch {
-      console.error("run-snapshot: fault sink threw", { runId: run.id });
-    }
-    return false;
-  }
 }
 
 function parseVariantSet(raw: string): Array<{ id: string; name: string }> {

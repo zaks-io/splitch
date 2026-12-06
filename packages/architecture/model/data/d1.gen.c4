@@ -1198,6 +1198,51 @@ model {
         link ../../../db/src/schema/privacy.ts "Drizzle schema"
       }
     }
+
+    run-snapshot-deliveries = dataDomain "Run snapshot deliveries" {
+      #generated
+      description "run_snapshot_deliveries, run_start_resets"
+
+      run_snapshot_deliveries = table "run_snapshot_deliveries" {
+        #generated
+        technology "D1 table"
+        summary "7 columns"
+        description """
+          | Column | Type | Nullable | Default | Key |
+          | --- | --- | --- | --- | --- |
+          | run_id | text | no |  | PK, FK runs.id |
+          | app_id | text | no |  |  |
+          | environment_id | text | no |  |  |
+          | experiment_id | text | no |  |  |
+          | payload | text | no |  |  |
+          | attempt | integer | no | yes |  |
+          | due_at | text | no |  |  |
+        """
+        metadata {
+          table "run_snapshot_deliveries"
+          source "packages/db/src/schema/run-snapshot-deliveries.ts"
+        }
+        link ../../../db/src/schema/run-snapshot-deliveries.ts "Drizzle schema"
+      }
+
+      run_start_resets = table "run_start_resets" {
+        #generated
+        technology "D1 table"
+        summary "3 columns"
+        description """
+          | Column | Type | Nullable | Default | Key |
+          | --- | --- | --- | --- | --- |
+          | app_id | text | no |  | PK, FK apps.id |
+          | reset_id | text | no |  |  |
+          | blocked | integer | no |  |  |
+        """
+        metadata {
+          table "run_start_resets"
+          source "packages/db/src/schema/run-snapshot-deliveries.ts"
+        }
+        link ../../../db/src/schema/run-snapshot-deliveries.ts "Drizzle schema"
+      }
+    }
   }
 
   splitch.d1.approvals.approval_requests -[references]-> splitch.d1.identity.apps "app_id"
@@ -1260,4 +1305,6 @@ model {
   splitch.d1.privacy.privacy_jobs -[references]-> splitch.d1.privacy.privacy_requests "request_id"
   splitch.d1.privacy.privacy_requests -[references]-> splitch.d1.identity.organizations "org_id"
   splitch.d1.privacy.privacy_requests -[references]-> splitch.d1.identity.apps "app_id"
+  splitch.d1.run-snapshot-deliveries.run_snapshot_deliveries -[references]-> splitch.d1.experiments.runs "run_id"
+  splitch.d1.run-snapshot-deliveries.run_start_resets -[references]-> splitch.d1.identity.apps "app_id"
 }

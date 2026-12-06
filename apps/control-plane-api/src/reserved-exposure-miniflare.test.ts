@@ -13,6 +13,7 @@ import { expect, it } from "vitest";
 import type { ConfigStoreWriter } from "./config-store";
 import { ids, NOW, seedConfigGraph, startSeededExperiment } from "./config-store-fixture-data";
 import { makeScripts, startRuntime, token } from "./reserved-exposure-miniflare-fixture";
+import { runSnapshotRow } from "./run-snapshot";
 
 const scope = envScope(ids.appId, ids.environmentId);
 const experiment = { ...scope, experimentId: ids.experimentId };
@@ -139,23 +140,26 @@ async function startWorkspaceRun(db: D1Database, runtime: Miniflare) {
     null,
   );
   expect(updated?.targetingKeyType).toBe("workspace");
+  const run = {
+    ...end.run,
+    id: run42,
+    salt: "workspace-run-salt",
+    configHash: "workspace-run-config",
+    targetingKeyField: "workspaceId",
+    targetingKeyType: "workspace",
+    analysisVersion: "analysis-v2",
+    plannedDurationDays: 7,
+    startedAt: NOW,
+    endedAt: null,
+    createdAt: NOW,
+  };
   const started = await experiments.startRun(scope, {
     experimentId: ids.experimentId,
     flagId: ids.flagId,
     expectedDraft: draft,
-    run: {
-      ...end.run,
-      id: run42,
-      salt: "workspace-run-salt",
-      configHash: "workspace-run-config",
-      targetingKeyField: "workspaceId",
-      targetingKeyType: "workspace",
-      analysisVersion: "analysis-v2",
-      plannedDurationDays: 7,
-      startedAt: NOW,
-      endedAt: null,
-      createdAt: NOW,
-    },
+    run,
+    expectedResetId: null,
+    snapshotPayload: JSON.stringify(runSnapshotRow(run, scope, [], NOW)),
     endedAt: NOW,
     updatedAt: NOW,
   });

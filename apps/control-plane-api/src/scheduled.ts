@@ -1,4 +1,3 @@
-import { cronDeliveryPolicy } from "./integration-delivery-limits";
 import { createRepository, type ScheduledDueWork } from "@splitch/db";
 import {
   createWorkerFaultReporter,
@@ -13,14 +12,16 @@ import { dispatchCloudflarePushes } from "./cloudflare-push-dispatch";
 import { integrationDeliveryMode } from "./control-plane-runtime-config";
 import { runConvexDeploymentReprobes } from "./convex-deployments-scheduled";
 import { dispatchConvexWebhooks } from "./convex-webhook-dispatch";
-import { runIntegrationDeliveryLag } from "./integration-delivery-lag";
 import { runDeliveryRetention } from "./delivery-retention";
 import { purgeExpiredPrivacyArtifacts, reconcilePrivacyJobs } from "./entity-privacy-jobs";
 import type { ControlPlaneApiEnv } from "./env";
 import { FLAG_CHANGE_LOG_RETENTION_MS } from "./flag-change-log-retention";
+import { runIntegrationDeliveryLag } from "./integration-delivery-lag";
+import { cronDeliveryPolicy } from "./integration-delivery-limits";
 import { runIntegrationDeliverySweep } from "./integration-delivery-sweep";
 import { runPersonalAccessTokenRetention } from "./personal-access-token-rotation";
 import { deleteOrphanedPrivacyExports } from "./privacy-export-cleanup";
+import { runScheduledRunSnapshotDelivery } from "./run-snapshot-delivery";
 import { scheduledDueWork } from "./scheduled-due-work";
 import { dispatchSentryWebhooks } from "./sentry-webhook-dispatch";
 import { runTemporaryEnvironmentTeardown } from "./temporary-environment-teardown-scheduled";
@@ -48,6 +49,7 @@ export function runControlPlaneScheduled(
       runTemporaryEnvironmentTeardown(env, event, ctx),
     );
     runIfDue("auditEventForwarding", () => runAuditEventForwarding(env, event, ctx));
+    runIfDue("runSnapshotDelivery", () => runScheduledRunSnapshotDelivery(env, event, ctx));
     if (mode === "coordinator") {
       ctx.waitUntil(
         dueWork.then((due) => runIntegrationDeliverySweep(env, event, ctx, due.delivery?.scopes)),
