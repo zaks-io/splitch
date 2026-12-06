@@ -100,6 +100,21 @@ describe("isolate Evaluation usage", () => {
 });
 
 describe("Evaluation usage flush boundaries", () => {
+  it("recovers counts after the request owning the flush timer is interrupted", async () => {
+    const meter = usageCounter();
+    const extended = { ...scope, unused: "not part of a usage envelope" };
+    const record = () =>
+      meter.record(extended, { identityVersion: "v1" }, new Request("https://worker.test"), row);
+    record();
+    vi.clearAllTimers();
+    vi.setSystemTime(new Date("2026-07-03T00:00:12.100Z"));
+    record();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(meter.send).toHaveBeenCalledOnce();
+    expect(count(meter.messages())).toBe(2);
+    expect(EvaluationUsageFlushSchema.safeParse(meter.messages()[0]).success).toBe(true);
+  });
+
   it("splits UTF-8 messages and keeps tenant, Environment, generation, runtime, and minute distinct", async () => {
     vi.setSystemTime(new Date("2026-07-03T00:00:59.750Z"));
     const meter = usageCounter();

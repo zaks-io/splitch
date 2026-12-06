@@ -214,7 +214,9 @@ to use the replay-window endpoint and contributes zero billable Evaluations.
 
 A Queue send error emits `evaluation_usage_flush_failed` at error level with the lost count in
 Workers Logs and Sentry. An interrupted isolate can lose unflushed counts. After Queue acceptance,
-the existing retry and DLQ rules apply.
+the existing retry and DLQ rules apply. If ingest admission is still denied on the final Queue attempt,
+Event Ingest reports `evaluation_usage_flush_failed` with the affected count and flush ID. The DLQ
+retains the message for replay. Its usage can be absent at billing close until replay succeeds.
 
 Deploy the compatible Event Ingest consumer before the Evaluation producer. The consumer still
 accepts legacy single-row messages. On an isolated local fixture with legacy producers stopped,

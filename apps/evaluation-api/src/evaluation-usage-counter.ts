@@ -29,6 +29,7 @@ export type RecordEvaluationUsage = (
 ) => void;
 
 export class EvaluationUsageCounter {
+  private flushDueAt = 0;
   private groups = new Map<string, UsageGroup>();
 
   record(
@@ -41,12 +42,19 @@ export class EvaluationUsageCounter {
     reportFault: UsageFlushFaultReporter,
   ): void {
     if (usage.evaluationCount === 0) return;
-    const minuteMs = Math.floor(Date.now() / 60_000) * 60_000;
-    const flushScope = { ...scope, identityVersion: admission.identityVersion, minuteMs };
+    const now = Date.now();
+    const minuteMs = Math.floor(now / 60_000) * 60_000;
+    const { organizationId, appId, environmentId } = scope;
+    const flushScope = {
+      organizationId,
+      appId,
+      environmentId,
+      identityVersion: admission.identityVersion,
+      minuteMs,
+    };
     const scopeKey = JSON.stringify(flushScope);
     const runtime = sdkRuntime(request);
     const rowKey = JSON.stringify([usage.flagKey, runtime, usage.isBatch, usage.hasExposure]);
-    const idle = this.groups.size === 0;
     let group = this.groups.get(scopeKey);
     if (group === undefined) {
       group = { scope: flushScope, rows: new Map() };
@@ -58,16 +66,22 @@ export class EvaluationUsageCounter {
     } else {
       row.evaluationCount += usage.evaluationCount;
     }
-    if (idle) waitUntil(this.flushAfterDelay(queue, reportFault));
+    // A new request can take over if the request that owned the timer was cancelled.
+    if (this.flushDueAt === 0 || now > this.flushDueAt + 1_000) {
+      this.flushDueAt = now + 1_000;
+      waitUntil(this.flushAfterDelay(this.groups, queue, reportFault));
+    }
   }
 
   private async flushAfterDelay(
+    groups: Map<string, UsageGroup>,
     queue: UsageQueue | undefined,
     reportFault: UsageFlushFaultReporter,
   ): Promise<void> {
     await new Promise<void>((resolve) => setTimeout(resolve, 1_000));
-    const groups = this.groups;
+    if (groups !== this.groups) return;
     this.groups = new Map();
+    this.flushDueAt = 0;
     await Promise.all(
       [...groups.values()].map(({ scope, rows }) =>
         flushGroup(scope, rows.values(), queue, reportFault),

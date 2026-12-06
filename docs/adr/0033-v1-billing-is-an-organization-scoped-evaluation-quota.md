@@ -114,7 +114,9 @@ Event Ingest applies the App generation fence and ingest admission before append
 Billing sums the counts once per flush row identity. Every retry that returns a new successful
 Evaluation counts again, even with the same `Idempotency-Key`. If an isolate stops before it
 flushes or the Queue send fails, usage can be undercounted. Queue redelivery preserves the row
-identity and cannot increase the sum.
+identity and cannot increase the sum. A flush that exhausts ingest admission retries remains in
+the DLQ. Its count can be missing at billing close until replay, and Event Ingest reports the
+affected count when admission fails on the final attempt.
 
 The ledger and quota projection remain separate from request metering. Ledger updates are
 idempotent. The Evaluation path uses a Splitch-owned quota projection. Analytics Engine can

@@ -35,6 +35,7 @@ import type { Env } from "./types";
 export async function handleRawEventQueue(
   batch: MessageBatch<Record<string, unknown>>,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<void> {
   requirePlatformTarget(env.SPLITCH_PLATFORM_TARGET);
   const queueDatasource = rawEventDatasourceForQueue(batch.queue);
@@ -45,7 +46,7 @@ export async function handleRawEventQueue(
   const outcomes = emptyRawEventOutcomeCounts();
   try {
     const groups = await timing.measure("admission", () =>
-      admitBatch(batch.messages, queueDatasource, env, outcomes),
+      admitBatch(batch.messages, queueDatasource, env, outcomes, ctx),
     );
     await timing.measure("delivery", async () => {
       for (const [datasource, admitted] of groups) {
@@ -62,10 +63,11 @@ async function admitBatch(
   queueDatasource: RawEventDatasource,
   env: Env,
   outcomes: RawEventOutcomeCounts,
+  ctx: ExecutionContext,
 ): Promise<Map<RawEventDatasource, RawEventDelivery[]>> {
   const groups = new Map<RawEventDatasource, RawEventDelivery[]>();
   await Promise.all(
-    messages.map((message) => admitMessage(message, queueDatasource, env, groups, outcomes)),
+    messages.map((message) => admitMessage(message, queueDatasource, env, groups, outcomes, ctx)),
   );
   return groups;
 }
@@ -76,6 +78,7 @@ async function admitMessage(
   env: Env,
   groups: Map<RawEventDatasource, RawEventDelivery[]>,
   outcomes: RawEventOutcomeCounts,
+  ctx: ExecutionContext,
 ): Promise<void> {
   let item: RawEventDelivery;
   try {
@@ -108,7 +111,7 @@ async function admitMessage(
   }
   if (flush !== undefined) {
     try {
-      await admitEvaluationUsageFlush(env, flush, rows);
+      await admitEvaluationUsageFlush(env, flush, rows, message.attempts, ctx);
     } catch (error) {
       outcomes.retryable += 1;
       await recordThenComplete([item], env, markRawEventRetryable, () => retry(message, error));

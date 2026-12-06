@@ -107,7 +107,9 @@ describe("packed Evaluation usage delivery", () => {
     const append = vi.fn();
     vi.stubGlobal("fetch", append);
     const privacy = rawEventPrivacyNamespace();
+    const fault = vi.spyOn(console, "error");
     const queued = packed("over-budget");
+    queued.attempts = 8;
     const env = makeEnv(undefined, undefined, {
       admission: { allowed: false, retryAfterMs: 1_000 },
     });
@@ -118,6 +120,13 @@ describe("packed Evaluation usage delivery", () => {
     });
     expect(append).not.toHaveBeenCalled();
     expect(queued.retry).toHaveBeenCalledOnce();
+    expect(fault).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: "ingest_admission_exhausted",
+        lostEvaluationCount: 48,
+        flushId,
+      }),
+    );
     expect(queued.ack).not.toHaveBeenCalled();
     expect(
       (
