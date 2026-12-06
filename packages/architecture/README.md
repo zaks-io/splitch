@@ -15,15 +15,18 @@ pnpm --filter @splitch/architecture build # static site in dist/, served from an
 
 The production deploy publishes `main` to <https://specs.splitch.dev> as a static-assets Worker
 (`wrangler.jsonc`). It redeploys when this package or the shared toolchain changes, not when a
-Worker app it checks does. For a pull request, CI uploads the site as the `architecture-site`
-artifact. Unzip it and serve the folder with any static server; browsers will not run it from
-`file://`. Specification and ADR links open the document on GitHub's `main` branch. Relative
-implementation links open in the checkout with the LikeC4 VS Code extension.
+Worker app it checks does. When a pull request changes the model or a Worker it is checked
+against, CI builds the site and uploads it as the `architecture-site` artifact. Unzip it and serve
+the folder with any static server; browsers will not run it from `file://`. Specification and
+ADR links open the document on GitHub's `main` branch. Relative implementation links open in the
+checkout with the LikeC4 VS Code extension.
 
 The site wears the splitch brand. Diagram colors are `color` declarations in
 `model/specification.c4`, refined with text and relationship values in `likec4.config.json`.
 `likec4.app.config.ts` points LikeC4 at `src/site/`, which supplies the logo, fonts, and chrome
 tokens; `src/site/brand-html.ts` then swaps LikeC4's favicon and page title in the built HTML.
+Edge labels draw their configured colors as-is rather than LikeC4's translucent blend, and
+`src/site/palette.test.ts` holds every diagram color's text at WCAG AA (4.5:1).
 
 ## Trace a request
 

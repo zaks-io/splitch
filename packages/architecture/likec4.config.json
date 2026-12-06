@@ -14,7 +14,7 @@
             "fill": "#2563D9",
             "stroke": "#1E4FB8",
             "hiContrast": "#FFFFFF",
-            "loContrast": "#D6E2FA"
+            "loContrast": "#FFFFFF"
           },
           "relationships": { "line": "#2563D9", "label": "#EEF3FD", "labelBg": "#193F94" }
         },
@@ -41,7 +41,7 @@
             "fill": "#7C3AED",
             "stroke": "#6D28D9",
             "hiContrast": "#FFFFFF",
-            "loContrast": "#EDE9FE"
+            "loContrast": "#FFFFFF"
           },
           "relationships": { "line": "#8B5CF6", "label": "#F5F3FF", "labelBg": "#4C1D95" }
         },
@@ -50,7 +50,7 @@
             "fill": "#D97706",
             "stroke": "#B45309",
             "hiContrast": "#111419",
-            "loContrast": "#451A03"
+            "loContrast": "#111419"
           },
           "relationships": { "line": "#D97706", "label": "#FFFBEB", "labelBg": "#78350F" }
         },
@@ -65,8 +65,8 @@
         },
         "neutral": {
           "elements": {
-            "fill": "#6B7280",
-            "stroke": "#4B5563",
+            "fill": "#4B5563",
+            "stroke": "#374151",
             "hiContrast": "#FFFFFF",
             "loContrast": "#EEF0F4"
           },
@@ -74,12 +74,12 @@
         },
         "red": {
           "elements": {
-            "fill": "#DC2626",
-            "stroke": "#B91C1C",
+            "fill": "#B91C1C",
+            "stroke": "#991B1B",
             "hiContrast": "#FFFFFF",
             "loContrast": "#FEF2F2"
           },
-          "relationships": { "line": "#DC2626", "label": "#FEF2F2", "labelBg": "#B91C1C" }
+          "relationships": { "line": "#DC2626", "label": "#FEF2F2", "labelBg": "#7F1D1D" }
         }
       }
     },

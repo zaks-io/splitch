@@ -74,6 +74,19 @@
   --colors-diagram-background-pattern: #272b34;
 }
 
+/* LikeC4 draws edge labels translucent and blends them into the canvas, which drops their text
+   below 4.5:1 contrast, so labels draw the colors likec4.config.json sets, as palette.test.ts checks. */
+:root[data-mantine-color-scheme]
+  .likec4-root
+  :where(.react-flow__edge, .likec4-edge-container, .likec4-edge-label-container) {
+  --xy-edge-label-color: var(--likec4-palette-relation-label);
+  --xy-edge-label-background-color: var(--likec4-palette-relation-label-bg);
+}
+
+:root[data-mantine-color-scheme] .likec4-root .react-flow__edgelabel-renderer > * {
+  mix-blend-mode: normal;
+}
+
 /* The wordmark from @splitch/ui's BrandMark: the mark, then split, a cobalt-over-chartreuse
    divider, and ch. */
 .splitch-logo {
