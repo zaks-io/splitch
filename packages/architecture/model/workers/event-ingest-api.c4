@@ -12,7 +12,7 @@ model {
     evaluation-door = entrypoint "EvaluationEntrypoint" {
       description """
         Binding door for the Evaluation Worker: `track` and `activate`, plus the internal Exposure,
-        Evaluation usage, and evaluation commit sinks.
+        Cached Evaluation telemetry, and legacy Evaluation commits.
       """
       metadata {
         entrypoint "EvaluationEntrypoint"
@@ -41,7 +41,7 @@ model {
     }
 
     evaluation-commits = component "Evaluation commit intake" {
-      description "Reserves capacity and seals Evaluation usage. Also drains combined usage and Exposure commits from older Evaluation Workers."
+      description "Drains sealed Evaluation usage and Exposure commits from older Evaluation Workers."
       link ../../../../apps/event-ingest-api/src/evaluation-commit.ts "Source"
     }
 
@@ -92,7 +92,7 @@ model {
     }
 
     evaluation-commit-outbox = durableObject "Evaluation commit outbox" {
-      description "Durably accepts sealed evaluation commits and enqueues their usage and Exposure rows."
+      description "Drains sealed legacy Evaluation commits through the usage and Exposure queues."
       metadata {
         class "EvaluationCommitOutboxDurableObject"
         binding "EVALUATION_COMMIT_OUTBOX"
@@ -250,6 +250,9 @@ model {
     metadata { binding "METRIC_EVENTS_RECONCILIATION_DLQ" }
   }
   splitch.queues.raw-events -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100"
+  splitch.event-ingest-api.queue-consumers -[rpc]-> splitch.event-ingest-api.ingest-admission-gate "charges packed usage rows" {
+    metadata { binding "INGEST_ADMISSION_GATE" }
+  }
   splitch.queues.raw-evaluations -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100"
   splitch.queues.metric-events -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100"
   splitch.queues.metric-events-reconciliation -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 10"

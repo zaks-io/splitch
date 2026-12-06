@@ -43,7 +43,7 @@ describe("Verify configuration and identity admission", () => {
       expect(h.assignmentStore.getAllCalls).toHaveLength(1);
       expect(h.assignmentStore.putCalls).toEqual([]);
       expect(h.exposureSink.writes).toEqual([]);
-      expect(h.evaluationUsageSink.writes).toEqual([]);
+      expect(h.servedUsage).toEqual([]);
     },
   );
 

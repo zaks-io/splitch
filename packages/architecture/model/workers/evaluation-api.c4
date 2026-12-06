@@ -123,15 +123,16 @@ model {
       link ../../../../docs/adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md "ADR-0064"
     }
 
-    commit-sink = component "Evaluation commit sink" {
+    usage-counter = component "Evaluation usage counter" {
       #hot-path
-      description """
-        Seals Evaluation usage and Exposure rows for one evaluation and posts them to Event Ingest
-        before the holdover commits.
-      """
-      link ../../../../apps/evaluation-api/src/evaluation-commit-sink.ts "Commit sink"
-      link ../../../../apps/evaluation-api/src/evaluation-usage-sink.ts "Usage sink"
-      link ../../../../docs/adr/0057-evaluation-hot-path-uses-identity-leases-and-a-usage-outbox.md "ADR-0057"
+      description "Counts served Evaluations in memory and sends packed counts to the Evaluation usage queue."
+      link ../../../../apps/evaluation-api/src/evaluation-usage-counter.ts "Source"
+      link ../../../../docs/adr/0033-v1-billing-is-an-organization-scoped-evaluation-quota.md "ADR-0033"
+    }
+
+    cached-usage-sink = component "Cached Evaluation telemetry" {
+      description "Forwards zero-count cached telemetry to the Event Ingest replay window."
+      link ../../../../apps/evaluation-api/src/evaluation-usage-sink.ts "Source"
     }
 
     entity-privacy = component "Entity assignment privacy" {
@@ -212,7 +213,7 @@ model {
   splitch.evaluation-api.public-door -> splitch.evaluation-api.ofrep "OFREP"
   splitch.evaluation-api.public-door -> splitch.evaluation-api.integration-exposures "Convex and Cloudflare exposures"
   splitch.evaluation-api.public-door -> splitch.evaluation-api.event-delegation "track, activate"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.commit-sink "cached evaluation telemetry"
+  splitch.evaluation-api.public-door -> splitch.evaluation-api.cached-usage-sink "cached evaluation telemetry"
   splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.evaluate "test evaluation (dry run)"
   splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.control-plane-auth "authorizes delegated callers"
   splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.entity-privacy "export, delete"
@@ -225,11 +226,11 @@ model {
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.rate-limiter "limits"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider "reads configuration"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.assignment "assigns, reads holdover"
-  splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "records served Evaluation usage"
+  splitch.evaluation-api.evaluate -> splitch.evaluation-api.usage-counter "counts the served Evaluation"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.credential-auth "authorizes the key"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.provider "reads configuration"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.assignment "assigns"
-  splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.commit-sink "records usage"
+  splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.usage-counter "counts served Flags"
   splitch.evaluation-api.ofrep -> splitch.evaluation-api.evaluate "projects"
   splitch.evaluation-api.ofrep -> splitch.evaluation-api.evaluate-all "bulk prefetch"
   splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.credential-auth "authorizes the key"
@@ -283,7 +284,12 @@ model {
       binding "EVENT_INGEST"
     }
   }
-  splitch.evaluation-api.commit-sink -[rpc]-> splitch.event-ingest-api.evaluation-door "evaluation commits and usage" {
+  splitch.evaluation-api.usage-counter -[enqueues]-> splitch.queues.raw-evaluations "packed Evaluation counts" {
+    metadata {
+      binding "RAW_EVALUATIONS_QUEUE"
+    }
+  }
+  splitch.evaluation-api.cached-usage-sink -[rpc]-> splitch.event-ingest-api.evaluation-door "cached Evaluation telemetry" {
     metadata {
       binding "EVENT_INGEST"
     }

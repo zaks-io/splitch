@@ -6,6 +6,7 @@ import {
 import {
   admitEntityIdentityRow,
   completeAppIdentityDeliveryReset,
+  drainLocalLegacyEvaluationPage,
   registerAppEntity,
   registerAppEvaluation,
   resetAppIdentityDelivery,
@@ -101,6 +102,9 @@ export class EntityMetricPrivacyDurableObject {
         recordRawEventTransferred(this.ctx.storage, request),
       ),
       "/reset-app": alone(() => this.resetApp(request)),
+      "/drain-local-legacy-evaluations": alone(() =>
+        drainLocalLegacyEvaluationPage(this.ctx.storage, this.env, request),
+      ),
       "/complete-reset": alone(() => this.completeReset(request)),
     };
     return routes[path];

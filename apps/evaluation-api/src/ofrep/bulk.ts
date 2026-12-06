@@ -3,7 +3,6 @@ import {
   EvaluateAllResponseSchema,
   OfrepBulkEvaluationSuccessSchema,
 } from "@splitch/contracts";
-import type { EvaluationUsageScope } from "../evaluation-usage";
 import { type HandlerArgs, renderError } from "@splitch/worker-runtime";
 import {
   type AppIdentityAdmission,
@@ -15,15 +14,16 @@ import type { EvaluatePathDeps } from "../evaluate/evaluate-path-types";
 import type { MintExposureTicketDeps } from "../evaluate/exposure-ticket";
 import { etagMaterial, ifNoneMatchMatches, strongEtag } from "../evaluate-all-exposure-identity";
 import { resolveAllEvaluations } from "../evaluate-all-resolve";
-import { writeEvaluateAllUsage } from "../evaluate-all-usage";
-import type { EvaluationCommitSink } from "../evaluation-commit-sink";
+import { recordEvaluateAllUsage } from "../evaluate-all-usage";
+import type { EvaluationUsageScope } from "../evaluation-usage";
+import type { RecordEvaluationUsage } from "../evaluation-usage-counter";
 import { parseOfrepContext } from "./context";
 import { ofrepRequestFailure } from "./errors";
 import { mapEvaluateAllEntry } from "./map-flag";
-import { billingIdempotencyKey, ofrepCredentialScope } from "./scope";
+import { ofrepCredentialScope } from "./scope";
 
 interface OfrepBulkDeps extends EvaluatePathDeps {
-  readonly evaluationCommitSink: EvaluationCommitSink;
+  readonly recordUsage: RecordEvaluationUsage;
   readonly exposureTicket: MintExposureTicketDeps;
 }
 
@@ -98,23 +98,16 @@ async function completeOfrepBulk(
     });
   }
 
-  const billed = await writeEvaluateAllUsage(
-    evaluations,
-    scope,
-    request,
-    deps,
-    admission,
-    billingIdempotencyKey(request),
-  );
-  if (!billed.ok) return renderError(billed.error, { requestId });
   const stale = await appIdentityAdmissionValidationError(admission);
   if (stale !== null) return renderError(stale, { requestId });
-  return Response.json(ofrep, {
+  const response = Response.json(ofrep, {
     headers: {
       etag,
       "access-control-expose-headers": "etag, x-request-id",
     },
   });
+  recordEvaluateAllUsage(evaluations, scope, admission, request, deps.recordUsage);
+  return response;
 }
 
 function record(value: unknown): Record<string, unknown> {

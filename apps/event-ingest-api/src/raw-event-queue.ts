@@ -1,17 +1,14 @@
 import { requirePlatformTarget } from "@splitch/contracts";
 import { serializeFault } from "@splitch/observability/worker";
+import { admitEvaluationUsageFlush } from "./evaluation-usage-flush";
 import { createIngestPhaseTiming } from "./ingest-phase-timing";
 import { queueRetryDelaySeconds } from "./queue-retry";
-import {
-  type RawEventFailureSource,
-  rawFailureChunks,
-  requiredRawEventDeadLetterQueue,
-} from "./raw-event-dead-letter";
+import { rawFailureChunks, requiredRawEventDeadLetterQueue } from "./raw-event-dead-letter";
 import { admitRawEventPrivacy, completeRawEventPrivacy } from "./raw-event-privacy-delivery";
 import {
-  parseRawEventEnvelope,
+  parseRawQueueMessage,
   type RawEventDatasource,
-  type RawEventQueueEnvelope,
+  type RawEventDelivery,
   rawEventDatasourceForQueue,
 } from "./raw-event-queue-envelope";
 import {
@@ -29,12 +26,6 @@ import {
 import { tinybirdDelivery } from "./tinybird";
 import { ndjsonBatches, sendNdjsonBatch } from "./tinybird-microbatch";
 import type { Env } from "./types";
-
-interface AdmittedRawEvent extends RawEventFailureSource {
-  readonly message: Message<Record<string, unknown>>;
-  readonly envelope: RawEventQueueEnvelope;
-  readonly deliveryId: string;
-}
 
 /**
  * Queue handoff is the intake durability boundary. The consumer owns privacy
@@ -71,8 +62,8 @@ async function admitBatch(
   queueDatasource: RawEventDatasource,
   env: Env,
   outcomes: RawEventOutcomeCounts,
-): Promise<Map<RawEventDatasource, AdmittedRawEvent[]>> {
-  const groups = new Map<RawEventDatasource, AdmittedRawEvent[]>();
+): Promise<Map<RawEventDatasource, RawEventDelivery[]>> {
+  const groups = new Map<RawEventDatasource, RawEventDelivery[]>();
   await Promise.all(
     messages.map((message) => admitMessage(message, queueDatasource, env, groups, outcomes)),
   );
@@ -83,24 +74,20 @@ async function admitMessage(
   message: Message<Record<string, unknown>>,
   queueDatasource: RawEventDatasource,
   env: Env,
-  groups: Map<RawEventDatasource, AdmittedRawEvent[]>,
+  groups: Map<RawEventDatasource, RawEventDelivery[]>,
   outcomes: RawEventOutcomeCounts,
 ): Promise<void> {
-  let queued: RawEventQueueEnvelope;
+  let item: RawEventDelivery;
   try {
-    queued = parseRawEventEnvelope(message.body);
-    if (queued.datasource !== queueDatasource) {
-      throw new Error(`${queued.datasource} envelope arrived on ${queueDatasource} queue`);
-    }
+    item = parseRawQueueMessage(message, queueDatasource);
   } catch (error) {
     outcomes.retryable += 1;
     retry(message, error);
     return;
   }
-  const deliveryId = `queue:${queued.datasource}:${message.id}`;
-  const item = { message, envelope: queued, deliveryId };
+  const { datasource, row, deliveryId, flush, rows } = item;
   try {
-    const privacy = await admitRawEventPrivacy(queued.datasource, queued.row, deliveryId, env);
+    const privacy = await admitRawEventPrivacy(datasource, row, deliveryId, env);
     if (privacy.kind === "suppressed") {
       outcomes.suppressed += 1;
       return message.ack();
@@ -119,13 +106,22 @@ async function admitMessage(
     await cleanupFailedAdmission(item, env, error);
     return;
   }
-  const group = groups.get(queued.datasource) ?? [];
+  if (flush !== undefined) {
+    try {
+      await admitEvaluationUsageFlush(env, flush, rows);
+    } catch (error) {
+      outcomes.retryable += 1;
+      await recordThenComplete([item], env, markRawEventRetryable, () => retry(message, error));
+      return;
+    }
+  }
+  const group = groups.get(datasource) ?? [];
   group.push(item);
-  groups.set(queued.datasource, group);
+  groups.set(datasource, group);
 }
 
 async function cleanupFailedAdmission(
-  item: AdmittedRawEvent,
+  item: RawEventDelivery,
   env: Env,
   error: unknown,
 ): Promise<void> {
@@ -142,7 +138,7 @@ async function cleanupFailedAdmission(
 
 async function deliverGroup(
   datasource: RawEventDatasource,
-  admitted: readonly AdmittedRawEvent[],
+  admitted: readonly RawEventDelivery[],
   env: Env,
   outcomes: RawEventOutcomeCounts,
 ): Promise<void> {
@@ -154,8 +150,9 @@ async function deliverGroup(
     );
     return;
   }
-  for (const microbatch of ndjsonBatches(admitted, (item) => item.envelope.row)) {
-    const outcome = await sendNdjsonBatch(microbatch.body, microbatch.items.length, delivery.value);
+  for (const microbatch of ndjsonBatches(admitted, (item) => item.rows)) {
+    const rowCount = microbatch.items.reduce((count, item) => count + item.rows.length, 0);
+    const outcome = await sendNdjsonBatch(microbatch.body, rowCount, delivery.value);
     outcomes[outcome.kind] += microbatch.items.length;
     await settleMicrobatch(datasource, microbatch.items, outcome, env);
   }
@@ -163,7 +160,7 @@ async function deliverGroup(
 
 async function settleMicrobatch(
   datasource: RawEventDatasource,
-  items: readonly AdmittedRawEvent[],
+  items: readonly RawEventDelivery[],
   outcome: Awaited<ReturnType<typeof sendNdjsonBatch>>,
   env: Env,
 ): Promise<void> {
@@ -180,14 +177,14 @@ async function settleMicrobatch(
   await transferTerminalFailure(datasource, items, outcome, env);
 }
 
-async function completeAdmission(item: AdmittedRawEvent, env: Env): Promise<void> {
-  await completeRawEventPrivacy(item.envelope.datasource, item.envelope.row, item.deliveryId, env);
+async function completeAdmission(item: RawEventDelivery, env: Env): Promise<void> {
+  await completeRawEventPrivacy(item.datasource, item.row, item.deliveryId, env);
 }
 
 async function settleCompletedAdmissions(
-  items: readonly AdmittedRawEvent[],
+  items: readonly RawEventDelivery[],
   env: Env,
-  settle: (item: AdmittedRawEvent) => void,
+  settle: (item: RawEventDelivery) => void,
 ): Promise<void> {
   const completions = await Promise.allSettled(items.map((item) => completeAdmission(item, env)));
   for (let index = 0; index < items.length; index += 1) {
@@ -200,23 +197,21 @@ async function settleCompletedAdmissions(
 }
 
 async function recordThenComplete(
-  items: readonly AdmittedRawEvent[],
+  items: readonly RawEventDelivery[],
   env: Env,
   record: (env: Env, row: Record<string, unknown>, deliveryId: string) => Promise<void>,
-  settle: (item: AdmittedRawEvent) => void,
+  settle: (item: RawEventDelivery) => void,
 ): Promise<void> {
-  const recorded = await recordItems(items, (item) =>
-    record(env, item.envelope.row, item.deliveryId),
-  );
+  const recorded = await recordItems(items, (item) => record(env, item.row, item.deliveryId));
   await settleCompletedAdmissions(recorded, env, settle);
 }
 
 async function recordItems(
-  items: readonly AdmittedRawEvent[],
-  record: (item: AdmittedRawEvent) => Promise<void>,
-): Promise<AdmittedRawEvent[]> {
+  items: readonly RawEventDelivery[],
+  record: (item: RawEventDelivery) => Promise<void>,
+): Promise<RawEventDelivery[]> {
   const outcomes = await Promise.allSettled(items.map(record));
-  const recorded: AdmittedRawEvent[] = [];
+  const recorded: RawEventDelivery[] = [];
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index];
     const outcome = outcomes[index];
@@ -228,12 +223,12 @@ async function recordItems(
 }
 
 function retryDelivery(
-  item: AdmittedRawEvent,
+  item: RawEventDelivery,
   outcome: Extract<Awaited<ReturnType<typeof sendNdjsonBatch>>, { kind: "retryable" }>,
 ): void {
   const error = new Error(outcome.reason);
   console.error("event-ingest-api raw event delivery failed", {
-    datasource: item.envelope.datasource,
+    datasource: item.datasource,
     queueMessageId: item.message.id,
     attempts: item.message.attempts,
     errorMessage: serializeFault(error),
@@ -248,7 +243,7 @@ function retryDelivery(
 
 async function transferTerminalFailure(
   datasource: RawEventDatasource,
-  items: readonly AdmittedRawEvent[],
+  items: readonly RawEventDelivery[],
   outcome: Extract<
     Awaited<ReturnType<typeof sendNdjsonBatch>>,
     { kind: "indeterminate" | "poison" }
@@ -257,7 +252,7 @@ async function transferTerminalFailure(
 ): Promise<void> {
   const terminal = { classification: outcome.kind, reason: outcome.reason } as const;
   const marked = await recordItems(items, (item) =>
-    markRawEventTerminal(env, item.envelope.row, item.deliveryId, terminal),
+    markRawEventTerminal(env, item.row, item.deliveryId, terminal),
   );
   const chunks = rawFailureChunks(marked, terminal);
   const queue = requiredRawEventDeadLetterQueue(env, datasource);
@@ -267,7 +262,7 @@ async function transferTerminalFailure(
       await queue.sendBatch(chunk.map((entry) => ({ body: entry.envelope })));
       const transferred = await recordItems(
         chunk.map((entry) => entry.item),
-        (item) => markRawEventTransferred(env, item.envelope.row, item.deliveryId),
+        (item) => markRawEventTransferred(env, item.row, item.deliveryId),
       );
       await settleCompletedAdmissions(transferred, env, (item) => item.message.ack());
     } catch (error) {
@@ -279,13 +274,13 @@ async function transferTerminalFailure(
     datasource,
     classification: outcome.kind,
     reason: outcome.reason,
-    rowCount: marked.length,
+    rowCount: marked.reduce((count, item) => count + item.rows.length, 0),
     chunkCount: chunks.length,
   });
 }
 
 async function resumeTerminalFailure(
-  item: AdmittedRawEvent,
+  item: RawEventDelivery,
   terminal: RawEventTerminalState,
   env: Env,
 ): Promise<void> {
@@ -293,8 +288,8 @@ async function resumeTerminalFailure(
     const entry = rawFailureChunks([item], terminal)[0]?.[0];
     if (!entry) throw new Error("Raw event terminal failure envelope is unavailable");
     try {
-      await requiredRawEventDeadLetterQueue(env, item.envelope.datasource).send(entry.envelope);
-      await markRawEventTransferred(env, item.envelope.row, item.deliveryId);
+      await requiredRawEventDeadLetterQueue(env, item.datasource).send(entry.envelope);
+      await markRawEventTransferred(env, item.row, item.deliveryId);
     } catch (error) {
       retry(item.message, error);
       return;

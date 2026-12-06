@@ -35,14 +35,14 @@ export interface NdjsonBatch<T> {
 }
 
 /**
- * Split items into the fewest bounded NDJSON bodies that preserve row
+ * Split items into the fewest bounded NDJSON bodies that preserve item
  * boundaries, keeping each body paired with its items so the caller can settle
- * exactly the rows a given request carried. A single row over the ceiling is
+ * exactly the items a given request carried. A single item over the ceiling is
  * its own body and fails loud at Tinybird rather than being dropped here.
  */
 export function ndjsonBatches<T>(
   items: readonly T[],
-  toRow: (item: T) => Record<string, unknown>,
+  toRow: (item: T) => Record<string, unknown> | readonly Record<string, unknown>[],
 ): NdjsonBatch<T>[] {
   const batches: NdjsonBatch<T>[] = [];
   let body = "";
@@ -51,7 +51,10 @@ export function ndjsonBatches<T>(
   let bodyBytes = 0;
   let current: T[] = [];
   for (const item of items) {
-    const line = JSON.stringify(toRow(item));
+    const rows = toRow(item);
+    const line = Array.isArray(rows)
+      ? rows.map((row) => JSON.stringify(row)).join("\n")
+      : JSON.stringify(rows);
     const addition = current.length === 0 ? line : `\n${line}`;
     const additionBytes = byteLength(addition);
     if (current.length > 0 && bodyBytes + additionBytes > NDJSON_MAX_BYTES) {

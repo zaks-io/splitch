@@ -82,7 +82,7 @@ async function produceEvaluate(): Promise<Produced> {
     await app.request(path, sdkRouteInit(CLIENT_KEY, {}, { flagKey: "missing-flag" })),
   );
   errors.VALIDATION_ERROR = await jsonOf(
-    await app.request(path, withoutIdempotency(sdkRouteInit(CLIENT_KEY))),
+    await app.request(path, sdkRouteInit(CLIENT_KEY, {}, { targetingKey: "" })),
   );
   const { app: legacy } = await makeSdkRouteHarness({ liveRun: true, legacyClientKey: true });
   errors.SERVICE_UNAVAILABLE = await jsonOf(await legacy.request(path, sdkRouteInit(CLIENT_KEY)));
@@ -126,7 +126,7 @@ async function produceEvaluateAll(): Promise<Produced> {
     await app.request(path, evaluateAllRouteInit(CLIENT_KEY, {}, { appId: "app-other" })),
   );
   errors.VALIDATION_ERROR = await jsonOf(
-    await app.request(path, withoutIdempotency(evaluateAllRouteInit(CLIENT_KEY))),
+    await app.request(path, evaluateAllRouteInit(CLIENT_KEY, {}, { targetingKey: "" })),
   );
   const proto = await makeSdkRouteHarness();
   proto.configKv.put(
@@ -273,12 +273,6 @@ function telemetryInit(
     },
     body: JSON.stringify({ flagKey: FLAG_KEY, idempotencyKey: "cache-hit-1", ...bodyOverrides }),
   };
-}
-
-function withoutIdempotency(init: RequestInit): RequestInit {
-  const headers = new Headers(init.headers);
-  headers.delete("idempotency-key");
-  return { ...init, headers };
 }
 
 async function jsonOf(response: Response): Promise<unknown> {

@@ -1,9 +1,9 @@
 import {
   clientKeyCacheKey,
   credentialRevocationCacheKey,
+  type ErrorResponse,
   experimentConfigKey,
   flagConfigKey,
-  type ErrorResponse,
 } from "@splitch/contracts";
 import { describe, expect, it } from "vitest";
 import {
@@ -14,11 +14,11 @@ import {
   EXPERIMENT_ID,
   FLAG_KEY,
   LOCKED_CLIENT_KEY,
-  REVOKED_CLIENT_KEY,
-  UNSCOPED_API_KEY,
   makeSdkRouteHarness,
+  REVOKED_CLIENT_KEY,
   sdkRouteInit,
   sha256Hex,
+  UNSCOPED_API_KEY,
 } from "./sdk-route-test-fixtures";
 
 const PATH = "/api/sdk/verify";
@@ -142,7 +142,7 @@ describe("POST /api/sdk/verify", () => {
   // sink the evaluate path uses, so a future refactor that routes verify through
   // the commit sink fails here rather than in production analysis.
   it("writes no Exposure, no usage event, and no Assignment under either credential tier", async () => {
-    const { app, assignmentStore, exposureSink, evaluationUsageSink } = await makeSdkRouteHarness();
+    const { app, assignmentStore, exposureSink, servedUsage } = await makeSdkRouteHarness();
 
     const client = await app.request(PATH, sdkRouteInit(CLIENT_KEY));
     const api = await app.request(PATH, sdkRouteInit(API_KEY));
@@ -150,7 +150,7 @@ describe("POST /api/sdk/verify", () => {
     expect(client.status).toBe(200);
     expect(api.status).toBe(200);
     expect(exposureSink.writes).toEqual([]);
-    expect(evaluationUsageSink.writes).toEqual([]);
+    expect(servedUsage).toEqual([]);
     expect(assignmentStore.putCalls).toEqual([]);
   });
 

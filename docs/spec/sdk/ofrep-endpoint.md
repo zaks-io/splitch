@@ -108,7 +108,7 @@ gap, not a billing change: redeeming a ticket still consumes zero Evaluations.
 Single-Flag OFREP records Exposure on the request, because that request is the
 read.
 
-## Billing (ADR-0033, unchanged)
+## Billing (ADR-0033)
 
 - One successful single-Flag OFREP Evaluation consumes one Evaluation.
 - A successful bulk fetch of N Flags consumes N Evaluations.
@@ -117,9 +117,9 @@ read.
 - Exposure side effects consume zero extra. Ticket redemption consumes zero extra.
 - Metric Event `track` from the OFREP provider consumes zero Evaluations.
 
-`Idempotency-Key` is optional. When present it is the billing replay identity.
-When absent the Worker mints a per-request key, so an OFREP client retry without
-the header is a new logical Evaluation.
+`Idempotency-Key` is optional. Single-Flag first touch uses it in the Exposure receipt. Every
+successful retry counts the same as any other response. The Worker counts served usage in memory
+and flushes packed counts separately.
 
 ## OpenFeature provider
 

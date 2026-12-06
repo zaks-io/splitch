@@ -254,6 +254,32 @@ describe("Evaluation commit outbox publication retry", () => {
   });
 });
 
+describe("local legacy outbox pruning", () => {
+  it("keeps activated work after expiry and removes an expired sealed payload", async () => {
+    const now = Date.parse("2026-08-28T00:00:00.000Z");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    const pending = durableState();
+    const sealed = durableState();
+    const env = { SPLITCH_PLATFORM_TARGET: "local" } as Env;
+    const pendingObject = new EvaluationCommitOutboxDurableObject(pending.ctx, env);
+    const sealedObject = new EvaluationCommitOutboxDurableObject(sealed.ctx, env);
+    const body = { identity: IDENTITY, payload: { usage: {}, exposureRows: [] } };
+    try {
+      await post(pendingObject, "/commit", body);
+      await post(sealedObject, "/commit", body);
+      await post(pendingObject, "/activate", body);
+      await expect(post(sealedObject, "/prune-expired", body)).resolves.toEqual({ pruned: false });
+      clock.mockReturnValue(now + 24 * 60 * 60_000 + 1);
+      await expect(post(pendingObject, "/prune-expired", body)).resolves.toEqual({ pruned: false });
+      await expect(post(sealedObject, "/prune-expired", body)).resolves.toEqual({ pruned: true });
+      expect(pending.stored()).toBeDefined();
+      expect(sealed.stored()).toBeUndefined();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});
+
 async function post(
   object: EvaluationCommitOutboxDurableObject,
   path: string,

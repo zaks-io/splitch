@@ -20,7 +20,7 @@ model {
     }
 
     raw-evaluations = queue "Raw evaluations" {
-      description "Evaluation usage rows bound for the raw_evaluations datasource."
+      description "Packed counts and legacy rows bound for the raw_evaluations datasource."
       metadata {
         queue "splitch-raw-evaluations"
       }

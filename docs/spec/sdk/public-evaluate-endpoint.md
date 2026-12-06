@@ -39,18 +39,15 @@ The **Environment is resolved from the credential**, not a request field: an SDK
 `(app_id, environment_id)` (ADR-0027), and the edge reads `environment_id` from the key's validation
 cache value to select which Environment's Flag Configuration and live Experiment Runs to serve.
 
-The Exposure-bearing route requires an `Idempotency-Key` header. The SDK generates a UUID for each
-call when its optional `idempotencyKey` is omitted. An application that retries an uncertain request
-supplies one non-empty key and reuses it for every attempt of that logical Evaluation. The SDK does
-not retry automatically. The server cannot infer retries; a new key is a new Evaluation for billing
-purposes. The pipeline hashes this value with its authenticated Organization/App/Environment scope
-and a UTC 24-hour replay window before storing it. A replay only deduplicates within that scope and
-window; the raw value never reaches Tinybird.
+The route accepts an optional `Idempotency-Key` header for first-touch Exposure delivery. The SDK
+generates a UUID when its optional `idempotencyKey` is omitted. To retry an uncertain request,
+reuse the same key for the Exposure receipt. The SDK leaves retry decisions to the application.
 
 For a fresh live-Run resolution, the Assignment writer reserves the Entity's first touch for the
 Experiment and stores the exact Exposure. A retry delivers that payload or replays the winner.
-The caller's idempotency key identifies Evaluation usage. Reusing it across Entities cannot
-change which Entity owns an Exposure.
+Every successful response counts as one Evaluation, including a retry and a Disabled or Default
+response. The worker records usage in memory and flushes it separately from the response. See
+[ADR-0033](../../adr/0033-v1-billing-is-an-organization-scoped-evaluation-quota.md).
 
 **`app_id` authority — credential is the sole source.** The route carries no `:appId` path
 parameter (`/api/sdk/evaluate`, not `/apps/:appId/evaluate`): the only `app_id` that reaches
