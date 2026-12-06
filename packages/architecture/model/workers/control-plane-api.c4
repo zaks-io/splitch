@@ -144,7 +144,7 @@ model {
     }
 
     analysis-requests = component "Analysis requests" {
-      description "Checks scope before forwarding results, usage, Exposure status, and audit queries. Verifies the Run's frozen analysis version against D1, enriches results, and records sample ratio mismatch alarms."
+      description "Checks scope before forwarding results, Run attention, usage, Exposure status, and audit queries. Verifies the Run's frozen analysis version against D1, assembles App attention from Analysis summaries, enriches results, and records sample ratio mismatch alarms."
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-web-analytics.md "Web Analytics reads (planned)"
       link ../../../../apps/control-plane-api/src/experiment-results-delegated.ts "Source"
       link ../../../../apps/control-plane-api/src/analysis-binding.ts "Analysis binding"

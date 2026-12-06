@@ -32,6 +32,9 @@ model {
   splitch.control-plane-api.analysis-requests -[rpc]-> splitch.analysis-api.control-plane-door.routes-analysis "Requests results, Organization usage, or Environment Exposure status" {
     metadata { binding "ANALYSIS_API" }
   }
+  splitch.control-plane-api.analysis-requests -[rpc]-> splitch.analysis-api.control-plane-door.routes-attention "Requests App Run attention summaries" {
+    metadata { binding "ANALYSIS_API" }
+  }
   splitch.control-plane-api.analysis-requests -[rpc]-> splitch.analysis-api.control-plane-door.routes-app-audit "Requests the App audit log" {
     metadata { binding "ANALYSIS_API" }
   }

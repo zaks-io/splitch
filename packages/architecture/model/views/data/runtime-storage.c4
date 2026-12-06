@@ -111,6 +111,14 @@ views "4 Data / Runtime storage" {
     autoLayout LeftRight
   }
 
+  view analysis-api-run-attention-sqlite of splitch.analysis-api.run-attention {
+    title "App Run attention SQLite"
+    description "The App identity, Run summaries, and scheduled refresh work held by the Durable Object."
+    include *
+    include splitch.** -> splitch.analysis-api.run-attention, splitch.analysis-api.run-attention -> splitch.**
+    autoLayout LeftRight
+  }
+
   view event-ingest-api-ingest-admission-gate-sqlite of splitch.event-ingest-api.ingest-admission-gate {
     title "Ingest admission gate SQLite"
     description "This Durable Object's SQLite tables and the components that call it."

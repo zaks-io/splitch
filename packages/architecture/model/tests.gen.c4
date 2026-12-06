@@ -49,7 +49,9 @@ model {
         "apps/analysis-api/src/results-run-commitments.test.ts",
         "apps/analysis-api/src/results-run-input.test.ts",
         "apps/analysis-api/src/route-surface-mounting.test.ts",
-        "apps/analysis-api/src/tinybird.test.ts"
+        "apps/analysis-api/src/tinybird.test.ts",
+        "apps/analysis-api/test/run-attention-recovery.test.ts",
+        "apps/analysis-api/test/run-attention.test.ts"
       ]
     }
   }
@@ -79,6 +81,7 @@ model {
   extend splitch.analysis-api.exposure-status {
     metadata {
       unitTests [
+        "apps/analysis-api/src/entity-privacy.test.ts",
         "apps/analysis-api/src/exposure-status-cleanup.test.ts",
         "apps/analysis-api/src/exposure-status.test.ts",
         "apps/analysis-api/src/tinybird-delete.test.ts",
@@ -93,6 +96,11 @@ model {
         "apps/analysis-api/src/results-metric-query.test.ts",
         "apps/analysis-api/src/results.test.ts"
       ]
+    }
+  }
+  extend splitch.analysis-api.run-attention {
+    metadata {
+      unitTests ["apps/analysis-api/src/run-attention-summary.test.ts"]
     }
   }
   extend splitch.analysis-api.usage {
