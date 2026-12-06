@@ -151,7 +151,9 @@ Provider, never behind it.
 
 Read eagerly: one edge-local lookup preloads an Entity's holdovers before flag resolution. The
 physical substrate is Workers KV for reads, with first-touch writes serialized through a per-key
-Durable Object that write-throughs to KV.
+Durable Object that publishes confirmed winners to KV at most once per second per Entity key.
+The App inventory admits distinct Entities concurrently and drains admitted writes before App
+reset or deletion.
 
 Avoid: assignment cache; putting it behind the Provider.
 

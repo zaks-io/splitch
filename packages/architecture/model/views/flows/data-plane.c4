@@ -24,11 +24,13 @@ views "5 Flows / Data plane" {
     }
     opt "Exposure candidate, including on the first Run" {
       splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory "POST /reserve-assignment"
-      splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "Reserve the winner and delivery"
-      opt "Winner needs delivery or KV projection" {
+      splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "Admit concurrently and reserve the Entity winner and delivery"
+      opt "Winner needs delivery" {
         splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "POST /deliver"
         splitch.evaluation-api.assignment-store-writer -> splitch.event-ingest-api.evaluation-door "POST /api/internal/reserved-exposures"
-        splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Write the confirmed winner to KV"
+      }
+      opt "KV publication pending" {
+        splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Alarm writes the confirmed Assignments for this Entity"
       }
     }
     opt "Evaluation ready to serve" {
@@ -118,12 +120,14 @@ views "5 Flows / Data plane" {
       when "Claim acquired" {
         splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.assignment "Submit the signed Exposure candidate"
         splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory "POST /reserve-assignment"
-        splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "Reserve the winner and delivery"
-        opt "Winner needs delivery or KV projection" {
+        splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "Admit concurrently and reserve the Entity winner and delivery"
+        opt "Winner needs delivery" {
           splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "POST /deliver"
           splitch.evaluation-api.assignment-store-writer -> splitch.event-ingest-api.evaluation-door "POST /api/internal/reserved-exposures"
           splitch.event-ingest-api.exposure-ingest -> splitch.queues.raw-events "Enqueue the reserved Exposure"
-          splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Write the confirmed winner to KV"
+        }
+        opt "KV publication pending" {
+          splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Alarm writes the confirmed Assignments for this Entity"
         }
         splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "Confirm the winner's Ticket"
       }
@@ -150,7 +154,7 @@ views "5 Flows / Data plane" {
     try {
       splitch.evaluation-api.holdover-write-outbox -> splitch.evaluation-api.holdover-write-app-inventory "Submit the first-touch Assignment"
       splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "POST /put"
-      splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Put Assignment"
+      splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Write the Entity projection to KV before acknowledging legacy put"
     } catch "Retryable holdover failure" {
       splitch.evaluation-api.holdover-write-outbox -> splitch.evaluation-api.holdover-write-app-inventory "Retry on alarm()"
       splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "Retry POST /put"

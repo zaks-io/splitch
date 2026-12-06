@@ -31,13 +31,13 @@ which never carries the raw Targeting Key
 The canonical signature, including identity versions, is in
 [assignment-store.md](../spec/domain-model/assignment-store.md).
 
-**One writer per Entity, not per Experiment and Entity.** The writer keeps the shared per-Entity KV
-value by read-merge-write. ADR-0009's per-key writers each did that against the same value at the same
+**One writer per Entity, not per Experiment and Entity.** The writer builds the shared per-Entity KV
+value from durable winners. ADR-0009's per-key writers each did that against the same value at the same
 time and overwrote each other, losing a sibling Experiment's first-touch winner (fixed in #114). The
 writer is now addressed by `assignmentWriterName`, `appId:idType:targetingKeyHash`
 (`packages/contracts/src/storage-keys-durable-objects.ts`). It stores one winner per Experiment and
-awaits the KV write-through before it responds. In production every write first passes the App's
-holdover inventory Durable Object, which orders it against privacy reset and App deletion
+owns its KV publication. In production every write first passes the App's holdover inventory
+Durable Object, which orders admission against privacy reset and App deletion
 ([ADR-0056](./0056-privacy-durable-objects-exclude-reset-from-delivery-not-delivery-from-itself.md)).
 ADR-0009's input-gate rule still applies: no non-storage I/O between the writer's get and put.
 
@@ -55,9 +55,9 @@ ADR-0009's input-gate rule still applies: no non-storage I/O between the writer'
 
 ## Consequences
 
-- **The App inventory object, not the per-Entity writer, is the current write ceiling.** It serializes
-  all of one App's first-touch writes. SPL-799 replaces that with ADR-0056's readers-writer section
-  and coalesces KV publication per Entity.
+- **Distinct Entities share admission.** The App inventory uses ADR-0056's writer-preferred
+  readers-writer section. It drains admitted writes before freezing an App. The Entity writer
+  retains the exclusive gate for its own winners, KV projection and privacy operations.
 - **Remote first touch reserves the Assignment and its delivery together.** SDK and OFREP single
   Evaluation and Exposure Ticket redemption reserve through the existing App inventory and
   per-Entity writer. The writer serializes the claim per Experiment and stores the winning
@@ -66,11 +66,12 @@ ADR-0009's input-gate rule still applies: no non-storage I/O between the writer'
   browser may have already returned its precomputed Variant.
 - **A claim survives interrupted delivery.** The writer arms its alarm before persisting a
   reservation. Delivery stays pending until Event Ingest confirms the reserved Exposure. The
-  writer checkpoints that confirmation and publishes the Assignment to KV. Inline retries or the
-  alarm can finish a pending seal or a failed KV projection. The exact Exposure identity and
-  fire time survive acknowledgment loss. After repeated delivery failures, the alarm backs off
-  to an hour. The writer retries only the Exposure. The request records usage under its own
-  billing identity after resolving the winner.
+  writer checkpoints that confirmation and schedules KV publication. Inline retries and the
+  alarm can finish a pending seal, and the exact Exposure identity and fire time survive
+  acknowledgment loss. After repeated delivery failures, the alarm backs off to an hour. The
+  writer retries only the Exposure. The request records usage under its own billing identity
+  after resolving the winner. The alarm retries KV publication separately from all confirmed
+  winners, spaced at least one second apart per Entity key.
 - **First Run also reserves.** Run 2 can start while Run 1 waits for its ingest response. Both
   must use the same claim. The first-Run regression measured two direct Assignment calls
   (`/reserve-assignment`, `/deliver`) compared with one before (`/put-assignment`). The
@@ -84,12 +85,17 @@ ADR-0009's input-gate rule still applies: no non-storage I/O between the writer'
   claim during redemption.
 
 - **Existing records and older callers.** A legacy writer row is a committed winner. Old
-  internal `/put` callers retain put-if-absent behavior and retry if a reservation is pending.
+  internal `/put` callers retain put-if-absent behavior and wait for KV publication. They retry if a
+  reservation is pending.
   Already-sealed redemption claims resume through the previous holdover outbox. Convex and
   Cloudflare local stores still make their own first-touch decision before forwarding their
   Exposure. Their caller contract is independent of remote reservation.
 
 ## Rollout
+
+[Prepare and verify the legacy Assignment snapshot](../spec/platform/assignment-legacy-snapshot.md)
+before enabling the coalesced writer. Keep imported winners and pending publication checkpoints
+available to any rollback build.
 
 Deploy the Control Plane's frozen Run lookup, then Event Ingest's reserved Exposure route,
 then switch Evaluation traffic to the new Worker. A retained Run uses its frozen Targeting Key
@@ -100,4 +106,5 @@ The remote guarantee applies once requests and old write-behind work using the p
 Exposure-before-Assignment ordering have drained. Older SDKs can keep sending the existing SDK
 requests and Tickets. Old Evaluation Worker code does not understand pending writer records.
 Once reservations exist, roll back with a build that retains the reservation reader and
-delivery protocol. Keep the reserved ingest route available while any reservations are pending.
+delivery and KV projection protocols. Keep the reserved ingest route available while any
+reservations are pending.

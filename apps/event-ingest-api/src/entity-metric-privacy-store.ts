@@ -10,7 +10,7 @@ import {
   registerAppEvaluation,
   resetAppIdentityDelivery,
 } from "./app-identity-event-inventory";
-import { DeliveryResetLock } from "./delivery-reset-lock";
+import { DeliveryResetLock } from "@splitch/privacy";
 import { admitEntityRowResponse, completeEntityRowDelivery } from "./entity-identity-row-delivery";
 import {
   atOrBefore,

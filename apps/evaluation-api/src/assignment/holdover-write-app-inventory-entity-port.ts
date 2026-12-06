@@ -37,7 +37,8 @@ export async function purgeAppDeletionEntityOutbox(
     .fetch("https://assignment-store.local/delete", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...identity, deleteBeforeTsMs: step.deleteBeforeTsMs }),
+      // D1 deletion is permanent. Even a future-skewed winner must lose its projection.
+      body: JSON.stringify({ ...identity, deleteBeforeTsMs: Number.MAX_VALUE }),
     });
   if (!writerResponse.ok) {
     throw new Error(`App deletion Assignment writer purge failed: HTTP ${writerResponse.status}`);

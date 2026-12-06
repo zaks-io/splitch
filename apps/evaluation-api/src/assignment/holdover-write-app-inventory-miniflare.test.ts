@@ -235,7 +235,6 @@ describe("HoldoverWriteAppInventoryDurableObject deletion alarm recovery", () =>
   it("keeps accepted work alarm-recheckable across KV delete failure and stale visibility", async () => {
     mf = await miniflareWithInventoryAndOutbox({
       registerFailsRemaining: 0,
-      nowMs: Date.now() + 86_400_000,
       writerPutFailsRemaining: 1,
       cancelKvDeleteFailsRemaining: 1,
       staleSuppressionReadsRemaining: 1,

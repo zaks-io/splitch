@@ -2,8 +2,6 @@
  * Shared TypeScript concatenation harness for Miniflare tests that load the
  * real App inventory + Entity outbox + assignment-store DO classes.
  */
-import { fileURLToPath } from "node:url";
-import { buildSync } from "esbuild";
 import ts from "typescript";
 import { holdoverWriteFaultHooks } from "./holdover-write-miniflare-faults";
 import { holdoverWriteInventoryClientStubs } from "./holdover-write-miniflare-harness";
@@ -13,25 +11,16 @@ import {
 } from "./holdover-write-miniflare-options";
 import {
   assignmentDoSource,
+  assignmentLegacyInventorySource,
+  assignmentProjectionSource,
+  assignmentTestClock,
+  firstExposureModule,
   readSource,
   stripExport,
   stripImport,
   stripImports,
   stripIsRecordHelpers,
 } from "./holdover-write-miniflare-source";
-
-const firstExposureModule = buildSync({
-  stdin: {
-    contents:
-      'export { parseFirstExposureInput, firstExposureAssignment, firstExposureReceipt } from "./first-exposure"; export { makeHttpExposureIngestSink } from "../exposure-redemption";',
-    resolveDir: fileURLToPath(new URL(".", import.meta.url)),
-  },
-  bundle: true,
-  format: "iife",
-  globalName: "firstExposureModule",
-  write: false,
-}).outputFiles[0]?.text;
-if (!firstExposureModule) throw new Error("First Exposure test worker bundle is missing");
 
 export function bundleHoldoverWriteInventoryAndOutboxWorker(
   options?: HoldoverWriteMiniflareOptions,
@@ -101,15 +90,18 @@ function readWorkerSources() {
       stripImport(readSource("assignment-store-input.ts"), "./assignment-store"),
     ),
     appAssignment: stripImports(readSource("holdover-write-app-assignment.ts"), [
+      "./assignment-legacy-snapshot",
       "./first-exposure",
       "@splitch/privacy",
-      "./assignment-store",
       "./assignment-store-input",
       "./holdover-write-app-inventory",
       "./kv-assignment-store",
     ]),
     inventoryDo: stripImports(readSource("holdover-write-app-inventory-do.ts"), [
+      "@splitch/privacy",
       "cloudflare:workers",
+      "./assignment-legacy-inventory",
+      "./assignment-legacy-snapshot",
       "./assignment-store",
       "./holdover-write-app-assignment",
       "./holdover-write-app-inventory",
@@ -160,6 +152,10 @@ function readWorkerSources() {
     writer: stripImports(readSource("assignment-store-writer.ts"), [
       "./first-exposure",
       "./assignment-store",
+      "./assignment-legacy-import",
+      "./assignment-legacy-snapshot",
+      "./assignment-winner-storage",
+      "./assignment-projection",
       "./app-identity-reset-fence",
     ]),
     assignmentDo: assignmentDoSource(),
@@ -211,6 +207,7 @@ function renderWorkerSource(
   } = options;
   return `
 import { DurableObject } from "cloudflare:workers";
+${assignmentTestClock()}
 ${firstExposureModule}
 const { parseFirstExposureInput, firstExposureAssignment, firstExposureReceipt, makeHttpExposureIngestSink } = firstExposureModule;
 ${holdoverWriteInventoryClientStubs(
@@ -242,12 +239,15 @@ ${stripExport(inventoryEntityPort)}
 ${stripExport(identityReset)}
 ${stripExport(assignmentInput)}
 ${stripExport(appAssignment)}
+${assignmentLegacyInventorySource()}
+${stripExport(readSource("../../../../packages/privacy/src/delivery-reset-lock.ts"))}
 ${inventoryDo}
 ${stripExport(core)}
 ${stripExport(ensure)}
 ${stripExport(fetchHandler)}
 ${stripExport(outbox)}
 ${outboxDo}
+${assignmentProjectionSource()}
 ${stripExport(writer)}
 ${assignmentDo}
 ${holdoverWriteFaultHooks(

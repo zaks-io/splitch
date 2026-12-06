@@ -155,7 +155,7 @@ model {
 
     assignment-store-writer = durableObject "Assignment Store writer" {
       #entity-data
-      description "The single writer per Entity for first-touch holdover assignments; writes the KV read side."
+      description "Per-Entity authority for first-touch winners and Exposure retry. An alarm coalesces confirmed winners into one KV publication per second per key."
       metadata {
         class "AssignmentStoreDurableObjectV2"
         binding "ASSIGNMENT_STORE_WRITER"
@@ -182,7 +182,7 @@ model {
     }
 
     holdover-write-app-inventory = durableObject "Holdover write App inventory" {
-      description "Per-App inventory of Entity outboxes, used to coordinate App deletion and identity reset."
+      description "Per-App inventory of Entity writers and outboxes. Admits distinct Entities concurrently and drains admitted writes before deletion or identity reset."
       metadata {
         class "HoldoverWriteAppInventoryDurableObject"
         binding "HOLDOVER_WRITE_APP_INVENTORY"
@@ -267,7 +267,7 @@ model {
       binding "ASSIGNMENTS_KV"
     }
   }
-  splitch.evaluation-api.assignment-store-writer -[writes]-> splitch.kv.assignments "first-touch and retried holdover assignments"
+  splitch.evaluation-api.assignment-store-writer -[writes]-> splitch.kv.assignments "coalesced confirmed winners"
   splitch.evaluation-api.holdover-write-outbox -[reads]-> splitch.kv.assignments "checks App write suppression"
   splitch.evaluation-api.app-identity-reset -[writes]-> splitch.kv.assignments "deletes the App's assignments"
 
@@ -322,7 +322,7 @@ model {
   splitch.evaluation-api.holdover-write-outbox -[rpc]-> splitch.evaluation-api.holdover-write-app-inventory "Registers the Entity outbox and submits Assignment writes" {
     metadata { binding "HOLDOVER_WRITE_APP_INVENTORY" }
   }
-  splitch.evaluation-api.holdover-write-app-inventory -[rpc]-> splitch.evaluation-api.assignment-store-writer "Writes an Assignment after checking the current App identity" {
+  splitch.evaluation-api.holdover-write-app-inventory -[rpc]-> splitch.evaluation-api.assignment-store-writer "Admits and indexes an Entity writer under a shared section" {
     metadata { binding "ASSIGNMENT_STORE_WRITER" }
   }
   splitch.evaluation-api.integration-exposures -[rpc]-> splitch.evaluation-api.exposure-redemption-claims "Claims verified integration Exposure ids" {
