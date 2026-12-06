@@ -38,3 +38,11 @@ Evaluation uses its existing `EVENT_INGEST` service binding and internal ingest 
 Keep the existing unsharded raw events queue, its DLQ, and the legacy Evaluation commit
 outbox available for accepted work and Activation delivery. If Evaluation is rolled back, retain
 the shard consumers and Event Ingest endpoints until pending work and queue lag have cleared.
+
+For an Event Ingest rollback, first stop new shard production by rolling back Evaluation and any
+other producer that uses the sharded path. Keep an Event Ingest build that supports Exposure
+admission and shard consumption running while pending reservations finish and all 16 queues
+drain. Check each shard's dead-letter queue and reconcile any remaining deliveries. A build
+from before SPL-800 can resume service after the shard consumers are detached and their work
+is accounted for. While a producer or pending reservation still uses the admission endpoint,
+roll Event Ingest forward with a compatible fix.

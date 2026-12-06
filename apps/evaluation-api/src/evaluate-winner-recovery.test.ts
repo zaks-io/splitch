@@ -112,6 +112,38 @@ it("skips the active writer during bulk prefetch on an unconditional first Run",
   expect(assignmentHops).toEqual([]);
 });
 
+it("serves healthy Flags in both bulk routes while a sibling's first Exposure is pending", async () => {
+  const { app, configKv, attempts } = await harness({ interruptDelivery: () => true });
+  const sibling = "healthy";
+  configKv.put(
+    flagConfigKey(APP_ID, ENVIRONMENT_ID, sibling),
+    flagConfigKV({ key: sibling, experimentId: `exp-${sibling}` }),
+  );
+  const first = await app.request("/api/sdk/evaluate", sdkRouteInit(CLIENT_KEY));
+  expect(first.status).toBe(503);
+  const sdk = await app.request("/api/sdk/evaluate-all", evaluateAllRouteInit(CLIENT_KEY));
+  expect(sdk.status).toBe(200);
+  await expect(sdk.json()).resolves.toMatchObject({
+    evaluations: {
+      [FLAG_KEY]: { reason: "ERROR", errorCode: "SERVICE_UNAVAILABLE", exposureTicket: null },
+      [sibling]: { variantName: "treatment", errorCode: null },
+    },
+  });
+  const ofrep = await app.request("/ofrep/v1/evaluate/flags", ofrepInit(CLIENT_KEY));
+  expect(ofrep.status).toBe(200);
+  await expect(ofrep.json()).resolves.toMatchObject({
+    flags: expect.arrayContaining([
+      expect.objectContaining({
+        key: FLAG_KEY,
+        errorCode: "GENERAL",
+        errorDetails: "SERVICE_UNAVAILABLE",
+      }),
+      expect.objectContaining({ key: sibling, variant: "treatment" }),
+    ]),
+  });
+  expect(attempts).toHaveLength(0);
+});
+
 it("isolates a conflicting retained Assignment to its Experiment in bulk", async () => {
   const saltStore = {
     currentKeyVersion: async () => "v2",

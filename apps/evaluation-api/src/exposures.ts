@@ -76,6 +76,7 @@ async function redeemOne(
     return completeReservedExposure(item, verified.payload, admission, {
       ...deps,
       firstExposure: deps.firstExposure,
+      now: deps.now ?? deps.exposureTicket.now,
     });
   }
 
