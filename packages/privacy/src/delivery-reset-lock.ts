@@ -1,24 +1,11 @@
 /**
- * Readers-writer section for the privacy Durable Objects.
+ * Writer-preferred privacy barrier per Durable Object. Delivery or Assignment
+ * admission may overlap with other shared operations. A reset must drain the
+ * admitted operations before it changes the durable privacy state.
  *
- * Delivery and a privacy reset must never overlap: a reset that purged while a
- * delivery it already admitted was mid-Tinybird would let a deleted row land
- * after the deletion proof. The obvious way to get that is one mutex over every
- * request, which is what this replaces. The App-identity inventory is a single
- * object per App, so a mutex held across the Tinybird round trip capped one
- * App's entire ingest at one event per round trip, worldwide. Cloudflare names
- * holding a Durable Object lock across `fetch()` an anti-pattern for exactly
- * this reason:
- * https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/
- * Queue-backed microbatches cannot retain a request section across their
- * cross-authority append, so they extend this invariant with durable delivery
- * permits instead.
- *
- * Deliveries only need to exclude a reset, not each other, so they take the
- * shared side and run concurrently. A reset takes the exclusive side: it waits
- * for every admitted delivery to finish before it purges, which is the same
- * guarantee the mutex gave. Writers are preferred, so a busy App cannot starve
- * a privacy reset.
+ * Shared operations can wait on a child, provided the child never returns into
+ * this section. Keep child calls that can register here outside the barrier.
+ * See docs/adr/0056-privacy-durable-objects-exclude-reset-from-delivery-not-delivery-from-itself.md.
  */
 export class DeliveryResetLock {
   private writers = 0;

@@ -58,11 +58,11 @@ Both fields are load-bearing:
 
 ## Storage substrate
 
-| Operation                 | Substrate                                                | Why                                                                                                   |
-| ------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `getAll`                  | Workers KV                                               | One edge-local read per retained identity epoch                                                       |
-| `getWinner`               | Durable Object per Entity                                | Checks a KV miss on a later or unknown Run                                                            |
-| `put` (first-touch write) | Durable Object per Entity, then awaited KV write-through | Single-threaded, globally unique; atomic get-then-put-if-absent; two POPs cannot both win first-touch |
+| Operation                 | Substrate                                                               | Why                                                                                                   |
+| ------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `getAll`                  | Workers KV                                                              | One edge-local read per retained identity epoch                                                       |
+| `getWinner`               | Durable Object per Entity                                               | Checks a KV miss on a later or unknown Run                                                            |
+| `put` (first-touch write) | Durable Object per Entity, then awaited KV publication for legacy `put` | Single-threaded, globally unique; atomic get-then-put-if-absent; two POPs cannot both win first-touch |
 
 DO grain: one writer per `(appId, idType, targetingKeyHash)`, storing one entry per Experiment. Every
 Experiment write for an Entity shares that serialization point so concurrent read-merge-writes

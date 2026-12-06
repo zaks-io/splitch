@@ -21,6 +21,23 @@ export function stripImports(source: string, froms: string[]): string {
   return next;
 }
 
+// These harnesses manually run alarms. Keep automatic wakeups away from the
+// test while allowing timed waits in the production writer to advance.
+export function assignmentTestClock(): string {
+  return `
+const wallClock = Date.now;
+let clockOffset = 86_400_000;
+Date.now = () => wallClock() + clockOffset;
+function advanceToAlarm(at) {
+  if (at !== null) clockOffset = Math.max(clockOffset, at - wallClock());
+}
+`;
+}
+
+export function assignmentProjectionSource(): string {
+  return stripExport(stripImport(readSource("assignment-projection.ts"), "./assignment-store"));
+}
+
 export function assignmentDoSource(): string {
   return stripIsRecordHelpers(
     stripImports(readSource("assignment-store-do.ts"), [
@@ -29,6 +46,7 @@ export function assignmentDoSource(): string {
       "../evaluation-commit-sink",
       "../exposure-redemption",
       "./app-identity-reset-fence",
+      "./assignment-projection",
       "./assignment-store",
       "./assignment-store-input",
       "./assignment-store-writer",

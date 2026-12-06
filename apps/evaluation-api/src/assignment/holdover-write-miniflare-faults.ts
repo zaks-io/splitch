@@ -201,14 +201,9 @@ HoldoverWriteOutboxDurableObject.prototype.fetch = async function (request) {
   if (url.pathname === "/__test/alarm" && request.method === "POST") {
     const scheduledAt = await this.ctx.storage.getAlarm();
     await this.ctx.storage.deleteAlarm();
-    const originalDateNow = Date.now;
-    if (scheduledAt !== null) Date.now = () => scheduledAt;
-    try {
-      await this.alarm();
-      return Response.json({ ok: true });
-    } finally {
-      Date.now = originalDateNow;
-    }
+    advanceToAlarm(scheduledAt);
+    await this.alarm();
+    return Response.json({ ok: true });
   }
   if (
     (url.pathname === "/purge" ||
@@ -239,7 +234,6 @@ HoldoverWriteOutboxDurableObject.prototype.alarm = async function () {
     this.env.ASSIGNMENTS_KV = originalKv;
   }
 };
-const __prodAssignmentWriteThrough = AssignmentStoreWriter.prototype.writeThrough;
 const __prodAssignmentPut = AssignmentStoreWriter.prototype.put;
 AssignmentStoreWriter.prototype.put = async function (input) {
   if (globalThis.__pauseAssignmentWriterPut && !globalThis.__assignmentWriterPutReached) {
@@ -250,12 +244,12 @@ AssignmentStoreWriter.prototype.put = async function (input) {
   }
   return __prodAssignmentPut.call(this, input);
 };
-AssignmentStoreWriter.prototype.writeThrough = async function (input) {
-  globalThis.__writerPutAttempts += 1;
+const __prodProjectionFlush = AssignmentProjection.prototype.flush;
+AssignmentProjection.prototype.flush = async function (read, version) {
   const originalKv = this.kv;
   this.kv = failWriterPut(originalKv);
   try {
-    return await __prodAssignmentWriteThrough.call(this, input);
+    return await __prodProjectionFlush.call(this, read, version);
   } finally {
     this.kv = originalKv;
   }

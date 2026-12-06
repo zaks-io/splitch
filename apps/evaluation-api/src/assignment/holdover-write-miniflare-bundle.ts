@@ -11,6 +11,8 @@ import {
 } from "./holdover-write-miniflare-options";
 import {
   assignmentDoSource,
+  assignmentProjectionSource,
+  assignmentTestClock,
   readSource,
   stripExport,
   stripImport,
@@ -94,6 +96,7 @@ function readWorkerSources() {
       "./kv-assignment-store",
     ]),
     inventoryDo: stripImports(readSource("holdover-write-app-inventory-do.ts"), [
+      "@splitch/privacy",
       "cloudflare:workers",
       "./assignment-store",
       "./holdover-write-app-assignment",
@@ -145,6 +148,7 @@ function readWorkerSources() {
     writer: stripImports(readSource("assignment-store-writer.ts"), [
       "./first-exposure",
       "./assignment-store",
+      "./assignment-projection",
       "./app-identity-reset-fence",
     ]),
     assignmentDo: assignmentDoSource(),
@@ -196,6 +200,7 @@ function renderWorkerSource(
   } = options;
   return `
 import { DurableObject } from "cloudflare:workers";
+${assignmentTestClock()}
 ${holdoverWriteInventoryClientStubs(
   registerFailsRemaining,
   suppressPutFailsRemaining,
@@ -225,12 +230,14 @@ ${stripExport(inventoryEntityPort)}
 ${stripExport(identityReset)}
 ${stripExport(assignmentInput)}
 ${stripExport(appAssignment)}
+${stripExport(readSource("../../../../packages/privacy/src/delivery-reset-lock.ts"))}
 ${inventoryDo}
 ${stripExport(core)}
 ${stripExport(ensure)}
 ${stripExport(fetchHandler)}
 ${stripExport(outbox)}
 ${outboxDo}
+${assignmentProjectionSource()}
 ${stripExport(writer)}
 ${assignmentDo}
 ${holdoverWriteFaultHooks(

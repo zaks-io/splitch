@@ -58,11 +58,18 @@ physical key. The raw Targeting Key never appears in KV key names or DO names.
 - **First writer wins:** remote first touch reserves the Entity's Experiment slot and stores the
   retry payload atomically. Legacy `put` preserves the existing winner and retries while it
   still owns an unaccepted Exposure.
-- **Write-through to KV on commit:** after storing, the DO merges its `{ runId, variant }`
-  entry into the Entity-keyed KV value (a single envelope-level `schemaVersion`) under its
-  `experimentId`, so subsequent
-  `getAll` calls on any POP are served without an Assignment Store DO round-trip. Writer storage
-  holds one `assignment:{experimentId}` winner per Experiment inside the Entity-scoped DO.
+- **One KV publication per second per Entity key.** The writer builds one value from every
+  confirmed winner. It schedules an alarm and marks the Entity projection pending before committing
+  a winner that needs publication. It checkpoints the completed version only after KV acknowledges
+  the write. New winners for the same Entity can join the next publication. Legacy `put` waits
+  for that publication before acknowledging completion.
+
+The App inventory durably registers each writer under a shared section. Distinct Entities
+can proceed concurrently after admission. App identity reset, deletion and inventory snapshots
+take the writer-preferred exclusive section, which drains admitted writer calls. The writer
+reserves, publishes, exports and purges under its own Entity gate. Legacy outbox calls that can
+return to the inventory run outside the App's exclusive section. See
+[ADR-0056](../../adr/0056-privacy-durable-objects-exclude-reset-from-delivery-not-delivery-from-itself.md).
 
 ## DO atomicity and crash-recovery guarantee
 
@@ -80,10 +87,12 @@ consistency window means "up to ~60s before all POPs see the winner's Variant."
 
 A first touch on SDK or OFREP single Evaluation, or Exposure Ticket redemption, reserves
 the Assignment and its delivery before ingest. The writer replays the reserved payload
-on request retry or alarm. A reservation does not publish to KV until ingest confirms the
-Exposure. A failed KV write remains recoverable without ingesting again, because the writer
-checkpoints the confirmed seal first. The App inventory admits and indexes the writer before
-the reservation. Entity deletion and App reset purge pending records with the Assignment.
+on request retry or alarm. Event Ingest confirmation lets the remote caller finish. The Entity
+alarm publishes the confirmed winner to KV and retries failures without sending the Exposure
+again. Entity deletion commits its source cutoff and deletes covered winners under the Entity
+gate. App reset fences destroyed identity versions under the same gate. Both complete only after
+removing the old KV projection or rewriting it with surviving winners. A later retry reads the
+current durable winners and observes the cutoff or reset fence.
 
 KV can lag a writer commit. On a miss in a later or unknown Run, remote read-only resolution
 checks the writer. An existing winner yields its Variant and no Ticket. A confirmed KV hit
@@ -95,9 +104,11 @@ timing and rollout.
 ## DO scale (unlimited)
 
 Cloudflare supports millions of DOs; idle DOs hibernate with zero compute cost (bytes-at-rest only).
-One DO per Entity avoids cross-Entity contention; that Entity's Experiment writes serialize together.
-An App with 100 Experiments × many Entities = millions of DOs is the intended operating point, not
-an edge case (ADR-0009).
+One DO per Entity serializes that Entity's Experiment writes. The App inventory still owns each
+durable admission, which makes its storage a shared dependency. The SPL-799 workerd regression
+drives 200 distinct Entities concurrently through one App inventory. It measures local overlap
+and throughput with a fixture Event Ingest binding. Hosted capacity depends on Cloudflare
+routing, storage and Event Ingest latency.
 
 ## Holdover retention
 
@@ -110,6 +121,8 @@ value after the tombstone is committed; a durable cutoff rejects stale writes wh
 newly collected Assignments. App identity reset separately fences destroyed identity versions.
 
 ## Sources
+
+- [Cloudflare Workers KV write limits](https://developers.cloudflare.com/kv/platform/limits/)
 
 - [../../adr/0009-assignment-store-substrate-kv-read-do-write.md](../../adr/0009-assignment-store-substrate-kv-read-do-write.md)
 - [../../adr/0001-assignment-is-pure-not-an-event.md](../../adr/0001-assignment-is-pure-not-an-event.md)

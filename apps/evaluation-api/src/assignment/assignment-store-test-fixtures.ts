@@ -134,6 +134,23 @@ export class RecordingWriterNamespace implements AssignmentWriterNamespace {
 
 export class MapStorage implements AssignmentWriterStorage {
   private readonly values = new Map<string, unknown>();
+  private alarm: number | null = null;
+
+  transaction<T>(run: (transaction: this) => Promise<T>): Promise<T> {
+    return run(this);
+  }
+
+  async getAlarm(): Promise<number | null> {
+    return this.alarm;
+  }
+
+  async setAlarm(timestamp: number | Date): Promise<void> {
+    this.alarm = Number(timestamp);
+  }
+
+  async deleteAlarm(): Promise<void> {
+    this.alarm = null;
+  }
 
   get<T>(key: string): Promise<T | undefined>;
   get<T>(keys: string[]): Promise<Map<string, T>>;
