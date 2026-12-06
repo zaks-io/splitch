@@ -88,7 +88,7 @@ stale after an edit, restart the server.
 - Durable Objects carry `class`; entrypoints carry `entrypoint` (`default` for the fetch handler)
   and `methods`; containers carry `script`, `hostname`, and `cron`; queues carry their production
   `queue` name.
-- Link a spec or ADR on its owning element, relationship, or view with its GitHub `blob/main` URL.
+- Link a spec or ADR on its owning element, relationship, or deployment node with its GitHub `blob/main` URL.
   The static viewer opens the document directly. CI checks the path against this checkout.
   Relative source links resolve from the model file that declares them.
 - View folders come from the title (`"2 Containers / Workers"`) or a `views "5 Flows / Data plane"`
@@ -126,7 +126,7 @@ stale after an edit, restart the server.
 - the Auth API mounts a route that no route module lists, or a route module lists one it no longer
   mounts;
 - a generated file is stale (run `pnpm --filter @splitch/architecture generate` and commit);
-- a spec or ADR has no diagram link, or a repository link points at a missing file;
+- a spec or ADR has no element, relationship, or deployment link (a view link alone does not count), or a repository link points at a missing file;
 - a hand-written file uses reserved language from CONTEXT.md.
 
 `lint` runs `likec4 validate`, which also rejects unknown `[[element]]` links in descriptions, and
