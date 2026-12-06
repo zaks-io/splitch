@@ -15,18 +15,18 @@ export function memoizeGetAll(
   } | null = null;
   // Bulk resolves one Entity. Reuse the authoritative read across its Flags as well.
   const readWinners = store.getWinners?.bind(store);
-  let winners: ReturnType<NonNullable<AssignmentStore["getWinners"]>> | undefined;
+  const winners = new Map<boolean, ReturnType<NonNullable<AssignmentStore["getWinners"]>>>();
   return {
     getWinners:
       readWinners &&
       ((input) => {
-        winners ??= readWinners({
-          ...input,
-          experimentIds,
-          retainedEpochsOnly: false,
-          canReserve: false,
-        });
-        return winners;
+        const retainedOnly = input.retainedEpochsOnly === true;
+        let pending = winners.get(retainedOnly);
+        if (!pending) {
+          pending = readWinners({ ...input, experimentIds });
+          winners.set(retainedOnly, pending);
+        }
+        return pending;
       }),
     getAll(input) {
       const key = `${input.appId}\0${input.idType}\0${input.targetingKey}\0${input.identityVersion ?? ""}`;

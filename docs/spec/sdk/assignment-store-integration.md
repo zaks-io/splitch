@@ -10,8 +10,8 @@ Objects directly.
 interface AssignmentStore:
   getAll({ appId, idType, targetingKey, identityVersion? })
     -> Promise<Map<experimentId: string, { runId: string; variant: string }>>
-  getWinner({ appId, experimentId, idType, targetingKey, identityVersion? })
-    -> Promise<{ runId, variant } | null>
+  getWinners({ appId, experimentIds, idType, targetingKey, identityVersion? })
+    -> Promise<lookup by Experiment ID>
   put({ appId, experimentId, idType, targetingKey, runId, variant,
         identityVersion?, sourceCreatedAtMs? }) -> Promise<{ status, assignment }>
   putHashed({ appId, experimentId, idType, targetingKeyHash, runId, variant,

@@ -59,6 +59,19 @@ export class ConfigStoreDurableObject
         };
   }
 
+  async readRunTargetingKeyType(
+    appId: string,
+    environmentId: string,
+    experimentId: string,
+    runId: string,
+  ): Promise<string | null> {
+    const run = await createRepository(this.env.DB).experiments.getRun(
+      envScope(appId, environmentId),
+      runId,
+    );
+    return run?.experimentId === experimentId ? run.targetingKeyType : null;
+  }
+
   readFlagConfig(
     input: Parameters<ConfigStoreWriter["readFlagConfig"]>[0],
   ): ReturnType<ConfigStoreWriter["readFlagConfig"]> {

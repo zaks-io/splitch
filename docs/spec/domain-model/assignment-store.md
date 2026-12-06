@@ -14,8 +14,8 @@ The Assignment Store persists `(Experiment, idType, Targeting Key) -> (runId, Va
 AssignmentStore.getAll({ appId, idType, targetingKey, identityVersion? })
   -> Map<experimentId, { runId: string; variant: string }>
 
-AssignmentStore.getWinner({ appId, experimentId, idType, targetingKey, identityVersion? })
-  -> { runId: string; variant: string } | null
+AssignmentStore.getWinners({ appId, experimentIds, idType, targetingKey, identityVersion? })
+  -> lookup.get(experimentId): { runId: string; variant: string } | undefined
 
 AssignmentStore.put({ appId, experimentId, idType, targetingKey, runId, variant,
                       identityVersion?, sourceCreatedAtMs? })
@@ -29,7 +29,7 @@ AssignmentStore.putHashed({ appId, experimentId, idType, targetingKeyHash, runId
 `getAll` returns all holdovers for this Entity across every Experiment in the App in one edge-local
 read. It takes no `environmentId`: an Experiment belongs to exactly one Environment (ADR-0027), so
 `experimentId` already implies it, and the evaluate path only looks up the controlling Experiment's
-entry. Bulk resolution memoizes the KV read per Entity. On an ambiguous miss, `getWinner` reads the
+entry. Bulk resolution memoizes the KV read per Entity. On an ambiguous miss, `getWinners` reads the
 winner for that Experiment from each retained identity's writer and checks for conflicts.
 
 `put` is the first-touch write with put-if-absent semantics: a second put for the same Entity and
@@ -61,7 +61,7 @@ Both fields are load-bearing:
 | Operation                 | Substrate                                                | Why                                                                                                   |
 | ------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `getAll`                  | Workers KV                                               | One edge-local read per retained identity epoch                                                       |
-| `getWinner`               | Durable Object per Entity                                | Checks a KV miss on a later or unknown Run                                                            |
+| `getWinners`              | Durable Object per Entity                                | Checks retained epochs and ambiguous misses across the requested Experiments                          |
 | `put` (first-touch write) | Durable Object per Entity, then awaited KV write-through | Single-threaded, globally unique; atomic get-then-put-if-absent; two POPs cannot both win first-touch |
 
 DO grain: one writer per `(appId, idType, targetingKeyHash)`, storing one entry per Experiment. Every
@@ -74,12 +74,14 @@ The DO's `get → decide → put-if-absent` must execute within `blockConcurrenc
 
 ## Failure contract
 
-| Failure                                            | Behavior                                                                                                  |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Reservation fails                                  | The caller returns an error or suppresses a deleted source. No candidate Exposure is sent.                |
-| Writer delivery or acknowledgment fails            | The writer retains the winning payload and the alarm or a client retry reuses its identity and fire time. |
-| KV projection fails after ingest confirmation      | The writer retains the winner and retries projection from the confirmed state.                            |
-| KV read fails or retained identity epochs disagree | Evaluation fails before sending an Exposure.                                                              |
+| Failure                                              | Behavior                                                                                                  |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Reservation fails                                    | The caller returns an error or suppresses a deleted source. No candidate Exposure is sent.                |
+| Writer delivery or acknowledgment fails              | The writer retains the winning payload and the alarm or a client retry reuses its identity and fire time. |
+| KV projection fails after ingest confirmation        | The writer retains the winner and retries projection from the confirmed state.                            |
+| Typed KV read failure or conflicting retained epochs | Evaluation fails before sending an Exposure.                                                              |
+
+An untyped read failure from an alternate adapter logs a warning and falls through to the writer lookup.
 
 The writer owns first-touch serialization, and Event Ingest owns delivery after seal. See the
 [holdover write contract](../pipeline/holdover-write-contract.md).

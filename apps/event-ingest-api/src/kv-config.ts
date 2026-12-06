@@ -1,7 +1,9 @@
 import {
+  type ExperimentConfigKV,
   ExperimentConfigKVSchema,
   experimentConfigKey,
   kvEnvelope,
+  type RunConfigKV,
   RunConfigKVSchema,
   runConfigKey,
 } from "@splitch/contracts";
@@ -26,6 +28,7 @@ export async function loadRunScope(
   experimentId: string,
   idType: string,
   runId: string,
+  reserved?: { variantName: unknown },
 ): Promise<Outcome<RunScope>> {
   if (!env.CONFIG_STORE) {
     return { ok: false, error: serviceUnavailable("CONFIG_STORE binding is unavailable") };
@@ -34,27 +37,71 @@ export async function loadRunScope(
   const experiment = await readExperiment(env.CONFIG_STORE, scope, experimentId);
   if (!experiment.ok) return experiment;
 
-  if (experiment.value.targetingKeyType !== idType) {
+  const run = await readRun(env.CONFIG_STORE, scope, experimentId, runId);
+  if (!run.ok) return run;
+
+  const targetingKeyType = await readTargetingKeyType(
+    env,
+    scope,
+    experiment.value,
+    runId,
+    reserved !== undefined,
+  );
+  if (!targetingKeyType.ok) return targetingKeyType;
+  if (targetingKeyType.value !== idType) {
     return {
       ok: false,
-      error: validationError("idType does not match the Experiment", ["body", "idType"]),
+      error: validationError(
+        reserved ? "idType does not match the Run" : "idType does not match the Experiment",
+        ["body", "idType"],
+      ),
+    };
+  }
+  if (reserved && !run.value.variantSet.some((variant) => variant.name === reserved.variantName)) {
+    return {
+      ok: false,
+      error: validationError("variantName does not belong to the Run", ["body", "variantName"]),
     };
   }
 
-  const run = await readRun(env.CONFIG_STORE, scope, runId);
-  if (!run.ok) return run;
-  if (run.value.experimentId !== experimentId) {
-    return { ok: false, error: emptyError("INTERNAL_SERVER_ERROR", "Run scope mismatch") };
-  }
+  return { ok: true, value: { runId, idType: targetingKeyType.value } };
+}
 
-  return { ok: true, value: { runId, idType: experiment.value.targetingKeyType } };
+async function readTargetingKeyType(
+  env: Env,
+  scope: CredentialScope,
+  experiment: ExperimentConfigKV,
+  runId: string,
+  reserved: boolean,
+): Promise<Outcome<string>> {
+  // The Control Plane freezes this field while the Experiment points to this Run.
+  if (!reserved || experiment.liveRunId === runId) {
+    return { ok: true, value: experiment.targetingKeyType };
+  }
+  // Ended Run configs stay in KV, with their frozen Targeting Key type in D1.
+  try {
+    const writer = env.CONFIG_STORE_WRITER?.getByName(`${scope.appId}:${scope.environmentId}`);
+    const idType = await writer?.readRunTargetingKeyType?.(
+      scope.appId,
+      scope.environmentId,
+      experiment.id,
+      runId,
+    );
+    if (idType === null) {
+      return { ok: false, error: emptyError("RUN_NOT_FOUND", "Run config not found") };
+    }
+    if (typeof idType === "string" && idType.length > 0) return { ok: true, value: idType };
+  } catch {
+    // An unavailable authoritative read must leave the reservation pending.
+  }
+  return { ok: false, error: serviceUnavailable("Run Targeting Key type is unavailable") };
 }
 
 async function readExperiment(
   kv: KVNamespace,
   scope: CredentialScope,
   experimentId: string,
-): Promise<Outcome<{ targetingKeyType: string; liveRunId: string | null }>> {
+): Promise<Outcome<ExperimentConfigKV>> {
   const raw = await kv.get(
     experimentConfigKey(scope.appId, scope.environmentId, experimentId),
     "text",
@@ -65,6 +112,9 @@ async function readExperiment(
 
   try {
     const parsed = ExperimentConfigEnvelope.parse(JSON.parse(raw)).data;
+    if (parsed.id !== experimentId || parsed.environmentId !== scope.environmentId) {
+      return { ok: false, error: emptyError("INTERNAL_SERVER_ERROR", "Experiment scope mismatch") };
+    }
     return { ok: true, value: parsed };
   } catch {
     return {
@@ -77,8 +127,9 @@ async function readExperiment(
 async function readRun(
   kv: KVNamespace,
   scope: CredentialScope,
+  experimentId: string,
   runId: string,
-): Promise<Outcome<{ experimentId: string }>> {
+): Promise<Outcome<RunConfigKV>> {
   const raw = await kv.get(runConfigKey(scope.appId, scope.environmentId, runId), "text");
   if (raw === null) {
     return { ok: false, error: emptyError("RUN_NOT_FOUND", "Run config not found") };
@@ -86,6 +137,9 @@ async function readRun(
 
   try {
     const parsed = RunConfigEnvelope.parse(JSON.parse(raw)).data;
+    if (parsed.id !== runId || parsed.experimentId !== experimentId) {
+      return { ok: false, error: emptyError("INTERNAL_SERVER_ERROR", "Run scope mismatch") };
+    }
     return { ok: true, value: parsed };
   } catch {
     return { ok: false, error: emptyError("INTERNAL_SERVER_ERROR", "Run config is invalid") };
