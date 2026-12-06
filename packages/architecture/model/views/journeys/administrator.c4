@@ -13,7 +13,11 @@ views "6 Journeys / Administrator" {
       """
     }
     human -> splitch.control-panel.organizations "chooses Add member, enters the existing splitch User ID, and selects a role"
-    splitch.control-panel.organizations -> splitch.control-plane-api.organization-apps "adds the User to the Organization"
+    splitch.control-panel.organizations -> splitch.control-plane-api.organization-apps "adds the User to the Organization" {
+      notes """
+        See [[view:control-plane-configuration]].
+      """
+    }
     human <- splitch.control-panel.organizations "sees the new member in the list"
     human -> splitch.control-panel.organizations "changes the member's role"
     splitch.control-panel.organizations -> splitch.control-plane-api.organization-apps "updates the membership"
@@ -32,11 +36,15 @@ views "6 Journeys / Administrator" {
       """
     }
     human -> splitch.control-panel.settings "creates a replacement with the required scopes"
-    splitch.control-panel.settings -> splitch.control-plane-api.credentials "issues the replacement API Key"
+    splitch.control-panel.settings -> splitch.control-plane-api.credentials "issues the replacement API Key" {
+      navigateTo flow-credential-cache
+    }
     human <- splitch.control-panel.settings "copies the once-shown secret to the customer server's secret manager"
-    human -> customer.server.server-sdk "deploys the new key and checks server evaluation"
-    customer.server.server-sdk -> splitch.evaluation-api.public-door "calls evaluate with the new key" {
-      navigateTo flow-server-evaluate
+    human -> customer.server.server-sdk "deploys the new key and verifies the Flag"
+    customer.server.server-sdk -> splitch.evaluation-api.public-door "calls verify with the new API Key" {
+      notes """
+        See [[view:evaluation-api]].
+      """
     }
     human -> splitch.control-panel.settings "revokes the old API Key"
     splitch.control-panel.settings -> splitch.control-plane-api.credentials "revokes the selected API Key"
@@ -47,10 +55,12 @@ views "6 Journeys / Administrator" {
     title "Export or delete an Entity's data"
     order 90
     description "An App owner or admin uses the Control Plane HTTP API with privacy permission."
-    link ../../../../../docs/spec/control-plane/endpoints-privacy-data.md#entity-requests "Entity privacy API"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-privacy-data.md#entity-requests "Entity privacy API"
     link ../../../../../apps/control-plane-api/src/entity-privacy-handlers.ts "Entity request handlers"
 
-    human -> splitch.control-plane-api.public-door "submits the Entity export or delete request with its Targeting Key, ID type, and Idempotency-Key"
+    human -> splitch.control-plane-api.public-door "submits the Entity export or delete request with its Targeting Key, ID type, and Idempotency-Key" {
+      navigateTo flow-entity-privacy-intake
+    }
     human <- splitch.control-plane-api.public-door "receives the request ID and queued job status"
     human -> splitch.control-plane-api.public-door "checks GET /privacy/requests/{requestId}"
     human <- splitch.control-plane-api.public-door "reads job and store status, including the export link when ready"
@@ -70,7 +80,9 @@ views "6 Journeys / Administrator" {
     }
     human <- splitch.control-panel.settings "reads deletion consequences and blockers, including running Experiments"
     human -> splitch.control-panel.settings "types the App key and confirms deletion once blockers have cleared"
-    splitch.control-panel.settings -> splitch.control-plane-api.organization-apps "requests App removal"
+    splitch.control-panel.settings -> splitch.control-plane-api.organization-apps "requests App removal" {
+      navigateTo flow-app-deletion
+    }
     human <- splitch.control-panel.settings "sees the outcome and returns to the Control Panel root when removal completes"
   }
 
@@ -89,7 +101,9 @@ views "6 Journeys / Administrator" {
     splitch.control-panel.organizations -> splitch.control-plane-api.analysis-requests "requests Organization Evaluation usage"
     human <- splitch.control-panel.organizations "sees the current period's consumption and its breakdown"
     human -> splitch.cli.results "runs splitch app-audit list for the App"
-    splitch.cli.results -> splitch.control-plane-api.analysis-requests "requests App audit entries"
+    splitch.cli.results -> splitch.control-plane-api.analysis-requests "requests App audit entries" {
+      navigateTo flow-app-audit-read
+    }
     human <- splitch.cli.results "reads entries and follows the cursor if the response is paginated"
   }
 }

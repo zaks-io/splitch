@@ -10,7 +10,9 @@ views "6 Journeys / Developer" {
     developer -> splitch.cli.context "runs splitch health to check the Control Plane endpoint"
     splitch.cli.context -> splitch.control-plane-api.public-door "requests health"
     developer -> splitch.cli.organization-apps "runs splitch orgs list to find an Organization"
-    splitch.cli.organization-apps -> splitch.control-plane-api.public-door "lists Organizations the User can access"
+    splitch.cli.organization-apps -> splitch.control-plane-api.public-door "lists Organizations the User can access" {
+      navigateTo flow-organization-list
+    }
     alt {
       when "An Organization already exists" {
         developer -> splitch.cli.organization-apps "checks the Organization with splitch orgs get"
@@ -49,9 +51,13 @@ views "6 Journeys / Developer" {
     splitch.control-panel.flags -> splitch.evaluation-api.public-door "verifies the Flag without recording an Exposure"
     developer <- splitch.control-panel.flags "checks the Variant and Resolution reason"
     developer -> splitch.control-panel.experiments "Starts a Run against the Flag"
-    splitch.control-panel.experiments -> splitch.control-plane-api.panel-door "requests the Run Start"
+    splitch.control-panel.experiments -> splitch.control-plane-api.panel-door "requests the Run Start" {
+      navigateTo flow-run-start
+    }
     end-user -> customer.browser.browser-sdk "encounters the Flag in the customer product"
-    customer.browser.browser-sdk -> splitch.evaluation-api.public-door "evaluates the context and redeems the Exposure Ticket on the first local read"
+    customer.browser.browser-sdk -> splitch.evaluation-api.public-door "evaluates the context and redeems the Exposure Ticket on the first local read" {
+      navigateTo flow-exposure-ticket
+    }
     developer -> splitch.control-panel.settings "returns to the App tab to check progress"
     loop "While the App setup status is waiting for its first Exposure" {
       splitch.control-panel.settings -> splitch.control-plane-api.panel-door "checks Environment Exposure status"
@@ -69,7 +75,11 @@ views "6 Journeys / Developer" {
         The `$orgSlug.$appSlug.index` route shows an App-level Flag matrix with one column per Environment.
       """
     }
-    splitch.control-panel.apps -> splitch.control-plane-api.panel-door "loads the Flag catalog and per-Environment Configuration"
+    splitch.control-panel.apps -> splitch.control-plane-api.panel-door "loads the Flag catalog and per-Environment Configuration" {
+      notes """
+        See [[view:control-plane-configuration]].
+      """
+    }
     developer <- splitch.control-panel.apps "compares enabled state and rollout across Environments"
     developer -> splitch.control-panel.flags "opens the Flag cell in the Environment that needs a change"
     splitch.control-panel.flags -> splitch.control-plane-api.panel-door "loads the Flag detail for that Environment"
@@ -109,7 +119,9 @@ views "6 Journeys / Developer" {
         }
       }
     }
-    splitch.cli.flags -> splitch.control-plane-api.public-door "submits the Environment's Flag Configuration change"
+    splitch.cli.flags -> splitch.control-plane-api.public-door "submits the Environment's Flag Configuration change" {
+      navigateTo flow-flag-configuration
+    }
     developer -> splitch.cli.flags "runs splitch flags verify for a representative Targeting Key"
     splitch.cli.flags -> splitch.control-plane-api.public-door "fetches the active Environment's Client Key"
     splitch.cli.flags -> splitch.evaluation-api.public-door "verifies the served Variant without recording an Exposure"
@@ -132,13 +144,17 @@ views "6 Journeys / Developer" {
         Use `flag-inventory-health get` for class and age counts, `expired-flags list` for past expiry, and `stale-flags list` for Configuration-based candidates. Serving evidence for stale candidates is unverified.
       """
     }
-    splitch.cli.flags -> splitch.control-plane-api.public-door "reads inventory health and removal candidates"
+    splitch.cli.flags -> splitch.control-plane-api.public-door "reads inventory health and removal candidates" {
+      navigateTo flow-flag-inventory-health
+    }
     developer -> splitch.cli.flags "inspects the change history and asks for the removal brief" {
       notes """
         Use `flag-changes list` to inspect history or `flag-changes export` to download it. Use `flag-removal brief` for the served Variants and SDK call shapes to search for in the customer code.
       """
     }
-    splitch.cli.flags -> splitch.control-plane-api.public-door "reads the Flag history and removal brief"
+    splitch.cli.flags -> splitch.control-plane-api.public-door "reads the Flag history and removal brief" {
+      navigateTo flow-flag-change-history
+    }
     developer <- splitch.cli.flags "reads the evidence and checks the customer code before retiring the Flag"
     opt "The code no longer depends on the Flag" {
       developer -> splitch.cli.flags "runs splitch flags delete"
@@ -153,6 +169,8 @@ views "6 Journeys / Developer" {
 
     developer -> splitch.control-panel.shell "opens the signed-in component gallery" {
       notes """
+        See [[view:control-panel]].
+
         The `kitchen-sink` route requires a Panel session. An expired or missing session sends the developer to sign-in.
       """
     }

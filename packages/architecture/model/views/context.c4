@@ -5,13 +5,18 @@ views {
 
   view index {
     title "1 Context / System context"
-    description "Who uses splitch, the customer-owned software that runs splitch code, and the services splitch depends on."
+    description """
+      Start with [[view:clients|customer runtimes]], [[view:management-clients|management clients]],
+      or [[view:containers|application Workers]]. [[view:stores]] leads to schemas.
+      To trace a result, open [[view:journey-monitor-run]] and follow the results request to Analysis.
+    """
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/README.md "Platform index"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/README.md "Domain model index"
     include *
-    exclude axiom, sentry
   }
 
   view containers of splitch {
-    title "2 Containers / Workers"
+    title "2 Containers / Application Workers"
     description """
       Who calls which Worker. Each Worker is a trust boundary; arrows through bindings carry the
       binding name in their metadata. Stores are drawn separately in [[view:stores]].
@@ -25,7 +30,12 @@ views {
 
   view stores of splitch {
     title "2 Containers / Stores by Worker"
-    description "Which Worker reads or writes which KV namespace, queue, bucket, and database."
+    description """
+      Open [[view:d1]] for tables, columns, and foreign keys, [[view:tinybird-lineage]] for datasources and pipes,
+      [[view:kv]] for key patterns, or [[view:worker-sqlite]] for hosted Worker SQLite tables.
+      Customer integrations keep their own [[view:convex-schema|Convex tables]] and
+      [[view:cloudflare-schema|SplitchState tables]].
+    """
     include splitch.kv.*, splitch.queues.*, splitch.r2.*, splitch.d1, splitch.tinybird
     include splitch.control-plane-api, splitch.evaluation-api, splitch.event-ingest-api
     include splitch.analysis-api, splitch.auth-api, splitch.mcp-server, splitch.control-panel

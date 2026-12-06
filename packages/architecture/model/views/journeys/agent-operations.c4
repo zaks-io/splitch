@@ -5,7 +5,7 @@ views "6 Journeys / Agent" {
     order 50
     variant sequence
     link ../../../../../apps/mcp-server/src/mcp-prompt-plans.ts "MCP onboarding plan"
-    link ../../../../../docs/spec/quickstart.md "Quickstart"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/quickstart.md "Quickstart"
 
     agent -> splitch.mcp-server.organization-apps "calls organizations_list and selects an Organization where the User can create an App"
     splitch.mcp-server.organization-apps -> splitch.control-plane-api.mcp-door "lists the User's Organizations"
@@ -18,11 +18,15 @@ views "6 Journeys / Agent" {
     agent -> splitch.mcp-server.flags "creates and enables a Flag with flags_create and flag_config_update"
     splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door "creates and configures the Flag"
     agent -> splitch.mcp-server.experiments "calls experiments_create and experiments_start for the initial Run"
-    splitch.mcp-server.experiments -> splitch.control-plane-api.mcp-door "saves the Experiment draft and starts its Run"
+    splitch.mcp-server.experiments -> splitch.control-plane-api.mcp-door "saves the Experiment draft and starts its Run" {
+      navigateTo flow-run-start
+    }
     agent -> splitch.mcp-server.flags "calls flags_test_eval to verify the live Variant without recording an Exposure"
     loop "After the customer SDK evaluates under the Run" {
       agent -> splitch.mcp-server.results "calls experiment_results_get until there is one deduplicated Exposure and no conflict"
-      splitch.mcp-server.results -> splitch.control-plane-api.mcp-door "requests the Run's results"
+      splitch.mcp-server.results -> splitch.control-plane-api.mcp-door "requests the Run's results" {
+        navigateTo flow-experiment-results
+      }
     }
   }
 
@@ -37,7 +41,9 @@ views "6 Journeys / Agent" {
     splitch.mcp-server.measurement -> splitch.control-plane-api.mcp-door "reads the App's Event Definitions and Versions"
     opt "The Metric Event needs a new Definition or schema" {
       agent -> splitch.mcp-server.measurement "calls event_definitions_create for a new Definition and event_definition_versions_create for the schema"
-      splitch.mcp-server.measurement -> splitch.control-plane-api.mcp-door "saves the Event Definition and its Version"
+      splitch.mcp-server.measurement -> splitch.control-plane-api.mcp-door "saves the Event Definition and its Version" {
+        navigateTo flow-event-definition-version
+      }
     }
     agent -> splitch.mcp-server.measurement "calls metrics_create to select the event and aggregation"
     splitch.mcp-server.measurement -> splitch.control-plane-api.mcp-door "creates the Metric"
@@ -64,7 +70,9 @@ views "6 Journeys / Agent" {
     alt {
       when "The Request is pending and the User can Review it" {
         agent -> splitch.mcp-server.approvals "calls approval_request_reviews_create with the chosen Review action"
-        splitch.mcp-server.approvals -> splitch.control-plane-api.mcp-door "records the Review and applies an approved change when permitted"
+        splitch.mcp-server.approvals -> splitch.control-plane-api.mcp-door "records the Review and applies an approved change when permitted" {
+          navigateTo flow-approval-review
+        }
       }
       else "The Request became stale before application" {
         agent -> splitch.mcp-server.flags "reads the current Flag Configuration before making a new proposal"
@@ -86,7 +94,9 @@ views "6 Journeys / Agent" {
     agent <- splitch.mcp-server.integrations "compares the intended and applied Configuration versions"
     opt "The installation needs another delivery" {
       agent -> splitch.mcp-server.integrations "calls integration_deliveries_create for the affected installation"
-      splitch.mcp-server.integrations -> splitch.control-plane-api.mcp-door "requests another delivery and reports the outcome"
+      splitch.mcp-server.integrations -> splitch.control-plane-api.mcp-door "requests another delivery and reports the outcome" {
+        navigateTo flow-integration-delivery
+      }
     }
   }
 }

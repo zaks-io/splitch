@@ -1,14 +1,14 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { LikeC4 } from "likec4";
-import { architectureDir } from "./workspace";
+import { architectureDir, repoRoot } from "./workspace";
 
 export type Metadata = Readonly<Record<string, string | readonly string[]>>;
 
 export interface ModelLink {
   owner: string;
   url: string;
-  /** Absolute `file:` URL of a relative link, resolved from the file that declares it. */
+  /** Absolute file URL for checkout-relative links and links to this repository on GitHub. */
   resolved: string | null;
 }
 
@@ -85,13 +85,18 @@ export async function loadModel(directory = architectureDir): Promise<ModelSnaps
   const links: ModelLink[] = [];
   // LikeC4 gives a link outside the workspace as a file URL and one inside it as a path
   // relative to the workspace root; both become file URLs so the link checks see every file.
-  const resolve = (relative: string | undefined) => {
+  const repository = new URL("https://github.com/zaks-io/splitch/blob/main/");
+  const resolve = (url: string, relative: string | undefined) => {
+    if (url.startsWith(repository.href)) {
+      const path = new URL(url).pathname.slice(repository.pathname.length);
+      return pathToFileURL(join(repoRoot, decodeURIComponent(path))).href;
+    }
     if (relative === undefined) return null;
     return URL.canParse(relative) ? relative : pathToFileURL(join(directory, relative)).href;
   };
   const collect = (owner: string, found: ReadonlyArray<{ url: string; relative?: string }>) => {
     for (const link of found)
-      links.push({ owner, url: link.url, resolved: resolve(link.relative) });
+      links.push({ owner, url: link.url, resolved: resolve(link.url, link.relative) });
   };
   const elements = [...model.elements()].map((element) => {
     collect(element.id, element.links);

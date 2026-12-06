@@ -5,8 +5,8 @@ views "5 Flows / Identity" {
     description """
       The CLI starts device authorization through the Auth API and polls the token endpoint while the User approves in WorkOS. Auth stores the refresh-session scope after resolving the User's current membership.
     """
-    link ../../../../../docs/spec/control-plane/auth-doors.md "Device authorization"
-    link ../../../../../docs/spec/control-plane/mcp-and-cli-surfaces.md "CLI login"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Device authorization"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-and-cli-surfaces.md "CLI login"
 
     splitch.cli.login -> splitch.auth-api.public-door "POST /oauth2/device_authorization"
     splitch.auth-api.public-door -> splitch.auth-api.device-login "authorizeDevice()"
@@ -37,8 +37,8 @@ views "5 Flows / Identity" {
     description """
       The Control Panel uses AuthKit's authorization-code flow and stores its own scoped session. On sign-out it clears that session and redirects through WorkOS.
     """
-    link ../../../../../docs/spec/control-plane/auth-doors.md "Panel identity"
-    link ../../../../../docs/spec/frontend/session-loader-isolation.md "Session loading"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Panel identity"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/session-loader-isolation.md "Session loading"
 
     human -> splitch.control-panel.public-door "GET /auth/login"
     splitch.control-panel.public-door -> splitch.control-panel.sign-in "Create sign-in state"
@@ -65,8 +65,8 @@ views "5 Flows / Identity" {
     description """
       The Control Panel server function signs a request for a specific operation using the current session. Control Plane verifies the request and claims its nonce before dispatch.
     """
-    link ../../../../../docs/spec/control-plane/auth-doors.md "Signed Control Panel door"
-    link ../../../../../docs/spec/frontend/mutation-data-flow.md "Panel server functions"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Signed Control Panel door"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/mutation-data-flow.md "Panel server functions"
 
     human -> splitch.control-panel.public-door "Request Flag Configuration"
     splitch.control-panel.public-door -> splitch.control-panel.flags "loadControlPanelFlagDetail()"
@@ -85,9 +85,9 @@ views "5 Flows / Identity" {
     description """
       The MCP Worker returns protected resource metadata to direct an agent to the Auth API. A tool call uses an authenticated MCP session and sends an operation-bound delegation to the Control Plane's replay guard.
     """
-    link ../../../../../docs/spec/control-plane/mcp-discovery.md "MCP discovery"
-    link ../../../../../docs/spec/contracts/mcp-tool-derivation.md "Tool derivation"
-    link ../../../../../docs/spec/control-plane/auth-doors.md "MCP authorization"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-discovery.md "MCP discovery"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/mcp-tool-derivation.md "Tool derivation"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "MCP authorization"
 
     agent -> splitch.mcp-server.public-door "POST /mcp without a bearer"
     agent <- splitch.mcp-server.public-door "401 with resource_metadata"
@@ -120,8 +120,8 @@ views "5 Flows / Identity" {
     description """
       A CLI login session can request rotation, and the Control Plane requires step-up proof where policy calls for it. The rotation checkpoints invalidation of the old hash and activation of the candidate before returning the new secret.
     """
-    link ../../../../../docs/spec/control-plane/personal-access-tokens.md "Personal Access Tokens"
-    link ../../../../../docs/spec/control-plane/personal-access-token-permissions.md "Token authority"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/personal-access-tokens.md "Personal Access Tokens"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/personal-access-token-permissions.md "Token authority"
 
     splitch.cli.credentials -> splitch.control-plane-api.public-door.routes-personal-access-tokens "POST /personal-access-tokens/:tokenId/rotate"
     splitch.control-plane-api.public-door.routes-personal-access-tokens -> splitch.control-plane-api.authorization "Authenticate the owning CLI session"
@@ -142,7 +142,7 @@ views "5 Flows / Identity" {
     description """
       The Auth API verifies a security event and records its receipt once, then acknowledges it. Invalidating credentials from the event is paused with Door A, so no session changes today.
     """
-    link ../../../../../docs/spec/control-plane/auth-doors.md "Session revocation"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Session revocation"
 
     workos -> splitch.auth-api.public-door "POST /agent/event/notify"
     splitch.auth-api.public-door -> splitch.auth-api.revocation "Process the security event token"
@@ -158,7 +158,7 @@ views "5 Flows / Identity" {
     description """
       The Marketing Worker checks for an agent skill route and negotiates Markdown before delegating to TanStack Start. The deployed homepage uses the static assets binding.
     """
-    link ../../../../../docs/spec/control-plane/mcp-discovery.md "Agent discovery"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-discovery.md "Agent discovery"
 
     alt {
       when "Agent Markdown request" {

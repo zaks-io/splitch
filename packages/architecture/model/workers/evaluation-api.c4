@@ -30,7 +30,7 @@ model {
         methods ["purgeAppIdentityAssignments", "purgeAppIdentityRetryClaims", "completeAppIdentityReset"]
       }
       link ../../../../apps/evaluation-api/src/index.ts "Entry"
-      link ../../../../docs/adr/0046-a-routes-public-address-follows-its-credential-not-its-owner.md "ADR-0046"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0046-a-routes-public-address-follows-its-credential-not-its-owner.md "ADR-0046"
     }
 
     evaluate = component "Evaluate" {
@@ -39,11 +39,13 @@ model {
         Single-Flag resolution. `evaluate` creates an Exposure for a live Run; `peek`, `verify`,
         and control-plane test evaluation are structurally non-exposing.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/evaluate-path-orchestration.md "Single-Flag evaluation path"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/verify-endpoint.md "Verify endpoint"
       link ../../../../apps/evaluation-api/src/evaluate.ts "evaluate"
       link ../../../../apps/evaluation-api/src/peek.ts "peek"
       link ../../../../apps/evaluation-api/src/verify.ts "verify"
-      link ../../../../docs/adr/0004-exposure-fires-on-read.md "ADR-0004"
-      link ../../../../docs/adr/0026-test-evaluation-endpoint-dry-run-never-exposes.md "ADR-0026"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0004-exposure-fires-on-read.md "ADR-0004"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0026-test-evaluation-endpoint-dry-run-never-exposes.md "ADR-0026"
     }
 
     evaluate-all = component "Evaluate all" {
@@ -54,7 +56,7 @@ model {
       """
       link ../../../../apps/evaluation-api/src/evaluate-all.ts "evaluate-all"
       link ../../../../apps/evaluation-api/src/evaluate/exposure-ticket.ts "Exposure Ticket"
-      link ../../../../docs/adr/0048-precomputed-evaluations-decouple-resolution-from-exposure-via-exposure-tickets.md "ADR-0048"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0048-precomputed-evaluations-decouple-resolution-from-exposure-via-exposure-tickets.md "ADR-0048"
     }
 
     exposure-redemption = component "Exposure Ticket redemption" {
@@ -68,8 +70,9 @@ model {
 
     ofrep = component "OFREP" {
       description "OpenFeature Remote Evaluation Protocol Core endpoints, projected from evaluate."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/openfeature-deferred.md "Deferred OpenFeature provider capabilities"
       link ../../../../apps/evaluation-api/src/ofrep "Source"
-      link ../../../../docs/adr/0062-ofrep-core-is-a-data-plane-projection-of-evaluate.md "ADR-0062"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0062-ofrep-core-is-a-data-plane-projection-of-evaluate.md "ADR-0062"
     }
 
     integration-exposures = component "Integration Exposure intake" {
@@ -93,7 +96,7 @@ model {
       #hot-path
       description "Resolves a Client Key or API Key to its App, Environment, and scopes from the credential cache."
       link ../../../../apps/evaluation-api/src/data-plane-auth.ts "Source"
-      link ../../../../docs/adr/0037-client-side-configuration-verification-tiered-by-credential.md "ADR-0037"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0037-client-side-configuration-verification-tiered-by-credential.md "ADR-0037"
     }
 
     control-plane-auth = component "Control-plane token check" {
@@ -107,6 +110,7 @@ model {
         The stateless read-side resolver for Flag and Run configuration, with an in-isolate cache
         refreshed by configuration update notices.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/provider-port.md "Provider port"
       link ../../../../apps/evaluation-api/src/provider/runtime-provider.ts "Runtime provider"
       link ../../../../apps/evaluation-api/src/provider/config-updates.ts "Config updates"
     }
@@ -117,10 +121,18 @@ model {
         Pure assignment plus the Assignment Store client: reads holdover from KV, writes first touch
         through the Assignment Store Durable Object, and retries through the holdover write outbox.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/architecture/assignment-store-seam.md "Assignment Store design"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/assignment-store-port.md "Assignment store port"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/assignment-store.md "Assignment store"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/assignment-store-integration.md "Assignment store integration"
+      link https://github.com/zaks-io/splitch/blob/main/docs/architecture/assignment-exposure-seam.md "Assignment and Exposure design"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/assignment-exposure-run.md "Assignment exposure run"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0006-run-boundary-sticky-experience-counted-in-old-run.md "ADR-0006 · Holdover across Runs"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0007-assignment-store-is-a-sibling-seam-not-behind-the-provider.md "ADR-0007 · Provider and Assignment Store responsibilities"
       link ../../../../apps/evaluation-api/src/assignment/kv-assignment-store.ts "KV Assignment Store"
       link ../../../../apps/evaluation-api/src/assignment/assign.ts "assign"
-      link ../../../../docs/adr/0008-assignment-store-is-dumb-storage-policy-on-the-evaluate-path.md "ADR-0008"
-      link ../../../../docs/adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md "ADR-0064"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0008-assignment-store-is-dumb-storage-policy-on-the-evaluate-path.md "ADR-0008"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md "ADR-0064"
     }
 
     commit-sink = component "Evaluation commit sink" {
@@ -129,9 +141,11 @@ model {
         Seals Evaluation usage and Exposure rows for one evaluation and posts them to Event Ingest
         before the holdover commits.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/exposure-firing-and-accessor.md "Exposure firing and accessor"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/exposure-event-contract.md "Exposure event contract"
       link ../../../../apps/evaluation-api/src/evaluation-commit-sink.ts "Commit sink"
       link ../../../../apps/evaluation-api/src/evaluation-usage-sink.ts "Usage sink"
-      link ../../../../docs/adr/0057-evaluation-hot-path-uses-identity-leases-and-a-usage-outbox.md "ADR-0057"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0057-evaluation-hot-path-uses-identity-leases-and-a-usage-outbox.md "ADR-0057"
     }
 
     entity-privacy = component "Entity assignment privacy" {
@@ -143,7 +157,7 @@ model {
     app-identity-reset = component "App identity reset" {
       description "Purges an App's assignments and retry claims when its identity is reset."
       link ../../../../apps/evaluation-api/src/app-identity-reset.ts "Source"
-      link ../../../../docs/adr/0044-entity-pseudonyms-remain-stable-under-routine-key-rotation.md "ADR-0044"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0044-entity-pseudonyms-remain-stable-under-routine-key-rotation.md "ADR-0044"
     }
 
     rate-limiter = rateLimiter "Evaluation rate limiter" {

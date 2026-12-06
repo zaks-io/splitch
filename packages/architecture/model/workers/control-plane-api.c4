@@ -48,12 +48,19 @@ model {
 
     authorization = component "Request authorization" {
       description "Verifies bearer tokens or signed delegations and resolves the actor's current membership before running a management operation."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/multi-tenant-isolation.md "App and Organization isolation"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0054-control-plane-jwks-fetches-use-the-workers-subrequest-cache.md "ADR-0054 · JWKS subrequest caching"
       link ../../../../apps/control-plane-api/src/auth-resolver.ts "Source"
       link ../../../../apps/control-plane-api/src/index.ts "Authorization at Worker entrypoints"
     }
 
     organization-apps = component "Organizations, Apps, and Environments" {
       description "Manages membership, App settings and deletion, and Environment creation, Policy, expiry, and teardown."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/request-response-envelopes-org-app-credentials.md "Organization, App, and credential envelopes"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/organization-and-membership.md "Organization and membership"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/entities.md "Entities"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0021-organization-is-the-account-tier-above-app-personal-orgs-enterprise-as-siblings.md "ADR-0021 · Organization membership and App ownership"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0027-environment-is-a-first-class-axis-under-app.md "ADR-0027 · Environments within an App"
       link ../../../../apps/control-plane-api/src/app-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/environment-create.ts "Environment creation"
       link ../../../../apps/control-plane-api/src/org-create-handler.ts "Organization creation"
@@ -61,12 +68,22 @@ model {
 
     flags = component "Flags and Flag Configuration" {
       description "Manages Flag definitions, Variants, Targeting Rules, and Promotion. Sends Environment configuration mutations through the Config Store writer."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/leaf-schemas-flag.md "Flag schema types"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/request-response-envelopes-flag-variant.md "Flag and Variant envelopes"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0028-variant-catalog-is-app-level-availability-is-per-environment-promotion-moves-config.md "ADR-0028 · Variant availability and Promotion"
       link ../../../../apps/control-plane-api/src/flag-definition-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/flag-config-approval-flow.ts "Configuration and Policy"
     }
 
     experiments = component "Experiments and Runs" {
       description "Creates Experiments, Starts and Ends Runs, and records Conclusions and their decision evidence."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/run-state-machine.md "Run state machine"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/leaf-schemas-experiment.md "Experiment schema types"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/request-response-envelopes-experiment-run.md "Experiment and Run envelopes"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/run-lifecycle.md "Run lifecycle"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0002-run-is-the-immutable-unit-of-analysis.md "ADR-0002 · Immutable Run inputs"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0003-material-edits-including-measurement-open-a-new-run.md "ADR-0003 · Assignment and measurement edits (amended)"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0063-assignment-edits-stage-on-the-draft-and-start-is-the-only-run-boundary.md "ADR-0063 · Draft edits and the Run boundary"
       link ../../../../apps/control-plane-api/src/experiment-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/experiment-start-handler.ts "Start Run"
       link ../../../../apps/control-plane-api/src/experiment-conclusion-handler.ts "Conclude"
@@ -75,12 +92,15 @@ model {
 
     measurement = component "Event Definitions, Metrics, and Segments" {
       description "Validates measurement inputs, publishes Event Definition Versions, and manages Metrics and Segments."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-metric.md "Metric endpoints"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/metric-types.md "Metric types"
       link ../../../../apps/control-plane-api/src/event-definition-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/metric-segment-handlers.ts "Metrics and Segments"
     }
 
     approvals = component "Approvals" {
       description "Creates Approval Requests for Policy-gated changes and records Reviews before applying or declining the proposed change."
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0029-environment-policy-configurable-per-change-type-confirmation-gates.md "ADR-0029 · Environment Policy and confirmation"
       link ../../../../apps/control-plane-api/src/approval-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/approval-review-application.ts "Applying a Review"
       link ../../../../apps/control-plane-api/src/approval-application-experiment-start.ts "Apply Run Start"
@@ -100,17 +120,20 @@ model {
 
     analysis-requests = component "Analysis requests" {
       description "Checks scope before forwarding results, usage, Exposure status, and audit queries. Enriches results and records sample ratio mismatch alarms."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-web-analytics.md "Web Analytics reads (planned)"
       link ../../../../apps/control-plane-api/src/experiment-results-delegated.ts "Source"
       link ../../../../apps/control-plane-api/src/experiment-results-enrich.ts "Results enrichment"
     }
 
     test-evaluation = component "Test evaluation" {
       description "Forwards authorized test evaluation to the Evaluation Worker so callers can check a Flag without creating an Exposure."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/test-evaluation-endpoint.md "Test evaluation endpoint"
       link ../../../../apps/control-plane-api/src/delegated-routes.ts "Source"
     }
 
     privacy-requests = component "Entity privacy requests" {
       description "Starts an Entity export or deletion, enqueues work, and serves the completed export to authorized callers."
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0032-privacy-data-lifecycle-is-an-enforced-product-contract.md "ADR-0032 · Privacy and retention"
       link ../../../../apps/control-plane-api/src/entity-privacy-handlers.ts "Source"
     }
 
@@ -174,6 +197,7 @@ model {
       metadata {
         binding "CONTROL_PLANE_ACTOR_RATE_LIMITER"
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0034-edge-abuse-controls-are-a-cloudflare-enforced-product-contract.md "ADR-0034 · Edge abuse controls"
     }
 
     config-store-writer = durableObject "Config Store writer" {
@@ -186,7 +210,7 @@ model {
         binding "CONFIG_STORE_WRITER"
       }
       link ../../../../apps/control-plane-api/src/config-store-do.ts "Source"
-      link ../../../../docs/adr/0019-control-plane-live-updates-over-hibernating-websocket-delta-nudge-tanstack-query-store.md "ADR-0019"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0019-control-plane-live-updates-over-hibernating-websocket-delta-nudge-tanstack-query-store.md "ADR-0019"
     }
 
     integration-delivery = durableObject "Integration delivery coordinator" {
@@ -196,7 +220,7 @@ model {
         binding "INTEGRATION_DELIVERY"
       }
       link ../../../../apps/control-plane-api/src/integration-delivery-do.ts "Source"
-      link ../../../../docs/adr/0061-integration-delivery-runs-on-a-per-environment-coordinator.md "ADR-0061"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0061-integration-delivery-runs-on-a-per-environment-coordinator.md "ADR-0061"
     }
 
     credential-cache-writer = durableObject "Credential cache writer" {

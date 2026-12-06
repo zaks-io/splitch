@@ -14,9 +14,24 @@ pnpm --filter @splitch/architecture build # static site in dist/, served from an
 ```
 
 CI uploads the static site as the `architecture-site` artifact on runs that build it. Unzip it and
-serve the folder with any static server; browsers will not run it from `file://`. Diagrams and
-descriptions work anywhere, but relative source links point into a checkout: open them from the
-LikeC4 VS Code extension, or read the linked path in the repository.
+serve the folder with any static server; browsers will not run it from `file://`. Specification and ADR links open the document on GitHub's `main` branch.
+Relative implementation links open in the checkout with the LikeC4 VS Code extension.
+
+## Trace a request
+
+Start in **System context**. Open **Management clients** for the Control Panel, CLI, and MCP, or
+**Customer runtimes and SDKs** for hosted and local evaluation. **Application Workers** shows the
+Worker boundaries. **Stores by Worker** links to the D1, KV, Tinybird, Convex, and SQLite schemas.
+
+For a missing Experiment result, open **Journeys / Experimenter / Watch Run results and SRM**.
+Follow the results request to **Experiment results and SRM alarms**, then the Analysis request to
+**Analysis reads from Tinybird**. Open a pipe's details for its query source. For a missing
+denominator, **First-touch Exposure deduplication** shows the relationship between the raw log and first-touch rows.
+Each diagram's details contain its linked specs or decisions where applicable.
+
+Specs describe the intended contract. For example, Web Analytics capture and backup export have
+design documents. Their links are labeled as planned. The deployment views describe the checked-in
+Wrangler targets.
 
 The Deployment views show each Wrangler target, its Cloudflare runtime and stores, and the customer
 and external services it connects to. Worker instances inherit their logical bindings.
@@ -56,7 +71,9 @@ stale after an edit, restart the server.
 - Durable Objects carry `class`; entrypoints carry `entrypoint` (`default` for the fetch handler)
   and `methods`; containers carry `script`, `hostname`, and `cron`; queues carry their production
   `queue` name.
-- Links are relative to the file they are written in and must resolve to a file in the repo.
+- Link a spec or ADR on its owning element, relationship, or view with its GitHub `blob/main` URL.
+  The static viewer opens the document directly. CI checks the path against this checkout.
+  Relative source links resolve from the model file that declares them.
 - View folders come from the title (`"2 Containers / Workers"`) or a `views "5 Flows / Data plane"`
   block. LikeC4 sorts folders alphabetically, so the number sets the reading order; `order` sets it
   inside a folder.
@@ -81,7 +98,7 @@ stale after an edit, restart the server.
   no journey, or a person or the coding agent starts none;
 - a D1 table has no writer, or a route, command, or tool has no modeled area;
 - a generated file is stale (run `pnpm --filter @splitch/architecture generate` and commit);
-- a relative link points at a missing file;
+- a spec or ADR has no diagram link, or a repository link points at a missing file;
 - a hand-written file uses reserved language from CONTEXT.md.
 
 `lint` runs `likec4 validate`, which also rejects unknown `[[element]]` links in descriptions, and

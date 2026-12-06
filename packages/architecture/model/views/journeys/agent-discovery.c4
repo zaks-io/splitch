@@ -8,7 +8,9 @@ views "6 Journeys / Agent" {
     link ../../../../../apps/marketing/src/agent-skills.ts "Agent skill endpoints"
 
     agent -> splitch.marketing.site "opens the public homepage and inspects the discovery Link header"
-    agent -> splitch.marketing.discovery "reads the API catalog and llms.txt for endpoint and documentation links"
+    agent -> splitch.marketing.discovery "reads the API catalog and llms.txt for endpoint and documentation links" {
+      navigateTo flow-marketing-discovery
+    }
     opt "Enumerating publicly indexable pages" {
       agent -> splitch.marketing.discovery "reads the public robots.txt and sitemap.xml"
       agent -> splitch.control-panel.shell "checks whether the Control Panel can be indexed" {
@@ -28,7 +30,7 @@ views "6 Journeys / Agent" {
     order 25
     variant sequence
     link ../../../../../apps/mcp-server/src/mcp-authentication.ts "MCP bearer authentication"
-    link ../../../../../docs/spec/quickstart.md#headless-machines-and-many-sandboxes-personal-access-tokens "Headless authentication"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/quickstart.md#headless-machines-and-many-sandboxes-personal-access-tokens "Headless authentication"
 
     agent -> splitch.mcp-server.transport "initializes the MCP session with a Personal Access Token provided by the User"
     alt {
@@ -36,7 +38,11 @@ views "6 Journeys / Agent" {
         agent -> splitch.mcp-server.discovery "reads splitch://capabilities to check the effective grants"
         agent -> splitch.mcp-server.context "selects an App and Environment the grants allow"
         agent -> splitch.mcp-server.flags "calls flags_list in the selected context"
-        splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door "lists Flags using the token's effective authority"
+        splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door "lists Flags using the token's effective authority" {
+          notes """
+            See [[view:mcp-server]].
+          """
+        }
       }
       else "The token is revoked, expired, or rotated out" {
         agent <- splitch.mcp-server.transport "receives a bearer authentication refusal"
@@ -62,7 +68,11 @@ views "6 Journeys / Agent" {
             The `$orgSlug.claim` route requires a signed-in provisional Organization member. In the email verification path, enter the one-time password in this same form.
           """
         }
-        splitch.control-panel.claim -> splitch.auth-api.public-door "starts the claim and verifies the submitted proof"
+        splitch.control-panel.claim -> splitch.auth-api.public-door "starts the claim and verifies the submitted proof" {
+          notes """
+            See [[view:auth-api]].
+          """
+        }
         human <- splitch.control-panel.claim "returns to the Control Panel or signs in again if the claim transferred membership"
       }
       else "The agent starts the claim directly" {
@@ -94,7 +104,11 @@ views "6 Journeys / Agent" {
     order 40
     link ../../../../../apps/auth-api/src/app.ts "Identity endpoint"
 
-    agent -> splitch.auth-api.public-door "submits the ID-JAG identity request"
+    agent -> splitch.auth-api.public-door "submits the ID-JAG identity request" {
+      notes """
+        See [[view:auth-api]].
+      """
+    }
     agent <- splitch.auth-api.public-door "receives invalid_request because ID-JAG authentication is paused"
     agent -> splitch.mcp-server.transport "starts the remote MCP OAuth handshake instead" {
       navigateTo journey-mcp-oauth

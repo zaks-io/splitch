@@ -10,7 +10,7 @@ model {
       metadata {
         bucket "splitch-privacy-exports"
       }
-      link ../../../../docs/spec/platform/privacy-data-lifecycle.md "Privacy data lifecycle"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Privacy data lifecycle"
     }
   }
 }

@@ -5,9 +5,9 @@ views "5 Flows / Configuration / Integrations" {
     description """
       Cloudflare and Convex installation requests enter on the Evaluation hostname with an API Key before reaching Control Plane. Sentry is managed at Organization scope through the Control Plane's public door.
     """
-    link ../../../../../docs/spec/sdk/cloudflare-integration-api.md "Cloudflare installation"
-    link ../../../../../docs/spec/sdk/convex-integration-api.md "Convex installation"
-    link ../../../../../docs/spec/sdk/sentry-integration.md "Sentry installation"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/cloudflare-integration-api.md "Cloudflare installation"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/convex-integration-api.md "Convex installation"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/sentry-integration.md "Sentry installation"
 
     alt {
       when "Cloudflare setup" {
@@ -44,9 +44,9 @@ views "5 Flows / Configuration / Integrations" {
     description """
       The Environment delivery coordinator leases D1 outbox rows and sends Convex nudges before Cloudflare pushes. The minute cron wakes due coordinators and dispatches Sentry webhook changes independently.
     """
-    link ../../../../../docs/spec/sdk/cloudflare-worker.md "Cloudflare configuration delivery"
-    link ../../../../../docs/spec/sdk/convex-integration-api.md "Convex snapshot fetch"
-    link ../../../../../docs/spec/sdk/sentry-integration.md "Sentry webhook delivery"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/cloudflare-worker.md "Cloudflare configuration delivery"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/convex-integration-api.md "Convex snapshot fetch"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/sentry-integration.md "Sentry webhook delivery"
 
     splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.integration-delivery "runIntegrationDeliverySweep(): wake due Environment coordinators"
     opt "Convex deliveries are due" {
@@ -77,8 +77,8 @@ views "5 Flows / Configuration / Integrations" {
     description """
       Organization members read Environment installations through the public management API. The Control Plane reads each installation list at the authorized Environment scope.
     """
-    link ../../../../../docs/spec/sdk/cloudflare-integration-api.md "Cloudflare installation reads"
-    link ../../../../../docs/spec/sdk/convex-integration-api.md "Convex installation reads"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/cloudflare-integration-api.md "Cloudflare installation reads"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/convex-integration-api.md "Convex installation reads"
 
     alt {
       when "Cloudflare list" {
@@ -104,8 +104,8 @@ views "5 Flows / Configuration / Integrations" {
     description """
       The Control Plane exports single-item verification and App identity reset on its Evaluation entrypoint. The current Evaluation handlers use batch verification, and no request handler invokes the reset RPC.
     """
-    link ../../../../../docs/spec/sdk/convex-integration-api.md "Verification configuration"
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "App identity reset"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/convex-integration-api.md "Verification configuration"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "App identity reset"
 
     alt {
       when "Cloudflare single-item contract" {
