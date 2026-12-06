@@ -33,6 +33,7 @@ const AVAILABILITY_WRITERS: Record<string, string> = {
     "direct Configuration writes extracted from flag-config-ops; still frozen at the config-store seam (SPL-118) and swept by apps/control-plane-api/test/flag-config-run-freeze-writer-sweep.test.ts",
   "repo/flag-config-ops.ts":
     "patch types for updateFlagConfig/applyApprovedFlagConfig; frozen at the config-store seam (SPL-118) and swept by apps/control-plane-api/test/flag-config-run-freeze-writer-sweep.test.ts",
+  "repo/flag-create.ts": "inserts empty availability for a new Flag Configuration",
   [WRITER_MODULE]: `${WRITER}, reachable only from updateVariant, which refuses a rename under a live Run`,
   "repo/flag-variant-run-freeze.ts": "the freeze lookup itself; names the column in prose only",
   "repo/test-flag-change-fixtures.ts":
