@@ -16,7 +16,6 @@ beforeEach(async () => {
   wake.mockReset().mockResolvedValue(undefined);
   getByName.mockClear();
   env = {
-    INTEGRATION_DELIVERY_MODE: "coordinator",
     DB: local.d1,
     SESSION_STORE: local.kv,
     INTEGRATION_DELIVERY: { getByName },
@@ -93,8 +92,8 @@ it.each([
   });
   await tick();
   expect(batch).toHaveBeenCalledTimes(1);
-  expect(batch.mock.calls[0]?.[0]).toHaveLength(11);
-  expect(prepare).toHaveBeenCalledTimes(12);
+  expect(batch.mock.calls[0]?.[0]).toHaveLength(13);
+  expect(prepare).toHaveBeenCalledTimes(14);
   expect(standalone).not.toHaveBeenCalled();
   const due = state === "pending" || state === "expired lease";
   expect(wake).toHaveBeenCalledTimes(due ? 1 : 0);

@@ -1,6 +1,9 @@
 import type { ErrorCode, ExposureBatchResult } from "@splitch/contracts";
 import { RETRYABLE_EXPOSURE_REJECTION_CODE } from "@splitch/contracts";
-import type { AppIdentityAdmission } from "./app-identity-traffic";
+import {
+  type AppIdentityAdmission,
+  appIdentityAdmissionValidationError,
+} from "./app-identity-traffic";
 import type { HoldoverWriteCoordinator } from "./assignment/holdover-write-outbox";
 import { errorCauseChain } from "./error-cause-chain";
 import {
@@ -170,4 +173,13 @@ export async function ensureHoldoverWrite(
     });
     return rejected(exposureId, RETRYABLE_EXPOSURE_REJECTION_CODE);
   }
+}
+
+export async function staleExposure(
+  exposureId: string,
+  admission: AppIdentityAdmission,
+): Promise<ExposureBatchResult | null> {
+  return (await appIdentityAdmissionValidationError(admission)) === null
+    ? null
+    : rejected(exposureId, RETRYABLE_EXPOSURE_REJECTION_CODE);
 }

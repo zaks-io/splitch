@@ -347,9 +347,8 @@ inherit correctness from one guardian. (ADR-0023 and ADR-0025's 2026-08-26 amend
 The Environment-scoped `integration_deliveries_create` operation is exposed as the MCP tool of the
 same name and `splitch integration-deliveries create --app <app> --env <environment>`. It requires
 the `credentials` permission plus live App admin or owner membership. It wakes only that Environment's
-coordinator and returns per-provider pending/leased counts and oldest outstanding age. In cron mode,
-`wake: "cron_noop"` accompanies the same summary. In coordinator mode, `wake: "scheduled"` reports
-acceptance, not completed delivery. See the [API contract](../sdk/convex-integration-api.md#deliver-outstanding-integration-configuration).
+coordinator and returns per-provider pending and leased counts and oldest outstanding age.
+`wake: "scheduled"` acknowledges receipt by the coordinator. See the [API contract](../sdk/convex-integration-api.md#deliver-outstanding-integration-configuration).
 
 ## Sources
 

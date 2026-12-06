@@ -1,4 +1,3 @@
-import { cronDeliveryPolicy } from "./integration-delivery-limits";
 import { createRepository, type ScheduledDueWork } from "@splitch/db";
 import {
   createWorkerFaultReporter,
@@ -9,18 +8,17 @@ import {
 import { runApprovalRequestArchival } from "./approval-archive";
 import { approvalArchiveStoreFromEnv } from "./approval-archive-tinybird";
 import { forwardAuditEvents } from "./audit-events";
-import { dispatchCloudflarePushes } from "./cloudflare-push-dispatch";
-import { integrationDeliveryMode } from "./control-plane-runtime-config";
 import { runConvexDeploymentReprobes } from "./convex-deployments-scheduled";
-import { dispatchConvexWebhooks } from "./convex-webhook-dispatch";
-import { runIntegrationDeliveryLag } from "./integration-delivery-lag";
 import { runDeliveryRetention } from "./delivery-retention";
 import { purgeExpiredPrivacyArtifacts, reconcilePrivacyJobs } from "./entity-privacy-jobs";
 import type { ControlPlaneApiEnv } from "./env";
+import { runEnvironmentSnapshotDeletion } from "./environment-snapshot-cleanup";
 import { FLAG_CHANGE_LOG_RETENTION_MS } from "./flag-change-log-retention";
+import { runIntegrationDeliveryLag } from "./integration-delivery-lag";
 import { runIntegrationDeliverySweep } from "./integration-delivery-sweep";
 import { runPersonalAccessTokenRetention } from "./personal-access-token-rotation";
 import { deleteOrphanedPrivacyExports } from "./privacy-export-cleanup";
+import { runScheduledRunSnapshotDelivery } from "./run-snapshot-delivery";
 import { scheduledDueWork } from "./scheduled-due-work";
 import { dispatchSentryWebhooks } from "./sentry-webhook-dispatch";
 import { runTemporaryEnvironmentTeardown } from "./temporary-environment-teardown-scheduled";
@@ -32,7 +30,6 @@ export function runControlPlaneScheduled(
   env: ControlPlaneApiEnv,
   ctx: ExecutionContext,
 ): void {
-  const mode = integrationDeliveryMode(env);
   const dueWork = scheduledDueWork(env, event, ctx, event.cron !== "0 8 * * *");
   const runIfDue = (job: keyof ScheduledDueWork, run: () => Promise<unknown>) =>
     ctx.waitUntil(dueWork.then((due) => (due[job] ? run() : undefined)));
@@ -43,19 +40,16 @@ export function runControlPlaneScheduled(
   runIfDue("personalAccessTokenRetention", () => runPersonalAccessTokenRetentionJob(env, event));
   // At 08:00 both crons fire; Sentry has no lease against overlapping dispatch.
   if (event.cron !== "0 8 * * *") {
+    runIfDue("environmentSnapshotDeletion", () => runEnvironmentSnapshotDeletion(env, event, ctx));
     ctx.waitUntil(dueWork.then((due) => runIntegrationDeliveryLag(env, event, ctx, due.delivery)));
     runIfDue("temporaryEnvironmentTeardown", () =>
       runTemporaryEnvironmentTeardown(env, event, ctx),
     );
     runIfDue("auditEventForwarding", () => runAuditEventForwarding(env, event, ctx));
-    if (mode === "coordinator") {
-      ctx.waitUntil(
-        dueWork.then((due) => runIntegrationDeliverySweep(env, event, ctx, due.delivery?.scopes)),
-      );
-    } else {
-      runIfDue("convexWebhookDispatch", () => runConvexWebhookDispatch(env, event, ctx));
-      runIfDue("cloudflarePushDispatch", () => runCloudflarePushDispatch(env, event, ctx));
-    }
+    runIfDue("runSnapshotDelivery", () => runScheduledRunSnapshotDelivery(env, event, ctx));
+    ctx.waitUntil(
+      dueWork.then((due) => runIntegrationDeliverySweep(env, event, ctx, due.delivery?.scopes)),
+    );
     runIfDue("sentryWebhookDispatch", () => runSentryWebhookDispatch(env, event, ctx));
     return;
   }
@@ -119,37 +113,6 @@ async function runAuditEventRetention(
   }
 }
 
-async function runCloudflarePushDispatch(
-  env: ControlPlaneApiEnv,
-  event: ScheduledController,
-  ctx: Pick<ExecutionContext, "waitUntil">,
-): Promise<void> {
-  try {
-    const dispatched = await dispatchCloudflarePushes({
-      policy: cronDeliveryPolicy("cloudflare", () => new Date(event.scheduledTime)),
-      repo: createRepository(env.DB),
-      secretKek: env.INTEGRATION_SECRET_KEK,
-      secretKeyVersion: env.INTEGRATION_SECRET_KEY_VERSION,
-    });
-    workerEmitter(env, workerObservabilityWithWaitUntil("control-plane-api", ctx)).log(
-      "info",
-      "cloudflare-push-dispatch",
-      { service, job: "cloudflare-push-dispatch", cron: event.cron, dispatched },
-    );
-  } catch (error) {
-    createWorkerFaultReporter(env, workerObservabilityWithWaitUntil("control-plane-api", ctx))(
-      "cloudflare_push_dispatch_failed",
-      {
-        service,
-        job: "cloudflare-push-dispatch",
-        cron: event.cron,
-        fault: serializeFault(error),
-      },
-    );
-    throw new Error("cloudflare_push_dispatch_failed");
-  }
-}
-
 async function runSentryWebhookDispatch(
   env: ControlPlaneApiEnv,
   event: ScheduledController,
@@ -205,30 +168,6 @@ async function runFlagChangeLogRetention(
 }
 
 const RETENTION_BATCH = 1_000;
-
-async function runConvexWebhookDispatch(
-  env: ControlPlaneApiEnv,
-  event: ScheduledController,
-  ctx: Pick<ExecutionContext, "waitUntil">,
-): Promise<void> {
-  const dispatched = await dispatchConvexWebhooks({
-    policy: cronDeliveryPolicy("convex", () => new Date(event.scheduledTime)),
-    repo: createRepository(env.DB),
-    webhookKek: env.CONVEX_WEBHOOK_KEK,
-    webhookKeyVersion: env.CONVEX_WEBHOOK_KEY_VERSION,
-    onDispatch: (summary) =>
-      workerEmitter(env, workerObservabilityWithWaitUntil("control-plane-api", ctx)).log(
-        "info",
-        "convex-webhook-dispatch-outcomes",
-        { service, job: "convex-webhook-dispatch", ...summary },
-      ),
-  });
-  workerEmitter(env, workerObservabilityWithWaitUntil("control-plane-api", ctx)).log(
-    "info",
-    "convex-webhook-dispatch",
-    { service, job: "convex-webhook-dispatch", cron: event.cron, dispatched },
-  );
-}
 
 async function runDemoReaper(
   env: ControlPlaneApiEnv,

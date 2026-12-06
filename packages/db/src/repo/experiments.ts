@@ -20,9 +20,9 @@ const ARCHIVED = "archived";
  * they still route through the scope-bound `update`, so a Run can only be
  * transitioned within its own App+Environment.
  */
-export function makeExperimentRepo(db: Db, d1: D1Database) {
-  const experimentsTable = scopedTable(db, experiments);
-  const runsTable = scopedTable(db, runs);
+export function makeExperimentRepo(db: Db) {
+  const experimentsTable = scopedTable(db, experiments, true);
+  const runsTable = scopedTable(db, runs, true);
   const runsWithoutUpdate = {
     findMany: runsTable.findMany,
     findOne: runsTable.findOne,
@@ -30,10 +30,10 @@ export function makeExperimentRepo(db: Db, d1: D1Database) {
     remove: runsTable.remove,
   };
   const metricsTable = scopedTable(db, metrics);
-  const startRun = makeStartRun(d1, experimentsTable, runsTable);
-  const endRun = makeEndRun(d1, experimentsTable, runsTable);
-  const archiveExperiment = makeArchiveExperiment(d1);
-  const purgeArchivedExperimentsInEnvironment = makePurgeArchivedExperimentsInEnvironment(d1);
+  const startRun = makeStartRun(db, experimentsTable, runsTable);
+  const endRun = makeEndRun(db, experimentsTable, runsTable);
+  const archiveExperiment = makeArchiveExperiment(db);
+  const purgeArchivedExperimentsInEnvironment = makePurgeArchivedExperimentsInEnvironment(db);
   const findRunningExperimentsForFlag = (scope: EnvScope, flagId: string) =>
     experimentsTable.findMany(
       scope,
@@ -301,14 +301,15 @@ function makeGetExperiment(table: ExperimentsTable) {
  * archived rows are a no-op for the UPDATE (`status != archived` guard); the
  * handler treats a re-read of `archived` as idempotent success.
  */
-function makeArchiveExperiment(d1: D1Database) {
+function makeArchiveExperiment(db: Db) {
+  const d1 = db.$client;
   return async function archiveExperiment(
     scope: EnvScope,
     experimentId: string,
     audit: { updatedAt: string; updatedBy: string },
   ): Promise<number> {
     assertMintedScope(scope);
-    const result = await d1
+    const statement = d1
       .prepare(
         `UPDATE experiments
          SET status = 'archived', live_run_id = NULL, updated_at = ?, updated_by = ?
@@ -331,8 +332,9 @@ function makeArchiveExperiment(d1: D1Database) {
         scope.appId,
         scope.environmentId,
         experimentId,
-      )
-      .run();
+      );
+    const [result] = await db.batchConfigStatements(scope, [statement]);
+    if (!result) throw new Error("archiveExperiment: missing D1 batch result");
     return result.meta.changes;
   };
 }

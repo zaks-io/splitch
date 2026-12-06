@@ -4,6 +4,7 @@ import { approvalPendingCondition } from "./approval-atomic";
 import type { ApprovalCommit } from "./approval-types";
 import type { Db } from "./client";
 import { makeFlagConfigOps } from "./flag-config-ops";
+import { makeCreateFlag } from "./flag-create";
 import { makeDeleteFlagCascade } from "./flag-delete-cascade";
 import { makeFlagHydrationReads } from "./flag-hydration-reads";
 import {
@@ -16,7 +17,7 @@ import { makeFlagMultiAppReads } from "./flag-multi-app-reads";
 import { makeFlagSnapshotReads } from "./flag-snapshot-reads";
 import { makeVariantOps } from "./flag-variant-ops";
 import { idBatches } from "./id-batches";
-import { assertMintedScope, type TenantScope } from "./scope";
+import { appScope, assertMintedScope, type TenantScope } from "./scope";
 import { type ReadOptions, scopedTable } from "./scoped-table";
 
 /**
@@ -28,10 +29,10 @@ import { type ReadOptions, scopedTable } from "./scoped-table";
  * App-scoped flag lookup, so the tenant boundary still holds for the catalog.
  */
 export function makeFlagRepo(db: Db) {
-  const flagsTable = scopedTable(db, flags);
-  const flagConfigsTable = scopedTable(db, flagConfigs);
-  const targetingRulesTable = scopedTable(db, targetingRules);
-  const segmentsTable = scopedTable(db, segments);
+  const flagsTable = scopedTable(db, flags, true);
+  const flagConfigsTable = scopedTable(db, flagConfigs, true);
+  const targetingRulesTable = scopedTable(db, targetingRules, true);
+  const segmentsTable = scopedTable(db, segments, true);
   async function flagInScope(scope: TenantScope, flagId: string) {
     return flagsTable.findOne(scope, eq(flags.id, flagId));
   }
@@ -73,28 +74,7 @@ export function makeFlagRepo(db: Db) {
       );
     },
 
-    /**
-     * Insert a Flag, reporting expected create collisions rather than throwing.
-     *
-     * The `flags_app_key_unique` index is what actually enforces uniqueness; the
-     * caller's preceding `getFlagByKey` only buys a clean field error on the
-     * common path. Between that read and this write, a concurrent create can take
-     * the key — here the loser's INSERT violates the index and comes back as
-     * `key_conflict`, so the race ends in a refused write, not a duplicate.
-     */
-    async createFlag(
-      scope: TenantScope,
-      values: typeof flags.$inferInsert,
-    ): Promise<CreateFlagResult> {
-      try {
-        return { ok: true, flag: await flagsTable.insert(scope, values) };
-      } catch (error) {
-        if (isFlagCreateIdempotencyConflict(error))
-          return { ok: false, reason: "idempotency_conflict" };
-        if (isFlagKeyConflict(error)) return { ok: false, reason: "key_conflict" };
-        throw error;
-      }
-    },
+    createFlag: makeCreateFlag(db, flagsTable),
 
     /**
      * With `expectedLifecycle`, the write lands only if the lifecycle columns
@@ -217,17 +197,28 @@ export function makeFlagRepo(db: Db) {
         .orderBy(asc(targetingRules.segmentId), asc(targetingRules.environmentId));
     },
 
-    async updateSegment(
-      scope: TenantScope,
-      segmentId: string,
-      patch: Partial<
-        Pick<typeof segments.$inferInsert, "name" | "description" | "conditions" | "updatedAt">
-      >,
-      approval?: ApprovalCommit,
-    ): Promise<typeof segments.$inferSelect | null> {
-      assertMintedScope(scope);
-      if (approval) {
-        const rows = await db
+    updateSegment: makeUpdateSegment(db, segmentsTable),
+
+    removeSegment(scope: TenantScope, segmentId: string): Promise<number> {
+      return segmentsTable.remove(scope, eq(segments.id, segmentId));
+    },
+  };
+}
+
+function makeUpdateSegment(db: Db, segmentsTable: ReturnType<typeof scopedTable<typeof segments>>) {
+  return async function updateSegment(
+    scope: TenantScope,
+    segmentId: string,
+    patch: Partial<
+      Pick<typeof segments.$inferInsert, "name" | "description" | "conditions" | "updatedAt">
+    >,
+    approval?: ApprovalCommit,
+  ): Promise<typeof segments.$inferSelect | null> {
+    assertMintedScope(scope);
+    if (approval) {
+      const rows = await db.writeConfig(
+        appScope(scope.appId),
+        db
           .update(segments)
           .set(patch)
           .where(
@@ -237,18 +228,14 @@ export function makeFlagRepo(db: Db) {
               approvalPendingCondition(db, scope, approval),
             ),
           )
-          .returning({ id: segments.id });
-        if (rows.length !== 1) return null;
-        return segmentsTable.findOne(scope, eq(segments.id, segmentId));
-      }
-      return segmentsTable
-        .update(scope, patch, eq(segments.id, segmentId))
-        .then((rows) => rows[0] ?? null);
-    },
-
-    removeSegment(scope: TenantScope, segmentId: string): Promise<number> {
-      return segmentsTable.remove(scope, eq(segments.id, segmentId));
-    },
+          .returning({ id: segments.id }),
+      );
+      if (rows.length !== 1) return null;
+      return segmentsTable.findOne(scope, eq(segments.id, segmentId));
+    }
+    return segmentsTable
+      .update(scope, patch, eq(segments.id, segmentId))
+      .then((rows) => rows[0] ?? null);
   };
 }
 
@@ -258,100 +245,4 @@ function makeListSegments(table: ReturnType<typeof scopedTable<typeof segments>>
       ...options,
       orderBy: options?.orderBy ?? [desc(segments.createdAt), desc(segments.id)],
     });
-}
-
-export type CreateFlagResult =
-  | { ok: true; flag: typeof flags.$inferSelect }
-  | { ok: false; reason: "key_conflict" | "idempotency_conflict" };
-
-/**
- * SQLite reports a composite unique-index violation by COLUMN LIST, not by index
- * name, so matching `flags_app_key_unique` would never fire. Matching the whole
- * constraint string also keeps this from swallowing a different fault on the same
- * columns (a `NOT NULL constraint failed: flags.key` names that column too, and
- * answering a broken write with "choose another key" is advice that can never
- * succeed). Every other error still throws.
- */
-const FLAG_KEY_UNIQUE_VIOLATION = "UNIQUE constraint failed: flags.app_id, flags.key";
-const FLAG_CREATE_IDEMPOTENCY_UNIQUE_VIOLATION =
-  "UNIQUE constraint failed: flags.app_id, flags.created_by, flags.create_idempotency_key";
-
-/** SQLite's extended result code for the same failure, which no column list can spell. */
-const SQLITE_UNIQUE_CODE = "SQLITE_CONSTRAINT_UNIQUE";
-
-/**
- * D1's collision message in full, anchored end to end.
- *
- * The `D1_ERROR: ` prefix is optional so the match still holds if the seam ever
- * throws D1's error unwrapped.
- */
-const FLAG_KEY_UNIQUE_MESSAGE = uniqueViolationMessage(FLAG_KEY_UNIQUE_VIOLATION);
-const FLAG_CREATE_IDEMPOTENCY_UNIQUE_MESSAGE = uniqueViolationMessage(
-  FLAG_CREATE_IDEMPOTENCY_UNIQUE_VIOLATION,
-);
-
-function uniqueViolationMessage(violation: string): RegExp {
-  return new RegExp(
-    `^(D1_ERROR: )?${violation.replaceAll(".", "\\.")}: SQLITE_CONSTRAINT \\(extended: ${SQLITE_UNIQUE_CODE}\\)$`,
-  );
-}
-
-/**
- * Classify a write failure WITHOUT ever reading a message that embeds the bound
- * parameters, and only when the message is D1's collision text *in its entirety*.
- *
- * D1 exposes no structured code on the thrown Error — the extended result code
- * only ever appears in prose — so this has to match text. That makes WHICH text
- * it reads the whole security property. Drizzle's top-level `DrizzleQueryError`
- * message carries the SQL *and its parameters*, so a Flag `key`, `name` or
- * `description` containing the constraint string would classify ANY insert
- * failure as a collision: a lost connection would come back as "flag key already
- * exists", telling an operator to pick a different key when the key was free and
- * nothing was written. A disguised default with an impossible remedy (ADR-0036),
- * and worse than the 500 it replaces, because the 500 was at least honest.
- *
- * Skipping every layer that carries bound parameters is necessary but NOT
- * sufficient, and the earlier "what is left is D1's own text, which no caller can
- * author" was simply false. D1 emits a *parameter-free* `D1_TYPE_ERROR` at bind
- * time that echoes the offending value verbatim:
- *
- *   D1_TYPE_ERROR: Type 'object' not supported for value '<the caller's value>'
- *
- * so a caller who spells the collision text — extended result code and all —
- * inside a non-string field reaches a layer the parameter skip happily yields.
- * Substring matching therefore reopens the exact hole it was meant to close.
- *
- * Anchoring kills the class rather than that one instance: every echo vector
- * arrives wrapped in a prefix and a trailing quote, so it can never equal D1's
- * message end to end. The parameter skip stays as defence in depth.
- */
-function isFlagKeyConflict(error: unknown): boolean {
-  return hasUniqueViolationMessage(error, FLAG_KEY_UNIQUE_MESSAGE);
-}
-
-function isFlagCreateIdempotencyConflict(error: unknown): boolean {
-  return hasUniqueViolationMessage(error, FLAG_CREATE_IDEMPOTENCY_UNIQUE_MESSAGE);
-}
-
-function hasUniqueViolationMessage(error: unknown, pattern: RegExp): boolean {
-  for (const message of messagesNotCarryingParameters(error)) {
-    if (pattern.test(message)) return true;
-  }
-  return false;
-}
-
-/** The `cause` chain, minus every layer that stringifies the caller's values. */
-function* messagesNotCarryingParameters(error: unknown): Generator<string> {
-  let current: unknown = error;
-  for (let depth = 0; current && depth < 8; depth += 1) {
-    if (!embedsBoundParameters(current)) {
-      yield current instanceof Error ? current.message : String(current);
-    }
-    current = current instanceof Error ? current.cause : undefined;
-  }
-}
-
-/** A query error, which stringifies the caller's values into its own message. */
-function embedsBoundParameters(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "params" in error;
 }

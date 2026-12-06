@@ -34,22 +34,38 @@ function literalParts(text: string): SqlParts {
   return { statics: [text], exprs: [] };
 }
 
-function templateExpressionParts(template: ts.TemplateExpression): SqlParts {
+function staticString(checker: ts.TypeChecker, node: ts.Expression): string | undefined {
+  if (ts.isStringLiteralLike(node)) return node.text;
+  if (!ts.isIdentifier(node)) return undefined;
+  const declaration = checker.getSymbolAtLocation(node)?.valueDeclaration;
+  if (!declaration || !ts.isVariableDeclaration(declaration)) return undefined;
+  if (!(declaration.parent.flags & ts.NodeFlags.Const)) return undefined;
+  const value = declaration.initializer;
+  return value && ts.isStringLiteralLike(value) ? value.text : undefined;
+}
+
+function templateExpressionParts(
+  checker: ts.TypeChecker,
+  template: ts.TemplateExpression,
+): SqlParts {
   const statics = [template.head.text];
   const exprs: ts.Expression[] = [];
   for (const span of template.templateSpans) {
+    const literal = staticString(checker, span.expression);
+    if (literal !== undefined) {
+      statics[statics.length - 1] += literal + span.literal.text;
+      continue;
+    }
     exprs.push(span.expression);
     statics.push(span.literal.text);
   }
   return { statics, exprs };
 }
 
-function templateNodeParts(template: ts.TemplateLiteral | ts.Expression): SqlParts | undefined {
-  if (ts.isNoSubstitutionTemplateLiteral(template) || ts.isStringLiteral(template)) {
-    return literalParts(template.text);
-  }
-  if (ts.isTemplateExpression(template)) return templateExpressionParts(template);
-  return undefined;
+function templateNodeParts(checker: ts.TypeChecker, template: ts.Expression): SqlParts | undefined {
+  if (ts.isTemplateExpression(template)) return templateExpressionParts(checker, template);
+  const literal = staticString(checker, template);
+  return literal === undefined ? undefined : literalParts(literal);
 }
 
 /** Join statics with «i» placeholders so UPDATE-table position is visible. */
@@ -187,15 +203,15 @@ function isSqlRawCall(call: ts.CallExpression): boolean {
   );
 }
 
-function rawSqlPartsFromNode(node: ts.Node): SqlParts | undefined {
+function rawSqlPartsFromNode(checker: ts.TypeChecker, node: ts.Node): SqlParts | undefined {
   if (ts.isTaggedTemplateExpression(node)) {
-    return templateNodeParts(node.template);
+    return templateNodeParts(checker, node.template);
   }
   if (!ts.isCallExpression(node) || (!isSqlRawCall(node) && !isPrepareCall(node))) {
     return undefined;
   }
   const arg = node.arguments[0];
-  return arg ? templateNodeParts(arg) : undefined;
+  return arg ? templateNodeParts(checker, arg) : undefined;
 }
 
 function assertRawSqlCallResolved(
@@ -218,7 +234,7 @@ function assertRawSqlCallResolved(
  */
 export function assertNoRawFlagConfigsSqlUpdate(anchor: FacadeAnchor, source: ts.SourceFile): void {
   const visit = (node: ts.Node): void => {
-    const parts = rawSqlPartsFromNode(node);
+    const parts = rawSqlPartsFromNode(anchor.checker, node);
     assertRawSqlCallResolved(anchor, source, node, parts);
     if (parts) assertPartsNotFlagConfigsUpdate(anchor, source, node, parts);
     ts.forEachChild(node, visit);

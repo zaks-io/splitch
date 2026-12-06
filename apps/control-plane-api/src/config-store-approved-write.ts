@@ -55,7 +55,18 @@ export async function applyApprovedFlagConfig(
   if (!rulesChanged && !approvedPatchMovesConfig(patch)) {
     return { ok: false, reason: "APPROVAL_EMPTY_CHANGE" };
   }
+  return persistApprovedFlagConfig(deps, input, scope, patch, rulesChanged);
+}
+
+async function persistApprovedFlagConfig(
+  deps: ConfigStoreRuntimeDeps,
+  input: ApplyApprovedFlagConfigInput,
+  scope: ReturnType<typeof envScope>,
+  patch: ReturnType<typeof approvedConfigPatch>,
+  rulesChanged: boolean,
+): Promise<FlagConfigWriteResult> {
   await requireWritableEnvironment(deps, scope);
+  await deps.prepareEnvironmentSnapshot?.(scope);
   if (rulesChanged) {
     const replaced = await deps.repo.flags.replaceTargetingRules(
       scope,

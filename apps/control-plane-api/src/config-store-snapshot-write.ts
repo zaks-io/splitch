@@ -19,8 +19,9 @@ export function resyncFlagConfig(
   input: FlagConfigResyncInput,
 ): Promise<FlagConfigWriteResult> {
   return catchConfigStoreFailure(deps, async () => {
+    const scope = envScope(input.appId, input.environmentId);
     if (input.initialConfig) await ensureInitialFlagConfig(deps, input, input.initialConfig);
-    return writeFlagConfigSnapshot(deps, envScope(input.appId, input.environmentId), input.flagId);
+    return writeFlagConfigSnapshot(deps, scope, input.flagId, input.deferEnvironmentSnapshot);
   });
 }
 
@@ -41,8 +42,14 @@ export function writeFlagConfigSnapshot(
   deps: ConfigStoreRuntimeDeps,
   scope: EnvScope,
   flagId: string,
+  deferEnvironmentSnapshot = false,
 ): Promise<FlagConfigWriteResult> {
-  return writeLoadedSnapshot(deps, scope, () => buildSnapshotFromD1(deps.repo, scope, flagId));
+  return writeLoadedSnapshot(
+    deps,
+    scope,
+    () => buildSnapshotFromD1(deps.repo, scope, flagId),
+    deferEnvironmentSnapshot,
+  );
 }
 
 function writeExperimentConfigSnapshot(
@@ -59,9 +66,11 @@ async function writeLoadedSnapshot(
   deps: ConfigStoreRuntimeDeps,
   scope: EnvScope,
   loadSnapshot: () => Promise<Snapshot | null>,
+  deferEnvironmentSnapshot = false,
 ): Promise<FlagConfigWriteResult> {
   const refused = await environmentWriteFailure(deps, scope);
   if (refused) return refused;
+  await deps.prepareEnvironmentSnapshot?.(scope);
   const snapshot = await loadSnapshot();
   if (!snapshot) return { ok: false, reason: "FLAG_NOT_FOUND" };
 
@@ -70,7 +79,11 @@ async function writeLoadedSnapshot(
   const snapshotRevision = await deps.nextSnapshotRevision({ flagId, operation: "write" });
   const expired = await environmentWriteFailure(deps, scope);
   if (expired) return expired;
-  await writeSnapshot(deps.kv, scope, snapshot, result.config, snapshotRevision);
-  await deps.broadcaster.broadcast(result.nudge);
+  try {
+    await writeSnapshot(deps.kv, scope, snapshot, result.config, snapshotRevision);
+    await deps.broadcaster.broadcast(result.nudge);
+  } finally {
+    if (!deferEnvironmentSnapshot) await deps.publishEnvironmentSnapshot?.(scope, result.nudge);
+  }
   return { ...result, snapshotRevision };
 }

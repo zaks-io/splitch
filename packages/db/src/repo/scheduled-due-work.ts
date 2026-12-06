@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import { controlPlaneAuditEvents } from "../schema/control-plane-audit-events";
+import { environmentSnapshotDeletions } from "../schema/environment-snapshots";
 import { environments } from "../schema/identity";
+import { runSnapshotDeliveries } from "../schema/run-snapshot-deliveries";
 import { buildPendingAuditEventsPredicate } from "./audit-events";
 import type { Db } from "./client";
 import {
@@ -8,9 +10,8 @@ import {
   type IntegrationDeliveryLag,
 } from "./integration-delivery-lag";
 import { buildDueDeliveryEnvironmentsQuery } from "./integration-delivery-schedule";
+import { dueRunSnapshotDeliveries } from "./run-snapshot-deliveries";
 import {
-  buildDueCloudflareDeliveriesQuery,
-  buildDueConvexDeliveriesQuery,
   buildDueSentryInstallationsPredicate,
   buildExpiredPersonalAccessTokenRotationsPredicate,
   buildExpiredPersonalAccessTokenStepUpUsesPredicate,
@@ -27,21 +28,21 @@ export interface ScheduledDueWork {
   personalAccessTokenRetention: boolean;
   temporaryEnvironmentTeardown: boolean;
   auditEventForwarding: boolean;
-  convexWebhookDispatch: boolean;
-  cloudflarePushDispatch: boolean;
+  runSnapshotDelivery: boolean;
   sentryWebhookDispatch: boolean;
+  environmentSnapshotDeletion: boolean;
 }
 
 export interface ScheduledDueWorkInput {
   now: string;
   privacyUpdatedBefore: string;
   rotationUpdatedBefore: string;
-  minuteDeliveryMode?: "coordinator" | "cron";
+  includeMinuteReads?: boolean;
 }
 
 export interface ScheduledDueWorkResult extends ScheduledDueWork {
   delivery?: {
-    scopes?: Array<{ appId: string; environmentId: string }>;
+    scopes: Array<{ appId: string; environmentId: string }>;
     lag: Record<"convex" | "cloudflare", IntegrationDeliveryLag[]>;
   };
 }
@@ -87,48 +88,32 @@ export async function probeScheduledDueWork(
       .where(buildPendingAuditEventsPredicate())
       .limit(1),
     db.select({ due: sql`1` }).from(sql`sentry_installations`).where(sentry).limit(1),
+    db.select({ due: sql`1` }).from(environmentSnapshotDeletions).limit(1),
   ] as const;
-  const dispatch = { convexWebhookDispatch: false, cloudflarePushDispatch: false };
-  const legacyDispatch = () =>
-    [
-      db
-        .select({ due: sql`1` })
-        .from(sql`convex_installations installation ${buildDueConvexDeliveriesQuery(now)}`)
-        .limit(1),
-      db
-        .select({ due: sql`1` })
-        .from(sql`cloudflare_config_deliveries delivery ${buildDueCloudflareDeliveriesQuery(now)}`)
-        .limit(1),
-    ] as const;
-  const lag = () =>
-    [
-      buildIntegrationDeliveryLagQuery(db, "convex", now),
-      buildIntegrationDeliveryLagQuery(db, "cloudflare", now),
-    ] as const;
-  let results: Array<Array<unknown>>;
+  const runSnapshots = () =>
+    db
+      .select({ due: sql`1` })
+      .from(runSnapshotDeliveries)
+      .where(dueRunSnapshotDeliveries(now))
+      .limit(1);
+  let results: readonly unknown[][];
   let delivery: ScheduledDueWorkResult["delivery"];
-  if (input.minuteDeliveryMode === "coordinator") {
+  let runSnapshotDelivery = false;
+  if (input.includeMinuteReads) {
     const rows = await db.batch([
       ...statements,
       buildDueDeliveryEnvironmentsQuery(db, { now }),
-      ...lag(),
+      buildIntegrationDeliveryLagQuery(db, "convex", now),
+      buildIntegrationDeliveryLagQuery(db, "cloudflare", now),
+      runSnapshots(),
     ]);
-    assertCompleteBatch(rows, 11);
+    assertCompleteBatch(rows, 13);
     results = rows;
-    delivery = { scopes: rows[8], lag: { convex: rows[9], cloudflare: rows[10] } };
-  } else if (input.minuteDeliveryMode === "cron") {
-    const rows = await db.batch([...statements, ...legacyDispatch(), ...lag()]);
-    assertCompleteBatch(rows, 12);
-    results = rows;
-    dispatch.convexWebhookDispatch = rows[8].length > 0;
-    dispatch.cloudflarePushDispatch = rows[9].length > 0;
-    delivery = { lag: { convex: rows[10], cloudflare: rows[11] } };
+    delivery = { scopes: rows[9], lag: { convex: rows[10], cloudflare: rows[11] } };
+    runSnapshotDelivery = rows[12].length > 0;
   } else {
-    const rows = await db.batch([...statements, ...legacyDispatch()]);
-    assertCompleteBatch(rows, 10);
-    results = rows;
-    dispatch.convexWebhookDispatch = rows[8].length > 0;
-    dispatch.cloudflarePushDispatch = rows[9].length > 0;
+    results = await db.batch(statements);
+    assertCompleteBatch(results, 9);
   }
   const due = (index: number) => {
     const result = results[index];
@@ -136,14 +121,15 @@ export async function probeScheduledDueWork(
     return result.length > 0;
   };
   return {
-    ...dispatch,
     ...(delivery ? { delivery } : {}),
     privacyReconciliation: due(0),
     privacyArtifactPurge: due(1),
     personalAccessTokenRetention: due(2) || due(3) || due(4),
     temporaryEnvironmentTeardown: due(5),
     auditEventForwarding: due(6),
+    runSnapshotDelivery,
     sentryWebhookDispatch: due(7),
+    environmentSnapshotDeletion: due(8),
   };
 }
 

@@ -102,9 +102,11 @@ export async function initializeFlagConfigsForEnvironment(
       appId,
       environmentId,
       flagId: flag.id,
+      deferEnvironmentSnapshot: true,
       defaultVariantId: flag.defaultVariantId,
     });
   });
+  if (flags.length) await deps.configStore?.refreshEnvironmentSnapshot?.(appId, environmentId);
 }
 
 async function inProvisioningBatches<T>(
@@ -246,6 +248,7 @@ export async function rollbackCreatedEnvironment(
   await removeFlagConfigsForEnvironment(deps, appId, environmentId);
   await deleteEnvironmentCredentials(deps, appId, environmentId);
   await deps.repo.identity.deleteEnvironment(appScope(appId), environmentId);
+  // Deleting the Environment queues its snapshot for the minute sweep. Keep the creation error.
 }
 
 async function removeFlagConfigAt(
@@ -268,6 +271,7 @@ async function ensureInitialFlagConfig(
     environmentId: string;
     flagId: string;
     defaultVariantId: string;
+    deferEnvironmentSnapshot?: boolean;
   },
   skipExpired = false,
 ): Promise<void> {
@@ -279,6 +283,7 @@ async function ensureInitialFlagConfig(
         environmentId: input.environmentId,
         flagId: input.flagId,
         initialConfig: { defaultVariantId: input.defaultVariantId },
+        ...(input.deferEnvironmentSnapshot ? { deferEnvironmentSnapshot: true } : {}),
       });
     if (
       result.ok ||

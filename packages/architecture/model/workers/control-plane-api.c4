@@ -69,8 +69,9 @@ model {
       description "Creates Experiments, Starts and Ends Runs, and records Conclusions and their decision evidence."
       link ../../../../apps/control-plane-api/src/experiment-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/experiment-start-handler.ts "Start Run"
+      link ../../../../apps/control-plane-api/src/experiment-start-commit.ts "Shared Run Start commit"
       link ../../../../apps/control-plane-api/src/experiment-conclusion-handler.ts "Conclude"
-      link ../../../../apps/control-plane-api/src/run-snapshot.ts "Run Snapshot append"
+      link ../../../../apps/control-plane-api/src/run-snapshot.ts "Frozen Run Snapshot"
     }
 
     measurement = component "Event Definitions, Metrics, and Segments" {
@@ -129,9 +130,8 @@ model {
       description """
         Both crons run privacy reconciliation, privacy export expiry, and Personal Access Token
         retention when due. The minute cron also monitors delivery lag, tears down Temporary
-        Environments, forwards audit events, and dispatches Sentry webhooks. It sweeps due
-        Environment coordinators in coordinator mode or dispatches Convex webhooks and Cloudflare
-        pushes in cron mode.
+        Environments, retries deleted Environment snapshot cleanup, retries Run Snapshots, forwards audit events,
+        and dispatches Sentry webhooks. It sweeps due Environment coordinators so they can recover missed wakes.
 
         The daily cron runs at 08:00 UTC. It reprobes dormant Convex deployments, reaps expired
         demos, adopts Metric Event claim retention, archives decided Approval Requests, and prunes
@@ -143,12 +143,12 @@ model {
           "reconcilePrivacyJobs",
           "purgeExpiredPrivacyArtifacts",
           "runPersonalAccessTokenRetentionJob",
+          "runEnvironmentSnapshotDeletion",
           "runIntegrationDeliveryLag",
           "runTemporaryEnvironmentTeardown",
           "runAuditEventForwarding",
+          "runScheduledRunSnapshotDelivery",
           "runIntegrationDeliverySweep",
-          "runConvexWebhookDispatch",
-          "runCloudflarePushDispatch",
           "runSentryWebhookDispatch",
           "runConvexDeploymentReprobes",
           "runDemoReaper",
@@ -178,14 +178,16 @@ model {
 
     config-store-writer = durableObject "Config Store writer" {
       description """
-        One per App and Environment. Serializes configuration writes, projects them to KV, and
-        fans out live-update nudges over hibernating WebSockets.
+        One per App and Environment. Serializes configuration writes, persists the latest
+        Environment snapshot in SQLite, writes it to KV, and fans out version nudges.
+        Recovers a missed publication from D1 and fences snapshot storage during teardown.
       """
       metadata {
         class "ConfigStoreDurableObject"
         binding "CONFIG_STORE_WRITER"
       }
       link ../../../../apps/control-plane-api/src/config-store-do.ts "Source"
+      link ../../../../apps/control-plane-api/src/config-store-environment-snapshot.ts "Environment snapshot persistence"
       link ../../../../docs/adr/0019-control-plane-live-updates-over-hibernating-websocket-delta-nudge-tanstack-query-store.md "ADR-0019"
     }
 
@@ -270,6 +272,21 @@ model {
   splitch.control-plane-api.approvals -> splitch.control-plane-api.audit "records Reviews and resulting changes"
   splitch.control-plane-api.credentials -[rpc]-> splitch.control-plane-api.credential-cache-writer "refreshes or revokes cached credentials" {
     metadata { binding "CREDENTIAL_CACHE_WRITER" }
+  }
+  splitch.control-plane-api.flags -[rpc]-> splitch.control-plane-api.integration-delivery "wakes Environments with new Flag delivery work" {
+    metadata { binding "INTEGRATION_DELIVERY" }
+  }
+  splitch.control-plane-api.experiments -[rpc]-> splitch.control-plane-api.integration-delivery "wakes the Environment after new Run delivery work" {
+    metadata { binding "INTEGRATION_DELIVERY" }
+  }
+  splitch.control-plane-api.measurement -[rpc]-> splitch.control-plane-api.integration-delivery "wakes Environments with new Segment delivery work" {
+    metadata { binding "INTEGRATION_DELIVERY" }
+  }
+  splitch.control-plane-api.config-store-writer -[rpc]-> splitch.control-plane-api.integration-delivery "wakes the Environment with new delivery work after a configuration write" {
+    metadata { binding "INTEGRATION_DELIVERY" }
+  }
+  splitch.control-plane-api.approvals -[rpc]-> splitch.control-plane-api.integration-delivery "wakes Environments with new catalog work after an applied Review" {
+    metadata { binding "INTEGRATION_DELIVERY" }
   }
   splitch.control-plane-api.installations -[rpc]-> splitch.control-plane-api.integration-delivery "wakes delivery for an Environment" {
     metadata { binding "INTEGRATION_DELIVERY" }

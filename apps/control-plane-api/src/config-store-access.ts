@@ -13,6 +13,11 @@ import {
   durableConfigStoreAppIdentityAccess,
 } from "./config-store-app-identity-access";
 import {
+  configWriterName,
+  type EnvironmentSnapshotRpc,
+  refreshAfterFlagBatch,
+} from "./config-store-environment-snapshot-rpc";
+import {
   assertControlPlaneFlagConfigSnapshotScope,
   type ControlPlaneFlagConfigSnapshot,
   ControlPlaneFlagConfigSnapshotScopeError,
@@ -25,10 +30,10 @@ import {
   type ConfigStoreWriteThrough,
   configStoreWriteThrough,
 } from "./config-store-write-through";
-
-export interface ConfigStoreDurableObjectNamespace {
-  getByName(name: string): ConfigStoreDurableObjectStub;
-}
+import {
+  purgeDeletedEnvironmentSnapshots,
+  type SnapshotDeletionFilter,
+} from "./environment-snapshot-cleanup";
 
 export interface EvaluationFlagConfigRead {
   appId: string;
@@ -40,6 +45,7 @@ export interface EvaluationFlagConfigSnapshot {
   experiment: ExperimentConfigKV | null;
   flag: FlagConfigKV;
   run: RunConfigKV | null;
+  runNumber: number | null;
   version: number;
 }
 
@@ -49,7 +55,8 @@ interface ConfigStoreLiveUpdates {
 
 interface ConfigStoreDurableObjectStub
   extends ConfigStoreWriter,
-    ConfigStoreAppIdentityDurableObjectStub {
+    ConfigStoreAppIdentityDurableObjectStub,
+    EnvironmentSnapshotRpc {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
   readFlagConfigForEvaluation(
     input: EvaluationFlagConfigRead,
@@ -64,6 +71,8 @@ export interface ConfigStoreDurableObjectNamespace {
 type FlagConfigRead = Pick<ConfigStoreWriter, "readFlagConfig">;
 
 export interface ConfigStoreAccess extends FlagConfigRead, ConfigStoreAppIdentityAccess {
+  refreshEnvironmentSnapshot?(appId: string, environmentId: string): Promise<void>;
+  purgeDeletedEnvironmentSnapshots?(filter: SnapshotDeletionFilter): Promise<void>;
   writerFor(appId: string, environmentId: string): ConfigStoreWriter;
   liveUpdatesFor(appId: string, environmentId: string): ConfigStoreLiveUpdates;
 }
@@ -80,16 +89,13 @@ export interface ConfigStoreAccessOptions {
 
 const isolateWriteThrough = new Map<string, ControlPlaneFlagConfigSnapshot>();
 
-function configWriterName(appId: string, environmentId: string): string {
-  return `${appId}:${environmentId}`;
-}
-
 export function durableConfigStoreAccess(
   namespace: ConfigStoreDurableObjectNamespace,
   kv: KVNamespace,
   options: ConfigStoreAccessOptions = {},
 ): ConfigStoreAccess & Required<Pick<ConfigStoreAccess, "assertAppIdentityTrafficAllowed">> {
   const logger = options.logger ?? console;
+  const repo = options.repo;
   const writeThrough = options.writeThrough ?? isolateWriteThrough;
   const localSnapshots = configStoreWriteThrough(writeThrough, {
     maxEntries: options.writeThroughMaxEntries,
@@ -98,7 +104,16 @@ export function durableConfigStoreAccess(
   });
 
   return {
+    refreshEnvironmentSnapshot(appId, environmentId) {
+      return refreshAfterFlagBatch(namespace, { appId, environmentId }, logger);
+    },
     ...durableConfigStoreAppIdentityAccess(namespace),
+    ...(repo
+      ? {
+          purgeDeletedEnvironmentSnapshots: (filter: SnapshotDeletionFilter) =>
+            purgeDeletedEnvironmentSnapshots(repo, namespace, filter),
+        }
+      : {}),
     async readFlagConfig(input) {
       return readFlagConfigFromKv(
         namespace,

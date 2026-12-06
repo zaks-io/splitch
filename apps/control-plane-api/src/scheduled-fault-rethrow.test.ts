@@ -5,12 +5,13 @@ import { runControlPlaneScheduled } from "./scheduled";
 
 const jobs = vi.hoisted(() => ({
   deploymentReprobes: vi.fn(),
-  cloudflare: vi.fn(),
   sentry: vi.fn(),
   adoption: vi.fn(),
   archive: vi.fn(),
   auditForward: vi.fn(),
+  runSnapshotDelivery: vi.fn(),
   auditRetention: vi.fn(),
+  snapshotDeletion: vi.fn(),
 }));
 
 vi.mock("@splitch/db", () => ({
@@ -25,16 +26,17 @@ vi.mock("@splitch/db", () => ({
     sentry: { minUndeliveredSeq: async () => null },
     flagChangeEvents: { pruneBefore: async () => 0 },
     auditEvents: { pruneBefore: jobs.auditRetention },
+    environmentSnapshotDeletions: { listDue: jobs.snapshotDeletion },
+    runSnapshotDeliveries: { listDue: jobs.runSnapshotDelivery },
+    integrationDeliverySchedule: { environmentsWithDueDeliveries: async () => [] },
   }),
 }));
 vi.mock("./audit-events", () => ({ forwardAuditEvents: jobs.auditForward }));
-vi.mock("./cloudflare-push-dispatch", () => ({ dispatchCloudflarePushes: jobs.cloudflare }));
 vi.mock("./sentry-webhook-dispatch", () => ({ dispatchSentryWebhooks: jobs.sentry }));
 vi.mock("./approval-archive", () => ({
   APPROVAL_ARCHIVE_VERSION: 1,
   runApprovalRequestArchival: jobs.archive,
 }));
-vi.mock("./convex-webhook-dispatch", () => ({ dispatchConvexWebhooks: async () => 0 }));
 vi.mock("./delivery-retention", () => ({ runDeliveryRetention: async () => {} }));
 vi.mock("./entity-privacy-jobs", () => ({
   reconcilePrivacyJobs: async () => 0,
@@ -47,16 +49,19 @@ vi.mock("./personal-access-token-rotation", () => ({
 beforeEach(() => {
   for (const job of Object.values(jobs)) job.mockReset().mockResolvedValue(0);
   jobs.deploymentReprobes.mockResolvedValue([]);
+  jobs.snapshotDeletion.mockResolvedValue([]);
+  jobs.runSnapshotDelivery.mockResolvedValue([]);
 });
 afterEach(() => vi.restoreAllMocks());
 
 it.each([
-  ["cloudflare", "* * * * *", "cloudflare_push_dispatch_failed"],
   ["sentry", "* * * * *", "sentry_webhook_dispatch_failed"],
   ["deploymentReprobes", "0 8 * * *", "convex_deployment_reprobe_failed"],
   ["adoption", "0 8 * * *", "metric_event_claim_retention_adoption_failed"],
   ["archive", "0 8 * * *", "approval_request_archive_failed"],
   ["auditForward", "* * * * *", "audit_event_forward_failed"],
+  ["snapshotDeletion", "* * * * *", "environment_snapshot_deletion_failed"],
+  ["runSnapshotDelivery", "* * * * *", "run_snapshot_retry_failed"],
   ["auditRetention", "0 8 * * *", "audit_event_retention_failed"],
 ] as const)(
   "reports %s failure and rejects waitUntil with only its fault code",
@@ -72,7 +77,6 @@ it.each([
     runControlPlaneScheduled(
       { cron, scheduledTime: Date.parse("2026-10-05T08:00:00Z") } as ScheduledController,
       {
-        INTEGRATION_DELIVERY_MODE: "cron",
         DB: {},
         EVENT_INGEST_API: { adoptMetricEventClaimRetention: jobs.adoption },
         PRIVACY_EXPORTS: { list: async () => ({ objects: [], truncated: false }) },

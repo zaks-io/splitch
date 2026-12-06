@@ -7,7 +7,6 @@ import {
   workerObservabilityWithWaitUntil,
 } from "@splitch/observability/worker";
 import { dispatchCloudflarePushes } from "./cloudflare-push-dispatch";
-import { integrationDeliveryMode } from "./control-plane-runtime-config";
 import { dispatchConvexWebhooks } from "./convex-webhook-dispatch";
 import type { ControlPlaneApiEnv } from "./env";
 import { coordinatorDeliveryPolicy } from "./integration-delivery-limits";
@@ -42,41 +41,39 @@ export class IntegrationDeliveryDurableObject extends DurableObject<ControlPlane
     try {
       identity = await this.ctx.storage.get<Identity>("identity");
       if (!identity) throw new Error("Integration delivery alarm has no persisted identity");
-      if (integrationDeliveryMode(this.env) === "coordinator") {
-        subrequests = integrationDeliverySubrequests(this.env.DB, fetch);
-        const repo = createRepository(subrequests.db);
-        const fetcher = subrequests.fetcher;
-        const snapshotCache = new Map();
-        const result = await runIntegrationDelivery({
-          repo,
-          scope: envScope(identity.appId, identity.environmentId),
-          now: () => new Date(),
-          summary,
-          subrequests,
-          dispatchConvex: (scope, onDispatch) =>
-            dispatchConvexWebhooks({
-              policy: coordinatorDeliveryPolicy(),
-              repo,
-              scope,
-              onDispatch,
-              fetcher,
-              webhookKek: this.env.CONVEX_WEBHOOK_KEK,
-              webhookKeyVersion: this.env.CONVEX_WEBHOOK_KEY_VERSION,
-            }),
-          dispatchCloudflare: (scope, onDispatch) =>
-            dispatchCloudflarePushes({
-              policy: coordinatorDeliveryPolicy(),
-              repo,
-              scope,
-              onDispatch,
-              fetcher,
-              snapshotCache,
-              secretKek: this.env.INTEGRATION_SECRET_KEK,
-              secretKeyVersion: this.env.INTEGRATION_SECRET_KEY_VERSION,
-            }),
-        });
-        nextWakeAt = result.nextWakeAt;
-      }
+      subrequests = integrationDeliverySubrequests(this.env.DB, fetch);
+      const repo = createRepository(subrequests.db);
+      const fetcher = subrequests.fetcher;
+      const snapshotCache = new Map();
+      const result = await runIntegrationDelivery({
+        repo,
+        scope: envScope(identity.appId, identity.environmentId),
+        now: () => new Date(),
+        summary,
+        subrequests,
+        dispatchConvex: (scope, onDispatch) =>
+          dispatchConvexWebhooks({
+            policy: coordinatorDeliveryPolicy(),
+            repo,
+            scope,
+            onDispatch,
+            fetcher,
+            webhookKek: this.env.CONVEX_WEBHOOK_KEK,
+            webhookKeyVersion: this.env.CONVEX_WEBHOOK_KEY_VERSION,
+          }),
+        dispatchCloudflare: (scope, onDispatch) =>
+          dispatchCloudflarePushes({
+            policy: coordinatorDeliveryPolicy(),
+            repo,
+            scope,
+            onDispatch,
+            fetcher,
+            snapshotCache,
+            secretKek: this.env.INTEGRATION_SECRET_KEK,
+            secretKeyVersion: this.env.INTEGRATION_SECRET_KEY_VERSION,
+          }),
+      });
+      nextWakeAt = result.nextWakeAt;
       nextWakeAt = await this.#schedule(nextWakeAt);
     } catch (error) {
       nextWakeAt = new Date(Date.now() + 30_000).toISOString();

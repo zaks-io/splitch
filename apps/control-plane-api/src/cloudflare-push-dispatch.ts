@@ -1,13 +1,10 @@
 import type { ConfigSnapshot } from "@splitch/contracts";
-import type { Repository, TenantScope } from "@splitch/db";
+import type { EnvScope, Repository } from "@splitch/db";
 import { envScope } from "@splitch/db";
 import { serializeFault } from "@splitch/observability/worker";
 import { mapWithConcurrency } from "./bounded-map";
 import { renewDeliveryLeaseBeforeSend } from "./integration-delivery-lease";
-import {
-  deliverySendSignal,
-  type IntegrationDeliveryDispatchPolicy,
-} from "./integration-delivery-limits";
+import type { IntegrationDeliveryDispatchPolicy } from "./integration-delivery-limits";
 import { decryptIntegrationSecret, signIntegrationPayload } from "./integration-secret";
 import { buildIntegrationSnapshot } from "./integration-snapshot";
 import { postWebhook, retryDelayMs } from "./webhook-transport";
@@ -43,7 +40,7 @@ export interface CloudflarePushDispatchDeps {
   fetcher?: typeof fetch;
   policy: IntegrationDeliveryDispatchPolicy;
   leaseOwner?: () => string;
-  scope?: TenantScope;
+  scope: EnvScope;
   onDispatch?: (summary: CloudflareDispatchSummary) => void;
   snapshotCache?: Map<string, Promise<ConfigSnapshot>>;
 }
@@ -154,7 +151,7 @@ async function deliverOne(
       "splitch-timestamp": timestamp,
     },
     fetcher: deps.fetcher,
-    signal: deliverySendSignal(deps.policy.sendTimeoutMs),
+    signal: AbortSignal.timeout(deps.policy.sendTimeoutMs),
   });
   now = deps.policy.clock.outcomeTime(now);
   if (result.outcome === "transport-failed") {

@@ -20,7 +20,7 @@ import {
   type VariantRunFreeze,
 } from "./flag-variant-run-freeze";
 import { idBatches } from "./id-batches";
-import type { TenantScope } from "./scope";
+import { appScope, type TenantScope } from "./scope";
 import type { ScopedTable } from "./scoped-table";
 
 /**
@@ -125,7 +125,8 @@ async function approvedVariantDelete(
 ): Promise<RemoveVariantResult> {
   const approval = input.options.approval;
   if (!approval) throw new Error("approvedVariantDelete: an Approval commit is required");
-  await db.batch(
+  await db.batchConfigWrites(
+    appScope(input.scope.appId),
     catalogApprovalBatch(db, {
       scope: input.scope,
       flag: input.flag,
@@ -232,7 +233,8 @@ export function makeVariantOps(
       const flag = await flagInScope(scope, flagId);
       if (!flag) throw new Error("addVariant: flag is not in this App scope");
       if (options?.approval) {
-        await db.batch(
+        await db.batchConfigWrites(
+          appScope(scope.appId),
           catalogApprovalBatch(db, {
             scope,
             flag,
@@ -245,10 +247,13 @@ export function makeVariantOps(
         if (!(await approvalReviewLanded(db, scope, options.approval))) return null;
         return variantByName(scope, flagId, values.name);
       }
-      const rows = await db
-        .insert(variants)
-        .values({ ...values, flagId })
-        .returning();
+      const rows = await db.writeConfig(
+        appScope(scope.appId),
+        db
+          .insert(variants)
+          .values({ ...values, flagId })
+          .returning(),
+      );
       const inserted = rows[0];
       if (!inserted) throw new Error("addVariant: no row returned");
       return inserted;
@@ -324,17 +329,24 @@ export function makeVariantOps(
         .delete(variants)
         .where(and(eq(variants.id, variant.id), noTargetingRuleReferences(db, scope, variant.id)))
         .returning();
-      await db.batch([mutation] as unknown as Parameters<Db["batch"]>[0]);
+      await db.batchConfigWrites(appScope(scope.appId), [mutation]);
       return (await variantByName(scope, flagId, name))
         ? targetingRefsOrNotApplied(db, scope, variant)
         : { ok: true };
     },
 
-    async removeVariantsForFlag(scope: TenantScope, flagId: string): Promise<number> {
-      const flag = await flagInScope(scope, flagId);
-      if (!flag) return 0;
-      const rows = await db.delete(variants).where(eq(variants.flagId, flagId)).returning();
-      return rows.length;
-    },
+    removeVariantsForFlag: makeRemoveVariantsForFlag(db, flagInScope),
+  };
+}
+
+function makeRemoveVariantsForFlag(db: Db, flagInScope: FlagInScope) {
+  return async (scope: TenantScope, flagId: string): Promise<number> => {
+    const flag = await flagInScope(scope, flagId);
+    if (!flag) return 0;
+    const rows = await db.writeConfig(
+      appScope(scope.appId),
+      db.delete(variants).where(eq(variants.flagId, flagId)).returning(),
+    );
+    return rows.length;
   };
 }

@@ -12,9 +12,9 @@ const mocks = vi.hoisted(() => ({
     privacyArtifactPurge: vi.fn(),
     personalAccessTokenRetention: vi.fn(),
     temporaryEnvironmentTeardown: vi.fn(),
+    environmentSnapshotDeletion: vi.fn(),
     auditEventForwarding: vi.fn(),
-    convexWebhookDispatch: vi.fn(),
-    cloudflarePushDispatch: vi.fn(),
+    runSnapshotDelivery: vi.fn(),
     sentryWebhookDispatch: vi.fn(),
     deploymentReprobes: vi.fn(),
     demo: vi.fn(),
@@ -31,6 +31,7 @@ vi.mock("@splitch/db", () => ({
     convex: { deliveryLag: mocks.convexLag },
     cloudflare: { deliveryLag: mocks.cloudflareLag },
     identity: { reapExpiredProvisionalOrganizations: mocks.jobs.demo },
+    integrationDeliverySchedule: { environmentsWithDueDeliveries: async () => [] },
     claim: { purgeExpiredClaimArtifacts: async () => 0 },
     sentry: { minUndeliveredSeq: async () => null },
     flagChangeEvents: { pruneBefore: mocks.jobs.flagRetention },
@@ -49,15 +50,15 @@ vi.mock("./personal-access-token-rotation", () => ({
 vi.mock("./temporary-environment-teardown-scheduled", () => ({
   runTemporaryEnvironmentTeardown: mocks.jobs.temporaryEnvironmentTeardown,
 }));
+vi.mock("./environment-snapshot-cleanup", () => ({
+  runEnvironmentSnapshotDeletion: mocks.jobs.environmentSnapshotDeletion,
+}));
 vi.mock("./audit-events", () => ({ forwardAuditEvents: mocks.jobs.auditEventForwarding }));
+vi.mock("./run-snapshot-delivery", () => ({
+  runScheduledRunSnapshotDelivery: mocks.jobs.runSnapshotDelivery,
+}));
 vi.mock("./convex-deployments-scheduled", () => ({
   runConvexDeploymentReprobes: mocks.jobs.deploymentReprobes,
-}));
-vi.mock("./convex-webhook-dispatch", () => ({
-  dispatchConvexWebhooks: mocks.jobs.convexWebhookDispatch,
-}));
-vi.mock("./cloudflare-push-dispatch", () => ({
-  dispatchCloudflarePushes: mocks.jobs.cloudflarePushDispatch,
 }));
 vi.mock("./sentry-webhook-dispatch", () => ({
   dispatchSentryWebhooks: mocks.jobs.sentryWebhookDispatch,
@@ -72,9 +73,9 @@ const keys: Array<keyof ScheduledDueWork> = [
   "privacyArtifactPurge",
   "personalAccessTokenRetention",
   "temporaryEnvironmentTeardown",
+  "environmentSnapshotDeletion",
   "auditEventForwarding",
-  "convexWebhookDispatch",
-  "cloudflarePushDispatch",
+  "runSnapshotDelivery",
   "sentryWebhookDispatch",
 ];
 const daily = [
@@ -101,7 +102,6 @@ async function tick(cron = "* * * * *") {
   runControlPlaneScheduled(
     { cron, scheduledTime: Date.parse("2026-10-22T08:00:00.000Z") } as ScheduledController,
     {
-      INTEGRATION_DELIVERY_MODE: "cron",
       DB: {},
       EVENT_INGEST_API: { adoptMetricEventClaimRetention: mocks.jobs.adoption },
     } as unknown as ControlPlaneApiEnv,
@@ -218,20 +218,13 @@ it("logs every healthy Environment and faults once per lagging Environment on an
   ]);
 });
 it.each(["convex", "cloudflare"] as const)(
-  "reports a failed %s lag read without blocking dispatch or the other read",
+  "reports a failed %s lag read without blocking the other read",
   async (provider) => {
     mocks[provider === "convex" ? "convexLag" : "cloudflareLag"].mockRejectedValue(
       new Error("lag_private_canary"),
     );
-    mocks.probe.mockResolvedValue({
-      ...idle,
-      convexWebhookDispatch: true,
-      cloudflarePushDispatch: true,
-    });
     const faults = vi.spyOn(console, "error").mockImplementation(() => {});
     await tick();
-    expect(mocks.jobs.convexWebhookDispatch).toHaveBeenCalledTimes(1);
-    expect(mocks.jobs.cloudflarePushDispatch).toHaveBeenCalledTimes(1);
     expect(mocks.convexLag).toHaveBeenCalledTimes(1);
     expect(mocks.cloudflareLag).toHaveBeenCalledTimes(1);
     expect(faults).toHaveBeenCalledExactlyOnceWith(

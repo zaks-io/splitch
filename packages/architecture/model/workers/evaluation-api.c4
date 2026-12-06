@@ -101,13 +101,15 @@ model {
       link ../../../../apps/evaluation-api/src/control-plane-auth.ts "Source"
     }
 
-    provider = component "KV Provider" {
+    provider = component "Environment snapshot Provider" {
       #hot-path
       description """
-        The stateless read-side resolver for Flag and Run configuration, with an in-isolate cache
-        refreshed by configuration update notices.
+        Pins one immutable Environment snapshot for each Evaluation request. Warm reads resolve
+        Flag and Run configuration in memory. A version miss loads KV or the Config Store's
+        durable copy.
       """
       link ../../../../apps/evaluation-api/src/provider/runtime-provider.ts "Runtime provider"
+      link ../../../../apps/evaluation-api/src/provider/environment-snapshot-provider.ts "Environment snapshot cache"
       link ../../../../apps/evaluation-api/src/provider/config-updates.ts "Config updates"
     }
 
@@ -225,7 +227,7 @@ model {
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.rate-limiter "limits"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider "reads configuration"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.assignment "assigns, reads holdover"
-  splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "seals usage and Exposure"
+  splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "records served Evaluation usage"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.credential-auth "authorizes the key"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.provider "reads configuration"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.assignment "assigns"
@@ -237,6 +239,8 @@ model {
   splitch.evaluation-api.event-delegation -> splitch.evaluation-api.credential-auth "authorizes the key"
   splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.assignment "records holdover"
   splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-outbox "retries holdover writes"
+  splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "reads and delivers the reserved winner"
+  splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.assignment "submits the signed Exposure candidate"
   splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory "submits first-touch writes after the App identity check"
   splitch.evaluation-api.entity-privacy -> splitch.evaluation-api.assignment-store-writer "deletes an Entity's assignments"
   splitch.evaluation-api.entity-privacy -> splitch.evaluation-api.holdover-write-outbox "drops pending writes"
@@ -255,7 +259,7 @@ model {
       binding "SESSION_STORE"
     }
   }
-  splitch.evaluation-api.provider -[reads]-> splitch.kv.config-store "Flag and Run configuration" {
+  splitch.evaluation-api.provider -[reads]-> splitch.kv.config-store "Loads an Environment snapshot on an isolate cache miss" {
     metadata {
       binding "CONFIG_STORE"
     }
@@ -271,9 +275,14 @@ model {
 
   // Other Workers
 
-  splitch.evaluation-api.provider -[rpc]-> splitch.control-plane-api.config-store-writer "configuration update notices, App identity" {
+  splitch.evaluation-api.provider -[rpc]-> splitch.control-plane-api.config-store-writer "Subscribes to version changes, recovers KV misses, and reads App identity" {
     metadata {
       binding "CONFIG_STORE_WRITER"
+    }
+  }
+  splitch.evaluation-api.assignment-store-writer -[rpc]-> splitch.event-ingest-api.evaluation-door "delivers the winning first Exposure" {
+    metadata {
+      binding "EVENT_INGEST"
     }
   }
   splitch.evaluation-api.commit-sink -[rpc]-> splitch.event-ingest-api.evaluation-door "evaluation commits and usage" {

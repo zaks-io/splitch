@@ -156,10 +156,9 @@ not a promise that every delivery has completed. Existing leases and retry coold
 
 The operation requires the `credentials` permission and live App admin or owner membership, matching
 integration revocation. Waking outbound work is integration management, so a read-only grant cannot
-trigger it. A missing or failed coordinator returns `SERVICE_UNAVAILABLE`. In `cron` mode, the wake
-is an explicit no-op, `wake: "cron_noop"`, and the summary is still returned. This preserves diagnostic
-access during mode transitions without claiming delivery was scheduled. In `coordinator` mode,
-`wake: "scheduled"` means the Environment coordinator accepted the wake.
+trigger it. A missing or failed coordinator returns `SERVICE_UNAVAILABLE`.
+`wake: "scheduled"` means the Environment coordinator accepted the wake. Clients can still parse
+`wake: "cron_noop"` from older servers.
 
 CLI: `splitch integration-deliveries create --app <app> --env <environment> --json`.
 MCP: `integration_deliveries_create` with `appId` and `environmentId`. Both derive from the same

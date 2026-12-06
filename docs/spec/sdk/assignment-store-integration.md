@@ -10,15 +10,17 @@ Objects directly.
 interface AssignmentStore:
   getAll({ appId, idType, targetingKey, identityVersion? })
     -> Promise<Map<experimentId: string, { runId: string; variant: string }>>
+  getWinners({ appId, experimentIds, idType, targetingKey, identityVersion? })
+    -> Promise<lookup by Experiment ID>
   put({ appId, experimentId, idType, targetingKey, runId, variant,
         identityVersion?, sourceCreatedAtMs? }) -> Promise<{ status, assignment }>
   putHashed({ appId, experimentId, idType, targetingKeyHash, runId, variant,
               identityVersion?, sourceCreatedAtMs? }) -> Promise<{ status, assignment }>
 ```
 
-The evaluate policy calls only `getAll`. Exposure-pipeline orchestration hosted by the Evaluation Worker calls
-`put` after Event Ingest durably accepts the Exposure; the per-Entity Durable Object resolves concurrent
-apparent first-touch writes (ADR-0064). The SDK never accesses the store, and Event Ingest never owns this call.
+The Worker reads KV and may read the writer on a later or unknown Run. Every exposing remote
+request reserves at the writer before Event Ingest. The writer keeps the first-touch payload
+until it confirms delivery and projects the Assignment. The SDK uses the same HTTP routes.
 
 `getAll` is a **per-Entity batch read**: its logical key is `(appId, idType, targetingKey)` — note it
 does **not** take `experimentId`. One round-trip returns every Experiment's holdover for this
@@ -30,33 +32,13 @@ writes share a serializer so their read-merge-writes cannot overwrite the same K
 Assignment Store derives `targetingKeyHash` before touching KV or Durable Objects. Ticket
 redemption calls `putHashed` because a ticket contains only the pseudonym, never the raw key.
 
-## Evaluate-path ordering (no superposition)
+## Evaluate-path ordering
 
-The Worker executes in this order for every `evaluate` call:
-
-```
-1. Validate credential (Client Key or API Key via KV)
-2. Load Provider Flag Configuration for `flagKey` (version-aware cache; committed changes
-   propagate within five seconds)
-3. Determine if flagKey is controlled by a live Experiment; get experimentId and liveRunId
-4. Validate request idType against the Experiment's pinned idType
-5. held = AssignmentStore.getAll({appId, idType: validatedIdType, targetingKey})
-   [KV read, edge-local, all experiments]
-
-6. if experimentId in held:
-     variant = held[experimentId].variant      // holdover: replay prior Variant
-     // no Exposure fires, no Assignment Store write: already counted under held[experimentId].runId
-   else:
-     variant = assign(liveRun, targetingKey)        // pure hash (ADR-0001)
-     // Atomically seal Evaluation claim + retry-stable Exposure in Event Ingest outbox
-     // Seal failure returns fail-loud and performs no Assignment Store write
-7. For a fresh Exposure, await AssignmentStore.put → durable first-touch winner → KV write-through
-   Return VariantValue only after the write and identity revalidation succeed
-```
-
-Each step has exactly one outcome — no superposition. The holdover branch returns the prior
-Variant without re-computing `assign()`, preserving sticky experience across Run boundaries
-even if the new Run's salt differs.
+The Worker validates the credential and identity generation, loads Flag and Run configuration,
+and checks KV for an Assignment. A writer lookup can recover a previous winner when KV misses.
+If resolution may expose, the writer reserves the candidate and its delivery before Event Ingest.
+Only the reserved Exposure is sent. A competing request serves the winning Variant. The writer
+finishes delivery on a retry or alarm and publishes the confirmed Assignment to KV.
 
 ## idType cardinality: why it is a required request field
 
@@ -73,12 +55,12 @@ provided; the Worker validates it matches the Experiment's pinned idType and ret
 
 ## Holdover invariants
 
-- **Replay, no re-compute:** holdover always returns `held[exp].variant` verbatim.
+- **Replay, no re-compute:** holdover always returns `winner.variant` verbatim.
   `assign()` is never called for a holdover Entity. This is correct even if the new Run's
   assignment config differs — the holdover Entity keeps its prior Variant (sticky experience,
   ADR-0006).
 - **No new Exposure for holdovers:** the pipeline must NOT fire a new Exposure for a
-  holdover read. The holdover Entity is still counted under `held[exp].runId` (its original
+  holdover read. The holdover Entity is still counted under `winner.runId` (its original
   Run), not the live Run. The holdover is invisible to the new Run's analysis denominator.
 - **No Assignment Store write on holdover read:** the Worker does not call `put` for a
   holdover. The entry already exists; the DO's `putIfAbsent` would be a no-op anyway, but
@@ -91,48 +73,19 @@ The evaluate path returns `reason: ERROR` with `INTERNAL_SERVER_ERROR`, logs the
 produces no Exposure decision. It never treats a failed production KV read as an empty holdover map.
 Conflicting records across retained identity epochs fail the same way.
 
-A KV miss is different: it returns an empty map and allows the normal new-Entity path. The shared
+A KV miss leaves the Experiment out of the map. Later Runs check the writer before treating the Entity as fresh. The shared
 evaluator still warns and falls through for an untyped error from another adapter; production
 `KvAssignmentStore` wraps infrastructure and parse failures in the typed error.
 
-## Transient boundary window (ADR-0009, ADR-0064)
+## Run boundaries and retries
 
-For up to ~60s after a Run-boundary first-touch write (DO → KV write-through), a concurrent
-cross-POP read may miss the holdover in KV and compute a fresh `assign()`. Because `assign()`
-is deterministic within one frozen Run (ADR-0001), same-Run repeats agree. Across a Run boundary,
-a returning Entity may temporarily receive a fresh Variant instead of its prior one, and its
-Exposure can count in the new Run (SPL-812). See the propagation window in
-[holdover-and-replay-policy.md](../evaluation/holdover-and-replay-policy.md); different Runs are not
-guaranteed to produce the same Variant.
+The first-touch authority protects a concurrent Run transition even when neither POP has a
+KV entry yet. Bulk SDK and OFREP prefetch never reserve. A Ticket redeemed after another
+request wins the slot can return `suppressed`. No SDK contract fields change.
 
-## Write path: not SDK's concern
-
-The `put` call that creates holdover entries flows:
-
-```
-evaluate() → atomically seal Evaluation claim + Exposure outbox
-           → await AssignmentStore.put → durable winner + KV write-through → return success
-           → Queue/Tinybird delivery proceeds asynchronously
-```
-
-The SDK client is not involved in this write path. The Evaluation Worker reads holdovers via
-`getAll` and establishes them through Exposure
-orchestration. An Assignment Store failure after the Exposure seal returns `503 SERVICE_UNAVAILABLE`;
-the accepted Exposure remains durable. Even after a successful KV write, there is a lag before the
-holdover is readable at other POPs (the DO to KV propagation). During this lag,
-a second evaluate call from a different POP may re-compute `assign()` (new Entity path) and
-fire a second raw Exposure — both raw Exposures resolve to first-touch in the pipeline.
-The sticky experience converges once KV propagates.
-
-## Seam boundary
-
-- **Port:** `AssignmentStore.getAll({ appId, idType, targetingKey }) -> Promise<Map<experimentId, {runId, variant}>>`
-- **Left side:** the evaluate Worker (consumer)
-- **Right side:** Workers KV (read replica of first-touch records)
-- **Failure contract:** KV read/parse failure → fail-loud error and no Exposure; missing entry →
-  normal new-Entity path
-- **Deletion test:** passes — KV is the real read adapter; an in-memory map (test fake) is
-  the test-time substitute; both implement the same `getAll` interface
+The writer can recover an interrupted handoff independently of the SDK retry. The SDK can
+also retry with the same Evaluation idempotency key or Exposure identity. See
+[ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md).
 
 ## Sources
 

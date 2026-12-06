@@ -5,17 +5,15 @@
 writer and consistency-window guarantee in
 [ADR-0009](./0009-assignment-store-substrate-kv-read-do-write.md)
 
-ADR-0008's core stands: the Assignment Store is dumb storage, and the evaluate path owns holdover,
-replay, and write policy. ADR-0009's read half stands: `getAll` reads holdovers from Workers KV
-only, with no Assignment Store Durable Object on the read path. (Evaluate can still read the App
-identity authority to load an identity lease, per
-[ADR-0057](./0057-evaluation-hot-path-uses-identity-leases-and-a-usage-outbox.md); that is not the
-Assignment Store.) Two decisions change.
+The evaluate path owns holdover, replay, and write policy. `getAll` reads holdovers from Workers
+KV. The App identity authority supplies identity leases per
+[ADR-0057](./0057-evaluation-hot-path-uses-identity-leases-and-a-usage-outbox.md).
 
 **The interface is App-scoped and reports the write outcome.**
 
 ```
 getAll({appId, idType, targetingKey})                  -> Map<experimentId, {runId, variant}>
+getWinners({appId, experimentIds, idType, targetingKey})  -> lookup by Experiment ID
 put({appId, experimentId, idType, targetingKey, runId, variant, sourceCreatedAtMs})
                                                        -> {status: 'stored' | 'existing', assignment}
 putHashed({appId, experimentId, idType, targetingKeyHash, runId, variant, sourceCreatedAtMs})
@@ -60,13 +58,46 @@ ADR-0009's input-gate rule still applies: no non-storage I/O between the writer'
 - **The App inventory object, not the per-Entity writer, is the current write ceiling.** It serializes
   all of one App's first-touch writes. SPL-799 replaces that with ADR-0056's readers-writer section
   and coalesces KV publication per Entity.
-- **ADR-0009's "no Run's dataset is ever corrupted" is withdrawn.** A stale KV read is still harmless
-  for a new Entity, because `assign()` is deterministic. For an Entity held over across a Run
-  boundary it is not: evaluate can seal an Exposure under the new Run before `put` returns the earlier
-  Run's winner, and that result is discarded, so the Entity can count in both Runs' denominators
-  against [ADR-0006](./0006-run-boundary-sticky-experience-counted-in-old-run.md). SPL-812 tracks the
-  fix. Until it lands, the store guarantees exactly one first-touch winner per Entity and Experiment,
-  not a clean Run dataset.
-- **A failed write fails loud.** Inline evaluate writes after the Exposure is accepted and returns
-  `503 SERVICE_UNAVAILABLE` when the write or its KV write-through fails, so a retry re-sends the
-  Exposure. Ticket redemption retries from a durable holdover outbox.
+- **Remote first touch reserves the Assignment and its delivery together.** SDK and OFREP single
+  Evaluation and Exposure Ticket redemption reserve through the existing App inventory and
+  per-Entity writer. The writer serializes the claim per Experiment and stores the winning
+  Exposure payload with the Assignment. Every later contender drains that same payload. An
+  inline Evaluation serves the winning Variant. A competing Ticket is suppressed because the
+  browser may have already returned its precomputed Variant.
+- **A claim survives interrupted delivery.** The writer arms its alarm before persisting a
+  reservation. Delivery stays pending until Event Ingest confirms the reserved Exposure. The
+  writer checkpoints that confirmation and publishes the Assignment to KV. Inline retries or the
+  alarm can finish a pending seal or a failed KV projection. The exact Exposure identity and
+  fire time survive acknowledgment loss. After repeated delivery failures, the alarm backs off
+  to an hour. The writer retries only the Exposure. The request records usage under its own
+  billing identity after resolving the winner.
+- **First Run also reserves.** Run 2 can start while Run 1 waits for its ingest response. Both
+  must use the same claim. The first-Run regression measured two direct Assignment calls
+  (`/reserve-assignment`, `/deliver`) compared with one before (`/put-assignment`). The
+  inventory forwards one writer call in both cases. Success waits for one additional writer
+  round-trip, durable alarm registration, delivery checkpoints, and one App suppression KV check. The delivery
+  call now includes the existing ingest handoff. This is a call-count measurement in Miniflare.
+  KV hits avoid the reservation and delivery calls.
+- **Bulk prefetch stays read-only.** On a later or unknown Run, a KV miss can read a reserved
+  winner and omit the Ticket. The Run number comes from the internal Config Store snapshot.
+  Bulk groups the requested Experiments by whether their lookup needs the active identity epoch. A Ticket minted before a winner exists can later lose the
+  claim during redemption.
+
+- **Existing records and older callers.** A legacy writer row is a committed winner. Old
+  internal `/put` callers retain put-if-absent behavior and retry if a reservation is pending.
+  Already-sealed redemption claims resume through the previous holdover outbox. Convex and
+  Cloudflare local stores still make their own first-touch decision before forwarding their
+  Exposure. Their caller contract is independent of remote reservation.
+
+## Rollout
+
+Deploy the Control Plane's frozen Run lookup, then Event Ingest's reserved Exposure route,
+then switch Evaluation traffic to the new Worker. A retained Run uses its frozen Targeting Key
+type when the live Experiment has changed. An unavailable lookup leaves delivery pending.
+The reserved route attests the event identity and original fire time. An older Event Ingest
+returns a routing error on that path and the writer retains the pending payload for retry.
+The remote guarantee applies once requests and old write-behind work using the previous
+Exposure-before-Assignment ordering have drained. Older SDKs can keep sending the existing SDK
+requests and Tickets. Old Evaluation Worker code does not understand pending writer records.
+Once reservations exist, roll back with a build that retains the reservation reader and
+delivery protocol. Keep the reserved ingest route available while any reservations are pending.

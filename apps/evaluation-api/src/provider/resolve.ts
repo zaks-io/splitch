@@ -57,6 +57,7 @@ export function experimentConfigFromKV(
   appId: string,
   experiment: ExperimentConfigKV,
   run: RunConfigKV | null,
+  runNumber?: number | null,
 ): ExperimentConfig {
   if (experiment.liveRunId !== null && run === null) {
     throw new ProviderError(
@@ -84,6 +85,9 @@ export function experimentConfigFromKV(
     targetingKeyType: experiment.targetingKeyType,
     status: experiment.status,
     liveRunId: experiment.liveRunId,
-    liveRun: run === null ? null : runConfigFromKV(run, experiment),
+    liveRun:
+      run === null
+        ? null
+        : { ...runConfigFromKV(run, experiment), ...(runNumber == null ? {} : { runNumber }) },
   };
 }

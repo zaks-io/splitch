@@ -16,7 +16,8 @@ In the current checkout:
   dead-letter queues;
 - queue consumers produce bounded gzip NDJSON microbatches with `wait=true` and a fixed
   `max_concurrency = 1` governor;
-- Evaluation commits enqueue their sealed usage and Exposure rows to the corresponding queues;
+- Reserved first-touch Exposures enter the raw event queue on acknowledgment. Evaluation commits
+  enqueue usage and continue to drain combined commits from older Workers;
 - remote Evaluation commit idempotency is scoped to Organization, App, Environment, the admitted
   App identity version, and the caller's key, so a replacement identity cannot replay a destroyed
   generation's redacted commit;
@@ -415,11 +416,12 @@ delivery payload are sealed atomically in the durable ingest outbox before the r
 The outbox retries Cloudflare Queue handoff until it succeeds, so a committed claim cannot lose
 its row between claim and queue handoff.
 
-The Evaluation Worker likewise waits for the scoped claim, result fingerprint, retry-stable Exposure
-row, and payload to be sealed atomically in the `raw_events` outbox before returning its Variant; it
-does not wait for Queue or Tinybird. Non-cached `evaluate-all` usage takes the same Evaluation commit
-path with an empty Exposure set. Other intake returns an accepted response only after its canonical
-delivery payload is durably sealed in an equivalent outbox or accepted by Cloudflare Queue.
+The Assignment writer reserves the winner and its exact Exposure before the Evaluation Worker
+returns a fresh Variant. It sends that Exposure to Event Ingest, which waits for the raw event
+queue handoff. The writer retries the same identity and fire time after an uncertain acknowledgment.
+The Evaluation request records usage separately, after resolving the winner. Non-cached
+`evaluate-all` also uses a usage-only commit. Older Workers' combined commits continue to drain
+through their outbox. Other intake acknowledges a durable outbox seal or a Cloudflare Queue handoff.
 The queue consumer then uses `wait=true` and
 acknowledges its queue messages after a complete `200` commit acknowledgement or after a `422` is
 durably transferred to indeterminate reconciliation. Tinybird latency and retries never extend the

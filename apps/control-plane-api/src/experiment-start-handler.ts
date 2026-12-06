@@ -29,12 +29,9 @@ import {
   syncExperimentConfigFromD1,
 } from "./experiment-handler-shared";
 import { type ExperimentRow, json } from "./experiment-model";
-import { prepareStart } from "./experiment-start";
-import {
-  runCommitmentColumns,
-  runDecisionSpecFromBody,
-  startProposalFields,
-} from "./experiment-start-decision-spec";
+import { prepareStart, startResetUnavailable } from "./experiment-start";
+import { commitExperimentStart } from "./experiment-start-commit";
+import { runDecisionSpecFromBody, startProposalFields } from "./experiment-start-decision-spec";
 import {
   lockedGoalMetricIdsFromPrepared,
   resolveStartPreRegistration,
@@ -47,7 +44,6 @@ import {
 } from "./experiment-start-response";
 import { readEnvironmentPolicy } from "./flag-config-policy";
 import { objectBody, pathParam } from "./handler-input";
-import { shipCommittedRunSnapshot } from "./run-snapshot";
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: start validation and Approval gating must precede every state mutation
 export async function startExperiment(
@@ -109,43 +105,26 @@ export async function startExperiment(
   }
 
   const now = nowIso(deps);
-  const committed = await deps.repo.experiments.startRun(scope, {
-    audit: auditContext(args.principal, args.requestId, now),
-    experimentId: experiment.id,
-    flagId: experiment.flagId,
-    expectedDraft: {
-      draftAllocation: experiment.draftAllocation,
-      draftSalt: experiment.draftSalt,
-      draftTargetingRules: experiment.draftTargetingRules,
-      draftSegmentIds: experiment.draftSegmentIds,
-      defaultVariantId: prepared.value.controlVariantId,
-      liveRunId: experiment.liveRunId,
+  const committed = await commitExperimentStart(
+    deps,
+    configStore,
+    scope,
+    experiment,
+    prepared.value,
+    {
+      actor: {
+        runId: `run_${randomHex(12)}`,
+        actorId: args.principal.id,
+        startedAt: now,
+        audit: auditContext(args.principal, args.requestId, now),
+      },
+      startReason: proposalInput.startReason,
+      decisionSpec: decisionSpec.value,
+      preRegistrationJson,
     },
-    run: {
-      id: `run_${randomHex(12)}`,
-      targetingKeyField: experiment.targetingKeyField,
-      targetingKeyType: experiment.targetingKeyType,
-      activationMetricId: experiment.activationMetricId,
-      salt: prepared.value.salt,
-      allocation: json(prepared.value.allocation),
-      variantSet: json(prepared.value.variantSet),
-      targetingRules: json(prepared.value.targetingRules),
-      confidenceLevel: experiment.confidenceLevel,
-      ...runCommitmentColumns(decisionSpec.value, preRegistrationJson),
-      decisionFamily: json(prepared.value.decisionFamily),
-      guardrailDecisions: json(prepared.value.guardrailDecisions),
-      metricVarianceConfig: json(prepared.value.metricVarianceConfig),
-      configHash: prepared.value.configHash,
-      startedAt: now,
-      startReason: startContext.body.reason as string | undefined,
-      createdAt: now,
-      createdBy: args.principal.id,
-    },
-    endedAt: now,
-    updatedAt: now,
-    updatedBy: args.principal.id,
-  });
+  );
   if (!committed.ok) {
+    if (committed.reason === "identity_reset") return startResetUnavailable(args.requestId);
     if (committed.reason === "experiment_not_found") return experimentNotFound(args.requestId);
     const staleBlocker = await blockingRunningExperimentForStart(deps.repo, scope, experiment);
     if (staleBlocker) {
@@ -158,15 +137,6 @@ export async function startExperiment(
     return staleStartResponse(deps.repo, configStore, scope, experiment, args.requestId);
   }
 
-  await syncExperimentConfigFromD1(configStore, scope, experiment.id);
-  const runSnapshotShipped = await shipCommittedRunSnapshot(
-    deps.runSnapshotDelivery,
-    committed.run,
-    scope,
-    prepared.value.metricQueryConfig,
-    nowIso(deps),
-  );
-
   return Response.json(
     experimentStartResponse({
       experimentId: experiment.id,
@@ -174,7 +144,7 @@ export async function startExperiment(
       previousRunId: committed.previous?.id ?? null,
       approvalRequest: null,
       appId: scope.appId,
-      runSnapshotShipped,
+      runSnapshotShipped: committed.runSnapshotShipped,
     }),
   );
 }

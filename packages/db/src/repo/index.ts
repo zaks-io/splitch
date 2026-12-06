@@ -5,6 +5,7 @@ import { createDb } from "./client";
 import { makeCloudflareIntegrationRepo } from "./cloudflare-integrations";
 import { makeConvexIntegrationRepo } from "./convex-integrations";
 import { makeCredentialRepo } from "./credentials";
+import { makeEnvironmentSnapshotDeletionRepo } from "./environment-snapshot-deletions";
 import { makeEventDefinitionRepo } from "./event-definitions";
 import { makeExperimentConclusionRepo } from "./experiment-conclusions";
 import { makeExperimentRepo } from "./experiments";
@@ -14,8 +15,10 @@ import { makeFlagHealthReads } from "./flag-health-reads";
 import { makeFlagRepo } from "./flags";
 import { makeIdentityRepo } from "./identity";
 import { makeIntegrationDeliveryScheduleRepo } from "./integration-delivery-schedule";
+import type { OnDeliveryWork } from "./integration-delivery-writes";
 import { makePersonalAccessTokenRepo } from "./personal-access-tokens";
 import { makePrivacyRepo } from "./privacy";
+import { makeRunSnapshotDeliveryRepo } from "./run-snapshot-deliveries";
 import { makeRunSrmAlarmRepo } from "./run-srm-alarms";
 import { probeScheduledDueWork, type ScheduledDueWorkInput } from "./scheduled-due-work";
 import { makeSentryIntegrationRepo } from "./sentry-integrations";
@@ -34,27 +37,29 @@ import { makeSentryIntegrationRepo } from "./sentry-integrations";
  * swaps the client and the scope-bound builders here; callers, which only ever
  * see this `Repository` shape, are unaffected.
  */
-export function createRepository(d1: D1Database) {
-  const db = createDb(d1);
+export function createRepository(d1: D1Database, onDeliveryWork?: OnDeliveryWork) {
+  const db = createDb(d1, onDeliveryWork);
   return {
     scheduledDueWork: (input: ScheduledDueWorkInput) => probeScheduledDueWork(db, input),
     auditEvents: makeAuditEventRepo(db, d1),
     flags: makeFlagRepo(db),
     flagEvaluation: makeFlagEvaluationReads(db),
     flagHealth: makeFlagHealthReads(db),
-    experiments: makeExperimentRepo(db, d1),
+    experiments: makeExperimentRepo(db),
     experimentConclusions: makeExperimentConclusionRepo(db, d1),
     eventDefinitions: makeEventDefinitionRepo(db, d1),
     credentials: makeCredentialRepo(db),
+    environmentSnapshotDeletions: makeEnvironmentSnapshotDeletionRepo(db),
     integrationDeliverySchedule: makeIntegrationDeliveryScheduleRepo(db),
-    convex: makeConvexIntegrationRepo(d1),
-    cloudflare: makeCloudflareIntegrationRepo(d1),
+    convex: makeConvexIntegrationRepo(d1, onDeliveryWork),
+    cloudflare: makeCloudflareIntegrationRepo(d1, onDeliveryWork),
     sentry: makeSentryIntegrationRepo(d1),
     flagChangeEvents: makeFlagChangeEventRepo(d1, db),
     claim: makeClaimStateRepo(d1),
     identity: makeIdentityRepo(db, d1),
     personalAccessTokens: makePersonalAccessTokenRepo(db, d1),
     privacy: makePrivacyRepo(db, d1),
+    runSnapshotDeliveries: makeRunSnapshotDeliveryRepo(db),
     approvals: makeApprovalRepo(db, d1),
     runSrmAlarms: makeRunSrmAlarmRepo(db, d1),
   };

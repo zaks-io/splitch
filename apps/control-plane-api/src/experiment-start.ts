@@ -8,6 +8,7 @@ import type {
   TargetingRule,
   Variant,
 } from "@splitch/contracts";
+import { renderError } from "@splitch/worker-runtime";
 import { appScope, type EnvScope, type Repository } from "@splitch/db";
 import { randomHex } from "./credential-cache";
 import {
@@ -29,25 +30,37 @@ import { resolveTargetingRules } from "./targeting-rule-resolution";
 
 type Result<T> = { ok: true; value: T } | { ok: false; response: Response };
 
+export interface PreparedStart {
+  resetId: string | null;
+  allocation: Record<string, number>;
+  salt: string;
+  variantSet: Variant[];
+  controlVariantId: string;
+  targetingRules: ResolvedTargetingRule[];
+  configHash: string;
+  decisionFamily: MetricRef[];
+  guardrailDecisions: GuardrailDecision[];
+  metricQueryConfig: MetricQueryConfig[];
+  metricVarianceConfig: MetricVarianceConfig[];
+}
+
+export function startResetUnavailable(requestId: string): Response {
+  return renderError(
+    {
+      code: "SERVICE_UNAVAILABLE",
+      message: "Retry Run Start after the App identity reset",
+      details: { retryAfterMs: 1_000 },
+    },
+    { requestId },
+  );
+}
+
 export async function prepareStart(
   repo: Repository,
   scope: EnvScope,
   experiment: ExperimentRow,
   requestId: string,
-): Promise<
-  Result<{
-    allocation: Record<string, number>;
-    salt: string;
-    variantSet: Variant[];
-    controlVariantId: string;
-    targetingRules: ResolvedTargetingRule[];
-    configHash: string;
-    decisionFamily: MetricRef[];
-    guardrailDecisions: GuardrailDecision[];
-    metricQueryConfig: MetricQueryConfig[];
-    metricVarianceConfig: MetricVarianceConfig[];
-  }>
-> {
+): Promise<Result<PreparedStart>> {
   const allocation = jsonObject<Record<string, number>>(experiment.draftAllocation);
   if (!allocation) {
     return {
@@ -59,6 +72,9 @@ export async function prepareStart(
   const allocationError = validateAllocation(allocation, requestId);
   if (allocationError) return { ok: false, response: allocationError };
 
+  // Capture the reset before freezing Run inputs. The Start batch compares it again.
+  const reset = await repo.runSnapshotDeliveries.startReset(scope);
+  if (reset?.blocked) return { ok: false, response: startResetUnavailable(requestId) };
   const variants = await frozenVariantSet(repo, scope, experiment, allocation, requestId);
   if (!variants.ok) return variants;
 
@@ -93,6 +109,7 @@ export async function prepareStart(
   return {
     ok: true,
     value: {
+      resetId: reset?.resetId ?? null,
       allocation,
       salt,
       variantSet: variants.value.variantSet,

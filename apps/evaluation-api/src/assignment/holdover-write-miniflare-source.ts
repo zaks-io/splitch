@@ -21,6 +21,23 @@ export function stripImports(source: string, froms: string[]): string {
   return next;
 }
 
+export function assignmentDoSource(): string {
+  return stripIsRecordHelpers(
+    stripImports(readSource("assignment-store-do.ts"), [
+      "cloudflare:workers",
+      "../env",
+      "../evaluation-commit-sink",
+      "../exposure-redemption",
+      "./app-identity-reset-fence",
+      "./assignment-store",
+      "./assignment-store-input",
+      "./assignment-store-writer",
+      "./first-exposure",
+      "./holdover-write-outbox-core",
+    ]),
+  );
+}
+
 export function stripIsRecordHelpers(source: string): string {
   return source.replace(
     /\nfunction isRecord\(value: unknown\): value is Record<string, unknown> \{[\s\S]*?\n\}\n\nfunction requireString\(value: Record<string, unknown>, key: string\): string \{[\s\S]*?\n\}\n/,

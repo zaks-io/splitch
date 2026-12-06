@@ -25,15 +25,13 @@ pushes.
   expiry, or preparation cooldown, never later than an alarm set during the run. The handler
   catches its own failures, reports them, and reschedules in 30 seconds instead of relying on the
   platform's capped alarm retries.
-- **Wake sources.** A successful mutating Control Plane request wakes each coordinator in the
-  resolved App that has due work. Installation registration and secret rotation wake their
-  Environment. The minute cron becomes a sweep: it wakes every Environment with due work and sends
-  nothing itself, so the sweep cannot be monopolized.
-- **Mode switch.** `INTEGRATION_DELIVERY_MODE` is `coordinator` or `cron` and is required in every
-  Wrangler environment. `cron` restores the global dispatcher and the App-scoped immediate
-  Cloudflare dispatch. Both modes share D1 leases, which exclude concurrent claims of an unexpired
-  leased row. Delivery remains at-least-once, including across a mode switch. Duplicate Convex
-  nudges are harmless because they carry only a version and the component version-gates sync
+- **Wake sources.** The writer wakes Environments after a transaction creates or rearms delivery
+  work. The minute cron sweeps for due work and wakes its Environment coordinators. Only
+  coordinators send Convex and Cloudflare deliveries.
+- **Release compatibility.** The rollout switched production to coordinators on October 25, 2026.
+  [SPL-793](https://linear.app/zaks-io/issue/SPL-793) records the rollout evidence and removes
+  the global senders and rollback switch. Releases share persisted D1 state, leases, and the
+  coordinator wake RPC. Delivery remains at-least-once. The Convex component version-gates sync
   ([ADR-0049](./0049-convex-local-evaluation-uses-nudge-pull-sync-and-transactional-exposure-delivery.md)).
 - **Delivery-lag objective.** A healthy installation receives each committed version within 10
   seconds at p99 and 60 seconds at worst, whatever happens in other Environments. The minute job
@@ -51,7 +49,7 @@ Sentry delivery is Organization-scoped with its own cursor and is unchanged.
   brings back head-of-line blocking.
 - **Delivering from `ConfigStoreDurableObject`.** Rejected. It serializes config writes and serves
   live-update WebSockets; outbound HTTP to hundreds of receivers should not share that isolate, and
-  delivery needs its own switch.
+  delivery needs its own alarm.
 - **An outbox table or D1 database per Environment.** Rejected. The trigger must insert in the
   config transaction, and sharding D1 adds capacity, not executor isolation.
 
@@ -61,4 +59,3 @@ Sentry delivery is Organization-scoped with its own cursor and is unchanged.
 - D1 stays shared and executes serially. Each coordinator bounds its own load, but dead receivers
   in one Environment still cost D1 writes, so deleted Convex deployments are handled separately.
 - "Dispatch starts immediately after commit" becomes true for Convex.
-- The global dispatcher is deleted one release after production runs in `coordinator` mode.

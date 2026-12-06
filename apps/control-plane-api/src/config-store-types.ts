@@ -10,7 +10,9 @@ import type {
   TargetingRuleInput,
 } from "@splitch/contracts";
 import type { ApprovalCommit, AuditContext, Repository } from "@splitch/db";
+import type { EnvironmentSnapshotScope } from "./config-store-environment-snapshot-rpc";
 import type { EnvironmentWriteFailure } from "./config-store-expiry-fence";
+import type { ConfigStoreMutationQueue } from "./config-store-mutation-queue";
 import type { ConfigStoreProjectionJournal } from "./config-store-projection-journal";
 import type { RunFrozenFailure } from "./flag-config-run-freeze";
 
@@ -119,6 +121,7 @@ export interface PromoteFlagConfigInput {
  */
 type FlagConfigWriteFailure =
   | EnvironmentWriteFailure
+  | { ok: false; reason: "ENVIRONMENT_SNAPSHOT_TOO_LARGE"; message: string }
   | { ok: false; reason: "FLAG_NOT_FOUND" }
   /**
    * The Approval-guarded D1 write selected zero rows, so no Review landed,
@@ -181,6 +184,13 @@ export interface ConfigStoreDeps {
   kv: KVNamespace;
   projectionJournal: ConfigStoreProjectionJournal;
   broadcaster: { broadcast(nudge: DeltaNudge): Promise<void> | void };
+  prepareEnvironmentSnapshot?: (scope: EnvironmentSnapshotScope) => Promise<void>;
+  publishEnvironmentSnapshot?: (
+    scope: EnvironmentSnapshotScope,
+    nudge: DeltaNudge,
+  ) => Promise<void>;
+  reconcileSnapshotRefusal?: (scope: EnvironmentSnapshotScope) => Promise<void>;
+  snapshotMutations?: ConfigStoreMutationQueue;
   nextSnapshotRevision(request: SnapshotRevisionRequest): Promise<number> | number;
   logger?: Pick<Console, "error" | "warn">;
   now?: () => Date;

@@ -7,8 +7,8 @@ model {
 
     config-store = kvNamespace "Config Store" {
       description """
-        Edge-readable projection of Flag Configuration, live Run and Experiment config, Activation
-        bindings, and Event Definitions. D1 is authoritative; reads accept propagation lag.
+        Immutable Environment snapshots for Evaluation and separate projections for Flag
+        Configuration, Experiments, Runs, Activation bindings, and Event Definitions.
       """
       metadata {
         binding "CONFIG_STORE"

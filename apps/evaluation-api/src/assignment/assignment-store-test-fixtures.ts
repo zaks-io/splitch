@@ -135,8 +135,15 @@ export class RecordingWriterNamespace implements AssignmentWriterNamespace {
 export class MapStorage implements AssignmentWriterStorage {
   private readonly values = new Map<string, unknown>();
 
-  get<T>(key: string): Promise<T | undefined> {
-    return Promise.resolve(this.values.get(key) as T | undefined);
+  get<T>(key: string): Promise<T | undefined>;
+  get<T>(keys: string[]): Promise<Map<string, T>>;
+  async get<T>(key: string | string[]): Promise<T | undefined | Map<string, T>> {
+    if (typeof key === "string") return this.values.get(key) as T | undefined;
+    const rows = new Map<string, T>();
+    for (const item of key) {
+      if (this.values.has(item)) rows.set(item, this.values.get(item) as T);
+    }
+    return rows;
   }
 
   put<T>(key: string, value: T): Promise<void> {
