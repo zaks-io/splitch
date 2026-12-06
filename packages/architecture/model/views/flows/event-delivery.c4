@@ -53,7 +53,7 @@ views "5 Flows / Data plane / Event delivery" {
     splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.activation "Resolve matching Activation rows for a new event"
     splitch.event-ingest-api.activation -> splitch.kv.config-store "Read Activation bindings"
     splitch.event-ingest-api.activation -> splitch.kv.assignments "Find candidate holdover Assignments"
-    splitch.event-ingest-api.activation -> splitch.evaluation-api.assignment-store-writer "Export current Assignment state"
+    splitch.event-ingest-api.activation -> splitch.evaluation-api.assignment-store-writer "Export Assignment state for retained identities"
     splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.ingest-admission-gate "Charge Metric Event and Activation capacity"
     splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.metric-event-outbox "Seal the event and matching Activation rows together"
     splitch.event-ingest-api.metric-event-outbox -> splitch.queues.metric-events "Send the Metric Event"

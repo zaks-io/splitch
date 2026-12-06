@@ -1,7 +1,15 @@
+import { assignmentWriterName } from "@splitch/contracts";
 import { DurableObject } from "cloudflare:workers";
 import type { EvaluationApiEnv } from "../env";
 import { makeHttpExposureIngestSink } from "../exposure-redemption";
 import { requireDestroyedIdentityVersions } from "./app-identity-reset-fence";
+import {
+  type AssignmentSnapshotEnv,
+  assignmentSnapshotPreparing,
+  parseLegacyAssignmentEntity,
+  requireAssignmentSnapshot,
+} from "./assignment-legacy-snapshot";
+import { armAssignmentAlarm } from "./assignment-projection";
 import type { AssignmentKv } from "./assignment-store";
 import { parseHashedAssignmentPut } from "./assignment-store-input";
 import { AssignmentStoreWriter } from "./assignment-store-writer";
@@ -15,9 +23,10 @@ import { appHoldoverWriteSuppressKey } from "./holdover-write-outbox-core";
 
 export interface AssignmentStoreEnv
   extends Pick<
-    EvaluationApiEnv,
-    "EVENT_INGEST_URL" | "EVENT_INGEST" | "SPLITCH_EVENT_INGEST_TOKEN"
-  > {
+      EvaluationApiEnv,
+      "EVENT_INGEST_URL" | "EVENT_INGEST" | "SPLITCH_EVENT_INGEST_TOKEN"
+    >,
+    AssignmentSnapshotEnv {
   ASSIGNMENTS_KV: AssignmentKv;
 }
 
@@ -30,9 +39,7 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
       return this.getWinners(request);
     }
     if (request.method === "GET" && url.pathname === "/export") {
-      return Response.json(
-        await this.ctx.blockConcurrencyWhile(() => this.writer().exportEntity()),
-      );
+      return Response.json(await this.exclusive(() => this.writer().exportEntity()));
     }
     if (request.method === "POST") return this.post(url.pathname, request);
     return Response.json({ error: "not found" }, { status: 404 });
@@ -55,48 +62,55 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
       );
     }
     return Response.json(
-      await this.ctx.blockConcurrencyWhile(() =>
-        this.writer().getWinners(experimentIds, identityVersion),
-      ),
+      await this.exclusive(() => this.writer().getWinners(experimentIds, identityVersion)),
     );
   }
 
   override async alarm(): Promise<void> {
-    await this.ctx.blockConcurrencyWhile(async () => {
+    await this.exclusive(async () => {
       const writer = this.writer();
-      const pending = await writer.nextPendingExperiment();
-      if (pending === undefined) return;
-      if (pending.retryAt > Date.now()) {
-        await this.ctx.storage.setAlarm(pending.retryAt);
-        return;
-      }
-      // Rearm before any delivery I/O so a terminated invocation leaves work scheduled.
+      // A terminated alarm invocation must leave both kinds of work scheduled.
       await this.ctx.storage.setAlarm(Date.now() + FIRST_EXPOSURE_RETRY_MS);
+      await this.retryFirstExposure(writer);
       try {
-        await this.complete(pending.id);
+        await writer.flushProjection();
       } catch (cause) {
-        console.error("first_exposure_delivery_retry_failed", {
-          experimentId: pending.id,
+        console.error("assignment_projection_retry_failed", {
           error: cause instanceof Error ? cause.name : "UnknownError",
         });
-        await writer.deferFirstExposure(pending.id, Date.now());
       }
       await this.scheduleNext(writer);
     });
   }
 
   private async scheduleNext(writer: AssignmentStoreWriter): Promise<void> {
-    const next = await writer.nextPendingExperiment();
-    if (next === undefined) await this.ctx.storage.deleteAlarm();
-    else await this.ctx.storage.setAlarm(Math.max(next.retryAt, Date.now() + 100));
+    const pending = await writer.nextPendingExperiment();
+    const due = Math.min(pending?.retryAt ?? Infinity, (await writer.nextProjection()) ?? Infinity);
+    if (due === Infinity) await this.ctx.storage.deleteAlarm();
+    else await this.ctx.storage.setAlarm(Math.max(due, Date.now() + 100));
+  }
+
+  private async retryFirstExposure(writer: AssignmentStoreWriter): Promise<void> {
+    const pending = await writer.nextPendingExperiment();
+    if (pending === undefined || pending.retryAt > Date.now()) return;
+    try {
+      await this.complete(pending.id);
+    } catch (cause) {
+      console.error("first_exposure_delivery_retry_failed", {
+        experimentId: pending.id,
+        error: cause instanceof Error ? cause.name : "UnknownError",
+      });
+      await writer.deferFirstExposure(pending.id, Date.now());
+    }
   }
 
   private async post(path: string, request: Request): Promise<Response> {
+    if (path === "/import-legacy") return this.importLegacy(request);
     if (path === "/reserve") return this.reserve(request);
     if (path === "/deliver") return this.deliver(request);
     if (path === "/put") {
       const input = parseHashedAssignmentPut(await request.json());
-      const result = await this.ctx.blockConcurrencyWhile(() => this.writer().put(input));
+      const result = await this.writer().put(input);
       return Response.json(result);
     }
     if (path !== "/delete" && path !== "/reset-app") {
@@ -105,19 +119,26 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
     return this.delete(path, (await request.json()) as Record<string, unknown>);
   }
 
+  private async importLegacy(request: Request): Promise<Response> {
+    if (!assignmentSnapshotPreparing(this.env)) return new Response(null, { status: 404 });
+    const { assignments, ...identity } = parseLegacyAssignmentEntity(await request.json());
+    if (this.ctx.id.name !== assignmentWriterName(identity)) {
+      return new Response(null, { status: 400 });
+    }
+    return Response.json(
+      await this.exclusive(() => this.writer().importLegacy(identity, assignments)),
+    );
+  }
+
   private async reserve(request: Request): Promise<Response> {
     const input = parseFirstExposureInput(await request.json());
     const assignment = firstExposureAssignment(input);
     const receipt = await firstExposureReceipt(input.delivery);
     return Response.json(
-      await this.ctx.blockConcurrencyWhile(() =>
-        this.writer().reserve(assignment, receipt, input.delivery, async () => {
-          const due = Date.now() + FIRST_EXPOSURE_RETRY_MS;
-          const alarm = await this.ctx.storage.getAlarm();
-          if (alarm === null || alarm > due) {
-            await this.ctx.storage.setAlarm(due);
-          }
-        }),
+      await this.exclusive(() =>
+        this.writer().reserve(assignment, receipt, input.delivery, () =>
+          armAssignmentAlarm(this.ctx.storage, Date.now() + FIRST_EXPOSURE_RETRY_MS),
+        ),
       ),
     );
   }
@@ -127,7 +148,7 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
     if (typeof experimentId !== "string" || typeof receipt !== "string") {
       return Response.json({ error: "Experiment and receipt are required" }, { status: 400 });
     }
-    return this.ctx.blockConcurrencyWhile(async () => {
+    return this.exclusive(async () => {
       try {
         return Response.json(await this.complete(experimentId, receipt));
       } catch (cause) {
@@ -178,7 +199,7 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
       return Response.json({ error: "Assignment identity is required" }, { status: 400 });
     }
     if (path === "/reset-app") {
-      const proof = await this.ctx.blockConcurrencyWhile(() =>
+      const proof = await this.exclusive(() =>
         this.writer().resetApp(identity, requireDestroyedIdentityVersions(body.destroyedVersions)),
       );
       return Response.json({ deleted: true, ...proof });
@@ -186,16 +207,33 @@ export class AssignmentStoreDurableObjectV2 extends DurableObject<AssignmentStor
     if (typeof body.deleteBeforeTsMs !== "number" || !Number.isFinite(body.deleteBeforeTsMs)) {
       return Response.json({ error: "deleteBeforeTsMs is required" }, { status: 400 });
     }
-    const proof = await this.ctx.blockConcurrencyWhile(() =>
+    const proof = await this.exclusive(() =>
       this.writer().deleteEntity(identity, body.deleteBeforeTsMs as number),
     );
     return Response.json({ deleted: true, proof });
   }
 
   private writer(): AssignmentStoreWriter {
-    return new AssignmentStoreWriter(this.ctx.storage, this.env.ASSIGNMENTS_KV, (promise) =>
-      this.ctx.waitUntil(promise),
+    return new AssignmentStoreWriter(
+      this.ctx.storage,
+      this.env.ASSIGNMENTS_KV,
+      (run) => this.exclusive(run),
+      undefined,
+      () => requireAssignmentSnapshot(this.env),
     );
+  }
+
+  private async exclusive<T>(run: () => Promise<T>): Promise<T> {
+    // A request error should release the gate without resetting the whole Entity.
+    const outcome = await this.ctx.blockConcurrencyWhile(async () => {
+      try {
+        return { ok: true as const, value: await run() };
+      } catch (error) {
+        return { ok: false as const, error };
+      }
+    });
+    if (!outcome.ok) throw outcome.error;
+    return outcome.value;
   }
 }
 

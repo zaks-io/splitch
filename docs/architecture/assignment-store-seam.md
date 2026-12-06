@@ -111,7 +111,7 @@ so the canonical control-plane/data-plane split applies. Verified against Cloudf
                 getAll(key)                                put(key, ...)
                      |                                        |
                      v                                        v
-              +-------------+      write-through      +-----------------------+
+              +-------------+      alarm projection   +-----------------------+
               |  Workers KV | <---------------------- |  Durable Object       |
               | (read repl) |                         | id = app:idType:hash  |
               +-------------+                         |  get-then-put-if-absent|
@@ -124,15 +124,14 @@ so the canonical control-plane/data-plane split applies. Verified against Cloudf
   initial Assignment Store read. On an ambiguous miss, Evaluation calls `getWinners` on the per-Entity writer.
 - **`put` → one Durable Object per `(appId, idType, targetingKeyHash)`.** Single-threaded and globally
   unique per key, so its `get`-then-`put-if-absent` is atomic — two POPs racing the same Entity's
-  first-touch cannot both win. On commit the DO write-throughs to KV.
+  first-touch cannot both win. After the commit the DO publishes all confirmed winners to KV.
 
 **One writer per Entity protects the merged KV map.** `assignmentWriterName` in
 `@splitch/contracts` is the canonical address. `AssignmentStoreDurableObjectV2` stores a winner per
-Experiment within that instance and awaits the KV write-through before responding. Separate
-per-Experiment writers would race on the shared Entity blob and overwrite sibling entries. A retry
-of an existing winner retries a failed mirror write. Inline evaluate failures return an error for
-retry. Exposure Ticket redemption uses a durable holdover outbox; the App inventory coordinates
-writes with privacy reset.
+Experiment. The App inventory admits writes concurrently for distinct Entities and takes
+exclusive sections for reset, deletion and inventory snapshots. Its legacy outbox callbacks run
+outside the exclusive section. The Entity writer batches confirmed winners into one KV projection
+at most once per second per key. Legacy `put` waits for this projection.
 
 ### The consistency window
 
@@ -146,7 +145,7 @@ data until Event Ingest confirms it. See
 
 The DO's first-touch must keep `get → decide → put` free of intervening non-storage I/O (e.g. `fetch()`),
 or wrap it in `blockConcurrencyWhile`, so the input gate's atomicity holds. The remote write path uses the App inventory, reserves the winner and its payload at the
-Assignment Store DO, hands off to Event Ingest, and writes through to KV after confirmation.
-Legacy delivery still uses a durable holdover outbox. Activation checks
-that cannot accept a stale mirror read every retained identity map first, then consult the current
-identity's authoritative instance once when no usable Assignment was found (ADR-0007).
+Assignment Store DO, and hands off to Event Ingest. The writer checkpoints the confirmation and
+its alarm publishes the winner to KV. Legacy delivery still uses a durable holdover outbox. Activation checks
+that cannot accept a stale mirror read every retained identity map first. If none has a usable
+Assignment, Activation consults the retained writers in parallel (ADR-0007).

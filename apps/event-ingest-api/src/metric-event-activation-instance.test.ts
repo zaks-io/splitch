@@ -84,14 +84,6 @@ describe("Activation reads of the Assignment Store instance", () => {
     ]);
   });
 
-  /**
-   * An Entity carries one retained Targeting Key hash per identity epoch but
-   * Assignments are only ever written under the current one, so the historical
-   * keys miss on every single Activation. Consulting the instance per missing
-   * key would bill a normally enrolled Entity two cross-script hops forever,
-   * against instances that can never hold data — the opposite of the
-   * edge-local hot-path read ADR-0006 requires.
-   */
   it("never touches the Assignment Store instance when the KV mirror already answers", async () => {
     const fixture = await trustedFixture();
     fixture.config.set(
@@ -110,12 +102,7 @@ describe("Activation reads of the Assignment Store instance", () => {
     expect(fixture.writerRequests).toEqual([]);
   });
 
-  /**
-   * One hop, to the current epoch's instance only. A historical epoch names an
-   * instance that has never been written to, so asking it costs a cold-start
-   * `storage.list` for a guaranteed empty answer.
-   */
-  it("asks exactly one Assignment Store instance when the KV mirror comes back empty", async () => {
+  it("checks retained writers when KV misses a historical Assignment", async () => {
     const fixture = await trustedFixture();
     fixture.config.set(
       activationConfigKey(METRIC_APP_ID, METRIC_ENVIRONMENT_ID),
@@ -125,18 +112,59 @@ describe("Activation reads of the Assignment Store instance", () => {
       experimentId: "exp_signup",
       runId: "run_signup",
       variant: "treatment",
+      identityEpoch: "oldest",
       kvMirrorLags: true,
     });
 
     const response = await sendActivation(fixture, metricEventBody());
 
     expect(response.status).toBe(202);
-    expect(fixture.writerRequests).toEqual([
-      {
-        method: "GET",
-        path: "/export",
-        name: assignmentWriterName({ appId: METRIC_APP_ID, idType: "user", targetingKeyHash }),
-      },
+    expect([...fixture.claims.values()][0]?.activationRows).toEqual([
+      expect.objectContaining({ targeting_key_hash: targetingKeyHash, run_id: "run_signup" }),
+    ]);
+    expect(fixture.writerRequests).toContainEqual({
+      method: "GET",
+      path: "/export",
+      name: assignmentWriterName({ appId: METRIC_APP_ID, idType: "user", targetingKeyHash }),
+    });
+  });
+  it("excludes a stale retained Assignment when its writer exports a cutoff", async () => {
+    const fixture = await trustedFixture();
+    fixture.config.set(
+      activationConfigKey(METRIC_APP_ID, METRIC_ENVIRONMENT_ID),
+      activationConfig(),
+    );
+    const deletedHash = await seedMetricEventAssignment(fixture, {
+      experimentId: "exp_signup",
+      runId: "run_deleted",
+      variant: "control",
+      identityEpoch: "oldest",
+    });
+    await seedMetricEventAssignment(fixture, {
+      experimentId: "exp_signup",
+      runId: "run_signup",
+      variant: "treatment",
+      kvMirrorLags: true,
+    });
+    const writerName = assignmentWriterName({
+      appId: METRIC_APP_ID,
+      idType: "user",
+      targetingKeyHash: deletedHash,
+    });
+    const writers = fixture.env.ASSIGNMENT_STORE_WRITER;
+    if (!writers) throw new Error("Expected an Assignment writer fixture");
+    fixture.env.ASSIGNMENT_STORE_WRITER = {
+      ...writers,
+      get: (id) =>
+        String(id) === writerName
+          ? { fetch: async () => Response.json({ assignments: {}, tombstoned: true }) }
+          : writers.get(id),
+    };
+
+    const response = await sendActivation(fixture, metricEventBody());
+    expect(response.status).toBe(202);
+    expect([...fixture.claims.values()][0]?.activationRows).toEqual([
+      expect.objectContaining({ run_id: "run_signup", variant: "treatment" }),
     ]);
   });
 });
