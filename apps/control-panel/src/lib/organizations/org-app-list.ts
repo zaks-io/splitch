@@ -1,6 +1,6 @@
 import type { EnvironmentAttentionRollup } from "@splitch/contracts";
-import type { LastVisitedEntry } from "#lib/sessions/last-visited-scope";
 import type { ResyncRemedy } from "#lib/live-updates/resync-remedy";
+import type { LastVisitedEntry } from "#lib/sessions/last-visited-scope";
 import type { OrgRole } from "#lib/sessions/session";
 
 export interface OrgAppListEnvironment {
@@ -57,7 +57,12 @@ export interface OrgAppListView {
 export type EnvironmentAttentionState =
   | { readonly kind: "clear" }
   | { readonly kind: "no_data" }
-  | { readonly kind: "attention"; readonly srm: boolean; readonly guardrail: boolean }
+  | {
+      readonly kind: "attention";
+      readonly srm: boolean;
+      readonly guardrail: boolean;
+      readonly incomplete?: true;
+    }
   | { readonly kind: "unknown"; readonly message: string };
 
 /**
@@ -89,7 +94,15 @@ export function environmentAttention(
     };
   }
   if (item.state === "attention") {
-    return { kind: "attention", srm: item.srm, guardrail: item.guardrail };
+    return {
+      kind: "attention",
+      srm: item.srm,
+      guardrail: item.guardrail,
+      ...(item.unavailableRuns ? { incomplete: true as const } : {}),
+    };
+  }
+  if (item.state === "unavailable") {
+    return { kind: "unknown", message: "Some Run results are unavailable" };
   }
   return { kind: item.state };
 }
@@ -101,7 +114,7 @@ export function attentionLabel(
 ): string | null {
   switch (state.kind) {
     case "attention":
-      return `${environmentName} needs attention: ${attentionReasons(state).join(" and ")}.`;
+      return `${environmentName} needs attention: ${attentionReasons(state).join(" and ")}.${state.incomplete ? " Some Run results are unavailable." : ""}`;
     case "unknown":
       return `${environmentName} health is unknown: ${state.message}.`;
     default:
@@ -163,6 +176,11 @@ export function appAttentionSummary(app: OrgAppListApp): string {
     .filter(({ state }) => state.kind === wantedKind)
     .map(({ environment }) => environment.env);
 
-  if (severity === "attention") return `Needs attention in ${named.join(", ")}`;
+  if (severity === "attention") {
+    const incomplete = states.some(
+      ({ state }) => state.kind === "unknown" || (state.kind === "attention" && state.incomplete),
+    );
+    return `Needs attention in ${named.join(", ")}${incomplete ? ". Some Run results are unavailable." : ""}`;
+  }
   return `Health unknown in ${named.join(", ")}`;
 }

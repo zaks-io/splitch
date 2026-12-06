@@ -3,6 +3,9 @@ import {
   type PerformanceSpanRecorder,
 } from "@splitch/observability/performance-spans";
 import type { AnalysisApiEnv } from "./env";
+import { parseTinybirdRead, TinybirdReadError } from "./tinybird-read-response";
+
+export { TinybirdReadError };
 
 export type PipeParams = Record<string, string>;
 export type TinybirdReadOptions = { method: "GET" | "POST" };
@@ -20,13 +23,6 @@ export interface TinybirdCopyTransport {
 }
 
 const DEFAULT_TINYBIRD_TIMEOUT_MS = 5_000;
-
-export class TinybirdReadError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "TinybirdReadError";
-  }
-}
 
 export class TinybirdCopyError extends Error {
   constructor(message: string) {
@@ -110,10 +106,13 @@ export function createTinybirdReadTransport(
         );
         span.setAttribute("http.response.status_code", response.status);
         if (!response.ok) {
-          throw new TinybirdReadError(`Tinybird pipe read failed with HTTP ${response.status}`);
+          throw new TinybirdReadError(
+            `Tinybird pipe read failed with HTTP ${response.status}`,
+            response.status,
+          );
         }
 
-        const rows = parseRows(await responseBody(response));
+        const rows = await parseTinybirdRead(response, span);
         span.setAttribute("db.response.returned_rows", rows.length);
         return rows;
       });
@@ -212,22 +211,15 @@ function copyPipeUrl(apiUrl: string, pipeName: string, params: PipeParams): URL 
   return url;
 }
 
-async function responseBody(response: Response): Promise<{ data?: unknown }> {
-  try {
-    return (await response.json()) as { data?: unknown };
-  } catch (cause) {
-    throw new TinybirdReadError(`Tinybird pipe read returned invalid JSON: ${errorMessage(cause)}`);
-  }
-}
-
-function parseRows(body: { data?: unknown }): readonly unknown[] {
-  if (!Array.isArray(body.data)) {
-    throw new TinybirdReadError("Tinybird pipe read returned a malformed payload");
-  }
-  return body.data;
-}
-
 function assertReadScope(params: PipeParams, pipeName: string): void {
+  if (pipeName === "analysis_run_attention_evidence") {
+    requiredParam(params.app_id, "app_id");
+    requiredParam(params.run_keys, "run_keys");
+    if (params.environment_id !== undefined || params.organization_id !== undefined) {
+      throw new TinybirdReadError("Run attention evidence scope cannot mix tenant axes");
+    }
+    return;
+  }
   if (pipeName === "app_audit_events") {
     requiredParam(params.app_id, "app_id");
     if (params.organization_id !== undefined) {

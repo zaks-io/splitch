@@ -60,7 +60,6 @@ export type StartRunResult =
 
 export function makeStartRun(
   db: Db,
-  d1: D1Database,
   experimentsTable: ScopedTable<typeof experiments>,
   runsTable: ScopedTable<typeof runs>,
 ) {
@@ -71,7 +70,7 @@ export function makeStartRun(
     const state = await loadStartState(db, experimentsTable, runsTable, scope, input);
     if (!state.ok) return state;
 
-    const committed = await runStartBatch(d1, scope, input);
+    const committed = await runStartBatch(db, scope, input);
     if (!committed) return refusedStart(db, scope, input.expectedResetId);
 
     const run = await runsTable.findOne(scope, eq(runs.id, input.run.id));
@@ -148,13 +147,10 @@ async function loadStartState(
   return { ok: true, previous: runningRows[0] ?? null };
 }
 
-async function runStartBatch(
-  d1: D1Database,
-  scope: EnvScope,
-  input: StartRunInput,
-): Promise<boolean> {
+async function runStartBatch(db: Db, scope: EnvScope, input: StartRunInput): Promise<boolean> {
+  const d1 = db.$client;
   const guardParams = startGuardParams(scope, input);
-  const batch = await d1.batch([
+  const batch = await db.batchConfigStatements(scope, [
     endCurrentRunStatement(d1, scope, input, guardParams),
     insertRunStatement(d1, scope, input, guardParams),
     updateExperimentStartedStatement(d1, input, guardParams),

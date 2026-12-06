@@ -185,14 +185,14 @@ a service layer.
 
 ## Worker participation
 
-| Worker                   | Uses runtime for                                                                      | Keeps local                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Control Plane API Worker | management routes, scopes, idempotency, `ErrorResponse` rendering                     | D1/KV writes, run lifecycle, promotion, policy gates, audit writes           |
-| Evaluation Worker        | Client Key/API Key evaluate routes, API-Key-only peek, and dry-run control-plane auth | Provider reads, Assignment Store orchestration, Exposure creation            |
-| Event Ingest Worker      | event intake validation, internal auth, rate-limit/error shape                        | Queueing, sharded Durable Object dedup, Tinybird writes                      |
-| Analysis Worker          | control-plane-authenticated result reads and Tinybird scope injection                 | Tinybird pipe calls, statistics/result interpretation                        |
-| Auth API Worker          | auth-door route validation, anonymous-registration edge checks                        | token issuance, token revocation, trusted IdP validation, provisional create |
-| MCP Worker               | not for MCP JSON-RPC transport; it calls the Control Plane SDK instead                | PRM/auth.md handshake, MCP registry, session transport                       |
+| Worker                   | Uses runtime for                                                                      | Keeps local                                                                            |
+| ------------------------ | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Control Plane API Worker | management routes, scopes, idempotency, `ErrorResponse` rendering                     | D1/KV writes, run lifecycle, promotion, policy gates, audit writes                     |
+| Evaluation Worker        | Client Key/API Key evaluate routes, API-Key-only peek, and dry-run control-plane auth | Provider reads, Assignment Store orchestration, Exposure creation                      |
+| Event Ingest Worker      | event intake validation, internal auth, rate-limit/error shape                        | Queueing, sharded Durable Object dedup, Tinybird writes                                |
+| Analysis Worker          | control-plane-authenticated result reads and Tinybird scope injection                 | Tinybird pipe calls, statistics/result interpretation, and per-Run attention summaries |
+| Auth API Worker          | auth-door route validation, anonymous-registration edge checks                        | token issuance, token revocation, trusted IdP validation, provisional create           |
+| MCP Worker               | not for MCP JSON-RPC transport; it calls the Control Plane SDK instead                | PRM/auth.md handshake, MCP registry, session transport                                 |
 
 The MCP Worker can import `@splitch/contracts` for tool schemas and `@splitch/control-plane-sdk` for
 calls, but it does not mount control-plane route contracts or bind domain D1/Tinybird stores.

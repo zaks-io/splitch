@@ -133,7 +133,7 @@ views "5 Flows / Experiments" {
     title "App attention rollup"
     order 6
     description """
-      The Control Plane lists permanent Environments and plans reads for their active Runs. It bounds Analysis concurrency and assembles the attention items from the scoped results and stored evidence.
+      The Control Plane selects up to 200 active Runs in permanent Environments and asks Analysis for all summaries in one request. Analysis checks current evidence and refreshes missing or stale summaries on an alarm.
     """
     link ../../../../../docs/spec/stats/srm-and-health.md "Run health"
     link ../../../../../docs/spec/control-plane/endpoints-test-eval-analytics.md "Analysis endpoints"
@@ -143,9 +143,12 @@ views "5 Flows / Experiments" {
     splitch.control-plane-api.authorization -> splitch.control-plane-api.analysis-requests "app_attention_rollup_get"
     splitch.control-plane-api.analysis-requests -> splitch.d1.identity.environments "List permanent Environments"
     splitch.control-plane-api.analysis-requests -> splitch.d1.experiments.experiments "Read running Experiments"
-    loop "Read started Runs with bounded concurrency" {
-      splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door "Fetch scoped results"
-      splitch.control-plane-api.analysis-requests <- splitch.analysis-api.control-plane-door "Run result or explicit scope error"
+    splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door "Read scoped Run summaries"
+    splitch.analysis-api.control-plane-door -> splitch.analysis-api.run-attention "Check current summary evidence"
+    splitch.analysis-api.run-attention -> splitch.tinybird.analysis_run_attention_evidence "Read Run evidence versions"
+    splitch.control-plane-api.analysis-requests <- splitch.analysis-api.control-plane-door "Health, decision flags, or typed unavailability"
+    opt "Missing or stale summaries" {
+      splitch.analysis-api.run-attention -> splitch.analysis-api.results "Recompute up to four Runs per alarm"
     }
     splitch.cli.results <- splitch.control-plane-api.public-door.routes-attention "App attention items and coverage"
   }

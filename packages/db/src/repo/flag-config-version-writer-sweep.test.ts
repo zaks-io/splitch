@@ -237,3 +237,33 @@ describe("every flag_configs UPDATE bumps version", () => {
     PROGRAM_HOOK_TIMEOUT_MS,
   );
 });
+
+it(
+  "inspects a named SQL literal before allowing a raw call",
+  () => {
+    expectSweepMutationToFail(
+      'import { sql } from "drizzle-orm";\n' +
+        'const statement = "UPDATE main/*scope*/. /*table*/flag_configs SET version = version";\n' +
+        "sql.raw(statement);",
+      /spl350-writer-sweep-mutation\.ts:3: raw SQL UPDATE of flag_configs/,
+    );
+  },
+  PROGRAM_HOOK_TIMEOUT_MS,
+);
+
+it(
+  "allows a bound string containing SQL and a named raw SELECT",
+  () => {
+    const source = [
+      'import { sql } from "drizzle-orm";',
+      'const note = "UPDATE flag_configs SET version = version";',
+      'const query = "SELECT 1";',
+      "sql`SELECT $" + "{note}`;",
+      "sql.raw(query);",
+    ].join("\n");
+    expect(() =>
+      resolveFlagConfigUpdates([{ path: MUTATION_PATH, content: source }]),
+    ).not.toThrow();
+  },
+  PROGRAM_HOOK_TIMEOUT_MS,
+);

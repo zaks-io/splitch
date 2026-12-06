@@ -1,8 +1,9 @@
-import type { StatsOutput } from "@splitch/contracts";
+import { guardrailBreached, type StatsOutput, srmFiring } from "@splitch/contracts";
 import type { Repository } from "@splitch/db";
 import type { Principal } from "@splitch/worker-runtime";
 import { describe, expect, it, vi } from "vitest";
 import { makeAttentionRollupHandler } from "./attention-rollup";
+import { readySummary } from "./attention-rollup-fixture";
 import { panelExperimentsList } from "./panel-experiments";
 import {
   analysisEnvelope,
@@ -30,7 +31,7 @@ const ids: PanelExperimentIds = {
 };
 
 /**
- * `srmFiring`/`guardrailBreached` (packages/control-plane-sdk/src/panel-experiments.ts)
+ * `srmFiring`/`guardrailBreached` (packages/contracts/src/run-attention.ts)
  * are documented as the single source for "this Run needs attention" precisely
  * because the Experiment list and the Environment attention rollup are two
  * independent read paths over the same predicate. A merge once re-implemented
@@ -71,9 +72,11 @@ describe("Experiment list / attention rollup predicate parity", () => {
     // Surface 2: the Environment attention rollup, reading the same Run.
     const rollupHandler = makeAttentionRollupHandler({
       repo: attentionRollupRepo(),
-      analysisResults: {
-        async read() {
-          return stats;
+      runAttention: {
+        async read(_appId, runs) {
+          return runs.map(() =>
+            readySummary({ srm: srmFiring(stats), guardrail: guardrailBreached(stats) }),
+          );
         },
       },
     });

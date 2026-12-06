@@ -1,4 +1,5 @@
 import type { ConvexInstallationRow } from "./convex-integrations";
+import type { OnDeliveryWork } from "./integration-delivery-writes";
 import type { EnvScope } from "./scope";
 import { assertMintedScope } from "./scope";
 
@@ -7,7 +8,7 @@ type DeploymentCheck = Pick<
   "installationId" | "status" | "deploymentMissingAt" | "callbackUrl" | "secretFingerprint"
 > & { probeToken: string };
 
-export function makeConvexDeploymentRepo(d1: D1Database) {
+export function makeConvexDeploymentRepo(d1: D1Database, onDeliveryWork?: OnDeliveryWork) {
   return {
     async markDeploymentMissing(
       installationId: string,
@@ -72,7 +73,7 @@ export function makeConvexDeploymentRepo(d1: D1Database) {
       assertMintedScope(scope);
       const deliveryId = crypto.randomUUID();
       // Enqueue while the dormant predicate still holds so retries cannot reset an owned delivery.
-      await d1.batch([
+      const [requeued] = await d1.batch([
         d1
           .prepare(`INSERT INTO config_webhook_deliveries (
             delivery_id, installation_id, app_id, environment_id, environment_version,
@@ -110,6 +111,7 @@ export function makeConvexDeploymentRepo(d1: D1Database) {
             AND status = 'active' AND deployment_missing_at IS NOT NULL AND deployment_probe_token = ?`)
           .bind(now, now, scope.appId, scope.environmentId, installationId, probeToken),
       ]);
+      if (requeued?.meta.changes) onDeliveryWork?.([scope]);
     },
   };
 }

@@ -196,10 +196,7 @@ function setupDeclaration(statement: ts.VariableStatement) {
   return { name: declaration.name.text, initializer: declaration.initializer };
 }
 
-const setupHelpers = new Map([
-  ["mode", "integrationDeliveryMode"],
-  ["repo", "createRepository"],
-]);
+const setupHelpers = new Map([["repo", "createRepository"]]);
 
 function* scheduledStatements(
   statement: ts.Statement,

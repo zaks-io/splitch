@@ -162,12 +162,13 @@ earlier-alarm transaction are implemented in `apps/control-plane-api/src/integra
 
 - A successful config mutation inserts one row for every active, non-dormant installation in the same D1
   transaction as the config change. A transaction that rolls back creates no delivery.
-- `INTEGRATION_DELIVERY_MODE` is required and accepts only `coordinator` or `cron`. Every
-  Wrangler environment uses `coordinator`; `cron` is the rollback mode and shares the same leases.
-- In coordinator mode, successful mutating Control Plane requests wake the resolved App's
-  Environments with due work immediately after commit. Convex and Cloudflare installation
-  registration and Convex secret rotation also wake their Environment. Cloudflare has no separate
-  secret-rotation operation; its existing registration path wakes delivery.
+- Configuration write batches compare scoped Environment versions before the mutation with pending
+  delivery versions after it. After the batch commits, the writer wakes Environments where new work
+  landed, including applied Approval Requests and App-wide configuration changes. Requests that
+  only create an Approval Request, and App mutations outside configuration authoring, run no
+  delivery scan. Cloudflare enrollment and terminal retries, Convex deployment reactivation, and
+  Convex secret rotation that clears a preparation cooldown wake the installation's Environment
+  when they create or rearm outstanding work.
 - Each `(App, Environment)` has an `IntegrationDeliveryDurableObject`, named
   `${appId}:${environmentId}`. It persists only its identity and alarm. D1 remains authoritative.
   The coordinator claims Convex then Cloudflare work sequentially, with at most six sends,
@@ -176,19 +177,15 @@ earlier-alarm transaction are implemented in `apps/control-plane-api/src/integra
   At 5,000 subrequests it stops claiming, finishes in-flight rows and returns an immediate wake
   for a fresh invocation. The remaining half of the default allowance covers the in-flight batch
   and scheduling. Cloudflare snapshots are cached per run by App, Environment and Environment
-  version, with version checks before and after building. Cron keeps its existing snapshot lifetime.
+  version, with version checks before and after building.
 - Alarms schedule the next claimable retry, lease expiry or Convex preparation cooldown. Work
   still due at budget exhaustion schedules another alarm immediately. A wake during a run cannot
   be postponed by that run's completion. Handler failures report `integration_delivery_run_failed`
   and reschedule after 30 seconds without throwing to the platform's capped retry mechanism.
 - The once-per-minute coordinator sweep finds due Environments and wakes them without sending
   receiver HTTP. It recovers dropped post-commit wakes within 60 seconds, subject to cron execution.
-  In cron mode, the existing global Convex/Cloudflare dispatch and App-scoped immediate Cloudflare
-  dispatch remain active. Cron claims 25 rows and sends all concurrently, keeps the existing
-  5-second Convex timeout, adds no Cloudflare timeout, and timestamps outcomes and retries from
-  the claim clock. Coordinator outcomes use the response clock. Both modes share D1 leases,
-  excluding concurrent claims of a leased row. Cron behavior is unchanged except for the pre-send
-  double-send guard on nearly expired leases described below.
+  Claims always take an Environment scope and use the existing D1 lease representation, including
+  leases left by a previous release. Outcomes use the response clock.
 - One delivery's preparation or transport failure is isolated from every other claimed delivery. A
   preparation failure records the delivery ID and bounded error envelope before releasing its lease;
   healthy siblings still complete and acknowledge their responses.
@@ -206,21 +203,19 @@ earlier-alarm transaction are implemented in `apps/control-plane-api/src/integra
   cannot defer the repaired installation. Missing or malformed KEK configuration fails before claims.
 - Transient transport, `408`, `429`, and `5xx` failures use the existing `1s`, `5s`, `30s`, `2m`,
   `10m`, then capped `30m` retry ladder. Both providers' claim leases last 30 seconds. Six concurrent
-  sends have no queued claimed rows in coordinator mode. The nominal lease budget includes
+  sends can run concurrently, so claimed rows need no in-memory queue. The nominal lease budget includes
   5 seconds for preparation, 5 seconds for HTTP and 10 seconds for D1 completion. Preparation
-  can take longer, so both policies carry the claimed deadline to a live-clock pre-send check.
+  can take longer, so both senders carry the claimed deadline to a live-clock pre-send check.
   With less than the send allowance plus completion budget remaining, one UPDATE renews the lease
   only if the row remains leased to this owner and unexpired, using a clock read immediately before
   the call. After renewal returns, another live-clock check deducts its latency from the renewed
   deadline. A zero-row renewal or insufficient remaining time skips HTTP and completion, preserves
-  ownership and attempt count, and increments `skippedLeaseLost`. Cron
-  Cloudflare retains unbounded HTTP; only its lease check uses the nominal 5-second send allowance.
+  ownership and attempt count, and increments `skippedLeaseLost`.
   A module check requires the nominal budget to fit and the claim limit to be no larger than the
   send concurrency. Other `4xx`
   responses are terminal until the installation is repaired or replaced, except a Cloudflare
   installation's first setup: until it first applies a version, and within 10 minutes of its
-  registration, a `404` retries after 30 seconds. Coordinator alarms follow that time; cron mode
-  picks it up on the next eligible minute tick.
+  registration, a `404` retries after 30 seconds. The coordinator schedules an alarm for that retry.
 - A successful newer Environment version suppresses older pending rows and expired older leases
   for the same installation. An unexpired older lease may finish and is harmless because the
   component version-gates it. A terminal Convex response suppresses them the same way: the

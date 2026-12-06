@@ -33,6 +33,7 @@ const EMAIL_PATTERN = /[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,255}\.[A-Z]{2,24}/gi;
  * (`user_1555…`, `apr_01J…`); supported on Node 24 and workerd.
  */
 const PHONE_LIKE_PATTERN = /(?<![A-Za-z0-9_])(?<![A-Za-z0-9_]-)-?\+?\d[\d\s().-]{6,}\d/g;
+const ISO_UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 export interface ValuePatternOptions {
   /** App-specific value shapes (e.g. a Targeting Key prefix) to also redact. */
@@ -47,7 +48,8 @@ export interface ValuePatternOptions {
 export function redactValuePatterns(text: string, options: ValuePatternOptions = {}): string {
   let result = text;
   result = result.replace(EMAIL_PATTERN, REDACTED);
-  result = result.replace(PHONE_LIKE_PATTERN, REDACTED);
+  // Date.toISOString() values in structured fields start with a phone-like date.
+  if (!ISO_UTC_TIMESTAMP.test(result)) result = result.replace(PHONE_LIKE_PATTERN, REDACTED);
   for (const pattern of options.extraPatterns ?? []) {
     // Clone so each call is independent of any prior call's `lastIndex`. Caller-
     // supplied patterns may carry any flags (including sticky `/y`); for those,

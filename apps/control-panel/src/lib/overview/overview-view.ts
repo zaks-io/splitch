@@ -100,6 +100,7 @@ export function isCalmOverview(input: {
     input.experiments.needingDecision.length === 0 &&
     input.experiments.failing.length === 0 &&
     input.experiments.noData.length === 0 &&
+    !input.experiments.unavailableRuns &&
     input.recentlyChanged.length === 0
   );
 }

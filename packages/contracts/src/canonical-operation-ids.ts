@@ -143,6 +143,7 @@ export const CANONICAL_OPERATION_IDS = [
   "holdover_write_outbox_delete",
   "entity_assignment_privacy_export",
   "entity_assignment_privacy_delete",
+  "analysis_run_attention_batch",
   "entity_analysis_privacy_export",
   "entity_analysis_privacy_suppress",
   "entity_analysis_privacy_delete",

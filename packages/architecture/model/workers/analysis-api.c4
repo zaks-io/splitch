@@ -12,7 +12,7 @@ model {
     control-plane-door = entrypoint "ControlPlaneEntrypoint" {
       description """
         Binding door for the Control Plane: Experiment results, organization usage, Environment
-        Exposure status, the App audit log, Entity analysis privacy, and App identity purge.
+        Exposure status, Run attention, the App audit log, Entity analysis privacy, and App identity purge.
       """
       metadata {
         entrypoint "ControlPlaneEntrypoint"
@@ -28,6 +28,17 @@ model {
       link ../../../../apps/analysis-api/src/results-bootstrap.ts "Run and Exposure inputs"
       link ../../../../apps/analysis-api/src/results-downstream-rows.ts "Activation rows"
       link ../../../../apps/analysis-api/src/results-metric-query.ts "Metric inputs"
+    }
+
+    run-attention = durableObject "App Run attention" {
+      description "Checks an App's Run evidence in one batch. Returns health, decision flags, or per-Run unavailability. Alarms refresh four Runs at a time and retry deterministic refusals when the Run evidence changes."
+      metadata {
+        class "AppRunAttentionDurableObject"
+        binding "APP_RUN_ATTENTION"
+      }
+      link ../../../../apps/analysis-api/src/run-attention-do.ts "Durable Object"
+      link ../../../../apps/analysis-api/src/run-attention-evidence.ts "Evidence batch"
+      link ../../../../apps/analysis-api/src/run-attention-summary.ts "Health and decision flags"
     }
 
     usage = component "Organization usage" {
@@ -85,6 +96,16 @@ model {
   }
 
   splitch.analysis-api.control-plane-door -> splitch.analysis-api.results "requests results"
+  splitch.analysis-api.control-plane-door -[rpc]-> splitch.analysis-api.run-attention "Reads Run attention summaries" {
+    metadata { binding "APP_RUN_ATTENTION" }
+  }
+  splitch.analysis-api.app-identity-reset -[rpc]-> splitch.analysis-api.run-attention "Clears summaries and invalidates queued work" {
+    metadata { binding "APP_RUN_ATTENTION" }
+  }
+  splitch.analysis-api.entity-privacy -[rpc]-> splitch.analysis-api.run-attention "Invalidates in-flight evidence reads after a privacy mutation" {
+    metadata { binding "APP_RUN_ATTENTION" }
+  }
+  splitch.analysis-api.run-attention -> splitch.analysis-api.results "Computes Run statistics on refresh"
   splitch.analysis-api.control-plane-door -> splitch.analysis-api.usage "requests Organization usage"
   splitch.analysis-api.control-plane-door -> splitch.analysis-api.exposure-status "requests status or cleanup"
   splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-audit "requests the App audit log"

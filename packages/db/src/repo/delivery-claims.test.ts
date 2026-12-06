@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { appScope, createRepository } from "../index";
+import { createRepository, envScope } from "../index";
 import {
   claim,
   DELIVERY_PROVIDERS,
@@ -147,7 +147,7 @@ describe.each(DELIVERY_PROVIDERS)("%s delivery claims", (provider) => {
 });
 
 describe("provider-specific delivery claim contracts", () => {
-  it("scopes immediate Cloudflare work to one App, including expired leases", async () => {
+  it("scopes Cloudflare work to one Environment, including expired leases", async () => {
     await insertInstallation(local.d1, seed, "cloudflare", "a");
     await insertDelivery(local.d1, seed, "cloudflare", "a");
     await insertInstallation(local.d1, seed, "cloudflare", "b", "b");
@@ -161,7 +161,13 @@ describe("provider-specific delivery claim contracts", () => {
     const observed = observeD1(local.d1);
     const repo = createRepository(observed.database);
     const scoped = () =>
-      repo.cloudflare.claimDueDeliveries(NOW, "scoped", LATER, 25, appScope(seed.a.appId));
+      repo.cloudflare.claimDueDeliveries(
+        NOW,
+        "scoped",
+        LATER,
+        25,
+        envScope(seed.a.appId, seed.a.environmentId),
+      );
     expect((await scoped()).map((row) => row.installationId)).toEqual(["a"]);
     expect(observed.batches).toEqual([2]);
     await local.d1
@@ -171,9 +177,17 @@ describe("provider-specific delivery claim contracts", () => {
       .bind(NOW)
       .run();
     expect((await scoped()).map((row) => row.installationId)).toEqual(["a"]);
-    expect((await claim(repo, "cloudflare", "cron")).map((row) => row.installationId)).toEqual([
-      "b",
-    ]);
+    expect(
+      (
+        await repo.cloudflare.claimDueDeliveries(
+          NOW,
+          "other",
+          LATER,
+          25,
+          envScope(seed.b.appId, seed.b.environmentId),
+        )
+      ).map((row) => row.installationId),
+    ).toEqual(["b"]);
   });
 
   it("claims the immutable Convex body with the installation's current secret", async () => {
@@ -188,6 +202,7 @@ describe("provider-specific delivery claim contracts", () => {
       "owner",
       LATER,
       25,
+      envScope(seed.a.appId, seed.a.environmentId),
     );
     expect(rows).toEqual([
       expect.objectContaining({

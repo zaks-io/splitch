@@ -1,7 +1,7 @@
 import { asc, eq, type SQL, sql } from "drizzle-orm";
 import { type flags, variants } from "../schema/index";
 import type { Db } from "./client";
-import type { TenantScope } from "./scope";
+import { appScope, type TenantScope } from "./scope";
 
 export type FlagInScope = (
   scope: TenantScope,
@@ -48,10 +48,13 @@ async function insertCreateVariantOrWinner(
   values: Omit<typeof variants.$inferInsert, "flagId">,
 ): Promise<typeof variants.$inferSelect> {
   try {
-    const rows = await db
-      .insert(variants)
-      .values({ ...values, flagId })
-      .returning();
+    const rows = await db.writeConfig(
+      appScope(scope.appId),
+      db
+        .insert(variants)
+        .values({ ...values, flagId })
+        .returning(),
+    );
     const inserted = rows[0];
     if (!inserted) throw new Error("ensureCreateVariant: no row returned");
     return inserted;
@@ -82,7 +85,10 @@ export function makeEnsureCreateVariants(db: Db, flagInScope: FlagInScope) {
           .values(batch.map((variant) => ({ ...variant, flagId })))
           .onConflictDoNothing(),
       );
-      await db.batch(statements as unknown as Parameters<Db["batch"]>[0]);
+      await db.batchConfigWrites(
+        appScope(scope.appId),
+        statements as unknown as Parameters<Db["batch"]>[0],
+      );
     }
 
     const settled = await variantsInInsertOrder(db, eq(variants.flagId, flagId));

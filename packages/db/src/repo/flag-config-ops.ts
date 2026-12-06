@@ -168,7 +168,7 @@ export function makeFlagConfigOps(
           )
           .returning({ id: flagConfigs.id });
         // `changes() = 1` binds the Review to this exact mutation statement.
-        await db.batch([
+        await db.batchConfigWrites(scope, [
           mutation,
           ...appliedReviewQueries(db, scope, approval),
         ] as unknown as Parameters<Db["batch"]>[0]);
@@ -274,7 +274,7 @@ async function replaceApprovedTargetingRules(
     )
     .returning();
   try {
-    await db.batch([
+    await db.batchConfigWrites(scope, [
       ...referencedVariantMustExist(db, scope, flagId, rows),
       guardedUpdate,
       appliedReviewInsert(db, scope, approval),

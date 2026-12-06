@@ -23,13 +23,13 @@ import { parseControlPanelBindingOperation } from "./control-panel-operation";
 import { handleControlPlaneAppRequest } from "./control-plane-app-request";
 import {
   controlPanelAuthOptions,
-  integrationDeliveryMode,
   requiredMcpDelegationSecret,
   requiredMcpReplayBinding,
 } from "./control-plane-runtime-config";
 import { CredentialCacheWriterDurableObject } from "./credential-cache-writer-do";
 import { handlePrivacyJobQueue, type PrivacyJobMessage } from "./entity-privacy-jobs";
 import type { ControlPlaneApiEnv } from "./env";
+import { integrationDeliveryWake } from "./integration-delivery-mutation";
 import {
   loadCloudflareExposureVerificationConfigFromEnv,
   loadCloudflareExposureVerificationConfigsFromEnv,
@@ -165,7 +165,6 @@ async function handleRequest(
   ctx: ExecutionContext,
   authMode: AuthMode | BindingAuthority = "none",
 ): Promise<Response> {
-  integrationDeliveryMode(env);
   const url = new URL(request.url);
 
   const liveUpdateTestControl = await handleLiveUpdateTestControl(request, env, url);
@@ -180,7 +179,7 @@ async function handleRequest(
 
   const panelProtocol: PanelProtocol =
     typeof authMode === "object" || authMode === "mcp" ? "none" : authMode;
-  const baseRepo = createRepository(env.DB);
+  const baseRepo = createRepository(env.DB, integrationDeliveryWake(env, ctx));
   // Signed Panel GETs perform a live authorization read in the resolver and
   // repeat the same fail-closed check in the handler. Reusing only identical
   // request-local identity reads preserves both checks while collapsing their

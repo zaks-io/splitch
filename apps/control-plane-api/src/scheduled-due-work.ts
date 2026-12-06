@@ -4,7 +4,6 @@ import {
   serializeFault,
   workerObservabilityWithWaitUntil,
 } from "@splitch/observability/worker";
-import { integrationDeliveryMode } from "./control-plane-runtime-config";
 import { RECONCILE_DELAY_MS } from "./entity-privacy-jobs";
 import type { ControlPlaneApiEnv } from "./env";
 import { PERSONAL_ACCESS_TOKEN_RECOVERY_DELAY_MS } from "./personal-access-token-rotation";
@@ -17,7 +16,7 @@ export async function scheduledDueWork(
 ): Promise<ScheduledDueWorkResult> {
   try {
     return await createRepository(env.DB).scheduledDueWork({
-      minuteDeliveryMode: includeMinuteReads ? integrationDeliveryMode(env) : undefined,
+      includeMinuteReads,
       now: new Date(event.scheduledTime).toISOString(),
       privacyUpdatedBefore: new Date(event.scheduledTime - RECONCILE_DELAY_MS).toISOString(),
       rotationUpdatedBefore: new Date(
@@ -38,8 +37,6 @@ export async function scheduledDueWork(
       environmentSnapshotPublication: true,
       auditEventForwarding: true,
       runSnapshotDelivery: true,
-      convexWebhookDispatch: true,
-      cloudflarePushDispatch: true,
       sentryWebhookDispatch: true,
     };
   }

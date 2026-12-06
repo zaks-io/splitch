@@ -6,7 +6,7 @@ import {
 export async function fetchAnalysis(
   analysis: Pick<Fetcher, "fetch">,
   request: Request,
-  operation: "results_read" | "exposure_status_delete",
+  operation: "results_read" | "run_attention_read" | "exposure_status_delete",
   spanRecorder: PerformanceSpanRecorder = noopPerformanceSpanRecorder,
 ): Promise<Response> {
   return spanRecorder.record(
