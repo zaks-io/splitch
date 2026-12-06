@@ -433,7 +433,7 @@ The outbox retries Cloudflare Queue handoff until it succeeds, so a committed cl
 its row between claim and queue handoff.
 
 For an Exposure, the resolved Queue send is the acceptance boundary. The public Evaluation
-response follows the required Assignment projection. Ticket replay can acknowledge an already
+response follows the durable Assignment confirmation. The writer coalesces KV projections under its alarm. Ticket replay can acknowledge an already
 confirmed winner without another Queue send. Reads and alarm recovery produce no additional
 Exposure usage.
 

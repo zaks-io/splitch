@@ -103,7 +103,7 @@ or deletion cutoff returns `suppressed` and the SDK drops the item.
    response correlation.
 3. Reserve the Entity's first Exposure in the Experiment with the signed Run and Variant.
 4. Validate the stored Exposure against the frozen Run and charge server-owned admission.
-5. Await one send to the Exposure's queue shard. Confirm the reservation and project the Assignment.
+5. Await one send to the Exposure's queue shard. Confirm the reservation and schedule its KV projection.
 
 A failed handoff leaves the original reservation pending and returns `SERVICE_UNAVAILABLE` for
 that item. The writer can retry the same payload from its alarm. A replay of a confirmed Ticket
@@ -161,7 +161,7 @@ Queue, admission, and winner-delivery failures use the retryable per-item `SERVI
 ## Seam contract
 
 - **Port:** `redeemExposures(credential, items) -> per-item results`. The writer confirms the
-  winning Exposure handoff and the Assignment projection before the item can succeed.
+  winning Exposure handoff before the item succeeds. Its alarm publishes the confirmed Assignment to KV.
 - **Left side:** the browser client's exposure queue ([browser-client.md](./browser-client.md));
   any SDK holding redeemable tickets
 - **Right side:** Evaluation Worker (owner of the Exposure pipeline seam and Assignment Store

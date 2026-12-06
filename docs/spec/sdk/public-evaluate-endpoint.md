@@ -129,8 +129,8 @@ design. This is a hard endpoint-design constraint, not a later policy bolt-on.
 
 An exposing Evaluation reserves the Entity's first Exposure for its Experiment. Event Ingest
 validates the stored Run, Entity type, and Variant, then charges admission. The Assignment writer
-awaits a single send to the shard selected by the Exposure ID. It confirms and projects the
-Assignment after the queue accepts it. Single-Flag OFREP uses the same path.
+awaits a single send to the shard selected by the Exposure ID. After the Queue accepts the Exposure, the writer confirms the Assignment
+and schedules its KV projection. Single-Flag OFREP uses the same path.
 
 The SDK sends an `Idempotency-Key`. Reusing it for the same request preserves the Exposure ID.
 A failed admission or send returns `503 SERVICE_UNAVAILABLE`. The pending reservation retains the
