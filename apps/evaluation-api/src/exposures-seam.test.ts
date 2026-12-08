@@ -93,6 +93,9 @@ class TestExecutionContext implements ExecutionContext {
     this.waits.push(promise);
   }
   passThroughOnException(): void {}
+  mapVirtualHost(): never {
+    throw new Error("TestExecutionContext does not map virtual hosts");
+  }
   abort(reason?: unknown): never {
     throw reason instanceof Error
       ? reason

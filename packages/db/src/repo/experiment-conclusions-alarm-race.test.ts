@@ -46,8 +46,11 @@ describe("Experiment conclusion SRM alarm race", () => {
   it("writes nothing when an SRM alarm lands between the pre-read and the commit batch", async () => {
     let fired = false;
     const racyD1 = new Proxy(local.d1, {
-      get(target, property, receiver) {
-        if (property !== "batch") return Reflect.get(target, property, receiver);
+      get(target, property) {
+        if (property !== "batch") {
+          const value = Reflect.get(target, property);
+          return typeof value === "function" ? value.bind(target) : value;
+        }
         return async (statements: unknown[]) => {
           if (!fired) {
             fired = true;
