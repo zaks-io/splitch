@@ -96,7 +96,7 @@ model {
         class "McpDelegationReplayDurableObject"
         binding "MCP_DELEGATION_REPLAY"
       }
-      link ../../../../packages/worker-runtime/src/mcp-delegation-replay.ts "Source"
+      link ../../../../packages/worker-runtime/src/mcp-delegation-replay.ts#McpDelegationReplayDurableObject "Source"
     }
   }
 

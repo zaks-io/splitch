@@ -11,7 +11,7 @@ views "5 Flows / Data plane / Event delivery" {
     customer.server.server-sdk -> splitch.evaluation-api.public-door.routes-data-plane "POST /api/sdk/events"
     splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.event-delegation "sdk_track"
     splitch.evaluation-api.event-delegation -> splitch.evaluation-api.credential-auth "Authorize the data-plane key"
-    splitch.evaluation-api.event-delegation -> splitch.event-ingest-api.evaluation-door "POST /api/sdk/events through EVENT_INGEST"
+    splitch.evaluation-api.public-door.routes-data-plane -> splitch.event-ingest-api.evaluation-door "POST /api/sdk/events through EVENT_INGEST"
     splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.credential-auth "Resolve forwarded credential scope"
     splitch.event-ingest-api.credential-auth -> splitch.event-ingest-api.metric-event-intake "handleAuthorizedMetricEvent()"
     splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.metric-event-rate-limit "Charge request capacity"
@@ -45,7 +45,7 @@ views "5 Flows / Data plane / Event delivery" {
 
     customer.server.server-sdk -> splitch.evaluation-api.public-door.routes-data-plane "POST /api/sdk/activations"
     splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.event-delegation "sdk_activate"
-    splitch.evaluation-api.event-delegation -> splitch.event-ingest-api.evaluation-door "POST /api/sdk/activations through EVENT_INGEST"
+    splitch.evaluation-api.public-door.routes-data-plane -> splitch.event-ingest-api.evaluation-door "POST /api/sdk/activations through EVENT_INGEST"
     splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.credential-auth "Authorize the data-plane key"
     splitch.event-ingest-api.credential-auth -> splitch.event-ingest-api.metric-event-intake "Validate and look up the event" {
       navigateTo flow-metric-event-ingest
@@ -114,7 +114,6 @@ views "5 Flows / Data plane / Event delivery" {
       splitch.event-ingest-api.queue-consumers -> splitch.queues.raw-events-dlq "Dead-letter the raw event"
       splitch.event-ingest-api.queue-consumers -> splitch.queues.raw-evaluations-dlq "Dead-letter Evaluation usage"
       splitch.event-ingest-api.queue-consumers -> splitch.queues.metric-events-dlq "Dead-letter the Metric Event"
-      splitch.event-ingest-api.queue-consumers -> splitch.queues.metric-events-reconciliation-dlq "Dead-letter unreconcilable work"
     }
     opt "Cloudflare exhausts the consumer's retry budget" {
       splitch.queues.raw-events -> splitch.queues.raw-events-dlq "Forward exhausted raw event"

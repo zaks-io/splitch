@@ -1,0 +1,32 @@
+model {
+  splitch.evaluation-api.app-identity-reset -[rpc]-> splitch.evaluation-api.assignment-store-writer "purges superseded Assignments" {
+    metadata { binding "ASSIGNMENT_STORE_WRITER" }
+  }
+  splitch.evaluation-api.app-identity-reset -[rpc]-> splitch.evaluation-api.holdover-write-outbox "purges pending holdover writes" {
+    metadata { binding "HOLDOVER_WRITE_OUTBOX" }
+  }
+  splitch.evaluation-api.assignment -[rpc]-> splitch.evaluation-api.assignment-store-writer "checks authoritative Assignments" {
+    metadata { binding "ASSIGNMENT_STORE_WRITER" }
+  }
+  splitch.evaluation-api.entity-privacy -[rpc]-> splitch.evaluation-api.holdover-write-app-inventory "coordinates App holdover inventory" {
+    metadata { binding "HOLDOVER_WRITE_APP_INVENTORY" }
+  }
+  splitch.evaluation-api.entity-privacy -[reads]-> splitch.kv.assignments "reads Assignment records" {
+    metadata { binding "ASSIGNMENTS_KV" }
+  }
+  splitch.evaluation-api.holdover-write-app-inventory -[rpc]-> splitch.evaluation-api.holdover-write-outbox "coordinates holdover delivery" {
+    metadata { binding "HOLDOVER_WRITE_OUTBOX" }
+  }
+  splitch.evaluation-api.holdover-write-app-inventory -[writes]-> splitch.kv.assignments "stores holdover suppression markers" {
+    metadata { binding "ASSIGNMENTS_KV" }
+  }
+  splitch.evaluation-api.identity -[rpc]-> splitch.control-plane-api.config-store-writer "reads App identity through its coordinator" {
+    metadata { binding "CONFIG_STORE_WRITER" }
+  }
+  splitch.evaluation-api.identity -[writes]-> splitch.kv.config-store "persists App identity for local targets" {
+    metadata { binding "CONFIG_STORE" }
+  }
+  splitch.evaluation-api.public-door.routes-data-plane -[rpc]-> splitch.event-ingest-api.evaluation-door "forwards Event and Activation operations" {
+    metadata { binding "EVENT_INGEST" }
+  }
+}

@@ -1,0 +1,24 @@
+model {
+  splitch.auth-api.claims -[rpc]-> splitch.auth-api.abuse-rate-limit "coordinates authentication capacity" {
+    metadata { binding "AUTH_ABUSE_RATE_LIMIT" }
+  }
+  splitch.auth-api.registration -[writes]-> splitch.d1.control-plane-audit-events.control_plane_audit_events "records anonymous identity registration" {
+    metadata { binding "DB" }
+  }
+
+  splitch.auth-api.registration -[writes]-> splitch.d1.identity.environments "updates Environments" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.registration -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "maintains Cloudflare configuration deliveries" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.registration -[writes]-> splitch.d1.integrations.config_webhook_deliveries "maintains Convex configuration deliveries" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.device-login -[reads]-> splitch.d1.identity.org_memberships "resolves the User's Organization scope" {
+    metadata { binding "DB" }
+  }
+  splitch.auth-api.device-login -[reads]-> splitch.d1.identity.app_memberships "checks live App membership" {
+    metadata { binding "DB" }
+  }
+}
