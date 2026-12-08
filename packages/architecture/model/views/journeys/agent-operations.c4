@@ -11,7 +11,7 @@ views "6 Journeys / Agent" {
     splitch.mcp-server.organization-apps -> splitch.control-plane-api.mcp-door.routes-account "lists the User's Organizations"
     agent -> splitch.mcp-server.discovery "gets the onboard_new_app advisory plan"
     agent -> splitch.mcp-server.organization-apps "calls apps_create, then reads the provisioned dev Environment"
-    splitch.mcp-server.organization-apps -> splitch.control-plane-api.mcp-door.routes-account "creates the App with dev and prod Environments"
+    splitch.mcp-server.organization-apps -> splitch.control-plane-api.mcp-door.routes-app-environment "creates the App with dev and prod Environments"
     agent -> splitch.mcp-server.context "calls context_use for the new dev Environment"
     agent -> splitch.mcp-server.credentials "calls client_key_get for the customer integration"
     splitch.mcp-server.credentials -> splitch.control-plane-api.mcp-door.routes-credentials "reads the Environment's Client Key"
@@ -24,7 +24,7 @@ views "6 Journeys / Agent" {
     agent -> splitch.mcp-server.flags "calls flags_test_eval to verify the live Variant without recording an Exposure"
     loop "After the customer SDK evaluates under the Run" {
       agent -> splitch.mcp-server.results "calls experiment_results_get until there is one deduplicated Exposure and no conflict"
-      splitch.mcp-server.results -> splitch.control-plane-api.mcp-door.routes-flags "requests the Run's results" {
+      splitch.mcp-server.results -> splitch.control-plane-api.mcp-door.routes-analysis "requests the Run's results" {
         navigateTo flow-experiment-results
       }
     }
@@ -49,7 +49,7 @@ views "6 Journeys / Agent" {
     splitch.mcp-server.measurement -> splitch.control-plane-api.mcp-door.routes-experiments "creates the Metric"
     opt "The Experiment needs a reusable eligibility predicate" {
       agent -> splitch.mcp-server.measurement "calls segments_list and selects an existing Segment or creates one with segments_create"
-      splitch.mcp-server.measurement -> splitch.control-plane-api.mcp-door.routes-app-environment "reads or creates the App-level Segment"
+      splitch.mcp-server.measurement -> splitch.control-plane-api.mcp-door.routes-segments "reads or creates the App-level Segment"
     }
     agent <- splitch.mcp-server.measurement "receives the identifiers needed to configure the Experiment"
   }

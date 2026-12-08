@@ -294,7 +294,7 @@ model {
   splitch.control-plane-api.organization-apps -[rpc]-> splitch.evaluation-api.control-plane-door.routes-analysis "Clears pending holdover writes during App deletion" {
     metadata { binding "EVALUATION_API" }
   }
-  splitch.control-plane-api.panel-views -[writes]-> splitch.d1.credentials.client_keys "locks an expired Client Key during the settings read" {
+  splitch.control-plane-api.panel-views -[writes]-> splitch.d1.credentials.client_keys "provisions a missing active Client Key during the settings read" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.analysis-requests -[reads]-> splitch.d1.identity.environments "lists permanent Environments for attention" {

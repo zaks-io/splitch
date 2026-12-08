@@ -76,7 +76,7 @@ views "6 Journeys / Developer" {
         The `$orgSlug.$appSlug.index` route shows an App-level Flag matrix with one column per Environment.
       """
     }
-    splitch.control-panel.apps -> splitch.control-plane-api.panel-door.routes-panel-views "loads the Environment overview" {
+    splitch.control-panel.flags -> splitch.control-plane-api.panel-door.routes-flags "loads the Flag catalog and per-Environment Configuration" {
       notes """
         See [[view:control-plane-configuration]].
       """
