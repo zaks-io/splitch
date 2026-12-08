@@ -38,7 +38,7 @@ views "6 Journeys / Agent" {
         agent -> splitch.mcp-server.discovery "reads splitch://capabilities to check the effective grants"
         agent -> splitch.mcp-server.context "selects an App and Environment the grants allow"
         agent -> splitch.mcp-server.flags "calls flags_list in the selected context"
-        splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door "lists Flags using the token's effective authority" {
+        splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door.routes-flags "lists Flags using the token's effective authority" {
           notes """
             See [[view:mcp-server]].
           """

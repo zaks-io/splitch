@@ -10,8 +10,8 @@ views "5 Flows / Configuration" {
 
     human -> splitch.control-panel.public-door "Submit Flag Configuration"
     splitch.control-panel.public-door -> splitch.control-panel.flags "updateControlPanelFlagConfig()"
-    splitch.control-panel.flags -> splitch.control-plane-api.panel-door "PATCH /apps/:appId/envs/:environmentId/flags/:flagId/config"
-    splitch.control-plane-api.panel-door -> splitch.control-plane-api.authorization "Verify signed delegation and App access" {
+    splitch.control-panel.flags -> splitch.control-plane-api.panel-door.routes-flags "PATCH /apps/:appId/envs/:environmentId/flags/:flagId/config"
+    splitch.control-plane-api.panel-door.routes-flags -> splitch.control-plane-api.authorization "Verify signed delegation and App access" {
       navigateTo flow-panel-delegation
     }
     splitch.control-plane-api.authorization -> splitch.control-plane-api.flags "flag_config_update"
@@ -20,7 +20,7 @@ views "5 Flows / Configuration" {
         splitch.control-plane-api.flags -> splitch.control-plane-api.approvals "Create an Approval Request" {
           navigateTo flow-approval-review
         }
-        splitch.control-panel.flags <- splitch.control-plane-api.panel-door "409 APPROVAL_REVIEW_REQUIRED with the pending Approval Request"
+        splitch.control-panel.flags <- splitch.control-plane-api.panel-door.routes-flags "409 APPROVAL_REVIEW_REQUIRED with the pending Approval Request"
       }
       else "Direct change allowed" {
         splitch.control-plane-api.flags -> splitch.control-plane-api.config-store-writer "writeFlagConfig()"
@@ -29,7 +29,7 @@ views "5 Flows / Configuration" {
         human <- splitch.control-plane-api.config-store-writer "Configuration change nudge" {
           navigateTo flow-panel-live-updates
         }
-        splitch.control-panel.flags <- splitch.control-plane-api.panel-door "Updated Flag Configuration"
+        splitch.control-panel.flags <- splitch.control-plane-api.panel-door.routes-flags "Updated Flag Configuration"
       }
     }
   }
@@ -152,6 +152,13 @@ views "5 Flows / Configuration" {
     }
   }
 
+  dynamic view flow-api-live-updates {
+    title "Control Plane API live-update socket"
+
+    splitch.control-plane-api.public-door.routes-live-updates -> splitch.control-plane-api.live-update-upgrade "Handle GET /apps/:appId/envs/:environmentId/live"
+    splitch.control-plane-api.live-update-upgrade -> splitch.control-plane-api.config-store-writer "Forward the authorized WebSocket upgrade"
+  }
+
   dynamic view flow-temporary-environment-teardown {
     title "Temporary Environment teardown"
     order 6
@@ -177,8 +184,8 @@ views "5 Flows / Configuration" {
     splitch.control-plane-api.credential-cache-writer -> splitch.kv.credential-store "Delete credential entries"
     splitch.control-plane-api.organization-apps -> splitch.control-plane-api.config-store-writer "teardownTemporaryEnvironment()"
     splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Delete projections recorded in the journal"
-    splitch.control-plane-api.organization-apps -> splitch.analysis-api.control-plane-door "Delete Environment Exposure status"
-    splitch.analysis-api.control-plane-door -> splitch.analysis-api.exposure-status "Clear the first Exposure status"
+    splitch.control-plane-api.organization-apps -> splitch.analysis-api.control-plane-door.routes-analysis "Delete Environment Exposure status"
+    splitch.analysis-api.control-plane-door.routes-analysis -> splitch.analysis-api.exposure-status "Clear the first Exposure status"
     splitch.analysis-api.exposure-status -> splitch.tinybird.environment_exposure_status_deletions "Append status tombstone"
     splitch.analysis-api.exposure-status -> splitch.tinybird.environment_exposure_status_state "Delete the scoped status rows and wait"
     splitch.control-plane-api.organization-apps -> splitch.d1.identity.environments "Delete Temporary Environment data"

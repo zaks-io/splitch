@@ -9,12 +9,15 @@ when a Worker gained a binding, a Durable Object, a queue, or an RPC method that
 
 The architecture is now one LikeC4 model in `packages/architecture`: people and systems, the eight
 Worker containers, components, Durable Objects, every store (D1 tables, KV namespaces, queues, R2,
-Tinybird), data flows, and user journeys, with C4 views over it. Two rules keep it true:
+Tinybird), data flows, and user journeys, with C4 views over it. The model follows three rules.
 
 - **Generated where code is the truth.** Store schemas (D1 tables first) are generated from the
-  source that defines them, and so are the API route modules and each Wrangler target's deployment
-  instances. The package graph is generated from runtime dependencies, and client area lists from
-  the CLI, MCP, and route registries. A test fails when a generated file is stale.
+  source that defines them. The route registry, production Wrangler bindings, and delegated
+  handler allowlists supply the public and binding route modules. The Control Panel operation
+  table supplies the signed binding's routes and views. The exported entrypoint classes supply
+  the RPC method children. Wrangler targets supply the deployment instances, runtime dependencies
+  supply the package graph, and the CLI, MCP, and route registries supply client area lists. A
+  test fails when a generated file is stale.
 - **Checked where code is not enough.** A conformance test reads each Worker's effective production
   wrangler config and its exported `WorkerEntrypoint` classes, then fails CI when a binding, Durable
   Object, queue producer or consumer, cron, custom domain, entrypoint, or RPC method is missing from
@@ -26,9 +29,11 @@ Tinybird), data flows, and user journeys, with C4 views over it. Two rules keep 
   service binding. It follows `Repository` values into narrowed interfaces and expands D1 trigger
   chains by statement event and known SET columns. Unknown SET columns can match any `UPDATE OF`
   trigger, and a trigger's `WHEN` predicate may let it run. The check fails CI when the model's relationships and the code disagree in either
-  direction. Relationships stay hand-written, because their titles carry the meaning; the check
-  only decides which ones must exist. D1 reads are the one exception: they may stay unmodeled,
-  since most components read several tables just to scope a request.
+  direction. Calls to named RPC methods match their generated children. A service binding's
+  `fetch` can match relationships to its entrypoint's route modules. Relationships generally
+  stay hand-written because their titles carry the meaning. The Panel and MCP modules that
+  share the Control Plane router inherit the matching public module relationships. D1 reads
+  may stay unmodeled because most components read several tables just to scope a request.
 
 Hand-written semantics (what a component does, how a flow moves, what a journey means) stay in the
 DSL, reviewed like code. The diagrams are browsed with `pnpm --filter @splitch/architecture dev`, and
@@ -45,8 +50,13 @@ CI uploads the built site as the `architecture-site` artifact.
 
 ## Consequences
 
+- Every entrypoint with relationships opens to what it serves. Relationships, flows, and
+  journeys name a route module or RPC method child when the entrypoint has children. Each child
+  leads to a component in the same Worker. The Control Panel, Marketing, and MCP server public
+  entrypoints open scoped views of their dispatch components.
 - Adding a binding, Durable Object, queue, cron, route, or entrypoint method to a Worker fails
-  `@splitch/architecture#test` until the model draws it. The failure names the element to add.
+  `@splitch/architecture#test` until the model draws it. The failure names the missing element
+  or relationship.
 - Changing which component touches a store or binding fails the same test until the relationship
   moves with it. The failure names the edge and the source line. The model's source links double as
   ownership: a file, directory, or `file.ts#callable` link decides which element the code belongs

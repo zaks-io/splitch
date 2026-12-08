@@ -56,13 +56,13 @@ model {
   splitch.control-plane-api.authorization -[reads]-> splitch.kv.config-store "reads Flag Configuration snapshots" {
     metadata { binding "CONFIG_STORE" }
   }
-  splitch.control-plane-api.authorization -[rpc]-> splitch.analysis-api.control-plane-door "exports or deletes Entity analysis rows" {
+  splitch.control-plane-api.authorization -[rpc]-> splitch.analysis-api.control-plane-door.routes-analysis "Exports or deletes Entity analytics" {
     metadata { binding "ANALYSIS_API" }
   }
-  splitch.control-plane-api.authorization -[rpc]-> splitch.evaluation-api.control-plane-door "exports or deletes Entity Assignments" {
+  splitch.control-plane-api.authorization -[rpc]-> splitch.evaluation-api.control-plane-door.routes-analysis "Exports or deletes Entity Assignments" {
     metadata { binding "EVALUATION_API" }
   }
-  splitch.control-plane-api.authorization -[rpc]-> splitch.event-ingest-api.control-plane-door "exports or deletes Entity event rows" {
+  splitch.control-plane-api.authorization -[rpc]-> splitch.event-ingest-api.control-plane-door.routes-analysis "Exports or deletes Entity Metric Events" {
     metadata { binding "EVENT_INGEST_API" }
   }
   splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.approvals.approval_requests "updates Approval Requests" {
@@ -251,13 +251,13 @@ model {
   splitch.control-plane-api.organization-apps -[writes]-> splitch.kv.credential-store "clears credential cache entries during App deletion" {
     metadata { binding "CREDENTIAL_STORE" }
   }
-  splitch.control-plane-api.panel-door -[rpc]-> splitch.control-plane-api.credential-cache-writer "updates credential validity through its writer" {
+  splitch.control-plane-api.panel-views -[rpc]-> splitch.control-plane-api.credential-cache-writer "updates credential validity through its writer" {
     metadata { binding "CREDENTIAL_CACHE_WRITER" }
   }
-  splitch.control-plane-api.panel-door -[reads]-> splitch.kv.session-store "reads session records" {
+  splitch.control-plane-api.panel-door.routes-panel-views -[reads]-> splitch.kv.session-store "reads session records" {
     metadata { binding "SESSION_STORE" }
   }
-  splitch.control-plane-api.panel-door -[writes]-> splitch.kv.credential-store "updates credential cache entries" {
+  splitch.control-plane-api.panel-door.routes-credentials -[writes]-> splitch.kv.credential-store "updates credential cache entries" {
     metadata { binding "CREDENTIAL_STORE" }
   }
   splitch.control-plane-api.privacy-jobs-consumer -[enqueues]-> splitch.queues.privacy-jobs "requeues due Entity privacy work" {
@@ -275,23 +275,26 @@ model {
   splitch.control-plane-api.test-evaluation -[rpc]-> splitch.control-plane-api.config-store-writer "checks App identity before delegating Analysis requests" {
     metadata { binding "CONFIG_STORE_WRITER" }
   }
-  splitch.control-plane-api.test-evaluation -[rpc]-> splitch.analysis-api.control-plane-door "delegates authorized Analysis requests" {
+  splitch.control-plane-api.test-evaluation -[rpc]-> splitch.analysis-api.control-plane-door.routes-analysis "Delegates authorized Analysis requests" {
+    metadata { binding "ANALYSIS_API" }
+  }
+  splitch.control-plane-api.test-evaluation -[rpc]-> splitch.analysis-api.control-plane-door.routes-app-audit "Delegates authorized App audit requests" {
     metadata { binding "ANALYSIS_API" }
   }
 
   splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.privacy.entity_deletions "updates Entity deletion records" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.evaluation-door -[rpc]-> splitch.control-plane-api.config-store-writer "starts or resumes a compromised App identity reset" {
+  splitch.control-plane-api.evaluation-door.resetCompromisedAppIdentity -[rpc]-> splitch.control-plane-api.config-store-writer "starts or resumes a compromised App identity reset" {
     metadata { binding "CONFIG_STORE_WRITER" }
   }
   splitch.control-plane-api.installations -[rpc]-> splitch.control-plane-api.integration-delivery "wakes the delivery coordinator" {
     metadata { binding "INTEGRATION_DELIVERY" }
   }
-  splitch.control-plane-api.organization-apps -[rpc]-> splitch.evaluation-api.control-plane-door "clears pending holdover writes during App deletion" {
+  splitch.control-plane-api.organization-apps -[rpc]-> splitch.evaluation-api.control-plane-door.routes-analysis "Clears pending holdover writes during App deletion" {
     metadata { binding "EVALUATION_API" }
   }
-  splitch.control-plane-api.panel-door -[writes]-> splitch.d1.credentials.client_keys "updates Client Keys" {
+  splitch.control-plane-api.panel-views -[writes]-> splitch.d1.credentials.client_keys "locks an expired Client Key during the settings read" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.analysis-requests -[reads]-> splitch.d1.identity.environments "lists permanent Environments for attention" {
@@ -303,7 +306,7 @@ model {
   splitch.control-plane-api.experiments -[reads]-> splitch.d1.experiments.metrics "loads the Run's Metric inputs" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.privacy-requests -[rpc]-> splitch.evaluation-api.control-plane-door "resolves the Entity's Assignment identity" {
+  splitch.control-plane-api.privacy-requests -[rpc]-> splitch.evaluation-api.control-plane-door.routes-analysis "Resolves the Entity's Assignment identity" {
     metadata { binding "EVALUATION_API" }
   }
 }

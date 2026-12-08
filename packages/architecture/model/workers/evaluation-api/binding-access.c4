@@ -26,10 +26,13 @@ model {
   splitch.evaluation-api.identity -[writes]-> splitch.kv.config-store "persists App identity for local targets" {
     metadata { binding "CONFIG_STORE" }
   }
-  splitch.evaluation-api.event-delegation -[rpc]-> splitch.control-plane-api.evaluation-door "forwards Cloudflare and Convex integration requests" {
+  splitch.evaluation-api.event-delegation -[rpc]-> splitch.control-plane-api.evaluation-door.routes-cloudflare "Forwards authorized Cloudflare integration requests" {
     metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.evaluation-api.event-delegation -[rpc]-> splitch.event-ingest-api.evaluation-door "forwards Metric Event and Activation requests" {
+  splitch.evaluation-api.event-delegation -[rpc]-> splitch.control-plane-api.evaluation-door.routes-convex "Forwards authorized Convex integration requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.evaluation-api.event-delegation -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-data-plane "Forwards Metric Event and Activation requests" {
     metadata { binding "EVENT_INGEST" }
   }
 }

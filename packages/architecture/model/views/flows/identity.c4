@@ -99,12 +99,12 @@ views "5 Flows / Identity" {
     human -> splitch.control-panel.public-door "Request Flag Configuration"
     splitch.control-panel.public-door -> splitch.control-panel.flags "loadControlPanelFlagDetail()"
     splitch.control-panel.flags -> splitch.kv.session-store "Resolve the active Panel session"
-    splitch.control-panel.flags -> splitch.control-plane-api.panel-door "fetch() with signature bound to flag_config_get"
-    splitch.control-plane-api.panel-door -> splitch.control-plane-api.authorization "Verify signature, request binding, and actor"
+    splitch.control-panel.flags -> splitch.control-plane-api.panel-door.routes-flags "fetch() with signature bound to flag_config_get"
+    splitch.control-plane-api.panel-door.routes-flags -> splitch.control-plane-api.authorization "Verify signature, request binding, and actor"
     splitch.control-plane-api.authorization -> splitch.control-plane-api.panel-delegation-replay "consume() the delegation nonce"
     splitch.control-plane-api.authorization -> splitch.kv.session-store "Verify the delegated session"
     splitch.control-plane-api.authorization -> splitch.control-plane-api.flags "Dispatch flag_config_get"
-    splitch.control-panel.flags <- splitch.control-plane-api.panel-door "Authorized Flag Configuration response"
+    splitch.control-panel.flags <- splitch.control-plane-api.panel-door.routes-flags "Authorized Flag Configuration response"
   }
 
   dynamic view flow-mcp-oauth {
@@ -148,14 +148,14 @@ views "5 Flows / Identity" {
     splitch.mcp-server.authentication -> splitch.kv.session-store "Check token status and revocation"
     splitch.mcp-server.transport -> splitch.mcp-server.sessions "Create or validate the MCP session"
     splitch.mcp-server.transport -> splitch.mcp-server.tool-dispatch "Validate the tool call and bind its context"
-    splitch.mcp-server.tool-dispatch -> splitch.control-plane-api.mcp-door "fetch() with operation-bound signed delegation"
-    splitch.control-plane-api.mcp-door -> splitch.control-plane-api.authorization "Verify delegation and current actor scope"
+    splitch.mcp-server.tool-dispatch -> splitch.control-plane-api.mcp-door.routes-flags "fetch() with signature bound to flag_config_get"
+    splitch.control-plane-api.mcp-door.routes-flags -> splitch.control-plane-api.authorization "Verify delegation and current actor scope"
     splitch.control-plane-api.authorization -> splitch.control-plane-api.mcp-delegation-replay "POST /claim for the delegation id" {
       notes """
         The claim schedules an alarm that expires it. Only Control Plane claims delegations; Evaluation and Analysis still export the class until a migration removes it.
       """
     }
-    splitch.mcp-server.tool-dispatch <- splitch.control-plane-api.mcp-door "Operation response"
+    splitch.mcp-server.tool-dispatch <- splitch.control-plane-api.mcp-door.routes-flags "Operation response"
     agent <- splitch.mcp-server.public-door "MCP tool result"
   }
 

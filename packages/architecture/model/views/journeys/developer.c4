@@ -41,7 +41,7 @@ views "6 Journeys / Developer" {
       """
     }
     developer -> splitch.control-panel.shell "creates an Organization"
-    splitch.control-panel.shell -> splitch.control-plane-api.panel-door "creates the Organization with the caller as owner"
+    splitch.control-panel.shell -> splitch.control-plane-api.panel-door.routes-account "creates the Organization with the caller as owner"
     developer -> splitch.control-panel.organizations "opens Organization Home and creates an App" {
       notes """
         The `$orgSlug.index` route lists the Organization's Apps. Owners and admins can create an App here.

@@ -33,8 +33,9 @@ Edge labels draw their configured colors as-is rather than LikeC4's translucent 
 Start in **System context**. Open **Management clients** for the Control Panel, CLI, and MCP, or
 **Customer runtimes and SDKs** for hosted and local evaluation. **Application Workers** shows the
 Worker boundaries. **Stores by Worker** links to the D1, KV, Tinybird, Convex, and SQLite schemas.
-A Worker's public door opens into **Components / API surfaces**: its callers, its route modules
-with their endpoint tables, and the components that serve each route.
+Open a Worker's entrypoint under **Components** to see what it serves. API and binding views
+show route modules and RPC methods with their callers and handlers. The Control Panel, Marketing,
+and MCP server public entrypoints open the views of their request dispatch.
 
 For a missing Experiment result, open **Journeys / Experimenter / Watch Run results and SRM**.
 Follow the results request to **Experiment results and SRM alarms**, then the Analysis request to
@@ -58,29 +59,30 @@ stale after an edit, restart the server.
 
 Every `*.gen.c4` file is generated; never edit one by hand. The rest are hand-written.
 
-| Path                                       | Holds                                                                                   |
-| ------------------------------------------ | --------------------------------------------------------------------------------------- |
-| `model/specification.c4`                   | Element, deployment node, and relationship kinds, plus tags.                            |
-| `model/landscape.c4`                       | People, customer-owned software, and external services.                                 |
-| `model/splitch.c4`                         | The `splitch` system and its containers: Workers, the CLI, and stores.                  |
-| `model/clients.c4`                         | How people, the CLI, and customer software reach splitch.                               |
-| `model/client-areas.gen.c4`                | Each client area's commands, tools, or routes, from the registries and the area's rule. |
-| `model/packages.c4`                        | Shared workspace libraries. `packages.gen.c4` adds each app's runtime dependencies.     |
-| `model/workers/<worker>.c4`                | One Worker's entrypoints, components, Durable Objects, and bindings.                    |
-| `model/workers/<worker>/`                  | A large Worker's further files, such as `routes.c4` for its route modules.              |
-| `model/workers/<worker>/binding-access.c4` | Further relationships from the Worker's components to stores and other bindings.        |
-| `model/data/`                              | Store contents.                                                                         |
-| `model/deployment/<target>.c4`             | A Wrangler target's labels, links, customer and managed services, and relationships.    |
-| `model/deployment/<target>.gen.c4`         | The target's Worker, store, and queue instances from its effective Wrangler config.     |
-| `model/views/flows/`                       | Data flows: how a request or a row moves through Workers and stores.                    |
-| `model/views/journeys/`                    | User journeys by persona, from the person to the first splitch door.                    |
-| `model/views/deployment.c4`                | Local, shared preview, and production deployment diagrams.                              |
-| `model/views/`                             | Views only, foldered by number in reading order.                                        |
-| `src/generators/`                          | Generators for `*.gen.c4` files.                                                        |
-| `src/access/`                              | Worker source programs, source ownership, binding resolution, and the access checks.    |
-| `src/site/`                                | The site's brand: logo, fonts, chrome tokens, and the HTML post-build.                  |
-| `public/`                                  | Brand icons from `pnpm brand:assets` and the security `_headers`.                       |
-| `src/conformance/`                         | The check against wrangler config and Worker entrypoints.                               |
+| Path                                       | Holds                                                                                    |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `model/specification.c4`                   | Element, deployment node, and relationship kinds, plus tags.                             |
+| `model/landscape.c4`                       | People, customer-owned software, and external services.                                  |
+| `model/splitch.c4`                         | The `splitch` system and its containers: Workers, the CLI, and stores.                   |
+| `model/clients.c4`                         | How people, the CLI, and customer software reach splitch.                                |
+| `model/client-areas.gen.c4`                | Each client area's commands, tools, or routes, from the registries and the area's rule.  |
+| `model/packages.c4`                        | Shared workspace libraries. `packages.gen.c4` adds each app's runtime dependencies.      |
+| `model/workers/<worker>.c4`                | One Worker's entrypoints, components, Durable Objects, and bindings.                     |
+| `model/workers/<worker>/`                  | A large Worker's further files, such as `routes.c4` for its route modules.               |
+| `model/workers/<worker>/binding-access.c4` | Further relationships from the Worker's components to stores and other bindings.         |
+| `model/data/`                              | Store contents, generated API route modules, and generated RPC method children.          |
+| `model/views/data/`                        | Schema and entrypoint views, including generated views for the API and service bindings. |
+| `model/deployment/<target>.c4`             | A Wrangler target's labels, links, customer and managed services, and relationships.     |
+| `model/deployment/<target>.gen.c4`         | The target's Worker, store, and queue instances from its effective Wrangler config.      |
+| `model/views/flows/`                       | Data flows: how a request or a row moves through Workers and stores.                     |
+| `model/views/journeys/`                    | User journeys by persona, from the person to the first splitch door.                     |
+| `model/views/deployment.c4`                | Local, shared preview, and production deployment diagrams.                               |
+| `model/views/`                             | Views only, foldered by number in reading order.                                         |
+| `src/generators/`                          | Generators for `*.gen.c4` files.                                                         |
+| `src/access/`                              | Worker source programs, source ownership, binding resolution, and the access checks.     |
+| `src/site/`                                | The site's brand: logo, fonts, chrome tokens, and the HTML post-build.                   |
+| `public/`                                  | Brand icons from `pnpm brand:assets` and the security `_headers`.                        |
+| `src/conformance/`                         | The check against wrangler config and Worker entrypoints.                                |
 
 A new Wrangler target needs a hand-written `model/deployment/<target>.c4` declaring the target node,
 its Cloudflare account, and the group labels before `generate` can fill it.
@@ -95,9 +97,9 @@ its Cloudflare account, and the group labels before `generate` can fill it.
   Worker's own Durable Objects, rate limiters, and static assets are elements that carry the
   binding. Everything else it binds (KV, D1, R2, queues, another Worker's Durable Object or
   entrypoint) is a relationship from the component that uses it.
-- Durable Objects carry `class`; entrypoints carry `entrypoint` (`default` for the fetch handler)
-  and `methods`; containers carry `script`, `hostname`, and `cron`; queues carry their production
-  `queue` name.
+- Durable Objects carry `class`. Entrypoints carry `entrypoint` (`default` for the fetch handler)
+  and generated RPC children carry `method`. Containers carry `script`, `hostname`, and `cron`.
+  Queues carry their production `queue` name.
 - Link a spec or ADR on its owning element, relationship, or deployment node with its GitHub `blob/main` URL.
   The static viewer opens the document directly. CI checks the path against this checkout.
   Relative source links resolve from the model file that declares them.
@@ -107,13 +109,22 @@ its Cloudflare account, and the group labels before `generate` can fill it.
 - A flow shows what happens inside splitch; a journey shows what a person or agent does and stops at
   the first splitch door. Use `alt`, `opt`, `loop`, and `try` only where the code branches, polls,
   or retries, and `notes` for a sentence of context on a step.
-- A door that serves several routes is split into `routes-*` route modules. Callers, flows, and
-  journeys name the route module, never the bare door, and each route module relates to the
-  component that serves it, so a click always leads to the code. The Control Plane and Evaluation
-  route modules are generated from the route registry, and `<worker>/routes.c4` adds their handlers
-  and endpoint specs. The Auth API's are hand-written with an `endpoints` list. A route the
-  registry does not mount, such as the Control Plane's health endpoints, sits beside the generated
-  modules as a plain child of the door.
+- Every entrypoint with relationships opens to what it serves. Callers, relationships, flows, and
+  journeys name its route module or RPC method child when it has children. Each child connects to
+  a component in the same Worker that handles it.
+- The route registry supplies the Control Plane and Evaluation public route modules. Production
+  Wrangler bindings place delegated routes on their owning entrypoint, and the Worker's allowlist
+  identifies the binding-only routes it admits. The Control Panel operation table supplies the
+  signed binding's route modules and its Panel views. The MCP binding uses the Control Plane
+  router's binding routes. The generator copies applicable Control Plane public module
+  relationships to the Panel and MCP modules that share their handlers.
+- Auth API route modules list their Hono endpoints by hand. Hand-written children also cover
+  health and internal sinks outside the registry. The Control Panel, Marketing, and MCP server
+  public entrypoints have scoped views of their existing components. The unbound Analysis public
+  entrypoint stays a leaf.
+- The exported `WorkerEntrypoint` classes supply the RPC method children. Link each child to its
+  handler by hand. The access check matches RPC calls to those methods and matches a service
+  binding's `fetch` to route modules of its entrypoint.
 - Every element with children has a scoped view (`view x of element`), which LikeC4 opens when the
   element is clicked. Use `include *` in it to show the children with their callers and dependencies.
   When the relationships attach to the element itself, as for a KV namespace or Durable Object, also
@@ -157,15 +168,17 @@ its Cloudflare account, and the group labels before `generate` can fill it.
   Repository value through aliases, parameters, fields, or wrapper returns;
 - an access can't be resolved to exactly one binding, or its code reaches no owning element;
 - a D1 table has no writer;
-- a relationship, flow step, or journey step from outside a Worker stops at a door that has route
-  modules, or a route module relates to no component of its own Worker;
+- an entrypoint with relationships has neither children nor its own scoped view, a relationship,
+  flow step, or journey step names an entrypoint that has children, or a child has no handler
+  relationship to a component of its own Worker;
 - an element with children has no scoped view, its scoped views together leave a child out, or
   they draw none of the element's own relationships;
 - the Auth API's Hono app mounts a route that no route module lists, or a route module lists one
   it no longer mounts;
 - a generated file is stale (run `pnpm --filter @splitch/architecture generate` and commit), a
   binding or runtime dependency has no modeled element, or a registry entry matches no client area
-  or several;
+  or several. Generation also fails if a delegated route has no unique binding entrypoint, the
+  placement disagrees with its handler's allowlist, or a Panel operation matches several routes;
 - a spec or ADR has no element, relationship, or deployment link (a view link alone does not count), or a repository link points at a missing file;
 - a hand-written file uses reserved language from CONTEXT.md.
 

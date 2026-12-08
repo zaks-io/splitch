@@ -143,25 +143,82 @@ model {
   splitch.control-panel.flags -> splitch.control-panel.approvals "requests a Review for a Policy-gated Flag change"
   splitch.control-panel.experiments -> splitch.control-panel.approvals "tracks Policy-gated Run changes"
 
-  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door "Organization membership, installations, and usage" {
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door.routes-account "Updates Organization membership" {
     metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel.apps -[rpc]-> splitch.control-plane-api.panel-door "App selection and Environment overview" {
+  splitch.control-panel.apps -[rpc]-> splitch.control-plane-api.panel-door.routes-app-environment "Creates an App" {
     metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel.flags -[rpc]-> splitch.control-plane-api.panel-door "Flag reads and changes" {
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door.routes-analysis "Reads Organization usage" {
     metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel.experiments -[rpc]-> splitch.control-plane-api.panel-door "Experiment and Run operations" {
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door.routes-attention "Reads the App attention rollup" {
     metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel.approvals -[rpc]-> splitch.control-plane-api.panel-door "Promotion previews, Approval Requests, and Reviews" {
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door.routes-flags "Reads the App Flag catalog" {
     metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel.measurement -[rpc]-> splitch.control-plane-api.panel-door "Metrics and Segments" {
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door.routes-cloudflare "Lists or revokes Cloudflare installations" {
     metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel.settings -[rpc]-> splitch.control-plane-api.panel-door "App settings, Policy, and credentials" {
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door.routes-convex "Lists or revokes Convex installations" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door.routes-sentry "Manages Sentry installations" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.apps -[rpc]-> splitch.control-plane-api.panel-door.routes-panel-views "Reads the Environment overview" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.flags -[rpc]-> splitch.control-plane-api.panel-door.routes-flags "Reads and updates Flags and Flag Configuration" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.flags -[rpc]-> splitch.control-plane-api.panel-door.routes-segments "Lists Segments referenced by Targeting Rules" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.experiments -[rpc]-> splitch.control-plane-api.panel-door.routes-panel-views "Reads Experiment lists, details, and results" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.experiments -[rpc]-> splitch.control-plane-api.panel-door.routes-experiments "Creates and updates Experiments and Starts Runs" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.experiments -[rpc]-> splitch.control-plane-api.panel-door.routes-experiment-conclusions "Concludes Runs and requests winner Promotion" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.experiments -[rpc]-> splitch.control-plane-api.panel-door.routes-flags "Reads Flag Configuration for winner Promotion" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.experiments -[rpc]-> splitch.control-plane-api.panel-door.routes-segments "Reads Segments for winner Promotion" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.approvals -[rpc]-> splitch.control-plane-api.panel-door.routes-flags "Requests Configuration Promotion" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.approvals -[rpc]-> splitch.control-plane-api.panel-door.routes-approvals "Reads Approval Requests and records Reviews" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.measurement -[rpc]-> splitch.control-plane-api.panel-door.routes-experiments "Manages Metrics" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.measurement -[rpc]-> splitch.control-plane-api.panel-door.routes-event-definitions "Reads or updates Event Definitions and Versions" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.measurement -[rpc]-> splitch.control-plane-api.panel-door.routes-segments "Manages Segments" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.settings -[rpc]-> splitch.control-plane-api.panel-door.routes-panel-views "Reads App and Environment settings" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.settings -[rpc]-> splitch.control-plane-api.panel-door.routes-app-environment "Updates Apps and App membership" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.settings -[rpc]-> splitch.control-plane-api.panel-door.routes-analysis "Reads Environment Exposure status" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.settings -[rpc]-> splitch.control-plane-api.panel-door.routes-environments "Updates Environment Policy" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.settings -[rpc]-> splitch.control-plane-api.panel-door.routes-credentials "Updates Client Keys and manages API Keys" {
     metadata { binding "CONTROL_PLANE_API" }
   }
   splitch.control-panel.live-updates -[rpc]-> splitch.control-plane-api.config-store-writer "live-update WebSocket per App and Environment" {

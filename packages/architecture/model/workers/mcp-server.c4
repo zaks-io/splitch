@@ -155,12 +155,6 @@ model {
       binding "SESSION_STORE"
     }
   }
-  // Tool dispatch, context validation, and capability discovery share this binding.
-  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door "every tool call, as an operation-bound delegation" {
-    metadata {
-      binding "CONTROL_PLANE_API"
-    }
-  }
   splitch.mcp-server.authentication -[calls]-> workos "fetches AuthKit JWKS in production and shared preview"
   splitch.mcp-server.authentication -[calls]-> splitch.auth-api.public-door.routes-discovery "fetches Auth API JWKS when no AuthKit server is configured"
   splitch.mcp-server.discovery -[calls]-> splitch.auth-api.public-door.routes-discovery "retrieves auth.md"

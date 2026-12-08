@@ -46,11 +46,11 @@ views "5 Flows / Experiments" {
     splitch.control-plane-api.public-door.routes-analysis -> splitch.control-plane-api.authorization "Authorize App and Environment read"
     splitch.control-plane-api.authorization -> splitch.control-plane-api.analysis-requests "Resolve the requested Run"
     splitch.control-plane-api.analysis-requests -> splitch.d1.experiments.runs "Read Run commitments and scope"
-    splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door "GET experiment results through ANALYSIS_API"
-    splitch.analysis-api.control-plane-door -> splitch.analysis-api.results "Read committed inputs and compute results" {
+    splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door.routes-analysis "GET experiment results through ANALYSIS_API"
+    splitch.analysis-api.control-plane-door.routes-analysis -> splitch.analysis-api.results "Read committed inputs and compute results" {
       navigateTo flow-analysis-inputs
     }
-    splitch.control-plane-api.analysis-requests <- splitch.analysis-api.control-plane-door "Result statistics and data watermark"
+    splitch.control-plane-api.analysis-requests <- splitch.analysis-api.control-plane-door.routes-analysis "Result statistics and data watermark"
     opt "Analysis v2 provides SRM evidence" {
       splitch.control-plane-api.analysis-requests -> splitch.d1.experiments.run_srm_alarms "Persist or resolve the Run SRM alarm"
     }
@@ -68,8 +68,8 @@ views "5 Flows / Experiments" {
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/data-contracts.md "Analysis data contracts"
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/dedup-query-contract.md "Dedup query contract"
 
-    splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door "Request scoped Run results"
-    splitch.analysis-api.control-plane-door -> splitch.analysis-api.results "Compute the Experiment Run results"
+    splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door.routes-analysis "Request scoped Run results"
+    splitch.analysis-api.control-plane-door.routes-analysis -> splitch.analysis-api.results "Compute the Experiment Run results"
     splitch.analysis-api.results -> splitch.tinybird.analysis_run_inputs "Read Run Snapshot inputs and selected watermark"
     splitch.analysis-api.results -> splitch.tinybird.analysis_deduped_exposures "Read first-touch Exposures at the selected watermark"
     parallel {
@@ -77,7 +77,7 @@ views "5 Flows / Experiments" {
       splitch.analysis-api.results -> splitch.tinybird.analysis_pre_period_covariates_batch "Read required pre-period covariates"
       splitch.analysis-api.results -> splitch.tinybird.analysis_activation_rows "Read Activation rows when needed"
     }
-    splitch.control-plane-api.analysis-requests <- splitch.analysis-api.control-plane-door "Result or explicit analysis failure"
+    splitch.control-plane-api.analysis-requests <- splitch.analysis-api.control-plane-door.routes-analysis "Result or explicit analysis failure"
   }
 
   dynamic view flow-exposure-dedup-snapshot {
@@ -140,8 +140,8 @@ views "5 Flows / Experiments" {
     splitch.control-plane-api.analysis-requests -> splitch.d1.identity.environments "List permanent Environments"
     splitch.control-plane-api.analysis-requests -> splitch.d1.experiments.experiments "Read running Experiments"
     loop "Read started Runs with bounded concurrency" {
-      splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door "Fetch scoped results"
-      splitch.control-plane-api.analysis-requests <- splitch.analysis-api.control-plane-door "Run result or explicit scope error"
+      splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door.routes-analysis "Fetch scoped results"
+      splitch.control-plane-api.analysis-requests <- splitch.analysis-api.control-plane-door.routes-analysis "Run result or explicit scope error"
     }
     splitch.cli.results <- splitch.control-plane-api.public-door.routes-attention "App attention items and coverage"
   }

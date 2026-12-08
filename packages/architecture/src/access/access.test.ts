@@ -1,12 +1,14 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import type { DeployedWorker } from "../conformance/wrangler";
+import type { ModelSnapshot } from "../model";
+import { workerApps } from "../workspace";
 import { bindingOperations } from "./bindings";
-import { type Access, accessProblems } from "./check";
-import { d1Access } from "./d1";
+import { type Access, accessProblems, deriveWorkerAccess } from "./check";
 import { ownershipAttribution, sourceOwners } from "./ownership";
 import { calleeName, sourceProgram } from "./program";
-import { sqlAccesses } from "./sql";
+import { d1Triggers } from "./triggers";
 
 const fixtures = resolve("fixtures");
 const file = (name: string) => resolve(fixtures, name);
@@ -107,148 +109,6 @@ describe("binding resolution", () => {
   });
 });
 
-describe("D1 access", () => {
-  it("summarizes a facade method through a helper's table parameter", () => {
-    const repo = `
-      interface D1Database { prepare(query: string): unknown }
-      function drop(db: D1Database, table: "events" | "visitors") {
-        db.prepare(\`DELETE FROM \${table} WHERE id IN (SELECT id FROM expired)\`);
-      }
-      export const createRepository = (db: D1Database) => ({
-        deleteEvents() { drop(db, "events"); },
-        deleteVisitors() { drop(db, "visitors"); },
-      });
-    `;
-    const program = fixture({
-      "db/repo/index.ts": repo,
-      "worker.ts": `
-        import { createRepository } from "./db/repo/index";
-        declare const db: Parameters<typeof createRepository>[0];
-        createRepository(db).deleteEvents();
-      `,
-    });
-    const call = program.calls.find(({ expression }) => calleeName(expression) === "deleteEvents");
-    if (!call) throw new Error("Missing fixture facade call");
-    expect(
-      d1Access(program, "/db/repo/")
-        .facade(call)
-        ?.map(({ access }) => access),
-    ).toEqual([
-      { kind: "writes", table: "events", event: "delete" },
-      { kind: "reads", table: "expired" },
-    ]);
-  });
-
-  it("derives each known SQL alternative and reports an unknown one", () => {
-    const program = fixture({
-      "db/repo/index.ts": `
-        interface D1Database { prepare(query: string): unknown }
-        export const createRepository = (db: D1Database) => ({
-          deleteKnown(flag: boolean) {
-            db.prepare(flag ? "DELETE FROM events" : "DELETE FROM visitors");
-          },
-          deleteFiltered(flag: boolean, predicate: string) {
-            db.prepare(flag ? "DELETE FROM events" : "DELETE FROM visitors WHERE " + predicate);
-          },
-        });
-      `,
-      "worker.ts": `
-        import { createRepository } from "./db/repo/index";
-        declare const db: Parameters<typeof createRepository>[0];
-        const repo = createRepository(db);
-        repo.deleteKnown(true);
-        repo.deleteFiltered(true, "id = ?");
-      `,
-    });
-    const access = d1Access(program, "/db/repo/");
-    const facade = (method: string) => {
-      const call = program.calls.find(({ expression }) => calleeName(expression) === method);
-      if (!call) throw new Error(`Missing fixture call to ${method}`);
-      return access.facade(call)?.map(({ access }) => access.table);
-    };
-    expect(facade("deleteKnown")).toEqual(["events", "visitors"]);
-    expect(() => facade("deleteFiltered")).toThrow(/cannot determine D1 SQL statement/);
-  });
-
-  it("ignores CTE names and distinguishes the write target from input tables", () => {
-    expect(
-      sqlAccesses(`
-      WITH expired AS (SELECT id FROM "pending"), second AS (SELECT id FROM expired)
-      DELETE FROM \`events\` WHERE id IN (SELECT id FROM second JOIN limits USING (id));
-    `),
-    ).toEqual([
-      { kind: "reads", table: "pending" },
-      { kind: "writes", table: "events", event: "delete" },
-      { kind: "reads", table: "limits" },
-    ]);
-    expect(() => sqlAccesses("UPDATE ? SET value = ?")).toThrow("cannot determine D1 SQL table");
-  });
-
-  const facetRepo = `
-    interface D1Database { prepare(query: string): unknown }
-    export function createRepository(db: D1Database) {
-      return {
-        identity: {
-          deleteDeviceRefreshSession(hash: string) {
-            db.prepare("DELETE FROM device_refresh_sessions WHERE hash = ?");
-          },
-        },
-      };
-    }
-  `;
-  const narrowStore = `
-    interface Del { deleteDeviceRefreshSession(hash: string): void }
-  `;
-
-  it("resolves a Repository facet passed through a narrow interface, field, and wrapper", () => {
-    const program = fixture({
-      "db/repo/index.ts": facetRepo,
-      "worker.ts": `
-        import { createRepository } from "./db/repo/index";
-        declare const db: Parameters<typeof createRepository>[0];
-        ${narrowStore}
-        function wrap(repo: { identity: Del }): Del { return repo.identity; }
-        class Component {
-          constructor(private readonly store: Del) {}
-          clear() {
-            const alias = this.store;
-            alias.deleteDeviceRefreshSession("hash");
-          }
-        }
-        const repo = createRepository(db);
-        new Component(wrap(repo)).clear();
-      `,
-    });
-    const call = program.calls.find(
-      ({ expression }) => calleeName(expression) === "deleteDeviceRefreshSession",
-    );
-    if (!call) throw new Error("Missing fixture facade call");
-    expect(
-      d1Access(program, "/db/repo/")
-        .facade(call)
-        ?.map(({ access }) => access),
-    ).toEqual([{ kind: "writes", table: "device_refresh_sessions", event: "delete" }]);
-  });
-
-  it("reports a narrow Repository interface with no resolvable origin", () => {
-    const program = fixture({
-      "db/repo/index.ts": facetRepo,
-      "worker.ts": `
-        ${narrowStore}
-        declare const store: Del;
-        store.deleteDeviceRefreshSession("hash");
-      `,
-    });
-    const call = program.calls.find(
-      ({ expression }) => calleeName(expression) === "deleteDeviceRefreshSession",
-    );
-    if (!call) throw new Error("Missing fixture facade call");
-    expect(() => d1Access(program, "/db/repo/").facade(call)).toThrow(
-      /cannot resolve D1 Repository binding/,
-    );
-  });
-});
-
 describe("source attribution", () => {
   it("credits both callers and prefers a scoped link to the directory", () => {
     const program = fixture({
@@ -313,5 +173,103 @@ describe("source attribution", () => {
     ]);
     model.relationships = [{ source, target, kind: "writes", metadata: {} }];
     expect(accessProblems(model, [write, { ...write, kind: "reads" }])).toEqual([]);
+  });
+});
+
+describe("service binding entrypoint children", () => {
+  const source = "splitch.evaluation-api.caller";
+  const door = "splitch.control-plane-api.service-door";
+  const first = `${door}.first`;
+  const second = `${door}.second`;
+  const flags = `${door}.routes-flags`;
+  const apps = `${door}.routes-apps`;
+  const elements: ModelSnapshot["elements"] = [
+    { fqn: "splitch.evaluation-api", kind: "worker", metadata: {} },
+    { fqn: source, kind: "component", metadata: {} },
+    { fqn: door, kind: "entrypoint", metadata: { entrypoint: "Service" } },
+    { fqn: first, kind: "component", metadata: { method: "first" } },
+    { fqn: second, kind: "component", metadata: { method: "second" } },
+    { fqn: flags, kind: "component", metadata: {} },
+    { fqn: apps, kind: "component", metadata: {} },
+  ];
+  const model: ModelSnapshot = {
+    elements,
+    relationships: [],
+    links: [],
+    flows: [],
+    journeys: [],
+    scopedViews: [],
+  };
+  const edge = (target: string) => ({ source, target, kind: "rpc" as const, metadata: {} });
+
+  function derive(call: string): Access[] {
+    const main = resolve(workerApps["evaluation-api"], "fixture.ts");
+    const program = sourceProgram(
+      new Map([
+        [
+          main,
+          `
+      interface Fetcher { fetch(path: string): void; first(): void; second(): void }
+      interface Env { SERVICE: Fetcher }
+      declare const env: Env;
+      ${call}
+    `,
+        ],
+      ]),
+    );
+    const worker: DeployedWorker = {
+      worker: "evaluation-api",
+      script: "caller",
+      main,
+      bindings: [{ kind: "service", name: "SERVICE", script: "owner", entrypoint: "Service" }],
+      hostnames: [],
+      crons: [],
+      queueConsumers: [],
+    };
+    const owner: DeployedWorker = {
+      ...worker,
+      worker: "control-plane-api",
+      script: "owner",
+      bindings: [],
+    };
+    const linked = {
+      ...model,
+      links: [{ owner: source, url: "", resolved: pathToFileURL(main).href }],
+    };
+    const result = deriveWorkerAccess(program, worker, [worker, owner], linked, d1Triggers([]));
+    expect(result.problems).toEqual([]);
+    return result.accesses;
+  }
+
+  it("derives each RPC method separately and reports a bare door or wrong method as stale", () => {
+    const accesses = derive("env.SERVICE.first(); env.SERVICE.second();");
+    expect(accesses.map(({ target }) => target)).toEqual([first, second]);
+    expect(
+      accessProblems({ ...model, relationships: [edge(first), edge(second)] }, accesses),
+    ).toEqual([]);
+    expect(
+      accessProblems({ ...model, relationships: [edge(door), edge(second)] }, accesses),
+    ).toEqual([
+      expect.stringContaining(`Missing access: ${source} -[rpc]-> ${first}`),
+      `Unexpected access: ${source} -[rpc]-> ${door}`,
+    ]);
+    expect(
+      accessProblems({ ...model, relationships: [edge(second)] }, accesses.slice(0, 1)),
+    ).toEqual([
+      expect.stringContaining(`Missing access: ${source} -[rpc]-> ${first}`),
+      `Unexpected access: ${source} -[rpc]-> ${second}`,
+    ]);
+  });
+
+  it("folds fetch edges from route modules to their door in both directions", () => {
+    const accesses = derive('env.SERVICE.fetch("/flags");');
+    expect(accesses.map(({ target }) => target)).toEqual([door]);
+    const draws = { ...model, relationships: [edge(flags), edge(apps), edge(first)] };
+    expect(accessProblems(draws, accesses)).toEqual([
+      `Unexpected access: ${source} -[rpc]-> ${first}`,
+    ]);
+    expect(accessProblems(draws, [])).toEqual(
+      [flags, apps, first].map((target) => `Unexpected access: ${source} -[rpc]-> ${target}`),
+    );
   });
 });

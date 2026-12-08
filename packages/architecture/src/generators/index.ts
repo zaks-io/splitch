@@ -4,13 +4,14 @@ import { architectureDir } from "../workspace";
 import { apiGenerator, apiViewsGenerator } from "./api";
 import { clientAreasGenerator } from "./client-areas";
 import { convexGenerator } from "./convex";
+import { entrypointGenerators } from "./entrypoints";
 import { d1Generator } from "./d1";
 import { d1ViewsGenerator } from "./d1-views";
 import { deploymentGenerators } from "./deployment";
 import { durableObjectsGenerator } from "./durable-objects";
 import type { Generator } from "./generator";
 import { kvGenerator } from "./kv";
-import { loadGeneratorElements } from "./model";
+import { loadGeneratorModel } from "./model";
 import { packagesGenerator } from "./packages";
 import { tinybirdGenerator, tinybirdViewsGenerator } from "./tinybird";
 
@@ -76,7 +77,7 @@ function modelFiles(directory = join(architectureDir, "model")): ModelFile[] {
 export async function staleOutputs(): Promise<Array<{ output: string; next: string | null }>> {
   const files = modelFiles();
   const api = await apiGenerator.render();
-  const elements = await loadGeneratorElements([
+  const { elements, relationships } = await loadGeneratorModel([
     ...files
       .filter(({ path }) => path.endsWith(".c4") && !path.endsWith(".gen.c4"))
       .map(({ text }) => text),
@@ -85,6 +86,7 @@ export async function staleOutputs(): Promise<Array<{ output: string; next: stri
   const generators = [
     ...codeGenerators,
     { output: apiGenerator.output, render: () => api },
+    ...entrypointGenerators(elements, relationships),
     ...deploymentGenerators(elements),
     packagesGenerator(elements),
     clientAreasGenerator(elements),

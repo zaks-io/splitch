@@ -3,7 +3,7 @@ import { join } from "node:path";
 import ts from "typescript";
 import { bindingTarget, containerOf } from "../conformance/bindings";
 import type { DeployedWorker } from "../conformance/wrangler";
-import { isRouteModule, type ModelSnapshot, metadataValue, within } from "../model";
+import { type ModelSnapshot, metadataValue, parentOf, within } from "../model";
 import { repoRoot, workerApps } from "../workspace";
 import { bindingOperations } from "./bindings";
 import { d1Access } from "./d1";
@@ -111,19 +111,27 @@ function scanBindings(
       return error instanceof Error ? error : new Error(String(error));
     }
   }
-  function targetOf(name: string, site: ts.Node): string {
+  const methods = new Map(
+    model.elements.flatMap(({ fqn, metadata }) => {
+      const method = metadataValue(metadata, "method");
+      return method ? [[`${parentOf(fqn)}.${method}`, fqn] as const] : [];
+    }),
+  );
+  function targetOf(name: string, site: ts.Node, method: string | null): string {
     const target = targets.get(name);
     if (!target || typeof target === "string") {
       throw sourceError(site, `${name}: ${target ?? "missing binding target"}`);
     }
-    return target.element.fqn;
+    const door = target.element.fqn;
+    return method ? (methods.get(`${door}.${method}`) ?? door) : door;
   }
   function record(call: ts.CallExpression, result: ReturnType<typeof operations> | Error) {
     if (forwarded(call)) return;
     if (result instanceof Error) throw result;
-    for (const { binding, kind, site, store } of result) {
+    for (const { binding, kind, site, store, method } of result) {
       output.count(store);
-      output.add({ target: targetOf(binding, site), binding, kind, store }, site);
+      const rpcMethod = store === "service" && method !== "fetch" ? method : null;
+      output.add({ target: targetOf(binding, site, rpcMethod), binding, kind, store }, site);
     }
   }
   for (const { call, result } of detected) {
@@ -198,11 +206,23 @@ type Edge = Pick<ModelSnapshot["relationships"][number], "source" | "target" | "
 const accessKey = ({ source, target, kind }: Edge) => `${source} -[${kind}]-> ${target}`;
 const excluded = new Set(["calls", "references", "delivers", "feeds", "uses"]);
 
-function door(source: string): string {
-  return isRouteModule(source) ? source.slice(0, source.lastIndexOf(".")) : source;
+function routeDoors(model: ModelSnapshot): Map<string, string> {
+  const doors = new Set(
+    model.elements.filter(({ kind }) => kind === "entrypoint").map(({ fqn }) => fqn),
+  );
+  return new Map(
+    model.elements.flatMap(({ fqn }) => {
+      const parent = parentOf(fqn);
+      return doors.has(parent) && fqn.startsWith(`${parent}.routes-`) ? [[fqn, parent]] : [];
+    }),
+  );
 }
 
 export function accessProblems(model: ModelSnapshot, accesses: readonly Access[]): string[] {
+  const routes = routeDoors(model);
+  const door = (fqn: string) => routes.get(fqn) ?? fqn;
+  const key = (edge: Edge) =>
+    accessKey({ ...edge, source: door(edge.source), target: door(edge.target) });
   const workers = model.elements.filter(({ kind }) => kind === "worker" || kind === "webapp");
   const parent = (element: string) => workers.find(({ fqn }) => within(element, fqn))?.fqn;
   const retained = model.elements.filter(({ tags }) => tags?.includes("retained"));
@@ -220,8 +240,13 @@ export function accessProblems(model: ModelSnapshot, accesses: readonly Access[]
   const relevant = accesses.filter(
     ({ source, target }) => !isRetained(source) && !isRetained(target),
   );
+  const methods = new Set(
+    model.elements.flatMap(({ fqn, metadata }) =>
+      targets.get(parentOf(fqn)) === "entrypoint" && metadata.method !== undefined ? [fqn] : [],
+    ),
+  );
   const modeled = model.relationships.filter(({ source, target, kind }) => {
-    const type = targets.get(target);
+    const type = targets.get(door(target)) ?? (methods.has(target) ? "entrypoint" : undefined);
     if (
       !parent(source) ||
       !type ||
@@ -232,8 +257,7 @@ export function accessProblems(model: ModelSnapshot, accesses: readonly Access[]
       return false;
     return type !== "entrypoint" || (kind === "rpc" && parent(source) !== parent(target));
   });
-  const keys = (edges: readonly Edge[]) =>
-    new Set(edges.map((edge) => accessKey({ ...edge, source: door(edge.source) })));
+  const keys = (edges: readonly Edge[]) => new Set(edges.map(key));
   const available = keys(modeled);
   const derived = keys(relevant);
 
@@ -242,19 +266,17 @@ export function accessProblems(model: ModelSnapshot, accesses: readonly Access[]
       .filter((edge) => {
         if (
           edge.kind === "reads" &&
-          (edge.store === "d1" ||
-            derived.has(accessKey({ ...edge, source: door(edge.source), kind: "writes" })))
+          (edge.store === "d1" || derived.has(key({ ...edge, kind: "writes" })))
         )
           return false;
-        const atDoor = { ...edge, source: door(edge.source) };
         return (
-          !available.has(accessKey(atDoor)) &&
-          !(edge.kind === "reads" && available.has(accessKey({ ...atDoor, kind: "writes" })))
+          !available.has(key(edge)) &&
+          !(edge.kind === "reads" && available.has(key({ ...edge, kind: "writes" })))
         );
       })
       .map((edge) => `Missing access: ${accessKey(edge)} (${edge.location})`),
     ...modeled
-      .filter((edge) => !derived.has(accessKey({ ...edge, source: door(edge.source) })))
+      .filter((edge) => !derived.has(key(edge)))
       .map((edge) => `Unexpected access: ${accessKey(edge)}`),
   ];
 }

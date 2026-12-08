@@ -2,7 +2,7 @@ model {
   extend splitch.analysis-api {
 
     public-door = entrypoint "Public fetch handler" {
-      description "The default export. It has no public route and rejects every request."
+      description "The unbound default export responds to GET / and GET /health. Other paths return 404."
       metadata {
         entrypoint "default"
       }
@@ -16,7 +16,6 @@ model {
       """
       metadata {
         entrypoint "ControlPlaneEntrypoint"
-        methods ["purgeAppIdentityAnalytics"]
       }
       link ../../../../apps/analysis-api/src/index.ts "Entry"
       link ../../../../apps/analysis-api/src/app.ts "Routes"
@@ -100,11 +99,12 @@ model {
     }
   }
 
-  splitch.analysis-api.control-plane-door -> splitch.analysis-api.results "requests results"
-  splitch.analysis-api.control-plane-door -> splitch.analysis-api.usage "requests Organization usage"
-  splitch.analysis-api.control-plane-door -> splitch.analysis-api.exposure-status "requests status or cleanup"
-  splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-audit "requests the App audit log"
-  splitch.analysis-api.control-plane-door -> splitch.analysis-api.entity-privacy "requests Entity privacy operations"
-  splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-identity-reset "purges retired App identities"
 
+
+  splitch.analysis-api.control-plane-door.routes-analysis -> splitch.analysis-api.results "Computes Experiment Run results"
+  splitch.analysis-api.control-plane-door.routes-analysis -> splitch.analysis-api.usage "Reads Organization usage"
+  splitch.analysis-api.control-plane-door.routes-analysis -> splitch.analysis-api.exposure-status "Reads or clears Environment Exposure status"
+  splitch.analysis-api.control-plane-door.routes-analysis -> splitch.analysis-api.entity-privacy "Exports, suppresses, or deletes Entity analytics"
+  splitch.analysis-api.control-plane-door.routes-app-audit -> splitch.analysis-api.app-audit "Reads the App audit log"
+  splitch.analysis-api.control-plane-door.purgeAppIdentityAnalytics -> splitch.analysis-api.app-identity-reset "Purges analytics for retired App identities"
 }

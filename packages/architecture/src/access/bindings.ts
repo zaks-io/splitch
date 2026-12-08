@@ -160,6 +160,7 @@ export function bindingOperations(
     return origins.map(({ binding, site }) => ({
       binding,
       site,
+      method: name,
       store: store ?? "kv",
       kind: relationship(store ?? "kv", name),
     }));
