@@ -6,7 +6,7 @@ import { type Access, accessProblems } from "./check";
 import { d1Access } from "./d1";
 import { ownershipAttribution, sourceOwners } from "./ownership";
 import { calleeName, sourceProgram } from "./program";
-import { d1Triggers, expandTriggers, sqlAccesses } from "./sql";
+import { sqlAccesses } from "./sql";
 
 const fixtures = resolve("fixtures");
 const file = (name: string) => resolve(fixtures, name);
@@ -116,8 +116,12 @@ describe("D1 access", () => {
     });
     const call = program.calls.find(({ expression }) => calleeName(expression) === "deleteEvents");
     if (!call) throw new Error("Missing fixture facade call");
-    expect(d1Access(program, "/db/repo/").facade(call)).toEqual([
-      { kind: "writes", table: "events" },
+    expect(
+      d1Access(program, "/db/repo/")
+        .facade(call)
+        ?.map(({ access }) => access),
+    ).toEqual([
+      { kind: "writes", table: "events", event: "delete" },
       { kind: "reads", table: "expired" },
     ]);
   });
@@ -130,31 +134,74 @@ describe("D1 access", () => {
     `),
     ).toEqual([
       { kind: "reads", table: "pending" },
-      { kind: "writes", table: "events" },
+      { kind: "writes", table: "events", event: "delete" },
       { kind: "reads", table: "limits" },
     ]);
     expect(() => sqlAccesses("UPDATE ? SET value = ?")).toThrow("cannot determine D1 SQL table");
   });
 
-  it("expands writes along the final deployed trigger chain", () => {
-    const triggers = d1Triggers([
-      `CREATE TABLE configs (id TEXT);
-       CREATE TABLE history (id TEXT);
-       CREATE TABLE obsolete (id TEXT);
-       CREATE TABLE outbox (id TEXT);
-       CREATE TRIGGER configs_changed AFTER INSERT ON configs
-       BEGIN INSERT INTO obsolete VALUES (new.id); END;`,
-      `DROP TRIGGER configs_changed;
-       CREATE TRIGGER configs_changed AFTER INSERT ON configs
-       BEGIN INSERT INTO history VALUES (new.id); END;
-       CREATE TRIGGER history_changed AFTER INSERT ON history
-       BEGIN INSERT INTO outbox VALUES (new.id); END;`,
-    ]);
-    expect(expandTriggers({ kind: "writes", table: "configs" }, triggers)).toEqual([
-      { kind: "writes", table: "configs" },
-      { kind: "writes", table: "history" },
-      { kind: "writes", table: "outbox" },
-    ]);
+  const facetRepo = `
+    interface D1Database { prepare(query: string): unknown }
+    export function createRepository(db: D1Database) {
+      return {
+        identity: {
+          deleteDeviceRefreshSession(hash: string) {
+            db.prepare("DELETE FROM device_refresh_sessions WHERE hash = ?");
+          },
+        },
+      };
+    }
+  `;
+  const narrowStore = `
+    interface Del { deleteDeviceRefreshSession(hash: string): void }
+  `;
+
+  it("resolves a Repository facet passed through a narrow interface, field, and wrapper", () => {
+    const program = fixture({
+      "db/repo/index.ts": facetRepo,
+      "worker.ts": `
+        import { createRepository } from "./db/repo/index";
+        declare const db: Parameters<typeof createRepository>[0];
+        ${narrowStore}
+        function wrap(repo: { identity: Del }): Del { return repo.identity; }
+        class Component {
+          constructor(private readonly store: Del) {}
+          clear() {
+            const alias = this.store;
+            alias.deleteDeviceRefreshSession("hash");
+          }
+        }
+        const repo = createRepository(db);
+        new Component(wrap(repo)).clear();
+      `,
+    });
+    const call = program.calls.find(
+      ({ expression }) => calleeName(expression) === "deleteDeviceRefreshSession",
+    );
+    if (!call) throw new Error("Missing fixture facade call");
+    expect(
+      d1Access(program, "/db/repo/")
+        .facade(call)
+        ?.map(({ access }) => access),
+    ).toEqual([{ kind: "writes", table: "device_refresh_sessions", event: "delete" }]);
+  });
+
+  it("reports a narrow Repository interface with no resolvable origin", () => {
+    const program = fixture({
+      "db/repo/index.ts": facetRepo,
+      "worker.ts": `
+        ${narrowStore}
+        declare const store: Del;
+        store.deleteDeviceRefreshSession("hash");
+      `,
+    });
+    const call = program.calls.find(
+      ({ expression }) => calleeName(expression) === "deleteDeviceRefreshSession",
+    );
+    if (!call) throw new Error("Missing fixture facade call");
+    expect(() => d1Access(program, "/db/repo/").facade(call)).toThrow(
+      /cannot resolve D1 Repository binding/,
+    );
   });
 });
 

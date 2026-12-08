@@ -80,6 +80,12 @@ model {
       description "Resolves the App identity and legacy salt used to pseudonymize Targeting Keys."
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/web-event-identity.md "Web Event identity (planned)"
       link ../../../../apps/event-ingest-api/src/metric-event-salt-store.ts "Source"
+      link ../../../../apps/event-ingest-api/src/metric-event-identity.ts#resolveMetricEventIdentityMaterial "Pseudonymization"
+      link ../../../../packages/privacy/src/app-identity-store.ts#makeKvAppIdentityStore "Local App identity store"
+      link ../../../../packages/privacy/src/app-identity-store.ts#putWrappedAppIdentityIfAbsent "Persist local App identity"
+      link ../../../../packages/privacy/src/app-identity-coordinator.ts#makeAppIdentityCoordinator "App identity RPC"
+      link ../../../../packages/privacy/src/app-identity-coordinator.ts#loadDurableAppIdentity "App identity leases"
+      link ../../../../packages/privacy/src/app-identity-coordinator.ts#coordinatorFor "App identity coordinator lookup"
     }
 
     privacy = component "Entity privacy and App identity reset" {
@@ -88,9 +94,6 @@ model {
       link ../../../../apps/event-ingest-api/src/app-identity-event-inventory.ts "App identity reset"
       link ../../../../apps/event-ingest-api/src/index.ts#purgeAppIdentityDelivery "Source"
       link ../../../../apps/event-ingest-api/src/index.ts#completeAppIdentityReset "Source"
-      link ../../../../packages/privacy/src/entity-privacy.ts "Source"
-      link ../../../../packages/privacy/src/app-identity-reset.ts "Source"
-      link ../../../../packages/privacy/src/app-identity-store.ts#rewrapKvAppIdentityRecord "Source"
     }
 
     delivery-permits = component "App identity delivery permits" {

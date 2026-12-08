@@ -7,6 +7,7 @@ import { isRouteModule, type ModelSnapshot, metadataValue, within } from "../mod
 import { repoRoot, workerApps } from "../workspace";
 import { bindingOperations } from "./bindings";
 import { d1Access } from "./d1";
+import { expressionIndex } from "./expressions";
 import {
   enclosingFunction,
   ownershipAttribution,
@@ -16,7 +17,7 @@ import {
   sourceOwners,
 } from "./ownership";
 import type { SourceProgram } from "./program";
-import { d1Triggers, expandTriggers, type TableAccess } from "./sql";
+import { type D1Triggers, d1Triggers, expandTriggers } from "./triggers";
 
 type Store = "d1" | "kv" | "r2" | "queue" | "durableObject" | "service";
 
@@ -88,8 +89,9 @@ function scanBindings(
   workers: readonly DeployedWorker[],
   model: ModelSnapshot,
   output: ReturnType<typeof recordAccesses>,
+  index: ReturnType<typeof expressionIndex>,
 ) {
-  const { operations, forwarded } = bindingOperations(program, worker.bindings);
+  const { operations, forwarded } = bindingOperations(program, worker.bindings, index);
   const reachable = reachesWorker(program, workerApps[worker.worker]);
   const targets = new Map(
     worker.bindings.map((binding) => [
@@ -137,10 +139,11 @@ function scanD1(
   program: SourceProgram,
   worker: DeployedWorker,
   model: ModelSnapshot,
-  triggers: ReadonlyMap<string, readonly TableAccess[]>,
+  triggers: D1Triggers,
   output: ReturnType<typeof recordAccesses>,
+  index: ReturnType<typeof expressionIndex>,
 ) {
-  const d1 = d1Access(program);
+  const d1 = d1Access(program, undefined, index);
   const bindings = worker.bindings.filter(({ kind }) => kind === "d1");
   const tables = new Map(
     model.elements
@@ -154,14 +157,17 @@ function scanD1(
     return binding.name;
   }
   function record(call: ts.CallExpression) {
-    const operations = d1.facade(call) ?? d1.raw(call);
-    if (!operations?.length) return;
+    const facade = d1.facade(call);
+    const accesses = facade ?? (d1.raw(call) ?? []).map((access) => ({ access, site: call }));
+    if (!accesses.length) return;
     const binding = d1Binding(call);
-    const writes = operations.flatMap((operation) => expandTriggers(operation, triggers));
-    for (const { table, kind } of writes) {
+    const expanded = accesses.flatMap(({ access, site }) =>
+      expandTriggers(access, triggers).map(({ table, kind }) => ({ table, kind, site })),
+    );
+    for (const { table, kind, site } of expanded) {
       const target = tables.get(table);
-      if (!target) throw sourceError(call, `no modeled D1 table named ${table}`);
-      output.add({ target, kind, store: "d1", binding }, call);
+      if (!target) throw sourceError(site, `no modeled D1 table named ${table}`);
+      output.add({ target, kind, store: "d1", binding }, site);
     }
   }
   for (const call of program.calls) {
@@ -179,11 +185,12 @@ export function deriveWorkerAccess(
   worker: DeployedWorker,
   workers: readonly DeployedWorker[],
   model: ModelSnapshot,
-  triggers: ReadonlyMap<string, readonly TableAccess[]>,
+  triggers: D1Triggers,
 ) {
   const output = recordAccesses(program, containerOf(worker), model);
-  scanBindings(program, worker, workers, model, output);
-  scanD1(program, worker, model, triggers, output);
+  const index = expressionIndex(program);
+  scanBindings(program, worker, workers, model, output, index);
+  scanD1(program, worker, model, triggers, output, index);
   return output.result();
 }
 

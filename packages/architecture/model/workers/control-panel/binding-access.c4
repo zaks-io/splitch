@@ -64,7 +64,7 @@ model {
   splitch.control-panel.live-updates -[writes]-> splitch.kv.session-store "refreshes session records" {
     metadata { binding "SESSION_STORE" }
   }
-  splitch.control-panel.live-updates -[rpc]-> splitch.control-plane-api.panel-door "forwards the bound operation" {
+  splitch.control-panel.live-updates -[rpc]-> splitch.control-plane-api.panel-door "requests Environment Exposure status for live updates" {
     metadata { binding "CONTROL_PLANE_API" }
   }
   splitch.control-panel.measurement -[writes]-> splitch.kv.session-store "refreshes session records" {

@@ -7,7 +7,7 @@ model {
     link ../../../../../apps/mcp-server/src/index.ts#serviceBindingFetch "Control Plane binding"
   }
 
-  splitch.mcp-server.discovery -[rpc]-> splitch.mcp-server.sessions "coordinates MCP session state" {
+  splitch.mcp-server.discovery -[rpc]-> splitch.mcp-server.sessions "loads MCP session context for resources" {
     metadata { binding "MCP_SESSIONS" }
   }
   splitch.mcp-server.public-door -[rpc]-> splitch.mcp-server.sessions "opens the caller's MCP session" {

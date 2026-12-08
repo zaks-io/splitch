@@ -58,7 +58,6 @@ function indexBindingTypes(
   { checker, files }: SourceProgram,
   byName: ReadonlyMap<string, Binding>,
   field: (expression: ts.Expression, name: string) => boolean,
-  addConstructor: (node: ts.NewExpression) => void,
 ) {
   const byType = new Map<ts.Symbol, Set<string>>();
   function record(name: string, node: ts.Node): void {
@@ -70,7 +69,6 @@ function indexBindingTypes(
     }
   }
   function inspect(node: ts.Node): void {
-    if (ts.isNewExpression(node)) addConstructor(node);
     if (ts.isPropertySignature(node) && ts.isIdentifier(node.name)) record(node.name.text, node);
     if (ts.isPropertyAccessExpression(node) && field(node.expression, node.name.text)) {
       record(node.name.text, node);
@@ -129,7 +127,11 @@ function transparentKvForwarder(call: ts.CallExpression, checker: ts.TypeChecker
   );
 }
 
-export function bindingOperations(program: SourceProgram, bindings: readonly Binding[]) {
+export function bindingOperations(
+  program: SourceProgram,
+  bindings: readonly Binding[],
+  index = expressionIndex(program),
+) {
   const { checker } = program;
   const byName = new Map(bindings.filter(supported).map((binding) => [binding.name, binding]));
   function field(expression: ts.Expression, name: string): boolean {
@@ -137,10 +139,10 @@ export function bindingOperations(program: SourceProgram, bindings: readonly Bin
     const receiver = checker.getNonNullableType(checker.getTypeAtLocation(expression));
     return receiver.getProperty(name)?.declarations?.some(envField) === true;
   }
-  const flow = new BindingFlow(program, expressionIndex(program), field);
-  const candidatesOf = indexBindingTypes(program, byName, field, (node) =>
-    flow.constructors.push(node),
+  const flow = new BindingFlow(program, index, (expression, [name, ...tail]) =>
+    name !== undefined && !tail.length && field(expression, name) ? name : undefined,
   );
+  const candidatesOf = indexBindingTypes(program, byName, field);
 
   function operations(call: ts.CallExpression) {
     const target = member(unwrap(call.expression));

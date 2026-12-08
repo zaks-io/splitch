@@ -60,6 +60,7 @@ function parameterPropertyName(node: ts.ParameterDeclaration): ts.Identifier | u
 
 export function expressionIndex({ files, checker, symbolOf, calls }: SourceProgram) {
   const assignments = new Map<ts.Declaration, ts.Expression[]>();
+  const constructors: ts.NewExpression[] = [];
   const callsByDeclaration = new Map<ts.SignatureDeclaration, ts.CallExpression[]>();
   const declarations = new Map<ts.CallExpression, ts.SignatureDeclaration | undefined>();
   function record(symbol: ts.Symbol | undefined, value: ts.Expression): void {
@@ -84,6 +85,7 @@ export function expressionIndex({ files, checker, symbolOf, calls }: SourceProgr
   }
 
   function inspect(node: ts.Node) {
+    if (ts.isNewExpression(node)) constructors.push(node);
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
       record(symbolOf(node.left), node.right);
     }
@@ -99,5 +101,5 @@ export function expressionIndex({ files, checker, symbolOf, calls }: SourceProgr
       addToIndex(callsByDeclaration, declaration, call);
     }
   }
-  return { assignments, callsByDeclaration, declarations };
+  return { assignments, callsByDeclaration, constructors, declarations };
 }

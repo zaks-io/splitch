@@ -1,13 +1,13 @@
 import ts from "typescript";
 import { d1Expressions } from "./d1-sql";
 import { type CallContext, d1Values, invoke, mapCall } from "./d1-values";
-import { bodyOf, member } from "./expressions";
+import { drizzleWrites, typedScopedTable, type WriteSpec } from "./d1-writes";
+import { bodyOf, expressionIndex, member } from "./expressions";
 import { sourceError } from "./ownership";
 import { calleeName, type SourceProgram } from "./program";
 import { repositoryFacets } from "./repository";
-import type { TableAccess } from "./sql";
+import { type TableAccess, tableAccessKey } from "./sql";
 
-const writeMethods = new Set(["insert", "update", "delete"]);
 const readMethods = new Set([
   "from",
   "join",
@@ -17,11 +17,6 @@ const readMethods = new Set([
   "fullJoin",
   "crossJoin",
 ]);
-const scopedWrites = new Set(["insert", "update", "remove"]);
-
-function scopedKind(name: string): TableAccess["kind"] {
-  return scopedWrites.has(name) ? "writes" : "reads";
-}
 
 function definedIn(declaration: ts.Node | undefined, directory: string): boolean {
   return declaration?.getSourceFile().fileName.includes(directory) === true;
@@ -33,37 +28,9 @@ export function runtimeType(type: ts.Type, name: string): boolean {
   );
 }
 
-function scopedTypeTables(type: ts.Type, node: ts.Node, checker: ts.TypeChecker): string[] {
-  const types = type.isIntersection() ? [type, ...type.types] : [type];
-  return types.flatMap((entry) => {
-    const args = entry.aliasTypeArguments ?? [];
-    return args.flatMap((table) => {
-      const config = table.getProperty("_");
-      if (!config) return [];
-      const name = checker.getTypeOfSymbolAtLocation(config, node).getProperty("name");
-      const value = name && checker.getTypeOfSymbolAtLocation(name, node);
-      return value?.isStringLiteral() ? [value.value] : [];
-    });
-  });
-}
-
-function typedScopedTable(
-  program: SourceProgram,
-  call: ts.CallExpression,
-  declaration: ts.Node | undefined,
-): TableAccess[] | undefined {
-  if (!definedIn(declaration, "/scoped-table.ts")) return;
-  const target = member(call.expression);
-  if (!target) return;
-  const kind = scopedKind(target.name);
-  const type = program.checker.getTypeAtLocation(target.receiver);
-  const names = scopedTypeTables(type, target.receiver, program.checker);
-  return names.length ? [...new Set(names)].map((table) => ({ kind, table })) : undefined;
-}
-
 function drizzleSchemaTable(program: SourceProgram, name: string): ts.Expression | undefined {
   const schema = program.files.find((file) => file.fileName.endsWith("/db/src/schema/index.ts"));
-  const symbol = schema && program.symbolOf(schema);
+  const symbol = schema && program.checker.getSymbolAtLocation(schema);
   if (!symbol) return;
   const exported = program.checker.getExportsOfModule(symbol).find((entry) => entry.name === name);
   if (!exported) return;
@@ -75,7 +42,9 @@ function drizzleSchemaTable(program: SourceProgram, name: string): ts.Expression
 
 function tableOperations(program: SourceProgram, isRepo: (node: ts.Node | undefined) => boolean) {
   const { checker, symbolOf } = program;
-  const expressions = d1Expressions(program, d1Values(program));
+  const values = d1Values(program);
+  const expressions = d1Expressions(program, values);
+  const scopedAccess = typedScopedTable(program, values);
   function isDrizzle(declaration: ts.Node | undefined): boolean {
     return definedIn(declaration, "/drizzle-orm/");
   }
@@ -114,7 +83,8 @@ function tableOperations(program: SourceProgram, isRepo: (node: ts.Node | undefi
     const target = member(call.expression);
     if (!target) return;
     const scoped = scopedTable(target.receiver);
-    if (scoped) return tables(scopedKind(target.name), scoped, context);
+    if (scoped)
+      return tables(scoped, context, drizzleWrites(program, values, scoped, call, context, true));
 
     if (!isDrizzle(declaration)) return;
     const query = member(target.receiver);
@@ -125,7 +95,7 @@ function tableOperations(program: SourceProgram, isRepo: (node: ts.Node | undefi
 
   function queryTable(call: ts.CallExpression, name: string, context: CallContext): TableAccess[] {
     const table = drizzleSchemaTable(program, name);
-    if (table) return tables("reads", table, context);
+    if (table) return tables(table, context);
     throw sourceError(call, `cannot resolve Drizzle table db.query.${name}`);
   }
 
@@ -136,30 +106,36 @@ function tableOperations(program: SourceProgram, isRepo: (node: ts.Node | undefi
   ): TableAccess[] | undefined {
     const [table] = call.arguments;
     if (!table) return;
-    if (writeMethods.has(name)) return tables("writes", table, context);
-    return readMethods.has(name) ? tables("reads", table, context) : undefined;
+    const writes = drizzleWrites(program, values, table, call, context);
+    return writes.length || readMethods.has(name) ? tables(table, context, writes) : undefined;
   }
 
   function tables(
-    kind: TableAccess["kind"],
     expression: ts.Expression,
     context: CallContext,
+    writes: readonly WriteSpec[] = [],
   ): TableAccess[] {
     const names = expressions.table(expression, context);
     if (!names.length) throw sourceError(expression, "cannot resolve Drizzle table");
-    return names.flatMap((name) => {
-      const nested = kind === "reads" && /[\s(]/.test(name);
-      return nested ? expressions.sql(expression, context) : [{ kind, table: name }];
+    return names.flatMap((table): TableAccess[] => {
+      if (writes.length) return writes.map((write) => ({ ...write, kind: "writes", table }));
+      return /[\s(]/.test(table)
+        ? expressions.sql(expression, context)
+        : [{ kind: "reads", table }];
     });
   }
 
-  return { d1Statement, drizzleCall, sqlTag, expressions };
+  return { d1Statement, drizzleCall, sqlTag, expressions, scopedAccess };
 }
 
-export function d1Access(program: SourceProgram, repoDirectory = "/packages/db/src/repo/") {
+export function d1Access(
+  program: SourceProgram,
+  repoDirectory = "/packages/db/src/repo/",
+  index = expressionIndex(program),
+) {
   const { checker, symbolOf } = program;
   const values = d1Values(program);
-  const facetMethod = repositoryFacets(program, repoDirectory);
+  const facetMethod = repositoryFacets(program, repoDirectory, index);
   const summaries = new Map<ts.SignatureDeclaration, TableAccess[]>();
   const nodes = new Map<ts.SignatureDeclaration, ts.Node[]>();
 
@@ -167,7 +143,10 @@ export function d1Access(program: SourceProgram, repoDirectory = "/packages/db/s
     return definedIn(declaration, repoDirectory);
   }
 
-  const { d1Statement, drizzleCall, sqlTag, expressions } = tableOperations(program, isRepo);
+  const { d1Statement, drizzleCall, sqlTag, expressions, scopedAccess } = tableOperations(
+    program,
+    isRepo,
+  );
 
   function localNodes(fn: ts.SignatureDeclaration): ts.Node[] {
     const cached = nodes.get(fn);
@@ -192,9 +171,7 @@ export function d1Access(program: SourceProgram, repoDirectory = "/packages/db/s
     if (path.has(fn)) return [];
     const next = new Set(path).add(fn);
     const operations = localNodes(fn).flatMap((node) => inspect(node, context, next));
-    return [
-      ...new Map(operations.map((access) => [`${access.kind}:${access.table}`, access])).values(),
-    ];
+    return [...new Map(operations.map((access) => [tableAccessKey(access), access])).values()];
   }
 
   function inspect(
@@ -220,7 +197,7 @@ export function d1Access(program: SourceProgram, repoDirectory = "/packages/db/s
     const resolved = checker.getResolvedSignature(call)?.declaration;
     const direct =
       d1Statement(call, context) ??
-      typedScopedTable(program, call, resolved) ??
+      scopedAccess(call, resolved, context) ??
       drizzleCall(call, context, resolved);
     if (direct) return direct;
     if (resolved && ts.isFunctionLike(resolved) && isRepo(resolved) && bodyOf(resolved)) {
@@ -265,33 +242,39 @@ export function d1Access(program: SourceProgram, repoDirectory = "/packages/db/s
     return [...indirect, ...callbacks.flatMap((fn) => describe(fn, context, path))];
   }
 
-  function facade(call: ts.CallExpression): TableAccess[] | undefined {
-    const actual = checker.getResolvedSignature(call)?.declaration;
-    const declaration = isRepo(actual) ? actual : facetMethod(call);
-    const scoped = typedScopedTable(program, call, declaration);
+  function summarize(
+    call: ts.CallExpression,
+    declaration: ts.SignatureDeclaration,
+    type?: ts.Type,
+  ): TableAccess[] | undefined {
+    const scoped = scopedAccess(call, declaration, new Map(), type);
     if (scoped) return scoped;
-    if (
-      !declaration ||
-      !ts.isFunctionLike(declaration) ||
-      !isRepo(declaration) ||
-      !bodyOf(declaration)
-    )
-      return;
-    if (summaries.has(declaration)) return summaries.get(declaration);
+    if (!isRepo(declaration) || !bodyOf(declaration)) return;
+    const cached = summaries.get(declaration);
+    if (cached) return cached;
     const summary = describe(declaration, new Map(), new Set());
     summaries.set(declaration, summary);
     return summary;
   }
 
+  function facade(call: ts.CallExpression) {
+    const actual = checker.getResolvedSignature(call)?.declaration;
+    if (actual && ts.isFunctionLike(actual) && isRepo(actual)) {
+      const direct = summarize(call, actual);
+      if (direct) return direct.map((access) => ({ access, site: call }));
+    }
+    const origins = facetMethod(call);
+    if (!origins.length) return;
+    return origins.flatMap(({ declaration, type, site }) => {
+      const summary = summarize(call, declaration, type);
+      if (!summary) throw sourceError(call, "cannot summarize D1 Repository method");
+      return summary.map((access) => ({ access, site }));
+    });
+  }
+
   return {
     isRepo,
     facade,
-    raw(call: ts.CallExpression) {
-      try {
-        return d1Statement(call, new Map());
-      } catch (error) {
-        throw sourceError(call, error instanceof Error ? error.message : String(error));
-      }
-    },
+    raw: (call: ts.CallExpression) => d1Statement(call, new Map()),
   };
 }

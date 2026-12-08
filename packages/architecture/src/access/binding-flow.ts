@@ -66,13 +66,15 @@ const logicalOperators = new Set([
 ]);
 
 export class BindingFlow {
-  readonly constructors: ts.NewExpression[] = [];
   readonly forwarded = new Set<ts.CallExpression>();
 
   constructor(
     private readonly program: SourceProgram,
     private readonly index: ReturnType<typeof expressionIndex>,
-    private readonly source: (expression: ts.Expression, name: string) => boolean,
+    private readonly source: (
+      expression: ts.Expression,
+      path: readonly string[],
+    ) => string | undefined,
   ) {}
 
   resolve(site: ts.Node, receiver: ts.Expression, method?: string): Origin[] {
@@ -137,9 +139,10 @@ export class BindingFlow {
   }
 
   private project(expression: ts.Expression, trace: Trace): Origin[] {
+    const binding = this.source(expression, trace.path);
+    if (binding !== undefined) return [{ binding, site: trace.site }];
     const [name, ...path] = trace.path;
     if (name === undefined) return [];
-    if (!path.length && this.source(expression, name)) return [{ binding: name, site: trace.site }];
     if (!ts.isObjectLiteralExpression(expression)) return [];
     const field = this.program.checker
       .getTypeAtLocation(expression)
@@ -199,7 +202,9 @@ export class BindingFlow {
   private parameterCalls(fn: ts.SignatureDeclaration): Invocation[] {
     if (ts.isConstructorDeclaration(fn) && fn.parent.name) {
       const symbol = this.program.symbolOf(fn.parent.name);
-      return this.constructors.filter((node) => this.program.symbolOf(node.expression) === symbol);
+      return this.index.constructors.filter(
+        (node) => this.program.symbolOf(node.expression) === symbol,
+      );
     }
     return [
       ...new Set([

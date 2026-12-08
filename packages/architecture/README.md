@@ -121,7 +121,8 @@ its Cloudflare account, and the group labels before `generate` can fill it.
   split its children across several scoped views; together they must show every child.
 - A source link also tells the access check which element owns the code. A file link owns the file,
   a directory link owns every file under it, and `file.ts#callable` owns one function; the most
-  specific link wins. Code no link owns is credited to the owned code that calls it.
+  specific link wins. Use callable links for shared package code that a component owns. Code no
+  link owns is credited to the owned code that calls it.
 - A client area carries a short membership rule, and `generate` fills in its list. CLI and MCP areas
   name their contract `routeModules`; an entry with no operation, or one placed outside its
   module's area, goes in `explicitCommands` or `explicitTools`. Control Panel and Marketing areas
@@ -149,7 +150,11 @@ its Cloudflare account, and the group labels before `generate` can fill it.
   because most components read several tables just to scope a request;
 - a modeled store or binding relationship from inside a Worker has no code behind it, including a
   D1 `reads` relationship. D1 writes include those that the deployed triggers in
-  `packages/db/migrations` imply;
+  `packages/db/migrations` imply. The check follows each matching statement event through the
+  trigger chain. An `UPDATE OF` trigger matches when a SET column overlaps, or when the SET columns
+  cannot be determined statically. A `WHEN` predicate may allow the trigger to run;
+- a call on a Repository facet matches its declared interface but the check cannot trace it to a
+  Repository value through aliases, parameters, fields, or wrapper returns;
 - an access can't be resolved to exactly one binding, or its code reaches no owning element;
 - a D1 table has no writer;
 - a relationship, flow step, or journey step from outside a Worker stops at a door that has route

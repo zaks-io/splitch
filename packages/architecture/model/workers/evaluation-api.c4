@@ -19,7 +19,6 @@ model {
       link ../../../../apps/evaluation-api/src/index.ts "Entry"
       link ../../../../apps/evaluation-api/src/app.ts "Routes"
       link ../../../../apps/evaluation-api/src/index.ts#handleRequest "Source"
-      link ../../../../apps/evaluation-api/src/delegated-routes.ts#mountDelegatedRoutes "Route registry delegation"
     }
 
     control-plane-door = entrypoint "ControlPlaneEntrypoint" {
@@ -90,11 +89,12 @@ model {
       link ../../../../apps/evaluation-api/src/index.ts#makeCloudflareConfigurationResolver "Source"
     }
 
-    event-delegation = component "Event delegation" {
+    event-delegation = component "Data-plane route delegation" {
       description """
-        Authorizes `track` and `activate` with the data-plane credential and forwards them to
-        Event Ingest, which mounts these routes only on its binding entrypoint.
+        Forwards authorized `track` and `activate` requests to Event Ingest and authorized
+        Cloudflare and Convex integration requests to Control Plane.
       """
+      link ../../../../apps/evaluation-api/src/delegated-routes.ts "Source"
     }
 
     credential-auth = component "Data-plane credential check" {
@@ -174,15 +174,17 @@ model {
     identity = component "App identity lookup" {
       description "Derives App-scoped identity for Evaluation and Exposure. Local targets can use KV in place of the App identity coordinator."
       link ../../../../apps/evaluation-api/src/local-salt-store.ts "Identity store selection"
-      link ../../../../packages/privacy/src/app-identity-store.ts "App identity store"
-      link ../../../../packages/privacy/src/app-identity-coordinator.ts "App identity coordinator"
+      link ../../../../packages/privacy/src/app-identity-store.ts#makeKvAppIdentityStore "Local App identity store"
+      link ../../../../packages/privacy/src/app-identity-store.ts#putWrappedAppIdentityIfAbsent "Persist local App identity"
+      link ../../../../packages/privacy/src/app-identity-coordinator.ts#makeAppIdentityCoordinator "App identity RPC"
+      link ../../../../packages/privacy/src/app-identity-coordinator.ts#loadDurableAppIdentity "App identity leases"
+      link ../../../../packages/privacy/src/app-identity-coordinator.ts#coordinatorFor "App identity coordinator lookup"
     }
 
     app-identity-reset = component "App identity reset" {
       description "Purges an App's assignments and retry claims when its identity is reset."
       link ../../../../apps/evaluation-api/src/app-identity-reset.ts "Source"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0044-entity-pseudonyms-remain-stable-under-routine-key-rotation.md "ADR-0044"
-      link ../../../../packages/privacy/src/app-identity-reset.ts "Source"
     }
 
     rate-limiter = rateLimiter "Evaluation rate limiter" {
@@ -343,12 +345,6 @@ model {
   }
   splitch.evaluation-api.control-plane-auth -[calls]-> splitch.auth-api "fetches JWKS"
 
-  splitch.evaluation-api.public-door.routes-cloudflare -[rpc]-> splitch.control-plane-api.evaluation-door "Delegates Cloudflare installation operations" {
-    metadata { binding "CONTROL_PLANE_API" }
-  }
-  splitch.evaluation-api.public-door.routes-convex -[rpc]-> splitch.control-plane-api.evaluation-door "Delegates Convex installation and snapshot operations" {
-    metadata { binding "CONTROL_PLANE_API" }
-  }
   splitch.evaluation-api.holdover-write-outbox -[rpc]-> splitch.evaluation-api.holdover-write-app-inventory "Registers the Entity outbox and submits Assignment writes" {
     metadata { binding "HOLDOVER_WRITE_APP_INVENTORY" }
   }

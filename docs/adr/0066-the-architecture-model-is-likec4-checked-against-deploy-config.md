@@ -23,8 +23,9 @@ Tinybird), data flows, and user journeys, with C4 views over it. Two rules keep 
   that every Worker binding one name uses the same namespace id, not which id that is.
 - **Checked against source where the code decides.** A source check reads each Worker's TypeScript
   program. It derives which element reads or writes each store and calls each Durable Object and
-  service binding, including the D1 tables a `Repository` method reaches and the writes that D1
-  triggers imply. It then fails CI when the model's relationships and the code disagree in either
+  service binding. It follows `Repository` values into narrowed interfaces and expands D1 trigger
+  chains by statement event and known SET columns. Unknown SET columns can match any `UPDATE OF`
+  trigger, and a trigger's `WHEN` predicate may let it run. The check fails CI when the model's relationships and the code disagree in either
   direction. Relationships stay hand-written, because their titles carry the meaning; the check
   only decides which ones must exist. D1 reads are the one exception: they may stay unmodeled,
   since most components read several tables just to scope a request.

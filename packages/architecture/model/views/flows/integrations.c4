@@ -12,13 +12,15 @@ views "5 Flows / Configuration / Integrations" {
     alt {
       when "Cloudflare setup" {
         customer.cloudflare -> splitch.evaluation-api.public-door.routes-cloudflare "POST /api/integrations/cloudflare/installations"
-        splitch.evaluation-api.public-door.routes-cloudflare -> splitch.control-plane-api.evaluation-door "Forward the API Key operation"
+        splitch.evaluation-api.public-door.routes-cloudflare -> splitch.evaluation-api.event-delegation "Authorize the API Key operation"
+        splitch.evaluation-api.event-delegation -> splitch.control-plane-api.evaluation-door "Forward the installation request"
         splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.installations "cloudflare_installations_create"
         splitch.control-plane-api.installations -> splitch.d1.integrations.cloudflare_installations "Store the installation and configuration cursor"
       }
       when "Convex setup" {
         customer.convex.convex-component -> splitch.evaluation-api.public-door.routes-convex "POST /api/integrations/convex/installations"
-        splitch.evaluation-api.public-door.routes-convex -> splitch.control-plane-api.evaluation-door "Forward the API Key operation"
+        splitch.evaluation-api.public-door.routes-convex -> splitch.evaluation-api.event-delegation "Authorize the API Key operation"
+        splitch.evaluation-api.event-delegation -> splitch.control-plane-api.evaluation-door "Forward the installation request"
         splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.installations "convex_installations_create"
         splitch.control-plane-api.installations -> splitch.d1.integrations.convex_installations "Store the installation and webhook settings"
       }
@@ -53,7 +55,8 @@ views "5 Flows / Configuration / Integrations" {
       splitch.control-plane-api.integration-delivery -> splitch.d1.integrations.config_webhook_deliveries "Lease pending Convex delivery"
       splitch.control-plane-api.integration-delivery -> customer.convex.convex-component "POST signed configuration nudge"
       customer.convex.convex-component -> splitch.evaluation-api.public-door.routes-convex "GET /api/integrations/convex/snapshot"
-      splitch.evaluation-api.public-door.routes-convex -> splitch.control-plane-api.evaluation-door "Fetch the authorized snapshot"
+      splitch.evaluation-api.public-door.routes-convex -> splitch.evaluation-api.event-delegation "Authorize the snapshot request"
+      splitch.evaluation-api.event-delegation -> splitch.control-plane-api.evaluation-door "Fetch the authorized snapshot"
       splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.installations "convex_snapshot_get"
       customer.convex.convex-component <- splitch.evaluation-api.public-door.routes-convex "Snapshot payload"
     }

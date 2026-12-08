@@ -1,17 +1,17 @@
 model {
-  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.experiments.experiments "clears stale identity data from Experiments" {
+  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.experiments.experiments "clears the live Experiment Run during App identity reset" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.flag-change-events.flag_change_events "records Flag changes through D1 triggers" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.identity.environments "updates Environment identity state" {
+  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.identity.environments "advances Environment configuration versions during App identity reset" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "maintains Cloudflare configuration deliveries" {
+  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "queues Cloudflare configuration deliveries after App identity reset" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.integrations.config_webhook_deliveries "maintains Convex configuration deliveries" {
+  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.integrations.config_webhook_deliveries "queues Convex configuration nudges after App identity reset" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.app-identity-reset -[writes]-> splitch.kv.credential-store "invalidates cached credentials during reset" {
@@ -41,28 +41,28 @@ model {
   splitch.control-plane-api.approvals -[writes]-> splitch.d1.flags.variants "updates Variants" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.approvals -[writes]-> splitch.d1.identity.environments "updates Environments" {
+  splitch.control-plane-api.approvals -[writes]-> splitch.d1.identity.environments "advances Environment configuration versions when applying approvals" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.approvals -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "maintains Cloudflare configuration deliveries" {
+  splitch.control-plane-api.approvals -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "queues Cloudflare configuration deliveries after approved changes" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.approvals -[writes]-> splitch.d1.integrations.config_webhook_deliveries "maintains Convex configuration deliveries" {
+  splitch.control-plane-api.approvals -[writes]-> splitch.d1.integrations.config_webhook_deliveries "queues Convex configuration nudges after approved changes" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.authorization -[rpc]-> splitch.control-plane-api.config-store-writer "loads Flag Configuration from its owner" {
+  splitch.control-plane-api.authorization -[rpc]-> splitch.control-plane-api.config-store-writer "uses the Flag Configuration writer for authorized requests" {
     metadata { binding "CONFIG_STORE_WRITER" }
   }
-  splitch.control-plane-api.authorization -[reads]-> splitch.kv.config-store "reads configuration and identity records" {
+  splitch.control-plane-api.authorization -[reads]-> splitch.kv.config-store "reads Flag Configuration snapshots" {
     metadata { binding "CONFIG_STORE" }
   }
-  splitch.control-plane-api.authorization -[rpc]-> splitch.analysis-api.control-plane-door "forwards the bound operation" {
+  splitch.control-plane-api.authorization -[rpc]-> splitch.analysis-api.control-plane-door "exports or deletes Entity analysis rows" {
     metadata { binding "ANALYSIS_API" }
   }
-  splitch.control-plane-api.authorization -[rpc]-> splitch.evaluation-api.control-plane-door "forwards the bound operation" {
+  splitch.control-plane-api.authorization -[rpc]-> splitch.evaluation-api.control-plane-door "exports or deletes Entity Assignments" {
     metadata { binding "EVALUATION_API" }
   }
-  splitch.control-plane-api.authorization -[rpc]-> splitch.event-ingest-api.control-plane-door "forwards the bound operation" {
+  splitch.control-plane-api.authorization -[rpc]-> splitch.event-ingest-api.control-plane-door "exports or deletes Entity event rows" {
     metadata { binding "EVENT_INGEST_API" }
   }
   splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.approvals.approval_requests "updates Approval Requests" {
@@ -77,10 +77,10 @@ model {
   splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.flag-change-events.flag_change_events "records Flag changes through D1 triggers" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "maintains Cloudflare configuration deliveries" {
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "queues Cloudflare configuration deliveries after Flag Configuration changes" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.integrations.config_webhook_deliveries "maintains Convex configuration deliveries" {
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.integrations.config_webhook_deliveries "queues Convex configuration nudges after Flag Configuration changes" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.credentials -[writes]-> splitch.d1.control-plane-audit-events.control_plane_audit_events "updates Control Plane audit events" {
@@ -98,13 +98,13 @@ model {
   splitch.control-plane-api.experiments -[writes]-> splitch.d1.flag-change-events.flag_change_events "records Flag changes through D1 triggers" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.experiments -[writes]-> splitch.d1.identity.environments "updates Environments" {
+  splitch.control-plane-api.experiments -[writes]-> splitch.d1.identity.environments "advances Environment configuration versions on Experiment and Run changes" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.experiments -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "maintains Cloudflare configuration deliveries" {
+  splitch.control-plane-api.experiments -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "queues Cloudflare configuration deliveries after Experiment and Run changes" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.experiments -[writes]-> splitch.d1.integrations.config_webhook_deliveries "maintains Convex configuration deliveries" {
+  splitch.control-plane-api.experiments -[writes]-> splitch.d1.integrations.config_webhook_deliveries "queues Convex configuration nudges after Experiment and Run changes" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.flags -[writes]-> splitch.d1.approvals.approval_requests "updates Approval Requests" {
@@ -128,28 +128,28 @@ model {
   splitch.control-plane-api.flags -[writes]-> splitch.d1.flags.targeting_rules "updates Targeting Rules" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.flags -[writes]-> splitch.d1.identity.environments "updates Environments" {
+  splitch.control-plane-api.flags -[writes]-> splitch.d1.identity.environments "advances Environment configuration versions on Flag changes" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.flags -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "maintains Cloudflare configuration deliveries" {
+  splitch.control-plane-api.flags -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "queues Cloudflare configuration deliveries after Flag changes" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.flags -[writes]-> splitch.d1.integrations.config_webhook_deliveries "maintains Convex configuration deliveries" {
+  splitch.control-plane-api.flags -[writes]-> splitch.d1.integrations.config_webhook_deliveries "queues Convex configuration nudges after Flag changes" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.flags -[reads]-> splitch.kv.config-store "reads configuration and identity records" {
+  splitch.control-plane-api.flags -[reads]-> splitch.kv.config-store "reads Flag Configuration snapshots" {
     metadata { binding "CONFIG_STORE" }
   }
-  splitch.control-plane-api.installations -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "maintains Cloudflare configuration deliveries" {
+  splitch.control-plane-api.installations -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "queues initial Cloudflare deliveries and suppresses revoked deliveries" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.installations -[writes]-> splitch.d1.integrations.config_webhook_deliveries "maintains Convex configuration deliveries" {
+  splitch.control-plane-api.installations -[writes]-> splitch.d1.integrations.config_webhook_deliveries "queues initial Convex nudges and suppresses revoked deliveries" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.integration-delivery -[writes]-> splitch.d1.integrations.cloudflare_installations "updates Cloudflare installations" {
+  splitch.control-plane-api.integration-delivery -[writes]-> splitch.d1.integrations.cloudflare_installations "records Cloudflare delivery progress" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.integration-delivery -[writes]-> splitch.d1.integrations.convex_installations "updates Convex installations" {
+  splitch.control-plane-api.integration-delivery -[writes]-> splitch.d1.integrations.convex_installations "records Convex delivery progress" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.measurement -[writes]-> splitch.d1.approvals.approval_requests "updates Approval Requests" {
@@ -161,13 +161,13 @@ model {
   splitch.control-plane-api.measurement -[writes]-> splitch.d1.control-plane-audit-events.control_plane_audit_events "updates Control Plane audit events" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.measurement -[writes]-> splitch.d1.identity.environments "updates Environments" {
+  splitch.control-plane-api.measurement -[writes]-> splitch.d1.identity.environments "advances Environment configuration versions on Segment changes" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.measurement -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "maintains Cloudflare configuration deliveries" {
+  splitch.control-plane-api.measurement -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "queues Cloudflare configuration deliveries after Segment changes" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.measurement -[writes]-> splitch.d1.integrations.config_webhook_deliveries "maintains Convex configuration deliveries" {
+  splitch.control-plane-api.measurement -[writes]-> splitch.d1.integrations.config_webhook_deliveries "queues Convex configuration nudges after Segment changes" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.approvals.approval_requests "clears Approval Requests during App deletion" {
@@ -200,7 +200,7 @@ model {
   splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.experiments.experiments "clears Experiments during App deletion" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.experiments.metrics "clears metrics during App deletion" {
+  splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.experiments.metrics "clears Metrics during App deletion" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.experiments.run_srm_alarms "clears Run SRM alarms during App deletion" {
@@ -227,13 +227,13 @@ model {
   splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.flags.variants "clears Variants during App deletion" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "maintains Cloudflare configuration deliveries" {
+  splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.integrations.cloudflare_config_deliveries "queues pushes when provisioning configuration and clears App deliveries on deletion" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.integrations.cloudflare_installations "clears Cloudflare installations during App deletion" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.integrations.config_webhook_deliveries "maintains Convex configuration deliveries" {
+  splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.integrations.config_webhook_deliveries "queues nudges when provisioning configuration and clears App deliveries on deletion" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.organization-apps -[writes]-> splitch.d1.integrations.convex_installations "clears Convex installations during App deletion" {
@@ -263,32 +263,32 @@ model {
   splitch.control-plane-api.privacy-jobs-consumer -[enqueues]-> splitch.queues.privacy-jobs "requeues due Entity privacy work" {
     metadata { binding "PRIVACY_JOBS_QUEUE" }
   }
-  splitch.control-plane-api.scheduled-jobs -[rpc]-> splitch.control-plane-api.config-store-writer "loads Flag Configuration from its owner" {
+  splitch.control-plane-api.scheduled-jobs -[rpc]-> splitch.control-plane-api.config-store-writer "fences and tears down expired Temporary Environments" {
     metadata { binding "CONFIG_STORE_WRITER" }
   }
-  splitch.control-plane-api.scheduled-jobs -[rpc]-> splitch.control-plane-api.credential-cache-writer "updates credential validity through its writer" {
+  splitch.control-plane-api.scheduled-jobs -[rpc]-> splitch.control-plane-api.credential-cache-writer "revokes credentials during Temporary Environment teardown" {
     metadata { binding "CREDENTIAL_CACHE_WRITER" }
   }
-  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.kv.credential-store "updates credential cache entries" {
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.kv.credential-store "invalidates cached credentials during Temporary Environment teardown" {
     metadata { binding "CREDENTIAL_STORE" }
   }
-  splitch.control-plane-api.test-evaluation -[rpc]-> splitch.control-plane-api.config-store-writer "loads Flag Configuration from its owner" {
+  splitch.control-plane-api.test-evaluation -[rpc]-> splitch.control-plane-api.config-store-writer "checks App identity before delegating Analysis requests" {
     metadata { binding "CONFIG_STORE_WRITER" }
   }
-  splitch.control-plane-api.test-evaluation -[rpc]-> splitch.analysis-api.control-plane-door "forwards the bound operation" {
+  splitch.control-plane-api.test-evaluation -[rpc]-> splitch.analysis-api.control-plane-door "delegates authorized Analysis requests" {
     metadata { binding "ANALYSIS_API" }
   }
 
   splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.privacy.entity_deletions "updates Entity deletion records" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.evaluation-door -[rpc]-> splitch.control-plane-api.config-store-writer "loads Flag Configuration from its owner" {
+  splitch.control-plane-api.evaluation-door -[rpc]-> splitch.control-plane-api.config-store-writer "starts or resumes a compromised App identity reset" {
     metadata { binding "CONFIG_STORE_WRITER" }
   }
   splitch.control-plane-api.installations -[rpc]-> splitch.control-plane-api.integration-delivery "wakes the delivery coordinator" {
     metadata { binding "INTEGRATION_DELIVERY" }
   }
-  splitch.control-plane-api.organization-apps -[rpc]-> splitch.evaluation-api.control-plane-door "forwards the bound operation" {
+  splitch.control-plane-api.organization-apps -[rpc]-> splitch.evaluation-api.control-plane-door "clears pending holdover writes during App deletion" {
     metadata { binding "EVALUATION_API" }
   }
   splitch.control-plane-api.panel-door -[writes]-> splitch.d1.credentials.client_keys "updates Client Keys" {

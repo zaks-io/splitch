@@ -161,7 +161,7 @@ model {
     }
 
     test-evaluation = component "Test evaluation" {
-      description "Forwards authorized test evaluation to the Evaluation Worker so callers can check a Flag without creating an Exposure."
+      description "Forwards authorized test evaluation without creating an Exposure. The same delegation checks App identity before forwarding Analysis requests."
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/test-evaluation-endpoint.md "Test evaluation endpoint"
       link ../../../../apps/control-plane-api/src/delegated-routes.ts "Source"
       link ../../../../apps/control-plane-api/src/config-store-read-miss.ts "Read-through source"

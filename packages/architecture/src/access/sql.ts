@@ -1,8 +1,15 @@
-import { DatabaseSync } from "node:sqlite";
-
-export interface TableAccess {
-  kind: "reads" | "writes";
+export interface TableWrite {
+  kind: "writes";
   table: string;
+  event: "insert" | "delete" | "update";
+  columns?: readonly string[];
+}
+
+export type TableAccess = { kind: "reads"; table: string } | TableWrite;
+
+export function tableAccessKey(access: TableAccess): string {
+  if (access.kind === "reads") return `reads:${access.table}`;
+  return JSON.stringify([access.table, access.event, access.columns && [...access.columns].sort()]);
 }
 
 const sqlToken =
@@ -11,13 +18,13 @@ const identifier = /^(?:[a-z_]\w*|["`[][\w$]+["`\]])$/i;
 const conflict = new Set(["abort", "fail", "ignore", "replace", "rollback"]);
 const tableFunctions = new Set(["json_each", "json_tree", "jsonb_each", "jsonb_tree"]);
 
-function tokens(sql: string): string[] {
+export function tokens(sql: string): string[] {
   return (sql.match(sqlToken) ?? [])
     .filter((token) => !/^(?:--|\/\*)/.test(token))
     .map((token) => token.toLowerCase());
 }
 
-function bare(token: string): string {
+export function bare(token: string): string {
   return token.replace(/^["`[]|["`\]]$/g, "");
 }
 
@@ -90,61 +97,88 @@ function tableAt(list: string[], index: number): string {
   return bare(token);
 }
 
+function assignmentKeys(list: string[], start: number) {
+  const tuple = list[start] === "(";
+  const end = tuple ? closeParenthesis(list, start) : start + 1;
+  const keys = list.slice(start + Number(tuple), end).filter((key) => key !== ",");
+  const equals = end + Number(tuple);
+  if (!keys.length || keys.some((key) => !identifier.test(key)) || list[equals] !== "=") return;
+  return { keys: keys.map(bare), value: equals + 1 };
+}
+
+const afterAssignment = new Set([",", "where", "from", "returning", "order", "limit", "on", ";"]);
+
+function assignmentEnd(list: string[], start: number) {
+  let cursor = start;
+  while (cursor < list.length) {
+    const token = list[cursor] ?? "";
+    if (afterAssignment.has(token)) break;
+    cursor = token === "(" ? closeParenthesis(list, cursor) + 1 : cursor + 1;
+  }
+  return cursor;
+}
+
+function assignments(list: string[], start: number): string[] | undefined {
+  if (list[start] !== "set") return;
+  const columns: string[] = [];
+  let cursor = start + 1;
+  while (cursor < list.length) {
+    const assignment = assignmentKeys(list, cursor);
+    if (!assignment) return;
+    columns.push(...assignment.keys);
+    cursor = assignmentEnd(list, assignment.value);
+    if (list[cursor++] !== ",") return columns;
+  }
+  return undefined;
+}
+
+function update(list: string[], table: string, set: number): TableWrite {
+  const columns = assignments(list, set);
+  return { kind: "writes", table, event: "update", columns };
+}
+
+function writeAt(
+  list: string[],
+  index: number,
+  inserted: string | undefined,
+): TableWrite | undefined {
+  const token = list[index];
+  if (inserted && token === "update" && list[index - 1] === "do") {
+    return update(list, inserted, index + 1);
+  }
+  const target = writeTarget(list, index);
+  if (target === undefined) return;
+  const table = tableAt(list, target);
+  if (token === "update") {
+    const next = target + (list[target + 1] === "." ? 3 : 1);
+    return update(list, table, next + (list[next] === "as" ? 2 : 0));
+  }
+  return { kind: "writes", table, event: token === "delete" ? "delete" : "insert" };
+}
+
 export function sqlAccesses(sql: string): TableAccess[] {
   const list = tokens(sql);
   const ctes = cteNames(list);
   const accesses = new Map<string, TableAccess>();
-  function add(kind: TableAccess["kind"], table: string) {
-    accesses.set(`${kind}:${table}`, { kind, table });
+  let inserted: string | undefined;
+  function add(access: TableAccess) {
+    accesses.set(tableAccessKey(access), access);
   }
   function read(index: number): void {
     if (list[index] === "(") return;
     const table = tableAt(list, index);
     if (ctes.has(table) || (list[index + 1] === "(" && tableFunctions.has(table))) return;
-    add("reads", table);
+    add({ kind: "reads", table });
   }
   function inspect(token: string, index: number): void {
+    if (token === ";") inserted = undefined;
     if ((token === "from" || token === "join") && list[index - 1] !== "delete") read(index + 1);
-    const target = writeTarget(list, index);
-    if (target !== undefined) add("writes", tableAt(list, target));
+    const write = writeAt(list, index, inserted);
+    if (!write) return;
+    if (write.event === "insert") inserted = write.table;
+    add(write);
   }
 
   list.forEach(inspect);
   return [...accesses.values()];
-}
-
-export function d1Triggers(migrations: readonly string[]): Map<string, TableAccess[]> {
-  const database = new DatabaseSync(":memory:");
-  try {
-    for (const migration of migrations) database.exec(migration);
-    const rows = database
-      .prepare("SELECT tbl_name, sql FROM sqlite_schema WHERE type = 'trigger'")
-      .all();
-    const triggers = new Map<string, TableAccess[]>();
-    for (const { tbl_name, sql } of rows) {
-      if (typeof tbl_name !== "string" || typeof sql !== "string")
-        throw new Error("Invalid SQLite trigger metadata");
-      const begin = /\bBEGIN\b/i.exec(sql);
-      if (!begin) throw new Error(`Missing trigger body for ${tbl_name}`);
-      const writes = sqlAccesses(sql.slice(begin.index + begin[0].length)).filter(
-        ({ kind }) => kind === "writes",
-      );
-      triggers.set(tbl_name, [...(triggers.get(tbl_name) ?? []), ...writes]);
-    }
-    return triggers;
-  } finally {
-    database.close();
-  }
-}
-
-export function expandTriggers(
-  access: TableAccess,
-  triggers: ReadonlyMap<string, readonly TableAccess[]>,
-): TableAccess[] {
-  if (access.kind === "reads") return [access];
-  const written = new Map<string, TableAccess>([[access.table, access]]);
-  for (const { table } of written.values()) {
-    for (const write of triggers.get(table) ?? []) written.set(write.table, write);
-  }
-  return [...written.values()];
 }
