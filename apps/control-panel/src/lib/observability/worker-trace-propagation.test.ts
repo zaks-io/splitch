@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { SDK_VERSION } from "@sentry/cloudflare";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -167,7 +168,7 @@ describe("Worker distributed tracing in the Workers runtime", () => {
         "sentry.environment": { value: "test" },
         "sentry.release": { value: "splitch-control-panel@test" },
         "sentry.sdk.name": { value: "sentry.javascript.cloudflare" },
-        "sentry.sdk.version": { value: "11.4.0" },
+        "sentry.sdk.version": { value: SDK_VERSION },
         "sentry.trace_lifecycle": { value: "stream" },
       });
     }

@@ -76,7 +76,7 @@ rules:
           - pattern: "$DB.exec($SQL)"
       - metavariable-regex:
           metavariable: $SQL
-          regex: "\"?(?i)(select|update|delete).*where"
+          regex: '"?(?i)(select|update|delete).*where'
       - pattern-not-regex: "(?i)app_id"
     paths:
       exclude:

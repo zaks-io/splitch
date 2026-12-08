@@ -76,22 +76,22 @@
     "access": "public"
   },
   "dependencies": {
-    "@hono/zod-openapi": "^1.6.3",
-    "hono": "^4.13.12",
-    "zod": "^4.6.6"
+    "@hono/zod-openapi": "^1.6.4",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@openfeature/server-sdk": "^1.23.0",
-    "@sentry/core": "^11.4.0",
-    "@sentry/core-v10": "npm:@sentry/core@10.75.3",
+    "@sentry/core": "^11.23.0",
+    "@sentry/core-v10": "npm:@sentry/core@10.78.0",
     "@splitch/contracts": "workspace:*",
     "@splitch/control-plane-sdk": "workspace:*",
     "@splitch/evaluation-core": "workspace:*",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "happy-dom": "^21.0.4",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "peerDependencies": {
     "@openfeature/server-sdk": "^1.23.0",

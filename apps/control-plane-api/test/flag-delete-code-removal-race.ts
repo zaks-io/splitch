@@ -9,8 +9,11 @@ export const LOSER_CLAIM = {
 export function d1WithWriteBeforeFirstBatch(d1: D1Database, competing: () => Promise<unknown>) {
   let fired = false;
   return new Proxy(d1, {
-    get(target, property, receiver) {
-      if (property !== "batch") return Reflect.get(target, property, receiver);
+    get(target, property) {
+      if (property !== "batch") {
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
       return async (statements: unknown[]) => {
         if (!fired) {
           fired = true;

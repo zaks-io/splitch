@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { createRepository } from "@splitch/db";
 import type { Principal } from "@splitch/worker-runtime";
 import { beforeEach, describe, expect, it } from "vitest";
+import { countD1Prepares } from "./d1-prepare-count-fixture";
 import { makeTestApp as createApp } from "./test-app-fixture";
 import { allowLimiter } from "./test-constants";
 import { resetOrganizationGraph, seedEnvironment, seedOrgApp } from "./test-seeds";
@@ -33,7 +34,7 @@ beforeEach(async () => {
 
 describe("Environment selector read reuse", () => {
   it("reads the full Environment once for canonical IDs and keys", async () => {
-    const counting = countQueries(env.DB);
+    const counting = countD1Prepares(env.DB);
     const app = testApp(counting.d1);
     const byId = await app.request(`/apps/${APP_ID}/envs/${ENVIRONMENT_ID}`);
     const idQueries = counting.count();
@@ -52,7 +53,7 @@ describe("Environment selector read reuse", () => {
   });
 
   it("reuses the selector's proven miss", async () => {
-    const counting = countQueries(env.DB);
+    const counting = countD1Prepares(env.DB);
     const response = await testApp(counting.d1).request(`/apps/${APP_ID}/envs/env_missing`);
     expect(response.status).toBe(404);
     expect(counting.count()).toBe(1);
@@ -64,7 +65,7 @@ describe("Environment selector read reuse", () => {
       environmentId: "env_environment_selector_collision",
       key: ENVIRONMENT_ID,
     });
-    const counting = countQueries(env.DB);
+    const counting = countD1Prepares(env.DB);
     const app = testApp(counting.d1);
     const ambiguous = await app.request(`/apps/${APP_ID}/envs/${ENVIRONMENT_ID}`);
     expect(ambiguous.status).toBe(409);
@@ -90,20 +91,4 @@ function testApp(d1: D1Database) {
     rateLimiter: allowLimiter,
     repo: createRepository(d1),
   });
-}
-
-function countQueries(d1: D1Database) {
-  let prepared = 0;
-  return {
-    d1: new Proxy(d1, {
-      get(target, property, receiver) {
-        if (property === "prepare") prepared += 1;
-        return Reflect.get(target, property, receiver);
-      },
-    }),
-    count: () => prepared,
-    reset: () => {
-      prepared = 0;
-    },
-  };
 }

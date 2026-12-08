@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import ts from "typescript";
 import { type WorkerName, workerApps, workerNames } from "../workspace";
 
@@ -64,34 +64,50 @@ const MODELED_KEYS = new Set([
   "triggers",
 ]);
 
+const WRANGLER_CONFIG_MODULE = "@cloudflare/workers-utils/config";
+
 /**
  * Keys a named environment does not inherit from the top level. The pinned wrangler's
  * `EnvironmentNonInheritable` type lists them, so this follows its version rather than a copied list.
+ * Wrangler takes the type from its `@cloudflare/workers-utils/config` dependency, whose declaration
+ * sits in a content-hashed chunk, so the type checker follows the export instead of a file path.
  * The JSON schema can't be used: `durable_objects` is a bare `$ref` there with no inheritance note.
  * https://developers.cloudflare.com/workers/wrangler/configuration/#non-inheritable-keys
  */
 export function nonInheritableKeys(): Set<string> {
-  const typesPath = join(
-    dirname(require.resolve("wrangler/package.json")),
-    "wrangler-dist/cli.d.ts",
-  );
-  const source = ts.createSourceFile(
-    typesPath,
-    readFileSync(typesPath, "utf8"),
-    ts.ScriptTarget.ESNext,
-  );
-  const declaration = source.statements.find(
-    (statement): statement is ts.InterfaceDeclaration =>
-      ts.isInterfaceDeclaration(statement) && statement.name.text === "EnvironmentNonInheritable",
-  );
-  if (declaration === undefined) {
-    throw new Error(`${typesPath} no longer declares EnvironmentNonInheritable`);
+  const options: ts.CompilerOptions = {
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    noEmit: true,
+    skipLibCheck: true,
+    types: [],
+  };
+  const configTypes = ts.resolveModuleName(
+    WRANGLER_CONFIG_MODULE,
+    require.resolve("wrangler/package.json"),
+    options,
+    ts.sys,
+  ).resolvedModule?.resolvedFileName;
+  if (configTypes === undefined) {
+    throw new Error(`wrangler no longer resolves ${WRANGLER_CONFIG_MODULE}`);
   }
-  const keys = declaration.members
-    .filter(ts.isPropertySignature)
-    .flatMap((member) => (ts.isIdentifier(member.name) ? [member.name.text] : []));
+  const program = ts.createProgram([configTypes], options);
+  const checker = program.getTypeChecker();
+  const source = program.getSourceFile(configTypes);
+  const moduleSymbol = source && checker.getSymbolAtLocation(source);
+  const exported = moduleSymbol
+    ? checker.getExportsOfModule(moduleSymbol).find((s) => s.name === "EnvironmentNonInheritable")
+    : undefined;
+  if (exported === undefined) {
+    throw new Error(`${configTypes} no longer exports EnvironmentNonInheritable`);
+  }
+  const declared =
+    exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+  const keys = checker
+    .getPropertiesOfType(checker.getDeclaredTypeOfSymbol(declared))
+    .map((property) => property.name);
   if (!keys.includes("durable_objects")) {
-    throw new Error(`${typesPath} EnvironmentNonInheritable is missing durable_objects`);
+    throw new Error(`${configTypes} EnvironmentNonInheritable is missing durable_objects`);
   }
   return new Set(keys);
 }

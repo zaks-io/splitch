@@ -80,9 +80,10 @@ describe("identity selector reads", () => {
     await seedSelectorGraph(local.d1);
     let prepared = 0;
     const counting = new Proxy(local.d1, {
-      get(target, property, receiver) {
+      get(target, property) {
         if (property === "prepare") prepared += 1;
-        return Reflect.get(target, property, receiver);
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
       },
     });
 
