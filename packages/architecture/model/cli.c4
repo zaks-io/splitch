@@ -5,13 +5,7 @@ model {
       technology "CLI commands"
       description "Manages Organization and App access, App settings, and Environment Policy and Sync."
       metadata {
-        commands [
-          "orgs list", "orgs create", "orgs get", "orgs update", "organization-members list",
-          "organization-members add", "organization-members update", "organization-members remove",
-          "apps list", "apps create", "apps get", "apps update", "apps delete", "envs list",
-          "envs create", "envs get", "envs update", "envs delete", "app-members list", "app-members add",
-          "app-members update", "app-members remove", "envs sync", "env-policy get", "env-policy set"
-        ]
+        routeModules ["routes-account", "routes-app-environment", "routes-environments"]
       }
       link ../../../apps/cli/src/command-registry.ts "Source"
     }
@@ -20,14 +14,8 @@ model {
       technology "CLI commands"
       description "Manages Flag definitions, Variants, Targeting Rules, Promotion, and inventory health."
       metadata {
-        commands [
-          "flags create", "flags get", "flags update", "flags delete", "flag-variants create",
-          "flag-variants update", "flag-variants delete", "flag-config get", "flag-config update",
-          "flag-targeting-rules replace", "flags promote", "stale-flags list",
-          "flag-inventory-health get", "expired-flags list", "flag-removal brief", "flag-changes list",
-          "flag-changes export", "flags test-eval", "flags list", "flag-targeting-rules add",
-          "flags verify"
-        ]
+        routeModules ["routes-flag-changes", "routes-flag-health", "routes-flag-lifecycle-reads", "routes-flags"]
+        explicitCommands ["flags test-eval", "flags verify"]
       }
       link ../../../apps/cli/src/command-registry.ts "Source"
     }
@@ -36,11 +24,7 @@ model {
       technology "CLI commands"
       description "Plans Experiments, manages Runs, and requests Conclusions."
       metadata {
-        commands [
-          "experiments list", "experiments create", "experiments get", "experiments update",
-          "experiments start", "experiment plan", "experiments delete", "runs list", "runs get",
-          "runs end", "runs conclude"
-        ]
+        routeModules ["routes-experiment-conclusions", "routes-experiments"]
       }
       link ../../../apps/cli/src/command-registry.ts "Source"
     }
@@ -49,13 +33,8 @@ model {
       technology "CLI commands"
       description "Manages the inputs to targeting and experiment analysis."
       metadata {
-        commands [
-          "segments list", "segments create", "segments get", "segments update", "segments delete",
-          "event-definitions list", "event-definitions create", "event-definitions get",
-          "event-definitions update", "event-definition-versions create",
-          "event-definition-versions list", "event-definition-versions get", "metrics list",
-          "metrics create", "metrics get", "metrics update", "metrics delete"
-        ]
+        routeModules ["routes-event-definitions", "routes-segments"]
+        explicitCommands ["metrics create", "metrics delete", "metrics get", "metrics list", "metrics update"]
       }
       link ../../../apps/cli/src/command-registry.ts "Source"
     }
@@ -64,10 +43,8 @@ model {
       technology "CLI commands"
       description "Finds Approval Requests and submits Reviews and Conclusion Promotion requests."
       metadata {
-        commands [
-          "approval-requests list", "approval-requests get", "approval-request-reviews create",
-          "conclusion-promotion-requests create"
-        ]
+        routeModules ["routes-approvals"]
+        explicitCommands ["conclusion-promotion-requests create"]
       }
       link ../../../apps/cli/src/command-registry.ts "Source"
     }
@@ -76,11 +53,8 @@ model {
       technology "CLI commands"
       description "Manages Client Keys, API Keys, and Personal Access Tokens, including their creation and revocation."
       metadata {
-        commands [
-          "client-key get", "client-key update", "client-key rotate", "api-keys list", "api-keys create",
-          "api-keys revoke", "tokens list", "tokens create", "tokens update", "tokens rotate",
-          "tokens revoke", "tokens revoke-all"
-        ]
+        routeModules ["routes-credentials", "routes-personal-access-tokens"]
+        explicitCommands ["tokens create", "tokens rotate", "tokens update"]
       }
       link ../../../apps/cli/src/command-registry.ts "Source"
     }
@@ -89,12 +63,7 @@ model {
       technology "CLI commands"
       description "Manages Cloudflare, Convex, and Sentry installations and delivery."
       metadata {
-        commands [
-          "cloudflare-installations list", "cloudflare-installations revoke", "convex-installations list",
-          "convex-installations revoke", "integration-deliveries create", "sentry-installations list",
-          "sentry-installations create", "sentry-installations get", "sentry-installations delete",
-          "sentry-secret-rotations create", "cloudflare setup", "cloudflare status", "cloudflare remove"
-        ]
+        routeModules ["routes-cloudflare", "routes-convex", "routes-integration-delivery", "routes-sentry"]
       }
       link ../../../apps/cli/src/cloudflare.ts "Source"
     }
@@ -103,10 +72,7 @@ model {
       technology "CLI commands"
       description "Reads Experiment results, Environment Exposure status, Organization usage, and the App audit log."
       metadata {
-        commands [
-          "app-attention-rollup get", "experiment-results get", "experiment-results post",
-          "environment-exposure-status get", "organization-usage get", "app-audit list"
-        ]
+        routeModules ["routes-analysis", "routes-app-audit", "routes-attention"]
       }
       link ../../../apps/cli/src/command-registry.ts "Source"
     }
@@ -115,7 +81,7 @@ model {
       technology "CLI commands"
       description "Obtains device approval, refreshes tokens for CLI calls, and revokes the session at logout."
       metadata {
-        commands ["login", "logout"]
+        explicitCommands ["login", "logout"]
       }
       link ../../../apps/cli/src/auth.ts "Source"
     }
@@ -124,7 +90,7 @@ model {
       technology "CLI commands"
       description "Records the active App and Environment for later commands and checks Control Plane availability."
       metadata {
-        commands ["use", "context", "health"]
+        explicitCommands ["context", "health", "use"]
       }
       link ../../../apps/cli/src/execute-use.ts "Source"
     }

@@ -2,15 +2,19 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { dirname, join, relative } from "node:path";
 import { architectureDir } from "../workspace";
 import { apiGenerator, apiViewsGenerator } from "./api";
+import { clientAreasGenerator } from "./client-areas";
 import { convexGenerator } from "./convex";
 import { d1Generator } from "./d1";
 import { d1ViewsGenerator } from "./d1-views";
+import { deploymentGenerators } from "./deployment";
 import { durableObjectsGenerator } from "./durable-objects";
 import type { Generator } from "./generator";
 import { kvGenerator } from "./kv";
+import { loadGeneratorElements } from "./model";
+import { packagesGenerator } from "./packages";
 import { tinybirdGenerator, tinybirdViewsGenerator } from "./tinybird";
 
-const generators: readonly Generator[] = [
+const codeGenerators: readonly Generator[] = [
   d1Generator,
   d1ViewsGenerator,
   tinybirdGenerator,
@@ -18,7 +22,6 @@ const generators: readonly Generator[] = [
   durableObjectsGenerator,
   convexGenerator,
   kvGenerator,
-  apiGenerator,
   apiViewsGenerator,
 ];
 
@@ -71,6 +74,21 @@ function modelFiles(directory = join(architectureDir, "model")): ModelFile[] {
  * output has `next: null`: it should not exist, because LikeC4 would still publish its views.
  */
 export async function staleOutputs(): Promise<Array<{ output: string; next: string | null }>> {
+  const files = modelFiles();
+  const api = await apiGenerator.render();
+  const elements = await loadGeneratorElements([
+    ...files
+      .filter(({ path }) => path.endsWith(".c4") && !path.endsWith(".gen.c4"))
+      .map(({ text }) => text),
+    api,
+  ]);
+  const generators = [
+    ...codeGenerators,
+    { output: apiGenerator.output, render: () => api },
+    ...deploymentGenerators(elements),
+    packagesGenerator(elements),
+    clientAreasGenerator(elements),
+  ];
   const stale: Array<{ output: string; next: string | null }> = [];
   for (const generator of generators) {
     const next = await generator.render();
@@ -78,10 +96,7 @@ export async function staleOutputs(): Promise<Array<{ output: string; next: stri
       stale.push({ output: generator.output, next });
   }
   const claimed = new Set(generators.map(({ output }) => output));
-  return [
-    ...stale,
-    ...orphanedOutputs(modelFiles(), claimed).map((output) => ({ output, next: null })),
-  ];
+  return [...stale, ...orphanedOutputs(files, claimed).map((output) => ({ output, next: null }))];
 }
 
 export async function writeOutputs(): Promise<string[]> {
