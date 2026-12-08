@@ -67,7 +67,12 @@ export function bindingRoutes(workers: readonly DeployedWorker[]): BindingRoutes
       routes,
     })),
   );
-  const mcp = routesMountedOnBindingsBy("control-plane-api");
+  // A delegated route needs the dependencies only its delegating door supplies; the MCP door
+  // mounts the router without them, so those routes 404 there (convex-route-mounting.ts).
+  const delegated = new Set(routesDelegatedTo("control-plane-api"));
+  const mcp = routesMountedOnBindingsBy("control-plane-api").filter(
+    (route) => !delegated.has(route),
+  );
   const routes = new Set(
     routeOwners.flatMap((owner) => [...routesDelegatedTo(owner), ...routesBindingOnlyTo(owner)]),
   );

@@ -7,7 +7,7 @@ import {
   routesDelegatedTo,
 } from "../../../contracts/src/route-registry";
 import { loadDeployedWorkers } from "../conformance/wrangler";
-import { type ModelElement, loadModel, metadataList, metadataValue, parentOf } from "../model";
+import { loadModel, type ModelElement, metadataList, metadataValue, parentOf } from "../model";
 import { bindingRoutes } from "./binding-routes";
 import { panelMatch, panelRoutes } from "./panel-routes";
 
@@ -71,6 +71,17 @@ describe("binding route generation", () => {
       );
     },
   );
+
+  it("leaves routes delegated to the Control Plane off its MCP door", () => {
+    const mcp = bindingRoutes(loadDeployedWorkers()).find(
+      ({ entrypoint }) => entrypoint === "McpEntrypoint",
+    );
+    const operations = mcp?.routes.map(({ operationId }) => operationId) ?? [];
+    expect(operations).toContain("convex_installations_list");
+    for (const route of routesDelegatedTo("control-plane-api")) {
+      expect(operations).not.toContain(route.operationId);
+    }
+  });
 
   it("matches Panel routes by method and path segments and rejects an ambiguous match", () => {
     const routes = [

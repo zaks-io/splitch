@@ -4,11 +4,11 @@ import { architectureDir } from "../workspace";
 import { apiGenerator, apiViewsGenerator } from "./api";
 import { clientAreasGenerator } from "./client-areas";
 import { convexGenerator } from "./convex";
-import { entrypointGenerators } from "./entrypoints";
 import { d1Generator } from "./d1";
 import { d1ViewsGenerator } from "./d1-views";
 import { deploymentGenerators } from "./deployment";
 import { durableObjectsGenerator } from "./durable-objects";
+import { entrypointGenerators } from "./entrypoints";
 import type { Generator } from "./generator";
 import { kvGenerator } from "./kv";
 import { loadGeneratorModel } from "./model";
@@ -61,7 +61,11 @@ export function orphanedOutputs(
 
 /** Regular files under `model/`. Symlinks are skipped so generation never reaches another tree. */
 function modelFiles(directory = join(architectureDir, "model")): ModelFile[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+  // Sorted, because readdir order varies by filesystem and generated output follows source order.
+  const entries = readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  return entries.flatMap((entry) => {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) return modelFiles(path);
     if (!entry.isFile()) return [];

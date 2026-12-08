@@ -201,34 +201,26 @@ model {
     }
     routes-cloudflare = component "Cloudflare" {
       #generated
-      summary "5 operations"
+      summary "2 operations"
       description """
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
-        | POST | `/api/integrations/cloudflare/installations` | cloudflare_installations_create | api-key |  |
-        | GET | `/api/integrations/cloudflare/installations/:installationId` | cloudflare_installations_get | api-key |  |
-        | DELETE | `/api/integrations/cloudflare/installations/:installationId` | cloudflare_installations_delete | api-key |  |
         | GET | `/apps/:appId/envs/:environmentId/integrations/cloudflare/installations` | cloudflare_installations_list | control-plane-token (read) |  |
         | DELETE | `/apps/:appId/envs/:environmentId/integrations/cloudflare/installations/:installationId` | cloudflare_installations_revoke | control-plane-token (credentials) |  |
       """
-      metadata { operations ["cloudflare_installations_create", "cloudflare_installations_get", "cloudflare_installations_delete", "cloudflare_installations_list", "cloudflare_installations_revoke"] }
+      metadata { operations ["cloudflare_installations_list", "cloudflare_installations_revoke"] }
       link ../../../contracts/src/routes/routes-cloudflare.ts "Route contracts"
     }
     routes-convex = component "Convex" {
       #generated
-      summary "7 operations"
+      summary "2 operations"
       description """
         | Method | Path | operationId | Credential and permission | Delegated to |
         | --- | --- | --- | --- | --- |
-        | POST | `/api/integrations/convex/installations` | convex_installations_create | api-key |  |
-        | GET | `/api/integrations/convex/installations/:installationId` | convex_installations_get | api-key |  |
-        | DELETE | `/api/integrations/convex/installations/:installationId` | convex_installations_delete | api-key |  |
-        | POST | `/api/integrations/convex/installations/:installationId/secret-rotations` | convex_secret_rotations_create | api-key |  |
-        | GET | `/api/integrations/convex/snapshot` | convex_snapshot_get | api-key |  |
         | GET | `/apps/:appId/envs/:environmentId/integrations/convex/installations` | convex_installations_list | control-plane-token (read) |  |
         | DELETE | `/apps/:appId/envs/:environmentId/integrations/convex/installations/:installationId` | convex_installations_revoke | control-plane-token (credentials) |  |
       """
-      metadata { operations ["convex_installations_create", "convex_installations_get", "convex_installations_delete", "convex_secret_rotations_create", "convex_snapshot_get", "convex_installations_list", "convex_installations_revoke"] }
+      metadata { operations ["convex_installations_list", "convex_installations_revoke"] }
       link ../../../contracts/src/routes/routes-convex.ts "Route contracts"
     }
     routes-credentials = component "Credentials" {
