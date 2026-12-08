@@ -17,13 +17,16 @@ model {
 
     oauth-discovery = component "OAuth discovery" {
       description "Serves OAuth discovery, auth.md, and public signing keys so clients can obtain and verify tokens."
-      link ../../../../apps/auth-api/src/oauth-routes.ts "Source"
+      link ../../../../apps/auth-api/src/access-token-key.ts#accessTokenJwks "JWKS source"
     }
 
     device-login = component "Device login" {
       description "Starts WorkOS device authorization, exchanges approved grants, and looks up refresh sessions to preserve the User's scope."
       link ../../../../apps/auth-api/src/device-oauth.ts "Source"
       link ../../../../apps/auth-api/src/device-session-store.ts "Device refresh sessions"
+      link ../../../../apps/auth-api/src/oauth-routes.ts#handleTokenRequest "Source"
+      link ../../../../apps/auth-api/src/oauth-routes.ts#mountOAuthRoutes "Device authorization route"
+      link ../../../../apps/auth-api/src/oauth-routes.ts#resolveRequestedAccess "Source"
     }
 
     registration = component "Anonymous identity" {
@@ -35,6 +38,7 @@ model {
       description "Verifies control of an anonymous identity and records consent before transferring access to the claiming User."
       link ../../../../apps/auth-api/src/claim.ts "Source"
       link ../../../../apps/auth-api/src/claim-verify.ts "Claim verification"
+      link ../../../../apps/auth-api/src/app.ts#createApp "Source"
     }
 
     token-issuance = component "Token issuance" {
@@ -62,6 +66,7 @@ model {
       description "Revokes access tokens and device refresh sessions, and records verified WorkOS security events once. Invalidating credentials from those events is paused."
       link ../../../../apps/auth-api/src/security-event-route.ts "Source"
       link ../../../../apps/auth-api/src/revocation.ts "Revocation store"
+      link ../../../../apps/auth-api/src/security-event-route.ts#handleSecurityEventRequest "Source"
     }
 
     abuse-rate-limit = durableObject "Auth abuse rate limit" {
@@ -107,9 +112,6 @@ model {
     metadata { binding "JTI_CACHE" }
   }
   splitch.auth-api.revocation -[calls]-> workos "revokes the WorkOS session behind a refresh token"
-  splitch.auth-api.revocation -[writes]-> splitch.d1.identity.device_refresh_sessions "forgets the refresh session at logout" {
-    metadata { binding "DB" }
-  }
 
   splitch.auth-api.registration -[writes]-> splitch.d1.identity.organizations "creates a provisional Organization" {
     metadata { binding "DB" }
@@ -123,16 +125,7 @@ model {
   splitch.auth-api.registration -[writes]-> splitch.d1.identity.app_memberships "grants access to the starter App" {
     metadata { binding "DB" }
   }
-  splitch.auth-api.registration -[writes]-> splitch.d1.identity.environments "creates starter Environments" {
-    metadata { binding "DB" }
-  }
   splitch.auth-api.device-login -[writes]-> splitch.d1.identity.device_refresh_sessions "records and removes refresh sessions" {
-    metadata { binding "DB" }
-  }
-  splitch.auth-api.device-login -[reads]-> splitch.d1.identity.org_memberships "checks the User's Organization authority" {
-    metadata { binding "DB" }
-  }
-  splitch.auth-api.device-login -[reads]-> splitch.d1.identity.app_memberships "checks the User's App authority" {
     metadata { binding "DB" }
   }
   splitch.auth-api.claims -[writes]-> splitch.d1.identity.claim_verifications "records proof and verification attempts" {

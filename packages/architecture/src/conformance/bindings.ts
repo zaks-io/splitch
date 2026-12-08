@@ -39,7 +39,7 @@ function findTarget(
   return `${description} is ambiguous: ${found.map((element) => element.fqn).join(", ")}`;
 }
 
-function bindingTarget(
+export function bindingTarget(
   worker: DeployedWorker,
   binding: Binding,
   workers: readonly DeployedWorker[],

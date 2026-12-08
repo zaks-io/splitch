@@ -1,0 +1,82 @@
+model {
+  extend splitch.control-panel.sign-in {
+    link ../../../../../apps/control-panel/src/lib/sessions/session.ts "Source"
+    link ../../../../../apps/control-panel/src/lib/sessions/session-functions.ts "Source"
+    link ../../../../../apps/control-panel/src/routes/auth.callback.ts "Source"
+    link ../../../../../apps/control-panel/src/routes/auth.login.ts "Source"
+    link ../../../../../apps/control-panel/src/routes/auth.logout.ts "Source"
+  }
+
+  extend splitch.control-panel.claim {
+    link ../../../../../apps/control-panel/src/routes/claim.consent.$attemptId.tsx "Source"
+  }
+
+  extend splitch.control-panel.apps {
+    link ../../../../../apps/control-panel/src/lib/apps/control-plane-app-functions.ts "Source"
+  }
+
+  extend splitch.control-panel.settings {
+    link ../../../../../apps/control-panel/src/lib/apps/app-settings-page-functions.ts "Source"
+    link ../../../../../apps/control-panel/src/lib/apps/control-plane-app-settings-functions.ts "Source"
+  }
+
+  extend splitch.control-panel.shell {
+    link ../../../../../apps/control-panel/src/lib/shell/control-plane-palette-functions.ts "Source"
+  }
+
+  extend splitch.control-panel.organizations {
+    link ../../../../../apps/control-panel/src/lib/billing "Source"
+    link ../../../../../apps/control-panel/src/lib/organizations "Source"
+    link ../../../../../apps/control-panel/src/lib/integrations "Source"
+  }
+
+  extend splitch.control-panel.experiments {
+    link ../../../../../apps/control-panel/src/lib/experiments "Source"
+  }
+
+  extend splitch.control-panel.measurement {
+    link ../../../../../apps/control-panel/src/lib/segments "Source"
+  }
+
+  extend splitch.control-panel.flags {
+    link ../../../../../apps/control-panel/src/lib/auth/panel-authorized-clients.ts#authorizedFlagsClients "Flag matrix authorization"
+    link ../../../../../apps/control-panel/src/lib/connect/control-plane-verify-functions.ts "Source"
+  }
+
+  extend splitch.control-panel.live-updates {
+    link ../../../../../apps/control-panel/src/lib/environments/control-plane-exposure-status-functions.ts "Source"
+    link ../../../../../apps/control-panel/src/server.ts#connect "Source"
+    link ../../../../../apps/control-panel/src/lib/live-updates/live-update-authorization.ts "Upgrade authorization"
+  }
+
+  splitch.control-panel.approvals -[writes]-> splitch.kv.session-store "refreshes session records" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-panel.apps -[writes]-> splitch.kv.session-store "refreshes session records" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-panel.experiments -[writes]-> splitch.kv.session-store "refreshes session records" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-panel.flags -[writes]-> splitch.kv.session-store "refreshes session records" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-panel.live-updates -[writes]-> splitch.kv.session-store "refreshes session records" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-panel.live-updates -[rpc]-> splitch.control-plane-api.panel-door "forwards the bound operation" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.measurement -[writes]-> splitch.kv.session-store "refreshes session records" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-panel.organizations -[writes]-> splitch.kv.session-store "refreshes session records" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-panel.settings -[writes]-> splitch.kv.session-store "refreshes session records" {
+    metadata { binding "SESSION_STORE" }
+  }
+  splitch.control-panel.shell -[writes]-> splitch.kv.session-store "refreshes session records" {
+    metadata { binding "SESSION_STORE" }
+  }
+}

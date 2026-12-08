@@ -1,0 +1,253 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import ts from "typescript";
+import { bindingTarget, containerOf } from "../conformance/bindings";
+import type { DeployedWorker } from "../conformance/wrangler";
+import { isRouteModule, type ModelSnapshot, metadataValue, within } from "../model";
+import { repoRoot, workerApps } from "../workspace";
+import { bindingOperations } from "./bindings";
+import { d1Access } from "./d1";
+import {
+  enclosingFunction,
+  ownershipAttribution,
+  reachesWorker,
+  sourceError,
+  sourceLocation,
+  sourceOwners,
+} from "./ownership";
+import type { SourceProgram } from "./program";
+import { d1Triggers, expandTriggers, type TableAccess } from "./sql";
+
+type Store = "d1" | "kv" | "r2" | "queue" | "durableObject" | "service";
+
+export interface Access {
+  source: string;
+  kind: "reads" | "writes" | "enqueues" | "rpc";
+  target: string;
+  store: Store;
+  binding: string;
+  location: string;
+}
+
+export function loadD1Triggers() {
+  const directory = join(repoRoot, "packages/db/migrations");
+  return d1Triggers(
+    readdirSync(directory)
+      .filter((file) => file.endsWith(".sql"))
+      .sort()
+      .map((file) => readFileSync(join(directory, file), "utf8")),
+  );
+}
+
+type Operation = Omit<Access, "source" | "location">;
+
+function recordAccesses(program: SourceProgram, scope: string, model: ModelSnapshot) {
+  const owner = ownershipAttribution(sourceOwners(model), scope, program);
+  const accesses = new Map<string, Access>();
+  const problems = new Set<string>();
+  const scans = new Map<string, number>();
+  const failures = new Map<string, number>();
+  function increment(counts: Map<string, number>, key: string) {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return {
+    add(access: Operation, site: ts.Node) {
+      const attribution = owner(site);
+      for (const error of attribution.errors)
+        problems.add(`${scope}: ${error.message} (${access.kind} ${access.target})`);
+      for (const source of attribution.owners) {
+        const edge = { ...access, source, location: sourceLocation(site) };
+        const key = accessKey(edge);
+        if (!accesses.has(key)) accesses.set(key, edge);
+      }
+    },
+    count(store: string) {
+      increment(scans, store);
+    },
+    issue(error: unknown, site?: ts.Node) {
+      const message = error instanceof Error ? error.message : String(error);
+      const store = site ? "d1" : (/cannot resolve (\w+) binding/.exec(message)?.[1] ?? "target");
+      increment(failures, store);
+      const location = site ? ` (${sourceLocation(site)})` : "";
+      problems.add(`${scope}: ${message}${location}`);
+    },
+    result: () => ({ accesses: [...accesses.values()], problems: [...problems], scans, failures }),
+  };
+}
+
+function unusedFunction(call: ts.CallExpression, program: SourceProgram, main: string): boolean {
+  const fn = enclosingFunction(call);
+  if (!fn || !ts.isFunctionDeclaration(fn) || fn.getSourceFile().fileName === main) return false;
+  const { calls, references } = program.uses(fn);
+  return !calls.length && !references.length;
+}
+
+function scanBindings(
+  program: SourceProgram,
+  worker: DeployedWorker,
+  workers: readonly DeployedWorker[],
+  model: ModelSnapshot,
+  output: ReturnType<typeof recordAccesses>,
+) {
+  const { operations, forwarded } = bindingOperations(program, worker.bindings);
+  const reachable = reachesWorker(program, workerApps[worker.worker]);
+  const targets = new Map(
+    worker.bindings.map((binding) => [
+      binding.name,
+      bindingTarget(worker, binding, workers, model),
+    ]),
+  );
+  const detected = program.calls.filter(reachable).map((call) => ({
+    call,
+    result: detectCall(call),
+  }));
+  function detectCall(call: ts.CallExpression) {
+    try {
+      return operations(call);
+    } catch (error) {
+      if (unusedFunction(call, program, worker.main)) return [];
+      return error instanceof Error ? error : new Error(String(error));
+    }
+  }
+  function targetOf(name: string, site: ts.Node): string {
+    const target = targets.get(name);
+    if (!target || typeof target === "string") {
+      throw sourceError(site, `${name}: ${target ?? "missing binding target"}`);
+    }
+    return target.element.fqn;
+  }
+  function record(call: ts.CallExpression, result: ReturnType<typeof operations> | Error) {
+    if (forwarded(call)) return;
+    if (result instanceof Error) throw result;
+    for (const { binding, kind, site, store } of result) {
+      output.count(store);
+      output.add({ target: targetOf(binding, site), binding, kind, store }, site);
+    }
+  }
+  for (const { call, result } of detected) {
+    try {
+      record(call, result);
+    } catch (error) {
+      output.issue(error);
+    }
+  }
+}
+
+function scanD1(
+  program: SourceProgram,
+  worker: DeployedWorker,
+  model: ModelSnapshot,
+  triggers: ReadonlyMap<string, readonly TableAccess[]>,
+  output: ReturnType<typeof recordAccesses>,
+) {
+  const d1 = d1Access(program);
+  const bindings = worker.bindings.filter(({ kind }) => kind === "d1");
+  const tables = new Map(
+    model.elements
+      .filter(({ kind, fqn }) => kind === "table" && within(fqn, "splitch.d1"))
+      .map((element) => [metadataValue(element.metadata, "table"), element.fqn]),
+  );
+  function d1Binding(call: ts.CallExpression): string {
+    const [binding] = bindings;
+    if (!binding || bindings.length !== 1)
+      throw sourceError(call, "expected one production D1 binding");
+    return binding.name;
+  }
+  function record(call: ts.CallExpression) {
+    const operations = d1.facade(call) ?? d1.raw(call);
+    if (!operations?.length) return;
+    const binding = d1Binding(call);
+    const writes = operations.flatMap((operation) => expandTriggers(operation, triggers));
+    for (const { table, kind } of writes) {
+      const target = tables.get(table);
+      if (!target) throw sourceError(call, `no modeled D1 table named ${table}`);
+      output.add({ target, kind, store: "d1", binding }, call);
+    }
+  }
+  for (const call of program.calls) {
+    if (d1.isRepo(call) || unusedFunction(call, program, worker.main)) continue;
+    try {
+      record(call);
+    } catch (error) {
+      output.issue(error, call);
+    }
+  }
+}
+
+export function deriveWorkerAccess(
+  program: SourceProgram,
+  worker: DeployedWorker,
+  workers: readonly DeployedWorker[],
+  model: ModelSnapshot,
+  triggers: ReadonlyMap<string, readonly TableAccess[]>,
+) {
+  const output = recordAccesses(program, containerOf(worker), model);
+  scanBindings(program, worker, workers, model, output);
+  scanD1(program, worker, model, triggers, output);
+  return output.result();
+}
+
+type Edge = Pick<ModelSnapshot["relationships"][number], "source" | "target" | "kind">;
+const accessKey = ({ source, target, kind }: Edge) => `${source} -[${kind}]-> ${target}`;
+const excluded = new Set(["calls", "references", "delivers", "feeds", "uses"]);
+
+function door(source: string): string {
+  return isRouteModule(source) ? source.slice(0, source.lastIndexOf(".")) : source;
+}
+
+export function accessProblems(model: ModelSnapshot, accesses: readonly Access[]): string[] {
+  const workers = model.elements.filter(({ kind }) => kind === "worker" || kind === "webapp");
+  const parent = (element: string) => workers.find(({ fqn }) => within(element, fqn))?.fqn;
+  const retained = model.elements.filter(({ tags }) => tags?.includes("retained"));
+  const targets = new Map(
+    model.elements
+      .filter(
+        ({ kind, fqn }) =>
+          (within(fqn, "splitch") &&
+            ["bucket", "queue", "durableObject", "kvNamespace", "entrypoint"].includes(kind)) ||
+          (kind === "table" && within(fqn, "splitch.d1")),
+      )
+      .map(({ fqn, kind }) => [fqn, kind]),
+  );
+  const isRetained = (element: string) => retained.some(({ fqn }) => within(element, fqn));
+  const relevant = accesses.filter(
+    ({ source, target }) => !isRetained(source) && !isRetained(target),
+  );
+  const modeled = model.relationships.filter(({ source, target, kind }) => {
+    const type = targets.get(target);
+    if (
+      !parent(source) ||
+      !type ||
+      isRetained(source) ||
+      isRetained(target) ||
+      (kind && excluded.has(kind))
+    )
+      return false;
+    return type !== "entrypoint" || (kind === "rpc" && parent(source) !== parent(target));
+  });
+  const keys = (edges: readonly Edge[]) =>
+    new Set(edges.map((edge) => accessKey({ ...edge, source: door(edge.source) })));
+  const available = keys(modeled);
+  const derived = keys(relevant);
+
+  return [
+    ...relevant
+      .filter((edge) => {
+        if (
+          edge.kind === "reads" &&
+          (edge.store === "d1" ||
+            derived.has(accessKey({ ...edge, source: door(edge.source), kind: "writes" })))
+        )
+          return false;
+        const atDoor = { ...edge, source: door(edge.source) };
+        return (
+          !available.has(accessKey(atDoor)) &&
+          !(edge.kind === "reads" && available.has(accessKey({ ...atDoor, kind: "writes" })))
+        );
+      })
+      .map((edge) => `Missing access: ${accessKey(edge)} (${edge.location})`),
+    ...modeled
+      .filter((edge) => !derived.has(accessKey({ ...edge, source: door(edge.source) })))
+      .map((edge) => `Unexpected access: ${accessKey(edge)}`),
+  ];
+}

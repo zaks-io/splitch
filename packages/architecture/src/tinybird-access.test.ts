@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
+import {
+  type Access as BindingAccess,
+  accessProblems as bindingAccessProblems,
+  deriveWorkerAccess,
+  loadD1Triggers,
+} from "./access/check";
+import { sourceOwners } from "./access/ownership";
+import { sourceProgram, workerSourceProgram } from "./access/program";
 import { loadDeployedWorkers } from "./conformance/wrangler";
 import {
   loadModel,
@@ -10,7 +17,6 @@ import {
   metadataList,
   within,
 } from "./model";
-import { sourceProgram, workerSourceProgram } from "./tinybird-access-program";
 import { tinybirdAccess } from "./tinybird-access-source";
 import type { AccessKind } from "./tinybird-access-targets";
 import { repoPath, type WorkerName, workerApps } from "./workspace";
@@ -30,33 +36,6 @@ function access(name: string, kind: AccessTarget["kind"]): AccessTarget {
   return { target: `${parent}.${name}`, kind };
 }
 
-function accessOwners({ elements, links }: ModelSnapshot): Map<string, Set<string>> {
-  const elementNames = new Set(elements.map(({ fqn }) => fqn));
-  const owners = new Map<string, Set<string>>();
-  for (const { owner, resolved } of links) {
-    if (!resolved || !elementNames.has(owner)) continue;
-    const url = new URL(resolved);
-    const key = fileURLToPath(url) + decodeURIComponent(url.hash);
-    const linked = owners.get(key) ?? new Set<string>();
-    linked.add(owner);
-    owners.set(key, linked);
-  }
-  return owners;
-}
-
-function linkedOwners(
-  owners: ReadonlyMap<string, Set<string>>,
-  worker: WorkerName,
-  path: string,
-  caller: string | undefined,
-): string[] {
-  // Shared entry files can link a specific caller to the component it implements.
-  const scoped = caller && owners.get(`${path}#${caller}`);
-  return [...(scoped || owners.get(path) || [])].filter((owner) =>
-    within(owner, `splitch.${worker}`),
-  );
-}
-
 function attributeAccess(path: string, target: AccessTarget, matches: string[]): Access {
   const [source] = matches;
   if (!source || matches.length !== 1) {
@@ -71,21 +50,18 @@ function attributeAccess(path: string, target: AccessTarget, matches: string[]):
 
 function expectedWorkerAccess(
   worker: WorkerName,
-  owners: ReadonlyMap<string, Set<string>>,
+  owners: ReturnType<typeof sourceOwners>,
   program: ReturnType<typeof sourceProgram>,
 ): Access[] {
   return tinybirdAccess(
     program,
-    (path, caller) => linkedOwners(owners, worker, path, caller).length > 0,
+    (path, caller) => owners(`splitch.${worker}`, path, caller ? [caller] : []).length > 0,
   ).map(({ path, name, kind, caller }) =>
-    attributeAccess(path, access(name, kind), linkedOwners(owners, worker, path, caller)),
-  );
-}
-
-function expectedAccess(model: ModelSnapshot): Access[] {
-  const owners = accessOwners(model);
-  return loadDeployedWorkers().flatMap(({ worker, main }) =>
-    expectedWorkerAccess(worker, owners, workerSourceProgram(main, workerApps[worker])),
+    attributeAccess(
+      path,
+      access(name, kind),
+      owners(`splitch.${worker}`, path, caller ? [caller] : []),
+    ),
   );
 }
 
@@ -121,9 +97,25 @@ function accessProblems(expected: readonly Access[], relationships: readonly Mod
 describe("Worker access to Tinybird", () => {
   let model: ModelSnapshot;
   let expected: Access[];
+  const bindingAccesses: BindingAccess[] = [];
+  const bindingProblems: string[] = [];
   beforeAll(async () => {
     model = await loadModel();
-    expected = expectedAccess(model);
+    const owners = sourceOwners(model);
+    const workers = loadDeployedWorkers();
+    const triggers = loadD1Triggers();
+    expected = workers.flatMap((worker) => {
+      const program = workerSourceProgram(worker.main, workerApps[worker.worker]);
+      const derived = deriveWorkerAccess(program, worker, workers, model, triggers);
+      bindingAccesses.push(...derived.accesses);
+      bindingProblems.push(...derived.problems);
+      return expectedWorkerAccess(worker.worker, owners, program);
+    });
+  }, 55_000);
+
+  it("models Worker access to D1, KV, R2, queues, Durable Objects, and service bindings", () => {
+    expect(bindingAccesses.length).toBeGreaterThan(0);
+    expect([...bindingProblems, ...bindingAccessProblems(model, bindingAccesses)]).toEqual([]);
   });
 
   it("models Worker appends, endpoint reads, Copy triggers, and deletions", () => {
@@ -156,7 +148,7 @@ describe("Worker access to Tinybird", () => {
       "AND environment_id IN (SELECT environment_id FROM another_log)",
     );
     const program = workerSourceProgram(worker.main, directory, new Map([[path, changed]]));
-    expect(() => expectedWorkerAccess(worker.worker, accessOwners(model), program)).toThrow(
+    expect(() => expectedWorkerAccess(worker.worker, sourceOwners(model), program)).toThrow(
       /cannot resolve Tinybird SQL FROM target: unsupported interpolation/,
     );
   });
@@ -169,7 +161,7 @@ describe("Worker access to Tinybird", () => {
     const files = new Map([[join(workerApps["control-plane-api"], "src/audit-events.ts"), code]]);
     const added = expectedWorkerAccess(
       "control-plane-api",
-      accessOwners(model),
+      sourceOwners(model),
       sourceProgram(files),
     );
     expect(accessProblems([...expected, ...added], model.relationships)).toEqual([
@@ -216,7 +208,7 @@ describe("Worker access to Tinybird", () => {
     if (!worker) throw new Error("Analysis Worker is missing");
     const added = expectedWorkerAccess(
       "analysis-api",
-      accessOwners(model),
+      sourceOwners(model),
       workerSourceProgram(worker.main, directory, new Map([[path, changed]])),
     ).filter(({ kind }) => kind === "deletes");
     expect(accessProblems([...expected, ...added], model.relationships)).toEqual([
@@ -246,7 +238,7 @@ describe("Worker access to Tinybird", () => {
       [path, 'import { purge } from "./tinybird-delete"; purge();'],
     ]);
     expect(() =>
-      expectedWorkerAccess("analysis-api", accessOwners(model), sourceProgram(files)),
+      expectedWorkerAccess("analysis-api", sourceOwners(model), sourceProgram(files)),
     ).toThrow(
       "apps/analysis-api/src/unlinked.ts: no linked component for Tinybird deletes access to splitch.tinybird.raw_events",
     );

@@ -117,7 +117,7 @@ views "5 Flows / Data plane" {
         splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "POST /acknowledge when needed"
       }
     }
-    splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.holdover-write-outbox "Ensure holdover" {
+    splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.assignment "Ensure holdover" {
       navigateTo flow-holdover-retry
     }
     customer.browser.browser-sdk <- splitch.evaluation-api.public-door.routes-data-plane "Per-Ticket outcomes"
@@ -244,8 +244,9 @@ views "5 Flows / Data plane" {
         splitch.control-plane-api.installations -> splitch.d1.integrations.convex_installations "Read installation and pinned snapshot"
       }
     }
-    splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.exposure-redemption-claims "Claim the verified Exposure"
-    splitch.evaluation-api.integration-exposures -> splitch.event-ingest-api.evaluation-door "POST /api/internal/exposures"
+    splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.exposure-redemption "Hand off the verified Exposure"
+    splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "Claim the verified Exposure"
+    splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api.evaluation-door "POST /api/internal/exposures"
     splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.assignment "Ensure holdover after ingest"
   }
 }
