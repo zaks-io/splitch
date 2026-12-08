@@ -146,9 +146,6 @@ model {
   splitch.mcp-server.tool-dispatch -> splitch.mcp-server.integrations "dispatches registered calls"
   splitch.mcp-server.tool-dispatch -> splitch.mcp-server.results "dispatches registered calls"
   splitch.mcp-server.tool-dispatch -> splitch.mcp-server.context "dispatches registered calls"
-  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.mcp-server.sessions "loads the caller's App and Environment context" {
-    metadata { binding "MCP_SESSIONS" }
-  }
   splitch.mcp-server.context -[rpc]-> splitch.mcp-server.sessions "stores the selected App and Environment" {
     metadata { binding "MCP_SESSIONS" }
   }

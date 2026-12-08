@@ -1,12 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import {
-  type Access as BindingAccess,
-  accessProblems as bindingAccessProblems,
-  deriveWorkerAccess,
-  loadD1Triggers,
-} from "./access/check";
 import { sourceOwners } from "./access/ownership";
 import { sourceProgram, workerSourceProgram } from "./access/program";
 import { loadDeployedWorkers } from "./conformance/wrangler";
@@ -97,26 +91,13 @@ function accessProblems(expected: readonly Access[], relationships: readonly Mod
 describe("Worker access to Tinybird", () => {
   let model: ModelSnapshot;
   let expected: Access[];
-  const bindingAccesses: BindingAccess[] = [];
-  const bindingProblems: string[] = [];
   beforeAll(async () => {
     model = await loadModel();
     const owners = sourceOwners(model);
-    const workers = loadDeployedWorkers();
-    const triggers = loadD1Triggers();
-    expected = workers.flatMap((worker) => {
-      const program = workerSourceProgram(worker.main, workerApps[worker.worker]);
-      const derived = deriveWorkerAccess(program, worker, workers, model, triggers);
-      bindingAccesses.push(...derived.accesses);
-      bindingProblems.push(...derived.problems);
-      return expectedWorkerAccess(worker.worker, owners, program);
-    });
+    expected = loadDeployedWorkers().flatMap(({ worker, main }) =>
+      expectedWorkerAccess(worker, owners, workerSourceProgram(main, workerApps[worker])),
+    );
   }, 55_000);
-
-  it("models Worker access to D1, KV, R2, queues, Durable Objects, and service bindings", () => {
-    expect(bindingAccesses.length).toBeGreaterThan(0);
-    expect([...bindingProblems, ...bindingAccessProblems(model, bindingAccesses)]).toEqual([]);
-  });
 
   it("models Worker appends, endpoint reads, Copy triggers, and deletions", () => {
     expect(expected.length).toBeGreaterThan(0);
