@@ -83,6 +83,19 @@ describe("binding resolution", () => {
     expect(accesses.map(({ binding, kind }) => [binding, kind])).toEqual([["SECOND", "writes"]]);
   });
 
+  it("keeps the branches of a nested discriminated selector apart", () => {
+    const accesses = kvAccesses(`
+      function write(a: "left" | "right", b: "one" | "two") {
+        const store = a === "left" ? (b === "one" ? env.FIRST : env.SECOND) : env.FIRST;
+        store.put("key", "value");
+      }
+      declare const a: "left" | "right";
+      declare const b: "one" | "two";
+      write(a, b);
+    `);
+    expect(accesses.map(({ binding }) => binding).sort()).toEqual(["FIRST", "FIRST", "SECOND"]);
+  });
+
   it("names both candidate bindings for an ambiguous call", () => {
     expect(() =>
       kvAccesses(`
@@ -124,6 +137,37 @@ describe("D1 access", () => {
       { kind: "writes", table: "events", event: "delete" },
       { kind: "reads", table: "expired" },
     ]);
+  });
+
+  it("derives each known SQL alternative and reports an unknown one", () => {
+    const program = fixture({
+      "db/repo/index.ts": `
+        interface D1Database { prepare(query: string): unknown }
+        export const createRepository = (db: D1Database) => ({
+          deleteKnown(flag: boolean) {
+            db.prepare(flag ? "DELETE FROM events" : "DELETE FROM visitors");
+          },
+          deleteFiltered(flag: boolean, predicate: string) {
+            db.prepare(flag ? "DELETE FROM events" : "DELETE FROM visitors WHERE " + predicate);
+          },
+        });
+      `,
+      "worker.ts": `
+        import { createRepository } from "./db/repo/index";
+        declare const db: Parameters<typeof createRepository>[0];
+        const repo = createRepository(db);
+        repo.deleteKnown(true);
+        repo.deleteFiltered(true, "id = ?");
+      `,
+    });
+    const access = d1Access(program, "/db/repo/");
+    const facade = (method: string) => {
+      const call = program.calls.find(({ expression }) => calleeName(expression) === method);
+      if (!call) throw new Error(`Missing fixture call to ${method}`);
+      return access.facade(call)?.map(({ access }) => access.table);
+    };
+    expect(facade("deleteKnown")).toEqual(["events", "visitors"]);
+    expect(() => facade("deleteFiltered")).toThrow(/cannot determine D1 SQL statement/);
   });
 
   it("ignores CTE names and distinguishes the write target from input tables", () => {

@@ -287,7 +287,12 @@ export class BindingFlow {
       canDiffer ? expression.whenFalse : undefined,
     ];
     return branches.flatMap((value) =>
-      value ? this.trace(value, trace).map((origin) => ({ ...origin, discriminator: value })) : [],
+      value
+        ? this.trace(value, trace).map((origin) => ({
+            ...origin,
+            discriminator: origin.discriminator ?? value,
+          }))
+        : [],
     );
   }
 }

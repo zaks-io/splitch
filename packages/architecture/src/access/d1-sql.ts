@@ -16,18 +16,29 @@ export function d1Expressions(program: SourceProgram, values: ReturnType<typeof 
     return table?.isStringLiteral() ? [table.value] : [];
   }
 
+  /** Set when one alternative of a statement renders and a plain-string one cannot, which would
+   * otherwise drop the unknown one's tables without a trace. An alternative built by Drizzle
+   * needs no rendering, because its own calls are read as accesses. */
+  let partial = false;
+
   function render(
     input: ts.Expression,
     context: CallContext,
     seen = new Set<ts.Expression>(),
   ): string[] {
-    return values
+    const alternatives = values
       .selected({ expression: input, context })
-      .flatMap(({ expression, context: scope }) => {
-        if (seen.has(expression)) return [];
-        const active = new Set(seen).add(expression);
-        return renderExpression(expression, scope, active);
-      });
+      .filter(({ expression }) => !seen.has(expression))
+      .map(({ expression, context: scope }) => ({
+        expression,
+        variants: renderExpression(expression, scope, new Set(seen).add(expression)),
+      }));
+    const unknown = alternatives.some(
+      ({ expression, variants }) =>
+        !variants.length && checker.getTypeAtLocation(expression).flags & ts.TypeFlags.StringLike,
+    );
+    if (unknown && alternatives.some(({ variants }) => variants.length)) partial = true;
+    return alternatives.flatMap(({ variants }) => variants);
   }
 
   function renderExpression(
@@ -105,8 +116,9 @@ export function d1Expressions(program: SourceProgram, values: ReturnType<typeof 
       return names.length ? names : render(expression, context);
     },
     sql(expression: ts.Expression, context: CallContext) {
+      partial = false;
       const variants = render(expression, context);
-      if (variants.length === 0) throw new Error("cannot determine D1 SQL statement");
+      if (variants.length === 0 || partial) throw new Error("cannot determine D1 SQL statement");
       return variants.flatMap(sqlAccesses);
     },
   };
