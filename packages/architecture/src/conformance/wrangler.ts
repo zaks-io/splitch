@@ -21,7 +21,7 @@ export interface QueueConsumer {
   deadLetterQueue: string | null;
 }
 
-/** What one Worker's production deploy binds and serves, read from its wrangler config. */
+/** What one Worker's deploy binds and serves, read from its Wrangler config. */
 export interface DeployedWorker {
   worker: WorkerName;
   script: string;
@@ -112,22 +112,27 @@ export function nonInheritableKeys(): Set<string> {
   return new Set(keys);
 }
 
-/** Wrangler deploys an environment without its own name as "<name>-<environment>". */
-function inheritedName(raw: Json, env: Json): Json {
-  return "name" in env || typeof raw.name !== "string" ? {} : { name: `${raw.name}-production` };
+function environments(raw: Json): Record<string, Json> {
+  if (raw.env === undefined) return {};
+  if (typeof raw.env !== "object" || raw.env === null || Array.isArray(raw.env)) {
+    throw new Error(`wrangler config ${String(raw.name)}: env must be an object`);
+  }
+  return raw.env as Record<string, Json>;
 }
 
-/** The configuration wrangler deploys for `--env production`. */
-export function productionConfig(raw: Json, nonInheritable: ReadonlySet<string>): Json {
-  const env = (raw.env as Record<string, Json> | undefined)?.production;
+/** Effective config for the top level or a named Wrangler environment. */
+export function targetConfig(raw: Json, target: string, nonInheritable: ReadonlySet<string>): Json {
+  if (target === "local") return raw;
+  const env = environments(raw)[target];
   if (env === undefined)
-    throw new Error(`wrangler config ${String(raw.name)} has no production env`);
-  const effective: Json = {};
-  for (const key of new Set([...Object.keys(raw), ...Object.keys(env)])) {
-    const value = key in env ? env[key] : nonInheritable.has(key) ? undefined : raw[key];
-    if (value !== undefined) effective[key] = value;
-  }
-  return { ...effective, ...inheritedName(raw, env) };
+    throw new Error(`wrangler config ${String(raw.name)} has no ${target} env`);
+  const inherited = Object.fromEntries(
+    Object.entries(raw).filter(([key]) => !nonInheritable.has(key)),
+  );
+  const effective = { ...inherited, ...env };
+  // Wrangler appends the environment to a top-level name when the environment omits it.
+  if (!("name" in env) && typeof raw.name === "string") effective.name = `${raw.name}-${target}`;
+  return effective;
 }
 
 function list(value: unknown, what: string): Json[] {
@@ -158,93 +163,94 @@ function assertKnownKeys(worker: WorkerName, config: Json): void {
 }
 
 /** Reads one list-valued key, labeling errors with the Worker and key. */
-function entries(worker: WorkerName, value: unknown, key: string) {
-  const what = `${worker} production ${key}`;
+function entries(target: string, value: unknown, key: string) {
+  const what = `${target} ${key}`;
   return list(value, what).map((entry) => ({
     text: (field: string) => text(entry, field, what),
     optionalText: (field: string) => optionalText(entry, field, what),
   }));
 }
 
-function bindingsOf(worker: WorkerName, config: Json): Binding[] {
+function bindingsOf(target: string, config: Json): Binding[] {
   const queues = (config.queues ?? {}) as Json;
   const durableObjects = (config.durable_objects ?? {}) as Json;
   const assets = config.assets === undefined ? [] : [config.assets];
   return [
-    ...entries(worker, config.kv_namespaces, "kv_namespaces").map((entry) => ({
+    ...entries(target, config.kv_namespaces, "kv_namespaces").map((entry) => ({
       kind: "kv" as const,
       name: entry.text("binding"),
       namespaceId: entry.text("id"),
     })),
-    ...entries(worker, config.d1_databases, "d1_databases").map((entry) => ({
+    ...entries(target, config.d1_databases, "d1_databases").map((entry) => ({
       kind: "d1" as const,
       name: entry.text("binding"),
       database: entry.text("database_name"),
     })),
-    ...entries(worker, config.r2_buckets, "r2_buckets").map((entry) => ({
+    ...entries(target, config.r2_buckets, "r2_buckets").map((entry) => ({
       kind: "r2" as const,
       name: entry.text("binding"),
       bucket: entry.text("bucket_name"),
     })),
-    ...entries(worker, queues.producers, "queues.producers").map((entry) => ({
+    ...entries(target, queues.producers, "queues.producers").map((entry) => ({
       kind: "queue" as const,
       name: entry.text("binding"),
       queue: entry.text("queue"),
     })),
-    ...entries(worker, durableObjects.bindings, "durable_objects").map((entry) => ({
+    ...entries(target, durableObjects.bindings, "durable_objects").map((entry) => ({
       kind: "durableObject" as const,
       name: entry.text("name"),
       className: entry.text("class_name"),
       script: entry.optionalText("script_name"),
     })),
-    ...entries(worker, config.services, "services").map((entry) => ({
+    ...entries(target, config.services, "services").map((entry) => ({
       kind: "service" as const,
       name: entry.text("binding"),
       script: entry.text("service"),
       entrypoint: entry.optionalText("entrypoint") ?? "default",
     })),
-    ...entries(worker, config.ratelimits, "ratelimits").map((entry) => ({
+    ...entries(target, config.ratelimits, "ratelimits").map((entry) => ({
       kind: "rateLimiter" as const,
       name: entry.text("name"),
     })),
-    ...entries(worker, assets, "assets").map((entry) => ({
+    ...entries(target, assets, "assets").map((entry) => ({
       kind: "assets" as const,
       name: entry.text("binding"),
     })),
   ];
 }
 
-function hostnamesOf(worker: WorkerName, config: Json): string[] {
-  for (const route of list(config.routes, `${worker} production routes`)) {
+function hostnamesOf(target: string, config: Json): string[] {
+  for (const route of list(config.routes, `${target} routes`)) {
     if (route.custom_domain !== true) {
       throw new Error(
-        `${worker}: only custom-domain routes are modeled, got ${JSON.stringify(route)}`,
+        `${target}: only custom-domain routes are modeled, got ${JSON.stringify(route)}`,
       );
     }
   }
-  return entries(worker, config.routes, "routes").map((route) => route.text("pattern"));
+  return entries(target, config.routes, "routes").map((route) => route.text("pattern"));
 }
 
-function cronsOf(worker: WorkerName, config: Json): string[] {
+function cronsOf(target: string, config: Json): string[] {
   const crons = (config.triggers as { crons?: unknown } | undefined)?.crons ?? [];
   if (!Array.isArray(crons) || crons.some((cron) => typeof cron !== "string")) {
-    throw new Error(`${worker} production triggers.crons must be an array of strings`);
+    throw new Error(`${target} triggers.crons must be an array of strings`);
   }
   return crons as string[];
 }
 
-function deployedWorker(worker: WorkerName, config: Json, appDir: string): DeployedWorker {
+function deployedWorker(worker: WorkerName, config: Json, env: string): DeployedWorker {
   assertKnownKeys(worker, config);
-  const what = `${worker} production config`;
+  const target = `${worker} ${env}`;
+  const what = `${target} config`;
   const queues = (config.queues ?? {}) as Json;
   return {
     worker,
     script: text(config, "name", what),
-    main: join(appDir, text(config, "main", what)),
-    hostnames: hostnamesOf(worker, config),
-    crons: cronsOf(worker, config),
-    bindings: bindingsOf(worker, config),
-    queueConsumers: entries(worker, queues.consumers, "queues.consumers").map((entry) => ({
+    main: join(workerApps[worker], text(config, "main", what)),
+    hostnames: hostnamesOf(target, config),
+    crons: cronsOf(target, config),
+    bindings: bindingsOf(target, config),
+    queueConsumers: entries(target, queues.consumers, "queues.consumers").map((entry) => ({
       queue: entry.text("queue"),
       deadLetterQueue: entry.optionalText("dead_letter_queue"),
     })),
@@ -259,11 +265,29 @@ function parseJsonc(path: string): Json {
   return config as Json;
 }
 
-export function loadDeployedWorkers(): DeployedWorker[] {
+function loadWorkers(targets: (raw: Json) => string[]) {
   const nonInheritable = nonInheritableKeys();
-  return workerNames.map((worker) => {
-    const appDir = workerApps[worker];
-    const raw = parseJsonc(join(appDir, "wrangler.jsonc"));
-    return deployedWorker(worker, productionConfig(raw, nonInheritable), appDir);
+  return workerNames.flatMap((worker) => {
+    const raw = parseJsonc(join(workerApps[worker], "wrangler.jsonc"));
+    return targets(raw).map((target) => ({
+      target,
+      ...deployedWorker(worker, targetConfig(raw, target, nonInheritable), target),
+    }));
+  });
+}
+
+export function loadDeployedWorkers(): DeployedWorker[] {
+  return loadWorkers(() => ["production"]).map(({ target: _target, ...worker }) => worker);
+}
+
+export function loadWorkerTargets() {
+  return loadWorkers((raw) => {
+    const named = Object.keys(environments(raw));
+    if (named.includes("local")) {
+      throw new Error(
+        `wrangler config ${String(raw.name)}: local is reserved for the top-level target`,
+      );
+    }
+    return ["local", ...named];
   });
 }

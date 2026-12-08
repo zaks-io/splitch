@@ -56,24 +56,34 @@ stale after an edit, restart the server.
 
 ## Layout
 
-| Path                        | Holds                                                                      |
-| --------------------------- | -------------------------------------------------------------------------- |
-| `model/specification.c4`    | Element, deployment node, and relationship kinds, plus tags.               |
-| `model/landscape.c4`        | People, customer-owned software, and external services.                    |
-| `model/splitch.c4`          | The `splitch` system and its containers: Workers, the CLI, and stores.     |
-| `model/clients.c4`          | How people, the CLI, and customer software reach splitch.                  |
-| `model/workers/<worker>.c4` | One Worker's entrypoints, components, Durable Objects, and bindings.       |
-| `model/workers/<worker>/`   | A large Worker's further files, such as `routes.c4` for its route modules. |
-| `model/data/`               | Store contents. `*.gen.c4` files are generated; the rest are hand-written. |
-| `model/deployment/`         | Worker, store, customer, and managed service instances by Wrangler target. |
-| `model/views/flows/`        | Data flows: how a request or a row moves through Workers and stores.       |
-| `model/views/journeys/`     | User journeys by persona, from the person to the first splitch door.       |
-| `model/views/deployment.c4` | Local, shared preview, and production deployment diagrams.                 |
-| `model/views/`              | Views only, foldered by number in reading order.                           |
-| `src/generators/`           | Generators for `*.gen.c4` files.                                           |
-| `src/site/`                 | The site's brand: logo, fonts, chrome tokens, and the HTML post-build.     |
-| `public/`                   | Brand icons from `pnpm brand:assets` and the security `_headers`.          |
-| `src/conformance/`          | The check against wrangler config and Worker entrypoints.                  |
+Every `*.gen.c4` file is generated; never edit one by hand. The rest are hand-written.
+
+| Path                                       | Holds                                                                                   |
+| ------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `model/specification.c4`                   | Element, deployment node, and relationship kinds, plus tags.                            |
+| `model/landscape.c4`                       | People, customer-owned software, and external services.                                 |
+| `model/splitch.c4`                         | The `splitch` system and its containers: Workers, the CLI, and stores.                  |
+| `model/clients.c4`                         | How people, the CLI, and customer software reach splitch.                               |
+| `model/client-areas.gen.c4`                | Each client area's commands, tools, or routes, from the registries and the area's rule. |
+| `model/packages.c4`                        | Shared workspace libraries. `packages.gen.c4` adds each app's runtime dependencies.     |
+| `model/workers/<worker>.c4`                | One Worker's entrypoints, components, Durable Objects, and bindings.                    |
+| `model/workers/<worker>/`                  | A large Worker's further files, such as `routes.c4` for its route modules.              |
+| `model/workers/<worker>/binding-access.c4` | Further relationships from the Worker's components to stores and other bindings.        |
+| `model/data/`                              | Store contents.                                                                         |
+| `model/deployment/<target>.c4`             | A Wrangler target's labels, links, customer and managed services, and relationships.    |
+| `model/deployment/<target>.gen.c4`         | The target's Worker, store, and queue instances from its effective Wrangler config.     |
+| `model/views/flows/`                       | Data flows: how a request or a row moves through Workers and stores.                    |
+| `model/views/journeys/`                    | User journeys by persona, from the person to the first splitch door.                    |
+| `model/views/deployment.c4`                | Local, shared preview, and production deployment diagrams.                              |
+| `model/views/`                             | Views only, foldered by number in reading order.                                        |
+| `src/generators/`                          | Generators for `*.gen.c4` files.                                                        |
+| `src/access/`                              | Worker source programs, source ownership, binding resolution, and the access checks.    |
+| `src/site/`                                | The site's brand: logo, fonts, chrome tokens, and the HTML post-build.                  |
+| `public/`                                  | Brand icons from `pnpm brand:assets` and the security `_headers`.                       |
+| `src/conformance/`                         | The check against wrangler config and Worker entrypoints.                               |
+
+A new Wrangler target needs a hand-written `model/deployment/<target>.c4` declaring the target node,
+its Cloudflare account, and the group labels before `generate` can fill it.
 
 `model/workers/evaluation-api.c4` is the worked example: copy its shape for a new Worker.
 
@@ -109,6 +119,15 @@ stale after an edit, restart the server.
   When the relationships attach to the element itself, as for a KV namespace or Durable Object, also
   `include splitch.** -> element, element -> splitch.**` so its callers appear. A broad element may
   split its children across several scoped views; together they must show every child.
+- A source link also tells the access check which element owns the code. A file link owns the file,
+  a directory link owns every file under it, and `file.ts#callable` owns one function; the most
+  specific link wins. Use callable links for shared package code that a component owns. Code no
+  link owns is credited to the owned code that calls it.
+- A client area carries a short membership rule, and `generate` fills in its list. CLI and MCP areas
+  name their contract `routeModules`; an entry with no operation, or one placed outside its
+  module's area, goes in `explicitCommands` or `explicitTools`. Control Panel and Marketing areas
+  use `explicitRouteIds` and `routeIdPrefixes`, and the longest prefix wins. An entry that matches
+  no area or several fails generation.
 - Markdown blocks use `"""`. `likec4 format` writes them that way, and `lint` checks it.
 
 ## Checks
@@ -125,14 +144,28 @@ stale after an edit, restart the server.
   data flow, or a forward flow step has no matching model relationship;
 - a Control Panel route, CLI command, CLI command group, MCP tool area, or Marketing area appears in
   no journey, or a person or the coding agent starts none;
-- a D1 table has no writer, or a route, command, or tool has no modeled area;
+- Worker code writes a D1 table, reads or writes a KV namespace or R2 bucket, enqueues to a queue, or
+  calls a Durable Object or service binding, and the model draws no matching relationship from the
+  element that owns the code. A `writes` relationship also covers reads. D1 reads may stay unmodeled,
+  because most components read several tables just to scope a request;
+- a modeled store or binding relationship from inside a Worker has no code behind it, including a
+  D1 `reads` relationship. D1 writes include those that the deployed triggers in
+  `packages/db/migrations` imply. The check follows each matching statement event through the
+  trigger chain. An `UPDATE OF` trigger matches when a SET column overlaps, or when the SET columns
+  cannot be determined statically. A `WHEN` predicate may allow the trigger to run;
+- a call on a Repository facet matches its declared interface but the check cannot trace it to a
+  Repository value through aliases, parameters, fields, or wrapper returns;
+- an access can't be resolved to exactly one binding, or its code reaches no owning element;
+- a D1 table has no writer;
 - a relationship, flow step, or journey step from outside a Worker stops at a door that has route
   modules, or a route module relates to no component of its own Worker;
 - an element with children has no scoped view, its scoped views together leave a child out, or
   they draw none of the element's own relationships;
 - the Auth API's Hono app mounts a route that no route module lists, or a route module lists one
   it no longer mounts;
-- a generated file is stale (run `pnpm --filter @splitch/architecture generate` and commit);
+- a generated file is stale (run `pnpm --filter @splitch/architecture generate` and commit), a
+  binding or runtime dependency has no modeled element, or a registry entry matches no client area
+  or several;
 - a spec or ADR has no element, relationship, or deployment link (a view link alone does not count), or a repository link points at a missing file;
 - a hand-written file uses reserved language from CONTEXT.md.
 

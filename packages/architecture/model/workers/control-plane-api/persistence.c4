@@ -36,9 +36,6 @@ model {
   splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.flags.targeting_rules "replaces Targeting Rules" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.privacy.entity_deletions "records Entity deletion suppression" {
-    metadata { binding "DB" }
-  }
   splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.privacy.privacy_requests "starts Entity privacy requests" {
     metadata { binding "DB" }
   }
@@ -192,9 +189,6 @@ model {
   splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.identity.environments "reads the Environment version for integration delivery" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.flags.flag_configs "builds Cloudflare delivery snapshots" {
-    metadata { binding "DB" }
-  }
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.flag-change-events.flag_change_events "prunes Flag change history and deletes history for expired provisional Organizations" {
     metadata { binding "DB" }
   }
@@ -295,19 +289,10 @@ model {
   splitch.control-plane-api.experiments -[reads]-> splitch.d1.flags.flag_configs "Freezes serving configuration for Run Start" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.experiments -[reads]-> splitch.d1.experiments.metrics "Freezes Metric references for Run Start" {
-    metadata { binding "DB" }
-  }
   splitch.control-plane-api.measurement -[reads]-> splitch.d1.flags.targeting_rules "Finds Flag dependencies for a Segment change" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.analysis-requests -[reads]-> splitch.d1.experiments.runs "Resolves the requested Run and frozen analysis inputs" {
-    metadata { binding "DB" }
-  }
-  splitch.control-plane-api.analysis-requests -[reads]-> splitch.d1.identity.environments "Lists permanent Environments for App attention" {
-    metadata { binding "DB" }
-  }
-  splitch.control-plane-api.analysis-requests -[reads]-> splitch.d1.experiments.experiments "Lists running Experiments for App attention" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.experiments.runs "Ends live Runs during compromised App identity reset" {

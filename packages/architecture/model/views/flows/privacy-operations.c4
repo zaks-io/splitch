@@ -24,7 +24,7 @@ views "5 Flows / Privacy and operations" {
     human <- splitch.control-plane-api.public-door.routes-privacy "Request ID and queued job status"
     opt "A job is due for reconciliation" {
       splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.privacy.privacy_jobs "reconcilePrivacyJobs(): list jobs due for reconciliation"
-      splitch.control-plane-api.scheduled-jobs -> splitch.queues.privacy-jobs "Requeue the request id"
+      splitch.control-plane-api.privacy-jobs-consumer -> splitch.queues.privacy-jobs "Requeue the request id"
     }
     try {
       splitch.queues.privacy-jobs -> splitch.control-plane-api.privacy-jobs-consumer "Deliver one request" {
@@ -107,7 +107,8 @@ views "5 Flows / Privacy and operations" {
     splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.config-store-writer "Start or resume the reset"
     splitch.control-plane-api.config-store-writer -> splitch.control-plane-api.app-identity-reset "Fence the App, persist reset progress, and run each stage"
     splitch.control-plane-api.app-identity-reset -> splitch.d1.experiments.runs "End live Runs for the App"
-    splitch.control-plane-api.app-identity-reset -> splitch.control-plane-api.credential-cache-writer "Revoke Environment credentials"
+    splitch.control-plane-api.app-identity-reset -> splitch.control-plane-api.credentials "Revoke Environment credentials"
+    splitch.control-plane-api.credentials -> splitch.control-plane-api.credential-cache-writer "Apply revocations to the credential cache"
     splitch.control-plane-api.app-identity-reset -> splitch.kv.config-store "Delete serving keys for retired identity"
     splitch.control-plane-api.app-identity-reset -> splitch.event-ingest-api.control-plane-door "purgeAppIdentityDelivery()"
     splitch.event-ingest-api.control-plane-door -> splitch.event-ingest-api.privacy "Fence and purge delivery"

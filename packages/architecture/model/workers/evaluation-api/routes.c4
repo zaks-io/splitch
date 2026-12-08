@@ -23,9 +23,11 @@ model {
   splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.evaluate "Runs evaluate, peek, and verify"
   splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.evaluate-all "Computes evaluate-all results for the Evaluation Context"
   splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.exposure-redemption "Redeems Exposure Tickets"
-  splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.event-delegation "Forwards track and activate to Event Ingest"
+  splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.event-delegation "Hands off track and activate"
   splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.commit-sink "Records cached Evaluation telemetry through the usage sink"
   splitch.evaluation-api.public-door.routes-ofrep -> splitch.evaluation-api.ofrep "Handles single-Flag and bulk OFREP evaluation"
+  splitch.evaluation-api.public-door.routes-cloudflare -> splitch.evaluation-api.event-delegation "Hands off installation and configuration requests"
   splitch.evaluation-api.public-door.routes-cloudflare -> splitch.evaluation-api.integration-exposures "Verifies and accepts Cloudflare Exposure batches"
+  splitch.evaluation-api.public-door.routes-convex -> splitch.evaluation-api.event-delegation "Hands off installation and configuration requests"
   splitch.evaluation-api.public-door.routes-convex -> splitch.evaluation-api.integration-exposures "Verifies and accepts Convex Exposure batches"
 }

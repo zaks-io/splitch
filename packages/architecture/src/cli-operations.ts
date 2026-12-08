@@ -1,10 +1,10 @@
 import { join } from "node:path";
 import ts from "typescript";
+import { sourceError } from "./access/ownership";
+import { calleeName, isolatedSourceProgram, visit } from "./access/program";
 import { mutatedSymbols } from "./cli-operation-mutations";
 import { type TraceProgram, traceCliOperations } from "./cli-operation-trace";
 import { object, type Value } from "./cli-operation-values";
-import { calleeName, visit, workerSourceProgram } from "./tinybird-access-program";
-import { sourceError } from "./tinybird-access-targets";
 
 interface RegisteredCommand {
   path: readonly string[];
@@ -24,7 +24,7 @@ export function cliCommands(
   sources?: ReadonlyMap<string, string>,
 ): CliCommand[] {
   const main = join(directory, "execute.ts");
-  const { files, checker } = workerSourceProgram(main, directory, sources);
+  const { files, checker } = isolatedSourceProgram(main, directory, sources);
   const entry = files.find((file) => file.fileName === main);
   if (!entry) throw new Error(`${main}: missing CLI dispatch source`);
   const functions = entry.statements.filter(ts.isFunctionDeclaration);

@@ -21,7 +21,6 @@ model {
         ]
       }
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-discovery.md "MCP discovery"
-      link ../../../../../apps/auth-api/src/oauth-routes.ts "Routes"
     }
 
     routes-device-authorization = component "Device authorization route" {
@@ -35,7 +34,6 @@ model {
         endpoints ["POST /oauth2/device_authorization"]
       }
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Device authorization"
-      link ../../../../../apps/auth-api/src/oauth-routes.ts "Routes"
     }
 
     routes-token = component "Token route" {
@@ -52,7 +50,6 @@ model {
         endpoints ["POST /oauth2/token"]
       }
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Token issuance"
-      link ../../../../../apps/auth-api/src/oauth-routes.ts "Routes"
     }
 
     routes-revocation = component "Token revocation route" {
@@ -65,7 +62,6 @@ model {
       metadata {
         endpoints ["POST /oauth2/revoke"]
       }
-      link ../../../../../apps/auth-api/src/oauth-routes.ts "Routes"
     }
 
     routes-security-events = component "Security event route" {
@@ -79,7 +75,6 @@ model {
         endpoints ["POST /agent/event/notify"]
       }
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Session revocation"
-      link ../../../../../apps/auth-api/src/security-event-route.ts "Route"
     }
 
     routes-agent-identity = component "Agent identity route" {
@@ -93,7 +88,7 @@ model {
         endpoints ["POST /agent/identity"]
       }
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Anonymous identity"
-      link ../../../../../apps/auth-api/src/app.ts "Routes"
+      link ../../../../../apps/auth-api/src/app.ts#handleAnonymousRegister "Route"
     }
 
     routes-claim = component "Identity claim routes" {
@@ -112,7 +107,7 @@ model {
         ]
       }
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Identity claim"
-      link ../../../../../apps/auth-api/src/app.ts "Routes"
+      link ../../../../../apps/auth-api/src/app.ts#handleClaim "Route"
     }
 
     routes-trusted-idps = component "Trusted IdP routes" {
@@ -130,7 +125,6 @@ model {
           "DELETE /orgs/:orgId/trusted-idps/:idpId"
         ]
       }
-      link ../../../../../apps/auth-api/src/app.ts "Routes"
     }
   }
 

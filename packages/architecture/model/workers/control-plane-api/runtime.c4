@@ -76,9 +76,6 @@ model {
   splitch.control-plane-api.app-identity-reset -[rpc]-> splitch.event-ingest-api.control-plane-door "purges and reopens event delivery" {
     metadata { binding "EVENT_INGEST_API" }
   }
-  splitch.control-plane-api.privacy-requests -[rpc]-> splitch.evaluation-api.control-plane-door "resolves the Entity's identity at intake" {
-    metadata { binding "EVALUATION_API" }
-  }
   splitch.control-plane-api.app-identity-reset -[writes]-> splitch.r2.privacy-exports "deletes the App's export artifacts" {
     metadata { binding "PRIVACY_EXPORTS" }
   }
@@ -87,9 +84,6 @@ model {
   }
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.r2.privacy-exports "lists export artifacts and deletes expired or orphaned objects" {
     metadata { binding "PRIVACY_EXPORTS" }
-  }
-  splitch.control-plane-api.scheduled-jobs -[enqueues]-> splitch.queues.privacy-jobs "requeues due privacy jobs" {
-    metadata { binding "PRIVACY_JOBS_QUEUE" }
   }
   splitch.control-plane-api.scheduled-jobs -[rpc]-> splitch.event-ingest-api.control-plane-door "adopts Metric Event claim retention" {
     metadata { binding "EVENT_INGEST_API" }
@@ -104,14 +98,8 @@ model {
   splitch.control-plane-api.organization-apps -[rpc]-> splitch.analysis-api.control-plane-door "Clears Exposure status during App or Environment deletion" {
     metadata { binding "ANALYSIS_API" }
   }
-  splitch.control-plane-api.organization-apps -[rpc]-> splitch.evaluation-api.control-plane-door "Prepares and completes holdover cleanup for App deletion" {
-    metadata { binding "EVALUATION_API" }
-  }
   splitch.control-plane-api.organization-apps -[writes]-> splitch.r2.privacy-exports "Removes artifacts during App deletion" {
     metadata { binding "PRIVACY_EXPORTS" }
-  }
-  splitch.control-plane-api.app-identity-reset -[rpc]-> splitch.control-plane-api.credential-cache-writer "Revokes SDK credentials during compromised App identity reset" {
-    metadata { binding "CREDENTIAL_CACHE_WRITER" }
   }
   splitch.control-plane-api.app-identity-reset -[writes]-> splitch.kv.config-store "Removes serving projections for the App during reset" {
     metadata { binding "CONFIG_STORE" }

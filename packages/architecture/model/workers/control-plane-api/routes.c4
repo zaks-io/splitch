@@ -14,7 +14,7 @@ model {
 
     openapi-document = component "OpenAPI document" {
       description "Builds the public OpenAPI document from the shared route registry."
-      link ../../../../../apps/control-plane-api/src/app.ts "Source"
+      link ../../../../../packages/contracts/src/openapi-document.ts#buildOpenApiDocument "OpenAPI builder"
     }
 
     unavailable-operations = component "Unavailable operations" {

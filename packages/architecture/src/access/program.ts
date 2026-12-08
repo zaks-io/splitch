@@ -1,5 +1,6 @@
-import { dirname, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import ts from "typescript";
+import { repoRoot } from "../workspace";
 
 export function visit(node: ts.Node, inspect: (node: ts.Node) => void): void {
   inspect(node);
@@ -41,7 +42,7 @@ export function initializer(expression: ts.Expression, checker: ts.TypeChecker):
     : expression;
 }
 
-function addToIndex<K, V>(index: Map<K, V[]>, key: K, value: V): void {
+export function addToIndex<K, V>(index: Map<K, V[]>, key: K, value: V): void {
   const values = index.get(key);
   if (values) values.push(value);
   else index.set(key, [value]);
@@ -55,45 +56,30 @@ function overlaySources(host: ts.CompilerHost, inputs: ReadonlyMap<string, strin
       directories.add(dir);
     }
   }
+  const { fileExists } = host;
+  host.fileExists = (path) => inputs.has(path) || fileExists(path);
   host.readFile = (path) => inputs.get(path) ?? readFile(path);
   host.directoryExists = (path) => directories.has(path) || directoryExists?.(path) === true;
 }
 
 function compile(
   roots: string[],
-  withinWorker: (path: string) => boolean,
+  options: ts.CompilerOptions,
+  ownsSource: (path: string) => boolean,
   inputs?: ReadonlyMap<string, string>,
 ) {
-  const options: ts.CompilerOptions = {
-    allowJs: true,
-    jsx: ts.JsxEmit.Preserve,
-    lib: ["lib.es2022.d.ts"],
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    module: ts.ModuleKind.ESNext,
-    strict: true,
-    types: [],
-  };
   const host = ts.createCompilerHost(options);
-  const { fileExists } = host;
-  // Relative imports resolve inside this Worker. Skip external dependencies, which
-  // neither own its Tinybird access nor supply call sites.
-  const libDirectory = dirname(ts.getDefaultLibFilePath(options));
-  host.fileExists = (path) =>
-    (withinWorker(path) && (inputs?.has(path) || fileExists(path))) ||
-    (dirname(path) === libDirectory && fileExists(path));
   if (inputs) overlaySources(host, inputs);
-
   const program = ts.createProgram(roots, options, host);
   const files = program
     .getSourceFiles()
-    .filter((file) => !file.isDeclarationFile && withinWorker(file.fileName));
+    .filter((file) => !file.isDeclarationFile && ownsSource(file.fileName));
   for (const path of roots) {
-    if (!program.getSourceFile(path))
-      throw new Error(`${path}: missing Worker source for Tinybird access`);
+    if (!program.getSourceFile(path)) throw new Error(`${path}: missing Worker source`);
   }
   for (const file of files) {
     if (program.getSyntacticDiagnostics(file).length > 0) {
-      throw new Error(`${file.fileName}: cannot parse Worker source for Tinybird access`);
+      throw new Error(`${file.fileName}: cannot parse Worker source`);
     }
   }
   return { files, checker: program.getTypeChecker() };
@@ -119,9 +105,40 @@ function contextualMethod(fn: ts.SignatureDeclaration, name: string, checker: ts
   return checker.getContextualType(object)?.getProperty(name);
 }
 
+const isolatedOptions: ts.CompilerOptions = {
+  allowJs: true,
+  jsx: ts.JsxEmit.Preserve,
+  lib: ["lib.es2022.d.ts"],
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
+  module: ts.ModuleKind.ESNext,
+  strict: true,
+  types: [],
+};
+
 export function sourceProgram(sources: ReadonlyMap<string, string>) {
   const inputs = new Map([...sources].map(([path, text]) => [resolve(path), text]));
-  return indexProgram(compile([...inputs.keys()], (path) => inputs.has(path), inputs));
+  return indexProgram(
+    compile([...inputs.keys()], isolatedOptions, (path) => inputs.has(path), inputs),
+  );
+}
+
+export function isolatedSourceProgram(
+  main: string,
+  directory: string,
+  inputs?: ReadonlyMap<string, string>,
+) {
+  return indexProgram(
+    compile([main], isolatedOptions, (path) => workerFile(directory, path), inputs),
+  );
+}
+
+function workerFile(directory: string, path: string): boolean {
+  const parts = relative(directory, path).split(sep);
+  return parts[0] !== ".." && !parts.includes("node_modules");
+}
+
+function isTestSource(path: string): boolean {
+  return /(?:\.test\.[cm]?[jt]sx?$|\/tests?\/)/.test(path);
 }
 
 export function workerSourceProgram(
@@ -129,17 +146,33 @@ export function workerSourceProgram(
   directory: string,
   overrides?: ReadonlyMap<string, string>,
 ) {
+  const path = join(directory, "tsconfig.json");
+  const config = ts.readConfigFile(path, ts.sys.readFile);
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, directory, {}, path);
+  const error = config.error ?? parsed.errors[0];
+  if (error)
+    throw new Error(`${path}: ${ts.flattenDiagnosticMessageText(error.messageText, "\n")}`);
+  const roots = [main, ...parsed.fileNames.filter((file) => file.endsWith(".d.ts"))];
+  // TanStack Start's Vite plugin injects the application router through a virtual module.
+  if (ts.sys.readFile(main)?.includes("@tanstack/react-start/server-entry")) {
+    const router = join(directory, "src/router.tsx");
+    if (!ts.sys.fileExists(router))
+      throw new Error(`${main}: missing TanStack Start router ${router}`);
+    roots.push(router);
+  }
   return indexProgram(
     compile(
-      [main],
-      (path) => {
-        const parts = relative(directory, path).split(sep);
-        return parts[0] !== ".." && !parts.includes("node_modules");
-      },
+      roots,
+      parsed.options,
+      (file) =>
+        !isTestSource(file) &&
+        (workerFile(directory, file) || /^packages\/[^/]+\/src\//.test(relative(repoRoot, file))),
       overrides,
     ),
   );
 }
+
+export type SourceProgram = ReturnType<typeof sourceProgram>;
 
 interface Uses {
   calls: ts.CallExpression[];
@@ -219,6 +252,7 @@ function indexProgram({ files, checker }: ReturnType<typeof compile>) {
             node !== name &&
             !calleeNodes.has(node) &&
             !ts.isPartOfTypeNode(node) &&
+            !ts.isTypeNode(parent) &&
             !isImportOrExportName(parent) &&
             !ts.isMethodSignature(parent) &&
             matches(node)
@@ -230,5 +264,5 @@ function indexProgram({ files, checker }: ReturnType<typeof compile>) {
     return found;
   }
 
-  return { files, checker, uses };
+  return { files, checker, uses, symbolOf, calls: [...calls.values()].flat() };
 }

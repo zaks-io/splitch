@@ -26,6 +26,7 @@ model {
         entrypoint "SignedControlPanelEntrypoint"
       }
       link ../../../../apps/control-plane-api/src/index.ts "Entry"
+      link ../../../../apps/control-plane-api/src/signed-control-panel-request.ts "Source"
     }
 
     evaluation-door = entrypoint "EvaluationEntrypoint" {
@@ -44,6 +45,7 @@ model {
         ]
       }
       link ../../../../apps/control-plane-api/src/index.ts "Entry"
+      link ../../../../apps/control-plane-api/src/exposure-verification-entrypoint.ts#resetCompromisedAppIdentityFromEnv "App identity reset RPC"
     }
 
     authorization = component "Request authorization" {
@@ -54,6 +56,9 @@ model {
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0054-control-plane-jwks-fetches-use-the-workers-subrequest-cache.md "ADR-0054 · JWKS subrequest caching"
       link ../../../../apps/control-plane-api/src/auth-resolver.ts "Source"
       link ../../../../apps/control-plane-api/src/index.ts "Authorization at Worker entrypoints"
+      link ../../../../apps/control-plane-api/src/index.ts#handleRequest "Source"
+      link ../../../../apps/control-plane-api/src/session-store.ts "Source"
+      link ../../../../apps/control-plane-api/src/personal-access-token-auth.ts "Source"
     }
 
     organization-apps = component "Organizations, Apps, and Environments" {
@@ -68,6 +73,11 @@ model {
       link ../../../../apps/control-plane-api/src/app-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/environment-create.ts "Environment creation"
       link ../../../../apps/control-plane-api/src/org-create-handler.ts "Organization creation"
+      link ../../../../apps/control-plane-api/src/app-member-handlers.ts "Source"
+      link ../../../../apps/control-plane-api/src/environment-handlers.ts "Source"
+      link ../../../../apps/control-plane-api/src/org-handlers.ts "Source"
+      link ../../../../apps/control-plane-api/src/app-delete-force.ts "Source"
+      link ../../../../apps/control-plane-api/src/holdover-write-outbox-cleanup.ts "App holdover cleanup"
     }
 
     flags = component "Flags and Flag Configuration" {
@@ -96,6 +106,9 @@ model {
       link ../../../../apps/control-plane-api/src/experiment-start-handler.ts "Start Run"
       link ../../../../apps/control-plane-api/src/experiment-conclusion-handler.ts "Conclude"
       link ../../../../apps/control-plane-api/src/run-snapshot.ts "Run Snapshot append"
+      link ../../../../apps/control-plane-api/src/experiment-conclusion-replacement.ts "Source"
+      link ../../../../apps/control-plane-api/src/experiment-conclusion-proposal-validation.ts "Source"
+      link ../../../../apps/control-plane-api/src/experiment-run-handlers.ts "Source"
     }
 
     measurement = component "Event Definitions, Metrics, and Segments" {
@@ -104,6 +117,9 @@ model {
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/metric-types.md "Metric types"
       link ../../../../apps/control-plane-api/src/event-definition-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/metric-segment-handlers.ts "Metrics and Segments"
+      link ../../../../apps/control-plane-api/src/metric-handlers.ts "Source"
+      link ../../../../apps/control-plane-api/src/segment-update.ts "Source"
+      link ../../../../apps/control-plane-api/src/segment-handlers.ts "Source"
     }
 
     approvals = component "Approvals" {
@@ -113,17 +129,25 @@ model {
       link ../../../../apps/control-plane-api/src/approval-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/approval-review-application.ts "Applying a Review"
       link ../../../../apps/control-plane-api/src/approval-application-experiment-start.ts "Apply Run Start"
+      link ../../../../apps/control-plane-api/src/approval-application-flag-delete.ts "Source"
+      link ../../../../apps/control-plane-api/src/approval-application.ts "Source"
     }
 
     credentials = component "Credentials" {
       description "Issues and revokes Client Keys, API Keys, and Personal Access Tokens and updates their validity caches."
       link ../../../../apps/control-plane-api/src/app-environment-credentials.ts "Source"
       link ../../../../apps/control-plane-api/src/personal-access-token-management.ts "Personal Access Tokens"
+      link ../../../../apps/control-plane-api/src/client-key-mutations.ts "Source"
+      link ../../../../apps/control-plane-api/src/credential-handlers.ts "Source"
+      link ../../../../apps/control-plane-api/src/personal-access-token-handlers.ts "Source"
+      link ../../../../apps/control-plane-api/src/personal-access-token-rotation.ts "Source"
     }
 
     installations = component "Integration installations" {
       description "Manages Convex, Cloudflare, and Sentry installations and serves configuration snapshots and Exposure verification inputs."
       link ../../../../apps/control-plane-api/src/integration-route-mounting.ts "Source"
+      link ../../../../apps/control-plane-api/src/integration-delivery-handler.ts "Delivery operations"
+      link ../../../../apps/control-plane-api/src/integration-delivery-mutation.ts "Delivery requests"
       link ../../../../apps/control-plane-api/src/exposure-verification-entrypoint.ts "Exposure verification"
     }
 
@@ -131,19 +155,23 @@ model {
       description "Checks scope before forwarding results, usage, Exposure status, and audit queries. Enriches results and records sample ratio mismatch alarms."
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-web-analytics.md "Web Analytics reads (planned)"
       link ../../../../apps/control-plane-api/src/experiment-results-delegated.ts "Source"
+      link ../../../../apps/control-plane-api/src/analysis-binding.ts "Analysis binding"
+      link ../../../../apps/control-plane-api/src/attention-rollup.ts "App attention planning"
       link ../../../../apps/control-plane-api/src/experiment-results-enrich.ts "Results enrichment"
     }
 
     test-evaluation = component "Test evaluation" {
-      description "Forwards authorized test evaluation to the Evaluation Worker so callers can check a Flag without creating an Exposure."
+      description "Forwards authorized test evaluation without creating an Exposure. The same delegation checks App identity before forwarding Analysis requests."
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/test-evaluation-endpoint.md "Test evaluation endpoint"
       link ../../../../apps/control-plane-api/src/delegated-routes.ts "Source"
+      link ../../../../apps/control-plane-api/src/config-store-read-miss.ts "Read-through source"
     }
 
     privacy-requests = component "Entity privacy requests" {
       description "Starts an Entity export or deletion, enqueues work, and serves the completed export to authorized callers."
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0032-privacy-data-lifecycle-is-an-enforced-product-contract.md "ADR-0032 · Privacy and retention"
       link ../../../../apps/control-plane-api/src/entity-privacy-handlers.ts "Source"
+      link ../../../../apps/control-plane-api/src/entity-privacy-consumer.ts#resolveIdentity "Assignment identity lookup"
     }
 
     app-identity-reset = component "App identity reset" {
@@ -193,6 +221,7 @@ model {
       }
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/temporary-environments.md "Temporary Environments and Sync"
       link ../../../../apps/control-plane-api/src/scheduled.ts "Source"
+      link ../../../../apps/control-plane-api/src/personal-access-token-rotation.ts#runPersonalAccessTokenRetention "Personal Access Token retention"
       link ../../../../apps/control-plane-api/src/approval-archive.ts "Approval Request archival"
     }
 
@@ -222,6 +251,10 @@ model {
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/live-updates-do.md "Live-update Durable Object"
       link ../../../../apps/control-plane-api/src/config-store-do.ts "Source"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0019-control-plane-live-updates-over-hibernating-websocket-delta-nudge-tanstack-query-store.md "ADR-0019"
+      link ../../../../apps/control-plane-api/src/config-store-targeting-rules.ts "Source"
+      link ../../../../apps/control-plane-api/src/config-store.ts "Source"
+      link ../../../../apps/control-plane-api/src/config-store-runtime.ts "Source"
+      link ../../../../apps/control-plane-api/src/config-store-projection-journal.ts "Source"
     }
 
     integration-delivery = durableObject "Integration delivery coordinator" {
@@ -240,7 +273,7 @@ model {
         class "CredentialCacheWriterDurableObject"
         binding "CREDENTIAL_CACHE_WRITER"
       }
-      link ../../../../apps/control-plane-api/src/credential-cache-writer-do.ts "Source"
+      link ../../../../apps/control-plane-api/src/credential-cache-writer-do.ts#CredentialCacheWriterDurableObject "Source"
     }
 
     panel-delegation-replay = durableObject "Panel delegation replay guard" {
@@ -258,7 +291,7 @@ model {
         class "McpDelegationReplayDurableObject"
         binding "MCP_DELEGATION_REPLAY"
       }
-      link ../../../../packages/worker-runtime/src/mcp-delegation-replay.ts "Source"
+      link ../../../../packages/worker-runtime/src/mcp-delegation-replay.ts#McpDelegationReplayDurableObject "Source"
     }
   }
 
@@ -306,16 +339,10 @@ model {
   splitch.control-plane-api.credentials -[rpc]-> splitch.control-plane-api.credential-cache-writer "refreshes or revokes cached credentials" {
     metadata { binding "CREDENTIAL_CACHE_WRITER" }
   }
-  splitch.control-plane-api.installations -[rpc]-> splitch.control-plane-api.integration-delivery "wakes delivery for an Environment" {
-    metadata { binding "INTEGRATION_DELIVERY" }
-  }
   splitch.control-plane-api.privacy-requests -[rpc]-> splitch.control-plane-api.config-store-writer "records the privacy request under the App identity" {
     metadata { binding "CONFIG_STORE_WRITER" }
   }
   splitch.control-plane-api.privacy-jobs-consumer -[rpc]-> splitch.control-plane-api.config-store-writer "records deletion suppression" {
-    metadata { binding "CONFIG_STORE_WRITER" }
-  }
-  splitch.control-plane-api.evaluation-door -[rpc]-> splitch.control-plane-api.config-store-writer "resets a compromised App identity" {
     metadata { binding "CONFIG_STORE_WRITER" }
   }
   splitch.control-plane-api.config-store-writer -> splitch.control-plane-api.app-identity-reset "runs the reset stages under the App's fence"
@@ -329,4 +356,5 @@ model {
   splitch.control-plane-api.flags -> splitch.control-plane-api.approvals "Creates Approval Requests for gated Flag changes and Promotion"
   splitch.control-plane-api.measurement -> splitch.control-plane-api.approvals "Creates Approval Requests for gated Segment changes"
   splitch.control-plane-api.experiments -> splitch.control-plane-api.approvals "Creates Approval Requests for gated Run Start and winner Promotion"
+  splitch.control-plane-api.app-identity-reset -> splitch.control-plane-api.credentials "revokes Environment credentials"
 }

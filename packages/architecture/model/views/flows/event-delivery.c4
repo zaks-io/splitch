@@ -114,7 +114,6 @@ views "5 Flows / Data plane / Event delivery" {
       splitch.event-ingest-api.queue-consumers -> splitch.queues.raw-events-dlq "Dead-letter the raw event"
       splitch.event-ingest-api.queue-consumers -> splitch.queues.raw-evaluations-dlq "Dead-letter Evaluation usage"
       splitch.event-ingest-api.queue-consumers -> splitch.queues.metric-events-dlq "Dead-letter the Metric Event"
-      splitch.event-ingest-api.queue-consumers -> splitch.queues.metric-events-reconciliation-dlq "Dead-letter unreconcilable work"
     }
     opt "Cloudflare exhausts the consumer's retry budget" {
       splitch.queues.raw-events -> splitch.queues.raw-events-dlq "Forward exhausted raw event"
