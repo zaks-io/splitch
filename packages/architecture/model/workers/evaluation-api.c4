@@ -28,7 +28,6 @@ model {
       """
       metadata {
         entrypoint "ControlPlaneEntrypoint"
-        methods ["purgeAppIdentityAssignments", "purgeAppIdentityRetryClaims", "completeAppIdentityReset"]
       }
       link ../../../../apps/evaluation-api/src/index.ts "Entry"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0046-a-routes-public-address-follows-its-credential-not-its-owner.md "ADR-0046"
@@ -250,11 +249,6 @@ model {
 
   // Routing inside the Worker
 
-  splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.evaluate "test evaluation (dry run)"
-  splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.control-plane-auth "authorizes delegated callers"
-  splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.entity-privacy "export, delete"
-  splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.app-identity-reset "purge, complete reset"
-  splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.assignment "holdover outbox cleanup"
 
   // Resolution path
 
@@ -328,20 +322,20 @@ model {
       binding "CONFIG_STORE_WRITER"
     }
   }
-  splitch.evaluation-api.commit-sink -[rpc]-> splitch.event-ingest-api.evaluation-door "evaluation commits and usage" {
-    metadata {
-      binding "EVENT_INGEST"
-    }
+  splitch.evaluation-api.commit-sink -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-evaluation-commits "Commits sealed Evaluation delivery" {
+    metadata { binding "EVENT_INGEST" }
   }
-  splitch.evaluation-api.exposure-redemption -[rpc]-> splitch.event-ingest-api.evaluation-door "redeemed Exposures" {
-    metadata {
-      binding "EVENT_INGEST"
-    }
+  splitch.evaluation-api.commit-sink -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-evaluation-usage "Sends Evaluation usage" {
+    metadata { binding "EVENT_INGEST" }
   }
-  splitch.evaluation-api.integration-exposures -[rpc]-> splitch.control-plane-api.evaluation-door "installation verification config" {
-    metadata {
-      binding "CONTROL_PLANE_API"
-    }
+  splitch.evaluation-api.exposure-redemption -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-exposure-intake "Submits redeemed Exposures" {
+    metadata { binding "EVENT_INGEST" }
+  }
+  splitch.evaluation-api.integration-exposures -[rpc]-> splitch.control-plane-api.evaluation-door.loadCloudflareExposureVerificationConfigs "Loads Cloudflare batch Exposure verification configuration" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.evaluation-api.integration-exposures -[rpc]-> splitch.control-plane-api.evaluation-door.loadConvexExposureVerificationConfigs "Loads Convex batch Exposure verification configuration" {
+    metadata { binding "CONTROL_PLANE_API" }
   }
   splitch.evaluation-api.control-plane-auth -[calls]-> splitch.auth-api "fetches JWKS"
 

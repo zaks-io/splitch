@@ -19,10 +19,10 @@ views "5 Flows / Data plane" {
     splitch.evaluation-api.evaluate -> splitch.evaluation-api.assignment "Resolve Assignment"
     splitch.evaluation-api.assignment -> splitch.kv.assignments "Get the Entity's holdover"
     splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "Write Evaluation usage and any Exposure"
-    splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door "POST /api/internal/evaluation-commits" {
+    splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door.routes-evaluation-commits "POST /api/internal/evaluation-commits" {
       navigateTo flow-evaluation-commit-delivery
     }
-    splitch.evaluation-api.commit-sink <- splitch.event-ingest-api.evaluation-door "Durable commit accepted"
+    splitch.evaluation-api.commit-sink <- splitch.event-ingest-api.evaluation-door.routes-evaluation-commits "Durable commit accepted"
     opt "Fresh Exposure" {
       splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory "Check the App identity and submit first-touch holdover"
       splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "POST /put"
@@ -54,7 +54,7 @@ views "5 Flows / Data plane" {
       }
       else "Fresh response" {
         splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.commit-sink "Seal usage without an Exposure"
-        splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door "POST /api/internal/evaluation-commits"
+        splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door.routes-evaluation-commits "POST /api/internal/evaluation-commits"
         customer.browser.browser-sdk <- splitch.evaluation-api.public-door.routes-data-plane "200 Precomputed Evaluations and ETag" {
           navigateTo flow-exposure-ticket
         }
@@ -106,8 +106,8 @@ views "5 Flows / Data plane" {
     splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "POST /claim"
     alt {
       when "Claim acquired" {
-        splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api.evaluation-door "POST /api/internal/exposures"
-        splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.exposure-ingest "Validate and assemble the Exposure"
+        splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api.evaluation-door.routes-exposure-intake "POST /api/internal/exposures"
+        splitch.event-ingest-api.evaluation-door.routes-exposure-intake -> splitch.event-ingest-api.exposure-ingest "Validate and assemble the Exposure"
         splitch.event-ingest-api.exposure-ingest -> splitch.kv.config-store "Load Run scope"
         splitch.event-ingest-api.exposure-ingest -> splitch.event-ingest-api.ingest-admission-gate "Reserve Exposure capacity"
         splitch.event-ingest-api.exposure-ingest -> splitch.queues.raw-events "Enqueue Exposure"
@@ -152,15 +152,15 @@ views "5 Flows / Data plane" {
     """
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/edge-ingest-contract.md "Edge ingest"
 
-    splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door "POST /api/internal/evaluation-commits"
-    splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.evaluation-commits "handleEvaluationCommit()"
+    splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door.routes-evaluation-commits "POST /api/internal/evaluation-commits"
+    splitch.event-ingest-api.evaluation-door.routes-evaluation-commits -> splitch.event-ingest-api.evaluation-commits "handleEvaluationCommit()"
     splitch.event-ingest-api.evaluation-commits -> splitch.event-ingest-api.evaluation-commit-outbox "lookup()"
     opt "New commit" {
       splitch.event-ingest-api.evaluation-commits -> splitch.event-ingest-api.ingest-admission-gate "Reserve usage and Exposure capacity"
       splitch.event-ingest-api.evaluation-commits -> splitch.event-ingest-api.evaluation-commit-outbox "commit() the payload"
     }
     splitch.event-ingest-api.evaluation-commits -> splitch.event-ingest-api.evaluation-commit-outbox "activate() delivery"
-    splitch.evaluation-api.commit-sink <- splitch.event-ingest-api.evaluation-door "Durable commit accepted"
+    splitch.evaluation-api.commit-sink <- splitch.event-ingest-api.evaluation-door.routes-evaluation-commits "Durable commit accepted"
     splitch.event-ingest-api.evaluation-commit-outbox -> splitch.queues.raw-evaluations "Send usage first"
     opt "Commit contains Exposures" {
       splitch.event-ingest-api.evaluation-commit-outbox -> splitch.queues.raw-events "Send Exposure rows"
@@ -182,8 +182,8 @@ views "5 Flows / Data plane" {
 
     customer.server.server-sdk -> splitch.evaluation-api.public-door.routes-data-plane "POST /api/sdk/evaluation-telemetry"
     splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.commit-sink "sdk_cached_evaluation_telemetry"
-    splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door "POST /api/internal/evaluations"
-    splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.evaluation-usage "Validate Evaluation usage"
+    splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door.routes-evaluation-usage "POST /api/internal/evaluations"
+    splitch.event-ingest-api.evaluation-door.routes-evaluation-usage -> splitch.event-ingest-api.evaluation-usage "Validate Evaluation usage"
     splitch.event-ingest-api.evaluation-usage -> splitch.event-ingest-api.evaluation-usage-replay-window "claim() the event identity"
     splitch.event-ingest-api.evaluation-usage -> splitch.event-ingest-api.ingest-admission-gate "Reserve usage capacity"
     splitch.event-ingest-api.evaluation-usage -> splitch.queues.raw-evaluations "Send usage row"
@@ -232,21 +232,21 @@ views "5 Flows / Data plane" {
       when "Cloudflare batch" {
         customer.cloudflare -> splitch.evaluation-api.public-door.routes-cloudflare "POST /api/integrations/cloudflare/exposures"
         splitch.evaluation-api.public-door.routes-cloudflare -> splitch.evaluation-api.integration-exposures "cloudflare_exposures_create"
-        splitch.evaluation-api.integration-exposures -> splitch.control-plane-api.evaluation-door "loadCloudflareExposureVerificationConfigs()"
-        splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.installations "Resolve Cloudflare verification configuration"
+        splitch.evaluation-api.integration-exposures -> splitch.control-plane-api.evaluation-door.loadCloudflareExposureVerificationConfigs "loadCloudflareExposureVerificationConfigs()"
+        splitch.control-plane-api.evaluation-door.loadCloudflareExposureVerificationConfigs -> splitch.control-plane-api.installations "Resolve Cloudflare verification configuration"
         splitch.control-plane-api.installations -> splitch.d1.integrations.cloudflare_installations "Read installation and pinned snapshot"
       }
       else "Convex batch" {
         customer.convex.convex-component -> splitch.evaluation-api.public-door.routes-convex "POST /api/integrations/convex/exposures"
         splitch.evaluation-api.public-door.routes-convex -> splitch.evaluation-api.integration-exposures "convex_exposures_create"
-        splitch.evaluation-api.integration-exposures -> splitch.control-plane-api.evaluation-door "loadConvexExposureVerificationConfigs()"
-        splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.installations "Resolve Convex verification configuration"
+        splitch.evaluation-api.integration-exposures -> splitch.control-plane-api.evaluation-door.loadConvexExposureVerificationConfigs "loadConvexExposureVerificationConfigs()"
+        splitch.control-plane-api.evaluation-door.loadConvexExposureVerificationConfigs -> splitch.control-plane-api.installations "Resolve Convex verification configuration"
         splitch.control-plane-api.installations -> splitch.d1.integrations.convex_installations "Read installation and pinned snapshot"
       }
     }
     splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.exposure-redemption "Hand off the verified Exposure"
     splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "Claim the verified Exposure"
-    splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api.evaluation-door "POST /api/internal/exposures"
+    splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api.evaluation-door.routes-exposure-intake "POST /api/internal/exposures"
     splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.assignment "Ensure holdover after ingest"
   }
 }

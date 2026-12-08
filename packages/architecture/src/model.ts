@@ -177,7 +177,9 @@ export function within(fqn: string, ancestor: string): boolean {
   return fqn === ancestor || fqn.startsWith(`${ancestor}.`);
 }
 
-/** A generated route module: one contract file's operations, nested under a Worker's public door. */
+export const parentOf = (fqn: string) => fqn.slice(0, fqn.lastIndexOf("."));
+
+/** One contract module on a public API. Client operation traces use the public address. */
 export function isRouteModule(fqn: string): boolean {
   return /\.public-door\.routes-[^.]+$/.test(fqn);
 }

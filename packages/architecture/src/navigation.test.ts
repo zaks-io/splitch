@@ -53,7 +53,7 @@ describe("diagram navigation", () => {
       { source: "splitch.cli.login", target: door, kind: "calls", metadata: {} },
     ];
     expect(navigationProblems({ ...routed, relationships })).toEqual([
-      `splitch.cli.login -> ${door}: stops at ${door}; point at one of its routes`,
+      `splitch.cli.login -> ${door}: stops at ${door}; point at one of its children`,
     ]);
   });
 
@@ -65,19 +65,52 @@ describe("diagram navigation", () => {
       },
     ];
     expect(navigationProblems({ ...routed, journeys })).toEqual([
-      `journey-cli-login: splitch.cli.login -> ${door} ("POST /oauth2/token") stops at ${door}; use one of its routes`,
-      `journey-cli-login: ${door} -> splitch.cli.login ("POST /oauth2/token") stops at ${door}; use one of its routes`,
+      `journey-cli-login: splitch.cli.login -> ${door} ("POST /oauth2/token") stops at ${door}; use one of its children`,
+      `journey-cli-login: ${door} -> splitch.cli.login ("POST /oauth2/token") stops at ${door}; use one of its children`,
     ]);
   });
 
-  it("allows the door's own Worker to step through it", () => {
+  it("requires a child even when a flow step stays inside the Worker", () => {
     const flows = [{ id: "flow-token", steps: [step(door, handler)] }];
-    expect(navigationProblems({ ...routed, flows })).toEqual([]);
+    expect(navigationProblems({ ...routed, flows })).toEqual([
+      `flow-token: ${door} -> ${handler} ("POST /oauth2/token") stops at ${door}; use one of its children`,
+    ]);
+  });
+
+  it("requires a leaf door with a relationship to have a scoped view", () => {
+    const elements = routed.elements.filter(({ fqn }) => fqn !== route);
+    const scopedViews = routed.scopedViews.filter(({ of }) => of !== door);
+    const relationships = [{ source: door, target: handler, kind: null, metadata: {} }];
+    const model = { ...routed, elements, scopedViews, relationships };
+    expect(navigationProblems(model)).toEqual([
+      `${door}: has relationships but no children or scoped view`,
+    ]);
+    expect(navigationProblems({ ...model, scopedViews: routed.scopedViews })).toEqual([]);
+    expect(navigationProblems({ ...model, relationships: [] })).toEqual([]);
+  });
+
+  it("requires an RPC method child to reach a component of its Worker", () => {
+    const method = `${door}.lookupToken`;
+    const elements = routed.elements.map((element) =>
+      element.fqn === route
+        ? { ...element, fqn: method, metadata: { method: "lookupToken" } }
+        : element,
+    );
+    const scopedViews = routed.scopedViews.map((view) => ({
+      ...view,
+      nodes: view.nodes.map((fqn) => (fqn === route ? method : fqn)),
+    }));
+    const relationships = [
+      { source: method, target: "splitch.auth-api", kind: null, metadata: {} },
+    ];
+    expect(navigationProblems({ ...routed, elements, scopedViews, relationships })).toEqual([
+      `${method}: reaches no component of splitch.auth-api; relate it to its handler`,
+    ]);
   });
 
   it("names a route with no outgoing relationship", () => {
     expect(navigationProblems({ ...routed, relationships: [] })).toEqual([
-      `${route}: route reaches no component of splitch.auth-api; relate it to its handler`,
+      `${route}: reaches no component of splitch.auth-api; relate it to its handler`,
     ]);
   });
 
@@ -85,7 +118,7 @@ describe("diagram navigation", () => {
     const elements = [...routed.elements, { fqn: "workos", kind: "externalService", metadata: {} }];
     const relationships = [{ source: route, target: "workos", kind: "calls", metadata: {} }];
     expect(navigationProblems({ ...routed, elements, relationships })).toEqual([
-      `${route}: route reaches no component of splitch.auth-api; relate it to its handler`,
+      `${route}: reaches no component of splitch.auth-api; relate it to its handler`,
     ]);
   });
 

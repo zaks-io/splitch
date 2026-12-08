@@ -25,11 +25,9 @@ model {
       description "Binding door for the Control Plane: Entity Metric Event privacy, App identity reset, and claim retention."
       metadata {
         entrypoint "ControlPlaneEntrypoint"
-        methods ["purgeAppIdentityDelivery", "completeAppIdentityReset", "adoptMetricEventClaimRetention"]
       }
       link ../../../../apps/event-ingest-api/src/index.ts "Entry"
       link ../../../../apps/event-ingest-api/src/index.ts#ControlPlaneEntrypoint "Source"
-      link ../../../../apps/event-ingest-api/src/metric-event-claim-retention-backfill.ts#adoptMetricEventClaimRetention "Claim retention RPC"
     }
 
     exposure-ingest = component "Exposure intake" {
@@ -179,15 +177,7 @@ model {
     }
   }
 
-  splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.exposure-ingest "accepts Exposures"
-  splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.evaluation-usage "accepts Evaluation usage"
-  splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.evaluation-commits "accepts sealed Evaluation commits"
-  splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.credential-auth "authorizes track and activate"
   splitch.event-ingest-api.credential-auth -> splitch.event-ingest-api.metric-event-intake "passes the authorized Metric Event"
-  splitch.event-ingest-api.control-plane-door -> splitch.event-ingest-api.privacy "routes privacy and reset requests"
-  splitch.event-ingest-api.control-plane-door -[rpc]-> splitch.event-ingest-api.metric-event-claim-retention-backfill "adopts claim retention" {
-    metadata { binding "METRIC_EVENT_CLAIM_RETENTION_BACKFILL" }
-  }
   splitch.event-ingest-api.exposure-ingest -[rpc]-> splitch.event-ingest-api.ingest-admission-gate "reserves Exposure capacity" {
     metadata { binding "INGEST_ADMISSION_GATE" }
   }

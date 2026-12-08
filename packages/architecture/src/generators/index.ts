@@ -8,9 +8,10 @@ import { d1Generator } from "./d1";
 import { d1ViewsGenerator } from "./d1-views";
 import { deploymentGenerators } from "./deployment";
 import { durableObjectsGenerator } from "./durable-objects";
+import { entrypointGenerators } from "./entrypoints";
 import type { Generator } from "./generator";
 import { kvGenerator } from "./kv";
-import { loadGeneratorElements } from "./model";
+import { loadGeneratorModel } from "./model";
 import { packagesGenerator } from "./packages";
 import { tinybirdGenerator, tinybirdViewsGenerator } from "./tinybird";
 
@@ -60,7 +61,11 @@ export function orphanedOutputs(
 
 /** Regular files under `model/`. Symlinks are skipped so generation never reaches another tree. */
 function modelFiles(directory = join(architectureDir, "model")): ModelFile[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+  // Sorted, because readdir order varies by filesystem and generated output follows source order.
+  const entries = readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  return entries.flatMap((entry) => {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) return modelFiles(path);
     if (!entry.isFile()) return [];
@@ -76,7 +81,7 @@ function modelFiles(directory = join(architectureDir, "model")): ModelFile[] {
 export async function staleOutputs(): Promise<Array<{ output: string; next: string | null }>> {
   const files = modelFiles();
   const api = await apiGenerator.render();
-  const elements = await loadGeneratorElements([
+  const { elements, relationships } = await loadGeneratorModel([
     ...files
       .filter(({ path }) => path.endsWith(".c4") && !path.endsWith(".gen.c4"))
       .map(({ text }) => text),
@@ -85,6 +90,7 @@ export async function staleOutputs(): Promise<Array<{ output: string; next: stri
   const generators = [
     ...codeGenerators,
     { output: apiGenerator.output, render: () => api },
+    ...entrypointGenerators(elements, relationships),
     ...deploymentGenerators(elements),
     packagesGenerator(elements),
     clientAreasGenerator(elements),

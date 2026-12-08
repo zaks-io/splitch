@@ -4,6 +4,7 @@ model {
 
   human -> splitch.control-panel "manages Apps, Flags, Experiments, and reviews"
   human -> splitch.control-panel.public-door "signs in, signs out, and loads Control Panel pages"
+  human -> splitch.control-plane-api.public-door.routes-privacy-download "downloads a completed Entity export using its signed URL"
   human -> splitch.control-panel.flags "edits Flags and refetches them on live updates"
   human -> splitch.cli "scripts the control plane"
   agent -> splitch.mcp-server.public-door "calls MCP tools"
@@ -40,7 +41,7 @@ model {
 
   splitch.control-panel.flags -[calls]-> splitch.evaluation-api.public-door.routes-data-plane "verifies the Flag using the Environment Client Key"
   splitch.cli.integrations -> customer.cloudflare "deploys the customer-owned integration Worker with Wrangler"
-  splitch.control-panel.shell -[rpc]-> splitch.control-plane-api.panel-door "creates an Organization through a signed Panel call" {
+  splitch.control-panel.shell -[rpc]-> splitch.control-plane-api.panel-door.routes-account "creates an Organization through a signed Panel call" {
     metadata { binding "CONTROL_PLANE_API" }
   }
 }

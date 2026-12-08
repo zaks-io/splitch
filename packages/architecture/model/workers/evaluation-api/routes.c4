@@ -30,4 +30,29 @@ model {
   splitch.evaluation-api.public-door.routes-cloudflare -> splitch.evaluation-api.integration-exposures "Verifies and accepts Cloudflare Exposure batches"
   splitch.evaluation-api.public-door.routes-convex -> splitch.evaluation-api.event-delegation "Hands off installation and configuration requests"
   splitch.evaluation-api.public-door.routes-convex -> splitch.evaluation-api.integration-exposures "Verifies and accepts Convex Exposure batches"
+
+  splitch.evaluation-api.control-plane-door.routes-analysis -> splitch.evaluation-api.evaluate "Runs test evaluation without recording an Exposure"
+  splitch.evaluation-api.control-plane-door.routes-analysis -> splitch.evaluation-api.control-plane-auth "Authorizes delegated requests"
+  splitch.evaluation-api.control-plane-door.routes-analysis -> splitch.evaluation-api.entity-privacy "Exports or deletes Entity Assignments"
+  splitch.evaluation-api.control-plane-door.routes-analysis -> splitch.evaluation-api.assignment "Cleans up pending holdover writes during App deletion"
+  splitch.evaluation-api.control-plane-door.purgeAppIdentityAssignments -> splitch.evaluation-api.app-identity-reset "Purges App Assignments"
+  splitch.evaluation-api.control-plane-door.purgeAppIdentityRetryClaims -> splitch.evaluation-api.app-identity-reset "Purges Exposure Ticket retry claims"
+  splitch.evaluation-api.control-plane-door.completeAppIdentityReset -> splitch.evaluation-api.app-identity-reset "Completes App identity reset"
+
+  splitch.evaluation-api.public-door.routes-cloudflare -[calls]-> splitch.control-plane-api.evaluation-door.routes-cloudflare "Delegates API-Key installation operations"
+  splitch.evaluation-api.public-door.routes-convex -[calls]-> splitch.control-plane-api.evaluation-door.routes-convex "Delegates API-Key installation and snapshot operations"
+  splitch.evaluation-api.public-door.routes-data-plane -[calls]-> splitch.event-ingest-api.evaluation-door.routes-data-plane "Delegates track and activate"
+
+  extend splitch.evaluation-api.public-door {
+    health = component "Health endpoints" {
+      description "GET / and GET /health are handled by the Worker wrapper."
+    }
+  }
+
+  extend splitch.evaluation-api {
+    health-response = component "Health response" {
+      description "Returns the service name, platform target, and deployed commit."
+    }
+  }
+  splitch.evaluation-api.public-door.health -> splitch.evaluation-api.health-response "Builds the health response"
 }

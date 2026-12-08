@@ -26,7 +26,6 @@ model {
         entrypoint "SignedControlPanelEntrypoint"
       }
       link ../../../../apps/control-plane-api/src/index.ts "Entry"
-      link ../../../../apps/control-plane-api/src/signed-control-panel-request.ts "Source"
     }
 
     evaluation-door = entrypoint "EvaluationEntrypoint" {
@@ -36,16 +35,8 @@ model {
       """
       metadata {
         entrypoint "EvaluationEntrypoint"
-        methods [
-          "loadConvexExposureVerificationConfigs",
-          "loadConvexExposureVerificationConfig",
-          "loadCloudflareExposureVerificationConfigs",
-          "loadCloudflareExposureVerificationConfig",
-          "resetCompromisedAppIdentity"
-        ]
       }
       link ../../../../apps/control-plane-api/src/index.ts "Entry"
-      link ../../../../apps/control-plane-api/src/exposure-verification-entrypoint.ts#resetCompromisedAppIdentityFromEnv "App identity reset RPC"
     }
 
     authorization = component "Request authorization" {
@@ -295,10 +286,6 @@ model {
     }
   }
 
-  splitch.control-plane-api.public-door -> splitch.control-plane-api.authorization "authorizes public API requests"
-  splitch.control-plane-api.mcp-door -> splitch.control-plane-api.authorization "authorizes signed MCP operations"
-  splitch.control-plane-api.panel-door -> splitch.control-plane-api.authorization "authorizes signed Control Panel operations"
-  splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.installations "loads integration configuration"
   splitch.control-plane-api.authorization -[rpc]-> splitch.control-plane-api.actor-rate-limiter "limits Personal Access Token traffic" {
     metadata { binding "CONTROL_PLANE_ACTOR_RATE_LIMITER" }
   }

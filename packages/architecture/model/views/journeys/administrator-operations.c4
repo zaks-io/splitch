@@ -70,7 +70,7 @@ views "6 Journeys / Administrator" {
     alt {
       when "Editing Policy in the Control Panel" {
         human -> splitch.control-panel.settings "opens Environment Settings and changes the Policy for selected operations"
-        splitch.control-panel.settings -> splitch.control-plane-api.panel-door "submits the Environment Policy" {
+        splitch.control-panel.settings -> splitch.control-plane-api.panel-door.routes-environments "submits the Environment Policy" {
           notes """
             See [[view:control-plane-configuration]].
           """

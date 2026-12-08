@@ -46,13 +46,13 @@ views "6 Journeys / Developer" {
     link ../../../../../apps/control-panel/src/components/flags/create-flag-success.tsx "Flag verification and Exposure status"
 
     developer -> splitch.control-panel.settings "copies the Environment's Client Key and connection snippet from the App tab"
-    splitch.control-panel.settings -> splitch.control-plane-api.panel-door "reads settings for the selected Environment"
+    splitch.control-panel.settings -> splitch.control-plane-api.panel-door.routes-panel-views "reads settings for the selected Environment"
     developer -> customer.browser.browser-sdk "adds the SDK to the customer product"
     developer -> splitch.control-panel.flags "verifies the configured Flag from the Flag creation success dialog"
     splitch.control-panel.flags -> splitch.evaluation-api.public-door.routes-data-plane "verifies the Flag without recording an Exposure"
     developer <- splitch.control-panel.flags "checks the Variant and Resolution reason"
     developer -> splitch.control-panel.experiments "Starts a Run against the Flag"
-    splitch.control-panel.experiments -> splitch.control-plane-api.panel-door "requests the Run Start" {
+    splitch.control-panel.experiments -> splitch.control-plane-api.panel-door.routes-experiments "requests the Run Start" {
       navigateTo flow-run-start
     }
     end-user -> customer.browser.browser-sdk "encounters the Flag in the customer product"
@@ -61,7 +61,7 @@ views "6 Journeys / Developer" {
     }
     developer -> splitch.control-panel.settings "returns to the App tab to check progress"
     loop "While the App setup status is waiting for its first Exposure" {
-      splitch.control-panel.settings -> splitch.control-plane-api.panel-door "checks Environment Exposure status"
+      splitch.control-panel.settings -> splitch.control-plane-api.panel-door.routes-analysis "checks Environment Exposure status"
     }
     developer <- splitch.control-panel.settings "sees the setup card disappear after the first Exposure is received"
   }
@@ -76,14 +76,14 @@ views "6 Journeys / Developer" {
         The `$orgSlug.$appSlug.index` route shows an App-level Flag matrix with one column per Environment.
       """
     }
-    splitch.control-panel.apps -> splitch.control-plane-api.panel-door "loads the Flag catalog and per-Environment Configuration" {
+    splitch.control-panel.flags -> splitch.control-plane-api.panel-door.routes-flags "loads the Flag catalog and per-Environment Configuration" {
       notes """
         See [[view:control-plane-configuration]].
       """
     }
     developer <- splitch.control-panel.apps "compares enabled state and rollout across Environments"
     developer -> splitch.control-panel.flags "opens the Flag cell in the Environment that needs a change"
-    splitch.control-panel.flags -> splitch.control-plane-api.panel-door "loads the Flag detail for that Environment"
+    splitch.control-panel.flags -> splitch.control-plane-api.panel-door.routes-flags "loads the Flag detail for that Environment"
   }
 
   dynamic view journey-cli-edit-flag {

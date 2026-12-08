@@ -109,7 +109,7 @@ export function bindingTarget(
           element.kind === "entrypoint" &&
           metadataValue(element.metadata, "entrypoint") === binding.entrypoint,
         `entrypoint element inside ${containerOf(owner)} with metadata entrypoint "${binding.entrypoint}"`,
-        external,
+        { ...external, nested: true },
       );
     }
     case "rateLimiter":

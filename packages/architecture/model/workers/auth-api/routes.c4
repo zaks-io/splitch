@@ -137,4 +137,18 @@ model {
   splitch.auth-api.public-door.routes-agent-identity -> splitch.auth-api.registration "creates an anonymous identity"
   splitch.auth-api.public-door.routes-claim -> splitch.auth-api.claims "initiates and verifies claims and records consent"
   splitch.auth-api.public-door.routes-trusted-idps -> splitch.auth-api.trusted-idps "manages the Organization's trusted IdPs"
+
+  extend splitch.auth-api.public-door {
+    health = component "Health endpoints" {
+      description "GET / and GET /health are handled by the Worker wrapper."
+    }
+  }
+
+  extend splitch.auth-api {
+    health-response = component "Health response" {
+      description "Checks Auth API runtime configuration and the access-token signing key before returning service health."
+    }
+  }
+
+  splitch.auth-api.public-door.health -> splitch.auth-api.health-response "Builds the health response"
 }

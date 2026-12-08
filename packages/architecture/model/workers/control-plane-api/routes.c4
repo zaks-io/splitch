@@ -115,11 +115,19 @@ model {
 
   splitch.control-plane-api.public-door.health -> splitch.control-plane-api.health-response "Builds the health response"
   splitch.control-plane-api.public-door.routes-account -> splitch.control-plane-api.organization-apps "Lists, reads, creates, and updates Organizations and manages their memberships"
-  splitch.control-plane-api.public-door.routes-account -> splitch.control-plane-api.authorization "Returns the caller's effective scopes and Personal Access Token permissions"
-  splitch.control-plane-api.public-door.routes-account -> splitch.control-plane-api.unavailable-operations "Returns SERVICE_UNAVAILABLE for Organization deletion"
+  splitch.control-plane-api.public-door.routes-account -> splitch.control-plane-api.authorization "Returns the caller's effective scopes and Personal Access Token permissions" {
+    metadata { operations "principal_capabilities_get" }
+  }
+  splitch.control-plane-api.public-door.routes-account -> splitch.control-plane-api.unavailable-operations "Returns SERVICE_UNAVAILABLE for Organization deletion" {
+    metadata { operations "organizations_delete" }
+  }
   splitch.control-plane-api.public-door.routes-analysis -> splitch.control-plane-api.analysis-requests "Forwards Experiment results, usage, and Exposure status queries to Analysis"
-  splitch.control-plane-api.public-door.routes-analysis -> splitch.control-plane-api.test-evaluation "Forwards Flag test evaluation to Evaluation"
-  splitch.control-plane-api.public-door.routes-analysis -> splitch.control-plane-api.openapi-document "Serves GET /.well-known/openapi.json"
+  splitch.control-plane-api.public-door.routes-analysis -> splitch.control-plane-api.test-evaluation "Forwards Flag test evaluation to Evaluation" {
+    metadata { operations "flags_test_eval" }
+  }
+  splitch.control-plane-api.public-door.routes-analysis -> splitch.control-plane-api.openapi-document "Serves GET /.well-known/openapi.json" {
+    metadata { operations "openapi_document_get" }
+  }
   splitch.control-plane-api.public-door.routes-app-audit -> splitch.control-plane-api.analysis-requests "Forwards App audit queries to Analysis"
   splitch.control-plane-api.public-door.routes-app-environment -> splitch.control-plane-api.organization-apps "Lists, reads, creates, updates, and deletes Apps and manages App membership"
   splitch.control-plane-api.public-door.routes-approvals -> splitch.control-plane-api.approvals "Lists and reads Approval Requests and records Reviews"
@@ -138,11 +146,92 @@ model {
   splitch.control-plane-api.public-door.routes-flags -> splitch.control-plane-api.flags "Manages Flag definitions, Variants, Flag Configuration, Targeting Rules, and Promotion"
   splitch.control-plane-api.public-door.routes-integration-delivery -> splitch.control-plane-api.installations "Requests delivery of the current Environment Configuration"
   splitch.control-plane-api.public-door.routes-personal-access-tokens -> splitch.control-plane-api.credentials "Lists, creates, updates, rotates, and revokes Personal Access Tokens"
-  splitch.control-plane-api.public-door.routes-privacy -> splitch.control-plane-api.privacy-requests "Starts Entity exports and deletion, reads request status, and serves signed export downloads" {
-    description "The signed download, GET /privacy/requests/:requestId/download, is mounted outside the route registry, so the endpoint table does not list it."
-    link ../../../../../apps/control-plane-api/src/entity-privacy-handlers.ts "Download route"
-  }
+  splitch.control-plane-api.public-door.routes-privacy -> splitch.control-plane-api.privacy-requests "Starts Entity exports and deletion and reads request status"
   splitch.control-plane-api.public-door.routes-privacy -> splitch.control-plane-api.unavailable-operations "Returns SERVICE_UNAVAILABLE for User export or deletion and Organization or App exports"
   splitch.control-plane-api.public-door.routes-segments -> splitch.control-plane-api.measurement "Lists, reads, creates, updates, and deletes Segments"
   splitch.control-plane-api.public-door.routes-sentry -> splitch.control-plane-api.installations "Lists, reads, registers, and disconnects Sentry installations and rotates signing secrets"
+
+  splitch.control-plane-api.public-door.routes-analysis -[calls]-> splitch.evaluation-api.control-plane-door.routes-analysis "Delegates authorized test evaluation"
+  splitch.control-plane-api.public-door.routes-analysis -[calls]-> splitch.analysis-api.control-plane-door.routes-analysis "Delegates results, Organization usage, and Environment Exposure status"
+  splitch.control-plane-api.public-door.routes-app-audit -[calls]-> splitch.analysis-api.control-plane-door.routes-app-audit "Delegates App audit queries"
+
+  extend splitch.control-plane-api.evaluation-door.resetCompromisedAppIdentity {
+    link ../../../../../apps/control-plane-api/src/exposure-verification-entrypoint.ts#resetCompromisedAppIdentityFromEnv "Source"
+  }
+
+  splitch.control-plane-api.evaluation-door.routes-cloudflare -> splitch.control-plane-api.installations "Handles API-Key Cloudflare installation requests"
+  splitch.control-plane-api.evaluation-door.routes-convex -> splitch.control-plane-api.installations "Handles API-Key Convex installation and snapshot requests"
+  splitch.control-plane-api.evaluation-door.loadCloudflareExposureVerificationConfig -> splitch.control-plane-api.installations "Resolves Cloudflare verification configuration"
+  splitch.control-plane-api.evaluation-door.loadCloudflareExposureVerificationConfigs -> splitch.control-plane-api.installations "Resolves a batch of Cloudflare verification configurations"
+  splitch.control-plane-api.evaluation-door.loadConvexExposureVerificationConfig -> splitch.control-plane-api.installations "Resolves Convex verification configuration"
+  splitch.control-plane-api.evaluation-door.loadConvexExposureVerificationConfigs -> splitch.control-plane-api.installations "Resolves a batch of Convex verification configurations"
+  splitch.control-plane-api.evaluation-door.resetCompromisedAppIdentity -> splitch.control-plane-api.app-identity-reset "Starts the App identity reset workflow"
+  splitch.control-plane-api.public-door.routes-analysis -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-experiments -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-experiment-conclusions -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-attention -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-personal-access-tokens -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-flag-changes -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-flag-health -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-flag-lifecycle-reads -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-account -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-privacy -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-approvals -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-app-environment -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-app-audit -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-sentry -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-cloudflare -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-convex -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-flags -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-credentials -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-environments -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-event-definitions -> splitch.control-plane-api.authorization "Authorizes the request"
+  splitch.control-plane-api.public-door.routes-segments -> splitch.control-plane-api.authorization "Authorizes the request"
+
+  extend splitch.control-plane-api {
+    panel-views = component "Panel view handlers" {
+      description "Builds the signed Control Panel's App settings, Environment overview and settings, and Experiment views."
+      link ../../../../../apps/control-plane-api/src/panel-experiments-route.ts "Experiment views"
+      link ../../../../../apps/control-plane-api/src/panel-overview.ts "Environment overview"
+      link ../../../../../apps/control-plane-api/src/panel-app-settings.ts "App settings"
+      link ../../../../../apps/control-plane-api/src/panel-settings.ts "Environment settings"
+    }
+
+    live-update-upgrade = component "Live-update upgrade" {
+      description "Authorizes the caller and forwards the WebSocket upgrade to the Environment's Config Store writer."
+      link ../../../../../apps/control-plane-api/src/live-updates.ts#mountLiveUpdateRoute "Source"
+    }
+  }
+
+  extend splitch.control-plane-api.panel-door.routes-panel-views {
+    link ../../../../../apps/control-plane-api/src/signed-control-panel-request.ts "Signed request dispatch"
+  }
+
+  extend splitch.control-plane-api.public-door {
+    routes-live-updates = component "Live-update route" {
+      description "GET /apps/:appId/envs/:environmentId/live upgrades live-update WebSockets."
+    }
+    routes-privacy-download = component "Privacy export download" {
+      description "GET /privacy/requests/:requestId/download validates a signed export link."
+    }
+  }
+
+  extend splitch.control-plane-api.mcp-door {
+    routes-live-updates = component "Live-update route" {
+      description "GET /apps/:appId/envs/:environmentId/live is mounted by the shared router and requires authorized upgrade scope."
+    }
+    routes-privacy-download = component "Privacy export download" {
+      description "GET /privacy/requests/:requestId/download validates a signed export link."
+    }
+  }
+
+  splitch.control-plane-api.panel-door.routes-panel-views -> splitch.control-plane-api.panel-views "Builds Panel-specific views"
+  splitch.control-plane-api.panel-door.routes-panel-views -> splitch.control-plane-api.authorization "Authorizes signed view requests"
+  splitch.control-plane-api.live-update-upgrade -[rpc]-> splitch.control-plane-api.config-store-writer "Forwards the authorized WebSocket upgrade" {
+    metadata { binding "CONFIG_STORE_WRITER" }
+  }
+  splitch.control-plane-api.public-door.routes-live-updates -> splitch.control-plane-api.live-update-upgrade "Handles the live-update upgrade"
+  splitch.control-plane-api.public-door.routes-privacy-download -> splitch.control-plane-api.privacy-requests "Returns the signed export"
+  splitch.control-plane-api.mcp-door.routes-live-updates -> splitch.control-plane-api.live-update-upgrade "Handles the live-update upgrade"
+  splitch.control-plane-api.mcp-door.routes-privacy-download -> splitch.control-plane-api.privacy-requests "Returns the signed export"
 }
