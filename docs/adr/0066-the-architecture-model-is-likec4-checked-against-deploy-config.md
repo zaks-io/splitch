@@ -12,13 +12,22 @@ Worker containers, components, Durable Objects, every store (D1 tables, KV names
 Tinybird), data flows, and user journeys, with C4 views over it. Two rules keep it true:
 
 - **Generated where code is the truth.** Store schemas (D1 tables first) are generated from the
-  source that defines them. A test fails when a generated file is stale.
+  source that defines them, and so are the API route modules and each Wrangler target's deployment
+  instances. The package graph is generated from runtime dependencies, and client area lists from
+  the CLI, MCP, and route registries. A test fails when a generated file is stale.
 - **Checked where code is not enough.** A conformance test reads each Worker's effective production
   wrangler config and its exported `WorkerEntrypoint` classes, then fails CI when a binding, Durable
   Object, queue producer or consumer, cron, custom domain, entrypoint, or RPC method is missing from
   the model, points at the wrong element, or is modeled but no longer deployed. KV namespaces are
   the one exception to "wrong element": the model names them by binding, so the test only checks
   that every Worker binding one name uses the same namespace id, not which id that is.
+- **Checked against source where the code decides.** A source check reads each Worker's TypeScript
+  program. It derives which element reads or writes each store and calls each Durable Object and
+  service binding, including the D1 tables a `Repository` method reaches and the writes that D1
+  triggers imply. It then fails CI when the model's relationships and the code disagree in either
+  direction. Relationships stay hand-written, because their titles carry the meaning; the check
+  only decides which ones must exist. D1 reads are the one exception: they may stay unmodeled,
+  since most components read several tables just to scope a request.
 
 Hand-written semantics (what a component does, how a flow moves, what a journey means) stay in the
 DSL, reviewed like code. The diagrams are browsed with `pnpm --filter @splitch/architecture dev`, and
@@ -37,6 +46,10 @@ CI uploads the built site as the `architecture-site` artifact.
 
 - Adding a binding, Durable Object, queue, cron, route, or entrypoint method to a Worker fails
   `@splitch/architecture#test` until the model draws it. The failure names the element to add.
+- Changing which component touches a store or binding fails the same test until the relationship
+  moves with it. The failure names the edge and the source line. The model's source links double as
+  ownership: a file, directory, or `file.ts#callable` link decides which element the code belongs
+  to. The source check adds about 40 seconds to the package's tests.
 - The `dev` script strips AI provider keys from the LikeC4 server's environment, because LikeC4
   otherwise installs an AI SDK and spends tokens when it finds one.
 - Relative links in the model are checked. `--affected` selects the package only when a workspace
