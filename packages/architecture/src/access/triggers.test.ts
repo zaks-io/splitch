@@ -77,6 +77,16 @@ describe("D1 triggers", () => {
             changeLabel() { db.update(configs).set({label: "label"}); },
             changeVersion() { scoped.update("scope", {configVersion: 2}); },
             changeOpaque(payload: unknown) { db.update(configs).set(payload); },
+            changeExtended(bump: boolean) {
+              const patch: Record<string, unknown> = { label: "label" };
+              if (bump) patch.configVersion = 2;
+              db.update(configs).set(patch);
+            },
+            changeAssigned() {
+              const patch = {};
+              Object.assign(patch, { configVersion: 3 });
+              scoped.update("scope", patch);
+            },
           };
         }
       `,
@@ -86,6 +96,8 @@ describe("D1 triggers", () => {
         repo.changeLabel();
         repo.changeVersion();
         repo.changeOpaque({});
+        repo.changeExtended(true);
+        repo.changeAssigned();
       `,
     };
     const program = sourceProgram(
@@ -103,5 +115,8 @@ describe("D1 triggers", () => {
     expect(tables("changeLabel")).toEqual(["configs"]);
     expect(tables("changeVersion")).toEqual(["configs", "history", "outbox"]);
     expect(tables("changeOpaque")).toEqual(["configs", "history", "outbox"]);
+    // A literal filled in after its declaration may set the trigger column.
+    expect(tables("changeExtended")).toEqual(["configs", "history", "outbox"]);
+    expect(tables("changeAssigned")).toEqual(["configs", "history", "outbox"]);
   });
 });
