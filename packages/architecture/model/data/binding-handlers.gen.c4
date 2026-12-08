@@ -3,8 +3,16 @@
 
 model {
   splitch.control-plane-api.mcp-door.routes-account -> splitch.control-plane-api.organization-apps "Lists, reads, creates, and updates Organizations and manages their memberships"
-  splitch.control-plane-api.mcp-door.routes-account -> splitch.control-plane-api.authorization "Returns the caller's effective scopes and Personal Access Token permissions"
-  splitch.control-plane-api.mcp-door.routes-account -> splitch.control-plane-api.unavailable-operations "Returns SERVICE_UNAVAILABLE for Organization deletion"
+  splitch.control-plane-api.mcp-door.routes-account -> splitch.control-plane-api.authorization "Returns the caller's effective scopes and Personal Access Token permissions" {
+    metadata {
+      operations "principal_capabilities_get"
+    }
+  }
+  splitch.control-plane-api.mcp-door.routes-account -> splitch.control-plane-api.unavailable-operations "Returns SERVICE_UNAVAILABLE for Organization deletion" {
+    metadata {
+      operations "organizations_delete"
+    }
+  }
   splitch.control-plane-api.mcp-door.routes-account -> splitch.control-plane-api.authorization "Authorizes the request"
   splitch.control-plane-api.mcp-door.routes-analysis -> splitch.control-plane-api.analysis-requests "Forwards Experiment results, usage, and Exposure status queries to Analysis"
   splitch.control-plane-api.mcp-door.routes-analysis -> splitch.control-plane-api.test-evaluation "Forwards Flag test evaluation to Evaluation" {
@@ -58,8 +66,6 @@ model {
   splitch.control-plane-api.mcp-door.routes-sentry -> splitch.control-plane-api.installations "Lists, reads, registers, and disconnects Sentry installations and rotates signing secrets"
   splitch.control-plane-api.mcp-door.routes-sentry -> splitch.control-plane-api.authorization "Authorizes the request"
   splitch.control-plane-api.panel-door.routes-account -> splitch.control-plane-api.organization-apps "Lists, reads, creates, and updates Organizations and manages their memberships"
-  splitch.control-plane-api.panel-door.routes-account -> splitch.control-plane-api.authorization "Returns the caller's effective scopes and Personal Access Token permissions"
-  splitch.control-plane-api.panel-door.routes-account -> splitch.control-plane-api.unavailable-operations "Returns SERVICE_UNAVAILABLE for Organization deletion"
   splitch.control-plane-api.panel-door.routes-account -> splitch.control-plane-api.authorization "Authorizes the request"
   splitch.control-plane-api.panel-door.routes-analysis -> splitch.control-plane-api.analysis-requests "Forwards Experiment results, usage, and Exposure status queries to Analysis"
   splitch.control-plane-api.panel-door.routes-analysis -> splitch.control-plane-api.authorization "Authorizes the request"
