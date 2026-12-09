@@ -1,0 +1,153 @@
+views "4 Data / Runtime storage" {
+  view kv of splitch.kv {
+    title "KV namespaces and key families"
+    description """
+      Open a key family for its key pattern and value schema. [[view:stores]] shows the Worker bindings.
+      The Config Store writer keeps the App identity key in its own Durable Object storage.
+    """
+    include splitch.kv.**, splitch.control-plane-api.config-store-writer.appEntityIdentityKey
+    autoLayout LeftRight
+  }
+
+  view convex-schema of customer.convex.convex-component {
+    title "Convex Component tables"
+    description """
+      Open a table for its fields and indexes. [[view:flow-local-providers]] reads the local snapshot
+      and Assignment. [[view:flow-integration-exposures]] delivers pending Exposures.
+      The Metric Event tables support older installations.
+    """
+    include customer.convex.convex-component.*
+    autoLayout LeftRight 70 24
+  }
+
+  view cloudflare-schema of customer.cloudflare.splitch-state {
+    title "SplitchState SQLite tables"
+    description """
+      [[view:flow-integration-delivery]] applies signed pushes to the snapshot.
+      [[view:flow-local-providers]] resolves Flags from that snapshot and the Entity's Assignment.
+      [[view:flow-integration-exposures]] follows the Exposure outbox back to splitch.
+    """
+    include customer.cloudflare.splitch-state.*
+    autoLayout LeftRight 70 24
+  }
+
+  view kv-config-store of splitch.kv.config-store {
+    title "Config Store keys"
+    description "The Config Store's key families, with the components that read and write them."
+    include *
+    include splitch.** -> splitch.kv.config-store, splitch.kv.config-store -> splitch.**
+    autoLayout LeftRight
+  }
+
+  view kv-credential-store of splitch.kv.credential-store {
+    title "Credential Store keys"
+    description "The Credential Store's key families, with the components that read and write them."
+    include *
+    include splitch.** -> splitch.kv.credential-store, splitch.kv.credential-store -> splitch.**
+    autoLayout LeftRight
+  }
+
+  view kv-session-store of splitch.kv.session-store {
+    title "Session Store keys"
+    description "The Session Store's key families, with the components that read and write them."
+    include *
+    include splitch.** -> splitch.kv.session-store, splitch.kv.session-store -> splitch.**
+    autoLayout LeftRight
+  }
+
+  view kv-assignments of splitch.kv.assignments {
+    title "Assignment Store keys"
+    description "The Assignment Store's key families, with the components that read and write them."
+    include *
+    include splitch.** -> splitch.kv.assignments, splitch.kv.assignments -> splitch.**
+    autoLayout LeftRight
+  }
+
+  view config-store-writer-storage of splitch.control-plane-api.config-store-writer {
+    title "Config Store writer storage"
+    description "The App identity record the writer keeps in its own storage, the callers that write configuration through it, and the stores it writes."
+    include *
+    include splitch.** -> splitch.control-plane-api.config-store-writer, splitch.control-plane-api.config-store-writer -> splitch.**
+    autoLayout LeftRight
+  }
+
+  view auth-api-abuse-rate-limit-sqlite of splitch.auth-api.abuse-rate-limit {
+    title "Auth abuse rate limit SQLite"
+    description "This Durable Object's SQLite tables and the components that call it."
+    include *
+    include splitch.** -> splitch.auth-api.abuse-rate-limit, splitch.auth-api.abuse-rate-limit -> splitch.**
+    autoLayout LeftRight
+  }
+
+  view control-plane-api-panel-delegation-replay-sqlite of splitch.control-plane-api.panel-delegation-replay {
+    title "Panel delegation replay guard SQLite"
+    description "This Durable Object's SQLite tables and the components that call it."
+    include *
+    include splitch.** -> splitch.control-plane-api.panel-delegation-replay, splitch.control-plane-api.panel-delegation-replay -> splitch.**
+    autoLayout LeftRight
+  }
+
+  view control-plane-api-mcp-delegation-replay-sqlite of splitch.control-plane-api.mcp-delegation-replay {
+    title "Control Plane MCP delegation replay guard SQLite"
+    description "This Durable Object's SQLite tables and the components that call it."
+    include *
+    include splitch.** -> splitch.control-plane-api.mcp-delegation-replay, splitch.control-plane-api.mcp-delegation-replay -> splitch.**
+    autoLayout LeftRight
+  }
+
+  view evaluation-api-mcp-delegation-replay-sqlite of splitch.evaluation-api.mcp-delegation-replay {
+    title "Evaluation MCP delegation replay guard SQLite"
+    description "This retained Durable Object binding\'s SQLite tables. No component calls it: MCP requests enter through the Control Plane."
+    include *
+    include splitch.** -> splitch.evaluation-api.mcp-delegation-replay, splitch.evaluation-api.mcp-delegation-replay -> splitch.**
+    autoLayout LeftRight
+  }
+
+  view analysis-api-mcp-delegation-replay-sqlite of splitch.analysis-api.mcp-delegation-replay {
+    title "Analysis MCP delegation replay guard SQLite"
+    description "This retained Durable Object binding\'s SQLite tables. No component calls it: MCP requests enter through the Control Plane."
+    include *
+    include splitch.** -> splitch.analysis-api.mcp-delegation-replay, splitch.analysis-api.mcp-delegation-replay -> splitch.**
+    autoLayout LeftRight
+  }
+
+  view event-ingest-api-ingest-admission-gate-sqlite of splitch.event-ingest-api.ingest-admission-gate {
+    title "Ingest admission gate SQLite"
+    description "This Durable Object's SQLite tables and the components that call it."
+    include *
+    include splitch.** -> splitch.event-ingest-api.ingest-admission-gate, splitch.event-ingest-api.ingest-admission-gate -> splitch.**
+    autoLayout LeftRight
+  }
+
+  view queues of splitch.queues {
+    title "Queues and dead-letter queues"
+    description "Every queue with its producers and consumers. No consumer reads a dead-letter queue: repair is manual."
+    include *
+    autoLayout LeftRight
+  }
+
+  view r2 of splitch.r2 {
+    title "R2 buckets"
+    description "Each bucket with the components that write and read its objects."
+    include *
+    autoLayout LeftRight
+  }
+
+  view worker-sqlite {
+    title "Hosted Worker SQLite tables"
+    description """
+      Worker-owned SQLite tables for rate limits, admission, and delegation replay.
+      Open a table for its columns, indexes, and schema definition. The Evaluation and Analysis
+      MCP replay guards are retained bindings. MCP requests enter through the Control Plane.
+    """
+    include splitch.auth-api, splitch.control-plane-api, splitch.event-ingest-api
+    include splitch.evaluation-api, splitch.analysis-api
+    include splitch.auth-api.abuse-rate-limit, splitch.event-ingest-api.ingest-admission-gate
+    include splitch.control-plane-api.panel-delegation-replay, splitch.control-plane-api.mcp-delegation-replay
+    include splitch.evaluation-api.mcp-delegation-replay, splitch.analysis-api.mcp-delegation-replay
+    include splitch.** where kind is table
+    exclude splitch.d1.**
+    exclude * -> *
+    autoLayout LeftRight
+  }
+}

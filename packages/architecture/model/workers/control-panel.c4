@@ -9,6 +9,7 @@ model {
       metadata {
         entrypoint "default"
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/observability-pii-scrubbing.md "Scrubbing personal data from telemetry"
       link ../../../../apps/control-panel/src/server.ts "Entry"
       link ../../../../apps/control-panel/src/lib/live-updates/live-update-upgrade.ts "Live-update upgrade"
     }
@@ -16,8 +17,12 @@ model {
       technology "Control Panel pages"
       description "Loads the signed-in shell and handles the top-level redirect, preview, and crawler routes."
       metadata {
-        routes ["__root", "index", "kitchen-sink", "robots[.]txt"]
+        explicitRouteIds ["__root", "index", "kitchen-sink", "robots[.]txt"]
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/navigation-and-ia.md "Navigation and information architecture"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/navigation-redesign.md "Navigation redesign"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/screen-inventory.md "Screen inventory"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/error-loading-tiers.md "Error and loading states"
       link ../../../../apps/control-panel/src/routes "Source"
     }
 
@@ -25,8 +30,9 @@ model {
       technology "Control Panel pages"
       description "Starts AuthKit sign-in, builds a scoped session from current membership, and clears it at sign-out."
       metadata {
-        routes ["auth.callback", "auth.login", "auth.logout"]
+        routeIdPrefixes ["auth"]
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/session-loader-isolation.md "Session validation and loader isolation"
       link ../../../../apps/control-panel/src/routes "Source"
       link ../../../../apps/control-panel/src/lib/auth/authkit.ts "Source"
     }
@@ -35,7 +41,7 @@ model {
       technology "Control Panel pages"
       description "Presents the claim and consent ceremony, then refreshes the Panel session after a transfer."
       metadata {
-        routes ["$orgSlug.claim", "claim.consent.$attemptId"]
+        routeIdPrefixes ["$orgSlug.claim", "claim"]
       }
       link ../../../../apps/control-panel/src/routes "Source"
       link ../../../../apps/control-panel/src/lib/claims/claim-ceremony-functions.ts "Source"
@@ -45,7 +51,7 @@ model {
       technology "Control Panel pages"
       description "Lists Apps and members and shows the Organization's integrations, plan, and usage."
       metadata {
-        routes ["$orgSlug.index", "$orgSlug.billing", "$orgSlug.integrations", "$orgSlug.members"]
+        routeIdPrefixes ["$orgSlug"]
       }
       link ../../../../apps/control-panel/src/routes "Source"
       link ../../../../apps/control-panel/src/lib/organizations/org-app-list-functions.ts "Source"
@@ -55,8 +61,9 @@ model {
       technology "Control Panel pages"
       description "Resolves the selected App and Environment and displays the overview and work that needs attention."
       metadata {
-        routes ["$orgSlug.$appSlug.index", "$orgSlug.$appSlug.$env", "$orgSlug.$appSlug.$env.index"]
+        routeIdPrefixes ["$orgSlug.$appSlug"]
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/appid-is-the-spine.md "App-scoped navigation"
       link ../../../../apps/control-panel/src/routes "Source"
       link ../../../../apps/control-panel/src/lib/overview/control-plane-overview-functions.ts "Source"
     }
@@ -65,8 +72,9 @@ model {
       technology "Control Panel pages"
       description "Lists Flags and edits their definitions and Environment configuration."
       metadata {
-        routes ["$orgSlug.$appSlug.$env.flags.index", "$orgSlug.$appSlug.$env.flags.$flagKey"]
+        routeIdPrefixes ["$orgSlug.$appSlug.$env.flags"]
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/flag-editing-ux.md "Flag editing"
       link ../../../../apps/control-panel/src/routes "Source"
       link ../../../../apps/control-panel/src/lib/flags/control-plane-flag-functions.ts "Source"
     }
@@ -75,18 +83,7 @@ model {
       technology "Control Panel pages"
       description "Creates Experiments, prepares Runs, and shows Run results and Conclusions."
       metadata {
-        routes [
-          "$orgSlug.$appSlug.$env.experiments", "$orgSlug.$appSlug.$env.experiments.index",
-          "$orgSlug.$appSlug.$env.experiments.$experimentId", "$orgSlug.$appSlug.$env.experiments.new",
-          "$orgSlug.$appSlug.$env.experiments.$experimentId.index",
-          "$orgSlug.$appSlug.$env.experiments.$experimentId.results",
-          "$orgSlug.$appSlug.$env.experiments.$experimentId.setup",
-          "$orgSlug.$appSlug.$env.experiments_.$experimentId.draft",
-          "$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId",
-          "$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId.index",
-          "$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId.results",
-          "$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId.setup"
-        ]
+        routeIdPrefixes ["$orgSlug.$appSlug.$env.experiments", "$orgSlug.$appSlug.$env.experiments_"]
       }
       link ../../../../apps/control-panel/src/routes "Source"
       link ../../../../apps/control-panel/src/lib/experiments/control-plane-experiment-functions.ts "Source"
@@ -96,8 +93,9 @@ model {
       technology "Control Panel pages"
       description "Previews and applies Promotions. Loads Approval Requests and submits Reviews where the Policy requires them."
       metadata {
-        routes ["$orgSlug.$appSlug.$env.flags.$flagKey_.promote"]
+        explicitRouteIds ["$orgSlug.$appSlug.$env.flags.$flagKey_.promote"]
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/environments-and-promotion.md "Environments and Promotion UX (superseded)"
       link ../../../../apps/control-panel/src/routes "Source"
       link ../../../../apps/control-panel/src/lib/flags/control-plane-flag-mutations.ts "Source"
     }
@@ -106,7 +104,7 @@ model {
       technology "Control Panel pages"
       description "Lists and edits Metrics and reusable Segments for the selected App."
       metadata {
-        routes ["$orgSlug.$appSlug.$env.metrics", "$orgSlug.$appSlug.$env.segments"]
+        routeIdPrefixes ["$orgSlug.$appSlug.$env.metrics", "$orgSlug.$appSlug.$env.segments"]
       }
       link ../../../../apps/control-panel/src/routes "Source"
       link ../../../../apps/control-panel/src/lib/metrics/control-plane-metric-functions.ts "Source"
@@ -116,10 +114,7 @@ model {
       technology "Control Panel pages"
       description "Manages App and Environment settings, Policies, and credentials."
       metadata {
-        routes [
-          "$orgSlug.$appSlug.$env.settings", "$orgSlug.$appSlug.$env.settings.index",
-          "$orgSlug.$appSlug.$env.settings.environment"
-        ]
+        routeIdPrefixes ["$orgSlug.$appSlug.$env.settings"]
       }
       link ../../../../apps/control-panel/src/routes "Source"
       link ../../../../apps/control-panel/src/lib/settings/control-plane-settings-functions.ts "Source"
@@ -127,6 +122,8 @@ model {
 
     live-updates = component "Live updates" {
       description "Authorizes the browser's WebSocket and forwards it to the Environment's Config Store writer for change notices."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/websocket-lifecycle.md "WebSocket lifecycle"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/query-key-factory.md "Query key factory"
       link ../../../../apps/control-panel/src/lib/live-updates/live-update-upgrade.ts "Source"
     }
 
@@ -146,25 +143,82 @@ model {
   splitch.control-panel.flags -> splitch.control-panel.approvals "requests a Review for a Policy-gated Flag change"
   splitch.control-panel.experiments -> splitch.control-panel.approvals "tracks Policy-gated Run changes"
 
-  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door "Organization membership, installations, and usage" {
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door.routes-account "Updates Organization membership" {
     metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel.apps -[rpc]-> splitch.control-plane-api.panel-door "App selection and Environment overview" {
+  splitch.control-panel.apps -[rpc]-> splitch.control-plane-api.panel-door.routes-app-environment "Creates an App" {
     metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel.flags -[rpc]-> splitch.control-plane-api.panel-door "Flag reads and changes" {
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door.routes-analysis "Reads Organization usage" {
     metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel.experiments -[rpc]-> splitch.control-plane-api.panel-door "Experiment and Run operations" {
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door.routes-attention "Reads the App attention rollup" {
     metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel.approvals -[rpc]-> splitch.control-plane-api.panel-door "Promotion previews, Approval Requests, and Reviews" {
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door.routes-flags "Reads the App Flag catalog" {
     metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel.measurement -[rpc]-> splitch.control-plane-api.panel-door "Metrics and Segments" {
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door.routes-cloudflare "Lists or revokes Cloudflare installations" {
     metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.control-panel.settings -[rpc]-> splitch.control-plane-api.panel-door "App settings, Policy, and credentials" {
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door.routes-convex "Lists or revokes Convex installations" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.organizations -[rpc]-> splitch.control-plane-api.panel-door.routes-sentry "Manages Sentry installations" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.apps -[rpc]-> splitch.control-plane-api.panel-door.routes-panel-views "Reads the Environment overview" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.flags -[rpc]-> splitch.control-plane-api.panel-door.routes-flags "Reads and updates Flags and Flag Configuration" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.flags -[rpc]-> splitch.control-plane-api.panel-door.routes-segments "Lists Segments referenced by Targeting Rules" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.experiments -[rpc]-> splitch.control-plane-api.panel-door.routes-panel-views "Reads Experiment lists, details, and results" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.experiments -[rpc]-> splitch.control-plane-api.panel-door.routes-experiments "Creates and updates Experiments and Starts Runs" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.experiments -[rpc]-> splitch.control-plane-api.panel-door.routes-experiment-conclusions "Concludes Runs and requests winner Promotion" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.experiments -[rpc]-> splitch.control-plane-api.panel-door.routes-flags "Reads Flag Configuration for winner Promotion" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.experiments -[rpc]-> splitch.control-plane-api.panel-door.routes-segments "Reads Segments for winner Promotion" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.approvals -[rpc]-> splitch.control-plane-api.panel-door.routes-flags "Requests Configuration Promotion" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.approvals -[rpc]-> splitch.control-plane-api.panel-door.routes-approvals "Reads Approval Requests and records Reviews" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.measurement -[rpc]-> splitch.control-plane-api.panel-door.routes-experiments "Manages Metrics" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.measurement -[rpc]-> splitch.control-plane-api.panel-door.routes-event-definitions "Reads or updates Event Definitions and Versions" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.measurement -[rpc]-> splitch.control-plane-api.panel-door.routes-segments "Manages Segments" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.settings -[rpc]-> splitch.control-plane-api.panel-door.routes-panel-views "Reads App and Environment settings" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.settings -[rpc]-> splitch.control-plane-api.panel-door.routes-app-environment "Updates Apps and App membership" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.settings -[rpc]-> splitch.control-plane-api.panel-door.routes-analysis "Reads Environment Exposure status" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.settings -[rpc]-> splitch.control-plane-api.panel-door.routes-environments "Updates Environment Policy" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.control-panel.settings -[rpc]-> splitch.control-plane-api.panel-door.routes-credentials "Updates Client Keys and manages API Keys" {
     metadata { binding "CONTROL_PLANE_API" }
   }
   splitch.control-panel.live-updates -[rpc]-> splitch.control-plane-api.config-store-writer "live-update WebSocket per App and Environment" {
@@ -183,7 +237,7 @@ model {
   splitch.control-panel.shell -[reads]-> splitch.kv.session-store "loads the current session for navigation" {
     metadata { binding "SESSION_STORE" }
   }
-  splitch.control-panel.claim -[calls]-> splitch.auth-api.public-door "starts or verifies identity claims and submits consent"
+  splitch.control-panel.claim -[calls]-> splitch.auth-api.public-door.routes-claim "starts or verifies identity claims and submits consent"
   splitch.control-panel.claim -[writes]-> splitch.kv.session-store "tracks pending claims and refreshes sessions after transfer" {
     metadata { binding "SESSION_STORE" }
   }

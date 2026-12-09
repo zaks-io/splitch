@@ -79,7 +79,7 @@ describe("cloudflare setup delivery", () => {
     await expect(
       runCloudflare(cwd, new RecordingRunner(), SETUP, { fetch: fetcher }),
     ).rejects.toThrow(
-      "The deployed Cloudflare Worker at https://splitch-config-production.customer.workers.dev/integrations/splitch/configuration did not become reachable after 60 attempts one second apart (last response: HTTP 404)",
+      "The deployed Cloudflare Worker at https://splitch-config-customer-app-production.customer.workers.dev/integrations/splitch/configuration did not become reachable after 60 attempts one second apart (last response: HTTP 404)",
     );
     expect(calls).not.toContain("register");
   });

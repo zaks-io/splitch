@@ -2,8 +2,9 @@ import { spawn } from "node:child_process";
 import { readFile, realpath, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, posix, relative, sep } from "node:path";
+import { isRecord } from "./cloudflare-binding.js";
 import { cloudflareUsage } from "./cloudflare-error.js";
-import { boundIntegrationConfigs } from "./cloudflare-files.js";
+import { boundIntegrationConfigs, type CloudflareState } from "./cloudflare-files.js";
 import type { CliCommandRunner } from "./execute-types.js";
 
 export const systemCommandRunner: CliCommandRunner = {
@@ -94,6 +95,98 @@ export async function wranglerSecret(
   value: string,
 ): Promise<void> {
   await wrangler(runner, cwd, ["secret", "put", name, "--config", configPath], `${value}\n`);
+}
+
+const WORKER_NOT_FOUND_PATTERN =
+  /\[code:\s*(?:10007|10090)\]|workers\.api\.error\.script_not_found|has no deployments/i;
+
+/**
+ * Refuses to overwrite an existing Cloudflare Worker that belongs to a different Splitch
+ * installation (or is not a Splitch integration Worker). Exact reruns carry the same
+ * `SPLITCH_INSTALLATION_ID` var and pass.
+ */
+export async function assertWorkerOwnership(
+  runner: CliCommandRunner,
+  cwd: string,
+  state: Pick<CloudflareState, "workerName" | "installationId">,
+): Promise<void> {
+  const status = await runWrangler(runner, cwd, [
+    "deployments",
+    "status",
+    "--name",
+    state.workerName,
+    "--json",
+  ]);
+  if (status.exitCode !== 0) {
+    const detail = `${status.stdout}\n${status.stderr}`.trim();
+    if (WORKER_NOT_FOUND_PATTERN.test(detail)) return;
+    throw cloudflareUsage(
+      `Wrangler failed while checking existing Worker ${state.workerName}: ${status.stderr.trim() || status.stdout.trim()}`,
+    );
+  }
+  const versionIds = deploymentVersionIds(status.stdout, state.workerName);
+  for (const versionId of versionIds) {
+    const view = await wrangler(runner, cwd, [
+      "versions",
+      "view",
+      versionId,
+      "--name",
+      state.workerName,
+      "--json",
+    ]);
+    const ownerId = versionInstallationId(view.stdout, state.workerName);
+    if (ownerId === state.installationId) continue;
+    if (ownerId) {
+      throw cloudflareUsage(
+        `Cloudflare Worker ${JSON.stringify(state.workerName)} already exists and belongs to Splitch installation ${ownerId} (expected ${state.installationId}); pass --worker-name <name> to deploy under a different Worker name`,
+      );
+    }
+    throw cloudflareUsage(
+      `Cloudflare Worker ${JSON.stringify(state.workerName)} already exists and is not owned by Splitch installation ${state.installationId}; pass --worker-name <name> to deploy under a different Worker name`,
+    );
+  }
+}
+
+function deploymentVersionIds(stdout: string, workerName: string): readonly string[] {
+  const parsed = parseWranglerJson(stdout, workerName);
+  const versions = Array.isArray(parsed.versions) ? parsed.versions : [];
+  const ids = versions.flatMap((entry) =>
+    isRecord(entry) && typeof entry.version_id === "string" && entry.version_id.length > 0
+      ? [entry.version_id]
+      : [],
+  );
+  if (ids.length === 0) {
+    throw cloudflareUsage(
+      `Cloudflare Worker ${JSON.stringify(workerName)} already exists, but its active deployment version could not be read; pass --worker-name <name> to use a different Worker name`,
+    );
+  }
+  return ids;
+}
+
+function versionInstallationId(stdout: string, workerName: string): string | null {
+  const parsed = parseWranglerJson(stdout, workerName);
+  const resources = isRecord(parsed.resources) ? parsed.resources : null;
+  const bindings = resources && Array.isArray(resources.bindings) ? resources.bindings : [];
+  const binding = bindings.find(
+    (entry) =>
+      isRecord(entry) &&
+      entry.type === "plain_text" &&
+      entry.name === "SPLITCH_INSTALLATION_ID" &&
+      typeof entry.text === "string",
+  ) as { readonly text: string } | undefined;
+  return binding?.text ?? null;
+}
+
+function parseWranglerJson(stdout: string, workerName: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(stdout) as unknown;
+    if (isRecord(parsed)) return parsed;
+  } catch {
+    // Fall through to the uniform usage error below.
+  }
+  throw cloudflareUsage(
+    `Cloudflare Worker ${JSON.stringify(workerName)} already exists, but Wrangler returned unreadable metadata; pass --worker-name <name> to use a different Worker name`,
+  );
 }
 
 /**

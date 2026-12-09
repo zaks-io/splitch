@@ -1,0 +1,88 @@
+model {
+  splitch.mcp-server.approvals -[calls]-> splitch.control-plane-api.mcp-door.routes-approvals "Approval Requests and Reviews"
+  splitch.mcp-server.approvals -[calls]-> splitch.control-plane-api.mcp-door.routes-experiment-conclusions "Run Conclusion and winner Promotion operations"
+  splitch.mcp-server.credentials -[calls]-> splitch.control-plane-api.mcp-door.routes-credentials "Client Key and API Key operations"
+  splitch.mcp-server.experiments -[calls]-> splitch.control-plane-api.mcp-door.routes-experiment-conclusions "Run Conclusion and winner Promotion operations"
+  splitch.mcp-server.experiments -[calls]-> splitch.control-plane-api.mcp-door.routes-experiments "Experiment, Run, and Metric operations"
+  splitch.mcp-server.flags -[calls]-> splitch.control-plane-api.mcp-door.routes-analysis "Results, usage, and test evaluation"
+  splitch.mcp-server.flags -[calls]-> splitch.control-plane-api.mcp-door.routes-flag-changes "Flag change history"
+  splitch.mcp-server.flags -[calls]-> splitch.control-plane-api.mcp-door.routes-flag-health "Flag inventory health"
+  splitch.mcp-server.flags -[calls]-> splitch.control-plane-api.mcp-door.routes-flag-lifecycle-reads "Expired Flag operations"
+  splitch.mcp-server.flags -[calls]-> splitch.control-plane-api.mcp-door.routes-flags "Flag and Flag Configuration operations"
+  splitch.mcp-server.integrations -[calls]-> splitch.control-plane-api.mcp-door.routes-cloudflare "Cloudflare installation operations"
+  splitch.mcp-server.integrations -[calls]-> splitch.control-plane-api.mcp-door.routes-convex "Convex installation operations"
+  splitch.mcp-server.integrations -[calls]-> splitch.control-plane-api.mcp-door.routes-integration-delivery "Configuration delivery"
+  splitch.mcp-server.integrations -[calls]-> splitch.control-plane-api.mcp-door.routes-sentry "Sentry installation operations"
+  splitch.mcp-server.measurement -[calls]-> splitch.control-plane-api.mcp-door.routes-event-definitions "Event Definition and Version operations"
+  splitch.mcp-server.measurement -[calls]-> splitch.control-plane-api.mcp-door.routes-experiments "Experiment, Run, and Metric operations"
+  splitch.mcp-server.measurement -[calls]-> splitch.control-plane-api.mcp-door.routes-segments "Segment operations"
+  splitch.mcp-server.organization-apps -[calls]-> splitch.control-plane-api.mcp-door.routes-account "Organization and principal operations"
+  splitch.mcp-server.organization-apps -[calls]-> splitch.control-plane-api.mcp-door.routes-app-environment "App and App membership operations"
+  splitch.mcp-server.organization-apps -[calls]-> splitch.control-plane-api.mcp-door.routes-environments "Environment and Policy operations"
+  splitch.mcp-server.results -[calls]-> splitch.control-plane-api.mcp-door.routes-analysis "Results, usage, and test evaluation"
+  splitch.mcp-server.results -[calls]-> splitch.control-plane-api.mcp-door.routes-app-audit "App audit queries"
+  splitch.mcp-server.results -[calls]-> splitch.control-plane-api.mcp-door.routes-attention "App attention rollups"
+  splitch.mcp-server.context -[calls]-> splitch.control-plane-api.mcp-door.routes-app-environment "Validates the App"
+  splitch.mcp-server.context -[calls]-> splitch.control-plane-api.mcp-door.routes-environments "Validates the Environment"
+  splitch.mcp-server.discovery -[calls]-> splitch.control-plane-api.mcp-door.routes-account "Reads effective principal capabilities"
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-account "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-analysis "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-app-audit "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-app-environment "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-approvals "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-attention "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-cloudflare "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-convex "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-credentials "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-environments "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-event-definitions "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-experiment-conclusions "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-experiments "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-flag-changes "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-flag-health "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-flag-lifecycle-reads "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-flags "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-integration-delivery "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-segments "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+  splitch.mcp-server.tool-dispatch -[rpc]-> splitch.control-plane-api.mcp-door.routes-sentry "Forwards operation-bound MCP requests" {
+    metadata { binding "CONTROL_PLANE_API" }
+  }
+}

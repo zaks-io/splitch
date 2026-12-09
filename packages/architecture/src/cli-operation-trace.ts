@@ -1,4 +1,6 @@
 import ts from "typescript";
+import { sourceError } from "./access/ownership";
+import { calleeName, initializer } from "./access/program";
 import {
   branches,
   combine,
@@ -11,8 +13,7 @@ import {
   type Value,
   type Values,
 } from "./cli-operation-values";
-import { calleeName, initializer } from "./tinybird-access-program";
-import { literalValues, sourceError } from "./tinybird-access-targets";
+import { literalValues } from "./tinybird-access-targets";
 
 type Bindings = Map<ts.Symbol, Values>;
 type LocalFunction = ts.SignatureDeclaration & { body: ts.ConciseBody };

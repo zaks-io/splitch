@@ -4,12 +4,18 @@ model {
 
   human -> splitch.control-panel "manages Apps, Flags, Experiments, and reviews"
   human -> splitch.control-panel.public-door "signs in, signs out, and loads Control Panel pages"
+  human -> splitch.control-plane-api.public-door.routes-privacy-download "downloads a completed Entity export using its signed URL"
   human -> splitch.control-panel.flags "edits Flags and refetches them on live updates"
   human -> splitch.cli "scripts the control plane"
   agent -> splitch.mcp-server.public-door "calls MCP tools"
   agent -> splitch.cli "runs commands headlessly"
   agent -> splitch.marketing.public-door "reads llms.txt and the docs"
-  agent -> splitch.auth-api.public-door "creates an anonymous identity, starts device login, and gets MCP tokens"
+  agent -> splitch.auth-api.public-door.routes-discovery "reads OAuth metadata and auth.md"
+  agent -> splitch.auth-api.public-door.routes-agent-identity "creates an anonymous identity"
+  agent -> splitch.auth-api.public-door.routes-device-authorization "starts device login"
+  agent -> splitch.auth-api.public-door.routes-token "exchanges an identity assertion or device code for tokens"
+  agent -> splitch.auth-api.public-door.routes-claim "claims its anonymous Organization for a User"
+  agent -> workos "obtains a hosted MCP access token from AuthKit"
   developer -> splitch.marketing.public-door "reads the quickstart and SDK docs"
   developer -> splitch.cli "creates Flags and credentials"
   developer -> customer "integrates splitch"
@@ -33,9 +39,9 @@ model {
   end-user -> customer.cloudflare "uses the feature backed by local Flag evaluation"
   end-user -> customer.convex.convex-component "uses the feature backed by local Flag evaluation"
 
-  splitch.control-panel.flags -[calls]-> splitch.evaluation-api.public-door "verifies the Flag using the Environment Client Key"
+  splitch.control-panel.flags -[calls]-> splitch.evaluation-api.public-door.routes-data-plane "verifies the Flag using the Environment Client Key"
   splitch.cli.integrations -> customer.cloudflare "deploys the customer-owned integration Worker with Wrangler"
-  splitch.control-panel.shell -[rpc]-> splitch.control-plane-api.panel-door "creates an Organization through a signed Panel call" {
+  splitch.control-panel.shell -[rpc]-> splitch.control-plane-api.panel-door.routes-account "creates an Organization through a signed Panel call" {
     metadata { binding "CONTROL_PLANE_API" }
   }
 }

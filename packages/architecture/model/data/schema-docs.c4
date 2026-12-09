@@ -1,0 +1,43 @@
+// Schema definitions are generated. Their design references live here.
+model {
+  extend splitch.d1.experiments {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/storage-schemas-d1-experiment.md "Experiment and Run tables"
+  }
+
+  extend splitch.d1.privacy {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/storage-schemas-d1-privacy.md "Privacy request and deletion tables"
+  }
+
+  extend splitch.d1.integrations {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/storage-schemas-d1-integrations.md "Integration and outbox tables"
+  }
+
+  extend splitch.tinybird.materialize_deduped_metric_events {
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0045-metric-and-web-retry-dedup-uses-aggregate-state-materialization.md "ADR-0045 · Metric Event deduplication and planned Web Event deduplication"
+  }
+
+  extend splitch.d1.experiment-conclusions {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/conclusion-and-winner-promotion.md "Conclusion and winner Promotion"
+  }
+
+  extend splitch.d1.flag-change-events.flag_change_events {
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0051-the-flag-change-log-is-both-the-audit-record-and-the-integration-outbox.md "ADR-0051 · Flag change log and integration outbox"
+  }
+
+  extend splitch.tinybird.run_snapshots {
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0047-run-inputs-reach-analysis-as-a-tinybird-run-snapshot-written-at-start.md "ADR-0047 · Run Snapshots at Start"
+  }
+
+  extend splitch.tinybird.analysis_activation_rows {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/activation-gate-query-contract.md "Activation gate query contract"
+  }
+
+  extend splitch.tinybird.serve_deduped_exposures {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/dedup-query-contract.md "First-touch Exposure dedup query"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/physical-dedup-engine.md "Physical Exposure dedup engine"
+  }
+
+  extend splitch.tinybird.cp_deduped_exposures {
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/physical-dedup-engine.md "Physical Exposure dedup engine"
+  }
+}

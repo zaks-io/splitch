@@ -39,7 +39,7 @@ function findTarget(
   return `${description} is ambiguous: ${found.map((element) => element.fqn).join(", ")}`;
 }
 
-function bindingTarget(
+export function bindingTarget(
   worker: DeployedWorker,
   binding: Binding,
   workers: readonly DeployedWorker[],
@@ -109,7 +109,7 @@ function bindingTarget(
           element.kind === "entrypoint" &&
           metadataValue(element.metadata, "entrypoint") === binding.entrypoint,
         `entrypoint element inside ${containerOf(owner)} with metadata entrypoint "${binding.entrypoint}"`,
-        external,
+        { ...external, nested: true },
       );
     }
     case "rateLimiter":

@@ -122,11 +122,12 @@ describe("batched session membership reads", () => {
   it("issues no query at all when there are no Organizations to look in", async () => {
     let prepared = 0;
     const counting = new Proxy(local.d1, {
-      get(target, property, receiver) {
+      get(target, property) {
         if (property === "prepare") {
           prepared += 1;
         }
-        return Reflect.get(target, property, receiver);
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
       },
     });
 

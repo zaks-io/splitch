@@ -1,7 +1,6 @@
 import ts from "typescript";
-import { callableName, type sourceProgram } from "./tinybird-access-program";
-
-type Program = ReturnType<typeof sourceProgram>;
+import { enclosingFunction, sourceError } from "./access/ownership";
+import { callableName, type SourceProgram } from "./access/program";
 export type Target = string | ts.Expression;
 export type AccessKind = "reads" | "writes" | "calls" | "deletes";
 
@@ -10,19 +9,6 @@ export interface SourceAccess {
   name: string;
   kind: AccessKind;
   caller?: string;
-}
-
-export function sourceError(node: ts.Node, message: string): Error {
-  const file = node.getSourceFile();
-  const { line } = file.getLineAndCharacterOfPosition(node.getStart());
-  return new Error(`${file.fileName}:${line + 1}: ${message}`);
-}
-
-function enclosingFunction(node: ts.Node): ts.SignatureDeclaration | undefined {
-  for (let parent = node.parent; parent; parent = parent.parent) {
-    if (ts.isFunctionLike(parent)) return parent;
-  }
-  return undefined;
 }
 
 export function parameter(
@@ -87,7 +73,7 @@ export function traceTargets(
   site: ts.Node,
   targets: Targets,
   description: string,
-  { checker, uses }: Program,
+  { checker, uses }: SourceProgram,
   isLinked: (path: string, caller?: string) => boolean,
   direct: boolean,
 ): TracedTarget[] {

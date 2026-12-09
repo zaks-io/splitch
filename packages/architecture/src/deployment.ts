@@ -1,35 +1,14 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { LikeC4 } from "likec4";
-import ts from "typescript";
-import { loadDeployedWorkers } from "./conformance/wrangler";
-import { architectureDir, repoPath, type WorkerName, workerApps } from "./workspace";
+import { loadWorkerTargets } from "./conformance/wrangler";
+import { architectureDir } from "./workspace";
 
 interface WorkerTarget {
   worker: string;
   target: string;
 }
 
-function namedTargets(worker: WorkerName): string[] {
-  const path = join(workerApps[worker], "wrangler.jsonc");
-  const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, "utf8"));
-  if (error !== undefined) {
-    throw new Error(
-      `${repoPath(path)}: ${ts.flattenDiagnosticMessageText(error.messageText, "\n")}`,
-    );
-  }
-  const env: unknown = config.env;
-  if (env === undefined) return [];
-  if (typeof env !== "object" || env === null || Array.isArray(env)) {
-    throw new Error(`${repoPath(path)}: env must be an object`);
-  }
-  return Object.keys(env);
-}
-
 export function loadWranglerTargets(): WorkerTarget[] {
-  return loadDeployedWorkers().flatMap(({ worker }) =>
-    ["local", ...namedTargets(worker)].map((target) => ({ worker, target })),
-  );
+  return loadWorkerTargets().map(({ worker, target }) => ({ worker, target }));
 }
 
 export async function loadDeploymentTargets(): Promise<WorkerTarget[]> {

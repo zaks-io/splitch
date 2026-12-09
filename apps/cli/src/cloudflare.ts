@@ -11,7 +11,6 @@ import {
   assertServiceBindingAvailable,
   assertServiceBindingsRemovable,
   installServiceBinding,
-  recordedWranglerEnvironment,
   removeServiceBinding,
   SERVICE_BINDING,
   serviceBindingPath,
@@ -21,21 +20,28 @@ import { waitForWorkerRoutable } from "./cloudflare-endpoint.js";
 import { cloudflareUsage as usage } from "./cloudflare-error.js";
 import {
   assertCloudflarePackage,
-  boundIntegrationConfigs,
   assertGeneratedTargetsAvailable,
   assertStateEnvironment,
   assertStateProject,
+  boundIntegrationConfigs,
   type CloudflareState,
+  defaultWorkerName,
   ensureCloudflareStateIgnored,
   findApplicationConfig,
   generatedPaths,
   readState,
   requireState,
-  workerName,
   writeIntegrationFiles,
   writeState,
 } from "./cloudflare-files.js";
 import {
+  assertRecordedWorkerName,
+  assertRecordedWranglerTarget,
+  type CloudflareSetupOptions,
+  parseSetupOptions,
+} from "./cloudflare-worker-name.js";
+import {
+  assertWorkerOwnership,
   requireWrangler4,
   systemCommandRunner,
   wrangler,
@@ -86,40 +92,30 @@ async function setup(
   const apiKey = requireApiKey(deps);
   const runner = deps.commandRunner ?? systemCommandRunner;
   const generated = generatedPaths(cwd, environment);
+  const options = parseSetupOptions(invocation);
   const stored = await readState(generated.statePath);
   const existing = stored ? await assertStateProject(cwd, environment, stored) : null;
-  const requestedWranglerEnvironment = invocation.flags.wranglerEnv;
   // A removed installation no longer owns a binding, and setup derives a fresh path for it.
-  if (existing && !existing.removedAt) {
-    await assertRecordedBindingPath(existing);
-    assertRecordedWranglerEnvironment(existing, requestedWranglerEnvironment);
+  const activeExisting = existing && !existing.removedAt ? existing : null;
+  if (activeExisting) {
+    await assertRecordedBindingPath(activeExisting);
+    assertRecordedWranglerTarget(activeExisting, options);
+    assertRecordedWorkerName(activeExisting, options.workerName);
   }
   if (!existing) await assertGeneratedTargetsAvailable(generated);
   await assertCloudflarePackage(cwd);
   const appConfigPath = existing?.appConfigPath ?? (await findApplicationConfig(cwd));
   await requireWrangler4(runner, cwd);
-  const state: CloudflareState =
-    existing && !existing.removedAt
-      ? existing
-      : {
-          version: 1,
-          environment,
-          workerName: workerName(environment),
-          installationId: randomUUID(),
-          pushSecret: Buffer.from(randomBytes(32)).toString("base64url"),
-          endpoint: "",
-          appConfigPath,
-          appBindingPath: await serviceBindingPath(
-            appConfigPath,
-            environment,
-            requestedWranglerEnvironment,
-          ),
-        };
+  const state = activeExisting ?? (await createFreshState(appConfigPath, environment, options));
   assertStateEnvironment(state, environment);
   await assertServiceBindingAvailable(state);
   // The types run comes last, so its inputs are checked before anything is deployed.
-  await boundIntegrationConfigs(cwd, appConfigPath, environment);
+  await boundIntegrationConfigs(cwd, appConfigPath, {
+    environment,
+    workerName: state.workerName,
+  });
   await validateApiKey(apiKey, deps);
+  await assertWorkerOwnership(runner, cwd, state);
   await ensureCloudflareStateIgnored(cwd);
   await writeIntegrationFiles(generated, state, deps);
 
@@ -275,13 +271,24 @@ async function validateApiKey(apiKey: string, deps: CliDeps): Promise<void> {
     throw usage("Cloudflare integration API did not return the expected authenticated contract");
 }
 
-// Moving the binding would orphan the one already in the application config,
-// so a different target requires an explicit remove first.
-function assertRecordedWranglerEnvironment(state: CloudflareState, requested?: string): void {
-  if (requested === undefined || requested === recordedWranglerEnvironment(state)) return;
-  throw usage(
-    `The ${state.environment} integration binds ${SERVICE_BINDING} at ${state.appBindingPath.join(".")}, not Wrangler Environment ${JSON.stringify(requested)}; rerun without --wrangler-env, or run splitch cloudflare remove first`,
-  );
+async function createFreshState(
+  appConfigPath: string,
+  environment: string,
+  options: CloudflareSetupOptions,
+): Promise<CloudflareState> {
+  return {
+    version: 1,
+    environment,
+    workerName: options.workerName ?? (await defaultWorkerName(appConfigPath, environment)),
+    installationId: randomUUID(),
+    pushSecret: Buffer.from(randomBytes(32)).toString("base64url"),
+    endpoint: "",
+    appConfigPath,
+    appBindingPath: await serviceBindingPath(appConfigPath, environment, {
+      wranglerEnvironment: options.wranglerEnv,
+      topLevel: options.topLevel,
+    }),
+  };
 }
 
 function workersDevOrigin(...outputs: string[]): string {

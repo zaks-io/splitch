@@ -1,13 +1,17 @@
 import { AssignmentStoreValueSchema } from "@splitch/contracts";
 import type { AssignmentKv, HashedAssignmentPutInput } from "./assignment-store";
 
+interface AssignmentKvReader {
+  get: AssignmentKv["get"];
+}
+
 export interface AssignmentSnapshotEnv {
   SPLITCH_PLATFORM_TARGET?: string;
   ASSIGNMENT_LEGACY_STATE?: string;
-  ASSIGNMENTS_KV?: Pick<AssignmentKv, "get">;
+  ASSIGNMENTS_KV?: AssignmentKvReader;
 }
 
-const verifiedSnapshot = new WeakMap<Pick<AssignmentKv, "get">, string>();
+const verifiedSnapshot = new WeakMap<AssignmentKvReader, string>();
 
 export function assignmentSnapshotProofKey(state: string): string {
   return `assignment-legacy-proof:${state}`;

@@ -1,0 +1,51 @@
+views "2 Containers" {
+  view clients of customer {
+    title "Customer runtimes and SDKs"
+    description """
+      The server and browser use the public Evaluation API. The Cloudflare Worker and Convex Component resolve
+      Flags locally. Follow [[view:flow-integration-delivery]] for configuration changes and
+      [[view:flow-integration-exposures]] for delayed Exposures.
+    """
+    include customer.server, customer.server.server-sdk, customer.browser, customer.browser.browser-sdk
+    include customer.convex, customer.convex.convex-component, customer.cloudflare
+    include splitch.evaluation-api.public-door, splitch.control-plane-api.integration-delivery
+    autoLayout LeftRight
+  }
+
+  view customer-server of customer.server {
+    title "Customer runtimes / Customer server"
+    include *
+    autoLayout LeftRight
+  }
+
+  view customer-browser of customer.browser {
+    title "Customer runtimes / Customer web client"
+    include *
+    autoLayout LeftRight
+  }
+
+  view customer-convex of customer.convex {
+    title "Customer runtimes / Customer Convex deployment"
+    include *
+    autoLayout LeftRight
+  }
+
+  view customer-cloudflare of customer.cloudflare {
+    title "Customer runtimes / Customer Cloudflare Worker"
+    include *
+    autoLayout LeftRight
+  }
+
+  view management-clients {
+    title "Management clients"
+    description """
+      Follow a Panel request through [[view:flow-panel-delegation]], a CLI login through
+      [[view:flow-cli-device-login]], or an MCP session through [[view:flow-mcp-oauth]].
+    """
+    include human, developer, agent
+    include splitch.cli, splitch.control-panel, splitch.mcp-server
+    include splitch.auth-api, splitch.control-plane-api.public-door
+    include splitch.control-plane-api.panel-door, splitch.control-plane-api.mcp-door
+    autoLayout LeftRight
+  }
+}

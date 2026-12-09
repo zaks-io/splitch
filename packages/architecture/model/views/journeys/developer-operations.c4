@@ -8,9 +8,11 @@ views "6 Journeys / Developer" {
     link ../../../../../apps/cli/src/command-registry.ts "CLI commands"
 
     developer -> splitch.cli.context "runs splitch health to check the Control Plane endpoint"
-    splitch.cli.context -> splitch.control-plane-api.public-door "requests health"
+    splitch.cli.context -> splitch.control-plane-api.public-door.health "requests health"
     developer -> splitch.cli.organization-apps "runs splitch orgs list to find an Organization"
-    splitch.cli.organization-apps -> splitch.control-plane-api.public-door "lists Organizations the User can access"
+    splitch.cli.organization-apps -> splitch.control-plane-api.public-door.routes-account "lists Organizations the User can access" {
+      navigateTo flow-organization-list
+    }
     alt {
       when "An Organization already exists" {
         developer -> splitch.cli.organization-apps "checks the Organization with splitch orgs get"
@@ -24,14 +26,15 @@ views "6 Journeys / Developer" {
         Use `apps list` to find an existing App and `apps get` to inspect it. For a new App, `apps create` also provisions dev and prod Environments and their Client Keys.
       """
     }
-    splitch.cli.organization-apps -> splitch.control-plane-api.public-door "reads or creates the App"
+    splitch.cli.organization-apps -> splitch.control-plane-api.public-door.routes-app-environment "reads or creates the App"
     developer -> splitch.cli.organization-apps "identifies the dev Environment" {
       notes """
         Use `envs list` to find dev and `envs get` to inspect its settings.
       """
     }
     developer -> splitch.cli.context "runs splitch use to select the App and dev Environment"
-    splitch.cli.context -> splitch.control-plane-api.public-door "resolves the selectors"
+    splitch.cli.context -> splitch.control-plane-api.public-door.routes-app-environment "resolves the App selector"
+    splitch.cli.context -> splitch.control-plane-api.public-door.routes-environments "resolves the Environment selector"
     developer <- splitch.cli.context "sees the saved selection for subsequent commands"
   }
 
@@ -43,18 +46,22 @@ views "6 Journeys / Developer" {
     link ../../../../../apps/control-panel/src/components/flags/create-flag-success.tsx "Flag verification and Exposure status"
 
     developer -> splitch.control-panel.settings "copies the Environment's Client Key and connection snippet from the App tab"
-    splitch.control-panel.settings -> splitch.control-plane-api.panel-door "reads settings for the selected Environment"
+    splitch.control-panel.settings -> splitch.control-plane-api.panel-door.routes-panel-views "reads settings for the selected Environment"
     developer -> customer.browser.browser-sdk "adds the SDK to the customer product"
     developer -> splitch.control-panel.flags "verifies the configured Flag from the Flag creation success dialog"
-    splitch.control-panel.flags -> splitch.evaluation-api.public-door "verifies the Flag without recording an Exposure"
+    splitch.control-panel.flags -> splitch.evaluation-api.public-door.routes-data-plane "verifies the Flag without recording an Exposure"
     developer <- splitch.control-panel.flags "checks the Variant and Resolution reason"
     developer -> splitch.control-panel.experiments "Starts a Run against the Flag"
-    splitch.control-panel.experiments -> splitch.control-plane-api.panel-door "requests the Run Start"
+    splitch.control-panel.experiments -> splitch.control-plane-api.panel-door.routes-experiments "requests the Run Start" {
+      navigateTo flow-run-start
+    }
     end-user -> customer.browser.browser-sdk "encounters the Flag in the customer product"
-    customer.browser.browser-sdk -> splitch.evaluation-api.public-door "evaluates the context and redeems the Exposure Ticket on the first local read"
+    customer.browser.browser-sdk -> splitch.evaluation-api.public-door.routes-data-plane "evaluates the context and redeems the Exposure Ticket on the first local read" {
+      navigateTo flow-exposure-ticket
+    }
     developer -> splitch.control-panel.settings "returns to the App tab to check progress"
     loop "While the App setup status is waiting for its first Exposure" {
-      splitch.control-panel.settings -> splitch.control-plane-api.panel-door "checks Environment Exposure status"
+      splitch.control-panel.settings -> splitch.control-plane-api.panel-door.routes-analysis "checks Environment Exposure status"
     }
     developer <- splitch.control-panel.settings "sees the setup card disappear after the first Exposure is received"
   }
@@ -69,10 +76,14 @@ views "6 Journeys / Developer" {
         The `$orgSlug.$appSlug.index` route shows an App-level Flag matrix with one column per Environment.
       """
     }
-    splitch.control-panel.apps -> splitch.control-plane-api.panel-door "loads the Flag catalog and per-Environment Configuration"
+    splitch.control-panel.flags -> splitch.control-plane-api.panel-door.routes-flags "loads the Flag catalog and per-Environment Configuration" {
+      notes """
+        See [[view:control-plane-configuration]].
+      """
+    }
     developer <- splitch.control-panel.apps "compares enabled state and rollout across Environments"
     developer -> splitch.control-panel.flags "opens the Flag cell in the Environment that needs a change"
-    splitch.control-panel.flags -> splitch.control-plane-api.panel-door "loads the Flag detail for that Environment"
+    splitch.control-panel.flags -> splitch.control-plane-api.panel-door.routes-flags "loads the Flag detail for that Environment"
   }
 
   dynamic view journey-cli-edit-flag {
@@ -87,14 +98,14 @@ views "6 Journeys / Developer" {
         Use `flags list` and `flags get` to find a definition or `flags create` to add one.
       """
     }
-    splitch.cli.flags -> splitch.control-plane-api.public-door "reads or creates the App-level definition"
+    splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flags "reads or creates the App-level definition"
     opt "The shared definition needs changes" {
       developer -> splitch.cli.flags "edits the definition or the Variant catalog" {
         notes """
           Use `flags update` for the definition and `flag-variants create`, `flag-variants update`, or `flag-variants delete` for individual Variants.
         """
       }
-      splitch.cli.flags -> splitch.control-plane-api.public-door "applies the definition or Variant edit"
+      splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flags "applies the definition or Variant edit"
     }
     developer -> splitch.cli.flags "loads the active Environment's Configuration with splitch flag-config get"
     alt {
@@ -109,14 +120,16 @@ views "6 Journeys / Developer" {
         }
       }
     }
-    splitch.cli.flags -> splitch.control-plane-api.public-door "submits the Environment's Flag Configuration change"
+    splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flags "submits the Environment's Flag Configuration change" {
+      navigateTo flow-flag-configuration
+    }
     developer -> splitch.cli.flags "runs splitch flags verify for a representative Targeting Key"
-    splitch.cli.flags -> splitch.control-plane-api.public-door "fetches the active Environment's Client Key"
-    splitch.cli.flags -> splitch.evaluation-api.public-door "verifies the served Variant without recording an Exposure"
+    splitch.cli.flags -> splitch.control-plane-api.public-door.routes-credentials "fetches the active Environment's Client Key"
+    splitch.cli.flags -> splitch.evaluation-api.public-door.routes-data-plane "verifies the served Variant without recording an Exposure"
     developer <- splitch.cli.flags "checks the Variant and Resolution reason"
     opt "The change is ready for another Environment" {
       developer -> splitch.cli.flags "runs splitch flags promote for the selected Configuration fields"
-      splitch.cli.flags -> splitch.control-plane-api.public-door "submits the Promotion subject to the target Environment's Policy"
+      splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flags "submits the Promotion subject to the target Environment's Policy"
     }
   }
 
@@ -132,17 +145,23 @@ views "6 Journeys / Developer" {
         Use `flag-inventory-health get` for class and age counts, `expired-flags list` for past expiry, and `stale-flags list` for Configuration-based candidates. Serving evidence for stale candidates is unverified.
       """
     }
-    splitch.cli.flags -> splitch.control-plane-api.public-door "reads inventory health and removal candidates"
+    splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flag-health "reads inventory health and stale Flag candidates" {
+      navigateTo flow-flag-inventory-health
+    }
+    splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flag-lifecycle-reads "lists expired Flags"
     developer -> splitch.cli.flags "inspects the change history and asks for the removal brief" {
       notes """
         Use `flag-changes list` to inspect history or `flag-changes export` to download it. Use `flag-removal brief` for the served Variants and SDK call shapes to search for in the customer code.
       """
     }
-    splitch.cli.flags -> splitch.control-plane-api.public-door "reads the Flag history and removal brief"
+    splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flag-changes "reads the Flag history" {
+      navigateTo flow-flag-change-history
+    }
+    splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flag-lifecycle-reads "reads the removal brief"
     developer <- splitch.cli.flags "reads the evidence and checks the customer code before retiring the Flag"
     opt "The code no longer depends on the Flag" {
       developer -> splitch.cli.flags "runs splitch flags delete"
-      splitch.cli.flags -> splitch.control-plane-api.public-door "requests deletion of the App-level Flag"
+      splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flags "requests deletion of the App-level Flag"
     }
   }
 
@@ -153,6 +172,8 @@ views "6 Journeys / Developer" {
 
     developer -> splitch.control-panel.shell "opens the signed-in component gallery" {
       notes """
+        See [[view:control-panel]].
+
         The `kitchen-sink` route requires a Panel session. An expired or missing session sends the developer to sign-in.
       """
     }

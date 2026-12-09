@@ -6,10 +6,22 @@ import { architectureDir, repoPath } from "./workspace";
 
 const ABSOLUTE_URL = /^[a-z][a-z0-9+.-]*:/i;
 
-/** Relative links must resolve to a file in the repo; URLs with a scheme are left alone. */
+/**
+ * Pages, without their anchors, that an element, relationship, or deployment node links. A view's
+ * link only points a reader at a page; it does not place the page in the architecture.
+ */
+export function ownedPages(links: readonly ModelLink[]): Set<string> {
+  return new Set(
+    links
+      .filter(({ owner }) => !owner.startsWith("view "))
+      .map(({ url }) => url.split("#")[0] ?? url),
+  );
+}
+
+/** Check repository links against this checkout, including the GitHub links used by the static site. */
 export function brokenLinks(links: readonly ModelLink[]): string[] {
   return links.flatMap((link) => {
-    if (ABSOLUTE_URL.test(link.url)) return [];
+    if (ABSOLUTE_URL.test(link.url) && !link.resolved?.startsWith("file:")) return [];
     if (link.resolved?.startsWith("file:") !== true) {
       return [`${link.owner}: link ${link.url} did not resolve to a file`];
     }
@@ -37,7 +49,7 @@ export function uncachedLinks(links: readonly ModelLink[], inputs: readonly stri
     included.some((glob) => matchesGlob(path, glob)) &&
     !excluded.some((glob) => matchesGlob(path, glob));
   return links.flatMap((link) => {
-    if (ABSOLUTE_URL.test(link.url) || link.resolved?.startsWith("file:") !== true) return [];
+    if (link.resolved?.startsWith("file:") !== true) return [];
     const absolute = fileURLToPath(new URL(link.resolved));
     const path = repoPath(absolute);
     // A linked directory is covered when a glob covers its contents.
@@ -79,6 +91,7 @@ export function reservedTermProblems(files: readonly SourceFile[]): string[] {
   return files.flatMap(({ path, text }) =>
     text
       .split("\n")
+      .map((line) => line.replace(/^(\s*link) \S+/, "$1"))
       .flatMap((line, index) =>
         RESERVED.filter(
           ({ pattern, allowedWith }) => pattern.test(line) && !allowedWith?.test(line),

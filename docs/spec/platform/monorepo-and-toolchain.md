@@ -21,8 +21,7 @@ package contracts, and the toolchain/quality-gate stack.
 
 The root pins `pnpm@11.8.0` and requires Node `>=24` through `devEngines.runtime`; published
 packages also declare Node `>=24`. Workflows pin Node `24.17.0`; no `.nvmrc` is committed. The
-lockfile resolves Turbo `2.11.5`, Vite `8.3.4`, and the directly pinned Wrangler `4.145.0`
-(the lockfile also retains transitive Wrangler `4.124.0`).
+lockfile resolves Turbo `2.11.13`, Vite `8.4.1`, and the directly pinned Wrangler `4.171.0`.
 
 pnpm is also the supply-chain policy gate. Workspace installs require package versions to be at least
 3 days old, enforce that rule strictly for direct and transitive dependencies, fail when registry

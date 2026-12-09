@@ -1,0 +1,154 @@
+// Auth API route modules. The Auth API speaks OAuth rather than the shared route registry, so these
+// are hand-written; auth-routes.test.ts holds `endpoints` to the Hono routes the Worker mounts.
+
+model {
+  extend splitch.auth-api.public-door {
+
+    routes-discovery = component "OAuth discovery routes" {
+      summary "4 endpoints"
+      description """
+        | Method | Path | Serves |
+        | --- | --- | --- |
+        | GET | `/.well-known/oauth-protected-resource` | Control Plane protected-resource metadata |
+        | GET | `/.well-known/oauth-authorization-server` | Authorization server metadata and agent auth endpoints |
+        | GET | `/.well-known/jwks.json` | Public keys for access-token verification |
+        | GET | `/auth.md` | Agent authentication instructions |
+      """
+      metadata {
+        endpoints [
+          "GET /.well-known/oauth-protected-resource", "GET /.well-known/oauth-authorization-server",
+          "GET /.well-known/jwks.json", "GET /auth.md"
+        ]
+      }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-discovery.md "MCP discovery"
+    }
+
+    routes-device-authorization = component "Device authorization route" {
+      summary "1 endpoint"
+      description """
+        | Method | Path | Serves |
+        | --- | --- | --- |
+        | POST | `/oauth2/device_authorization` | Device code, user code, and verification URL for a first-party client |
+      """
+      metadata {
+        endpoints ["POST /oauth2/device_authorization"]
+      }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Device authorization"
+    }
+
+    routes-token = component "Token route" {
+      summary "1 endpoint, 4 grants"
+      description """
+        | Method | Path | Grant | Handled by |
+        | --- | --- | --- | --- |
+        | POST | `/oauth2/token` | `urn:ietf:params:oauth:grant-type:device_code` | Device login |
+        | POST | `/oauth2/token` | `refresh_token` | Device login |
+        | POST | `/oauth2/token` | `urn:ietf:params:oauth:grant-type:token-exchange` | Token issuance |
+        | POST | `/oauth2/token` | `client_credentials`, shared preview smoke client only | Token issuance |
+      """
+      metadata {
+        endpoints ["POST /oauth2/token"]
+      }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Token issuance"
+    }
+
+    routes-revocation = component "Token revocation route" {
+      summary "1 endpoint"
+      description """
+        | Method | Path | Serves |
+        | --- | --- | --- |
+        | POST | `/oauth2/revoke` | Revokes an access token, or a refresh token and its WorkOS session |
+      """
+      metadata {
+        endpoints ["POST /oauth2/revoke"]
+      }
+    }
+
+    routes-security-events = component "Security event route" {
+      summary "1 endpoint"
+      description """
+        | Method | Path | Serves |
+        | --- | --- | --- |
+        | POST | `/agent/event/notify` | Signed WorkOS security event tokens |
+      """
+      metadata {
+        endpoints ["POST /agent/event/notify"]
+      }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Session revocation"
+    }
+
+    routes-agent-identity = component "Agent identity route" {
+      summary "1 endpoint"
+      description """
+        | Method | Path | Serves |
+        | --- | --- | --- |
+        | POST | `/agent/identity` | Anonymous identity with a Turnstile token; refuses paused ID-JAG requests |
+      """
+      metadata {
+        endpoints ["POST /agent/identity"]
+      }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Anonymous identity"
+      link ../../../../../apps/auth-api/src/app.ts#handleAnonymousRegister "Route"
+    }
+
+    routes-claim = component "Identity claim routes" {
+      summary "4 endpoints"
+      description """
+        | Method | Path | Serves |
+        | --- | --- | --- |
+        | POST | `/agent/identity/claim` | Agent claim initiation and verification |
+        | POST | `/claim` | The same claim handler for the Control Panel |
+        | GET | `/claim` | Instructions for finishing a claim |
+        | POST | `/claim/consent/:attemptId` | The signed-in User's consent decision |
+      """
+      metadata {
+        endpoints [
+          "POST /agent/identity/claim", "POST /claim", "GET /claim", "POST /claim/consent/:attemptId"
+        ]
+      }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Identity claim"
+      link ../../../../../apps/auth-api/src/app.ts#handleClaim "Route"
+    }
+
+    routes-trusted-idps = component "Trusted IdP routes" {
+      summary "3 endpoints"
+      description """
+        | Method | Path | Serves |
+        | --- | --- | --- |
+        | GET | `/orgs/:orgId/trusted-idps` | Lists the Organization's trusted IdPs |
+        | POST | `/orgs/:orgId/trusted-idps` | Adds a trusted IdP |
+        | DELETE | `/orgs/:orgId/trusted-idps/:idpId` | Removes a trusted IdP |
+      """
+      metadata {
+        endpoints [
+          "GET /orgs/:orgId/trusted-idps", "POST /orgs/:orgId/trusted-idps",
+          "DELETE /orgs/:orgId/trusted-idps/:idpId"
+        ]
+      }
+    }
+  }
+
+  splitch.auth-api.public-door.routes-discovery -> splitch.auth-api.oauth-discovery "serves discovery metadata, JWKS, and auth.md"
+  splitch.auth-api.public-door.routes-device-authorization -> splitch.auth-api.device-login "authorizeDevice()"
+  splitch.auth-api.public-door.routes-token -> splitch.auth-api.device-login "device_code and refresh_token grants"
+  splitch.auth-api.public-door.routes-token -> splitch.auth-api.token-issuance "identity assertion exchange and the preview smoke client"
+  splitch.auth-api.public-door.routes-revocation -> splitch.auth-api.revocation "revokes access and refresh tokens"
+  splitch.auth-api.public-door.routes-security-events -> splitch.auth-api.revocation "verifies and records security events"
+  splitch.auth-api.public-door.routes-agent-identity -> splitch.auth-api.registration "creates an anonymous identity"
+  splitch.auth-api.public-door.routes-claim -> splitch.auth-api.claims "initiates and verifies claims and records consent"
+  splitch.auth-api.public-door.routes-trusted-idps -> splitch.auth-api.trusted-idps "manages the Organization's trusted IdPs"
+
+  extend splitch.auth-api.public-door {
+    health = component "Health endpoints" {
+      description "GET / and GET /health are handled by the Worker wrapper."
+    }
+  }
+
+  extend splitch.auth-api {
+    health-response = component "Health response" {
+      description "Checks Auth API runtime configuration and the access-token signing key before returning service health."
+    }
+  }
+
+  splitch.auth-api.public-door.health -> splitch.auth-api.health-response "Builds the health response"
+}

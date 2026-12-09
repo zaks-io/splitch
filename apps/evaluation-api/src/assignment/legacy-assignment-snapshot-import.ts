@@ -12,11 +12,15 @@ import {
   verifyLegacyAssignmentManifest,
 } from "./prepare-legacy-assignment-snapshot";
 
+interface AssignmentKvWriter {
+  put: AssignmentKv["put"];
+}
+
 interface LegacyAssignmentSnapshotImportEnv {
   ASSIGNMENT_SNAPSHOT_MANIFEST_SHA256: string;
   ASSIGNMENT_SNAPSHOT_NAMESPACE_ID: string;
   ASSIGNMENT_SNAPSHOT_SOURCE: Pick<R2Bucket, "get">;
-  ASSIGNMENTS_KV: Pick<AssignmentKv, "put">;
+  ASSIGNMENTS_KV: AssignmentKvWriter;
   HOLDOVER_WRITE_APP_INVENTORY: HoldoverWriteAppInventoryNamespace;
 }
 

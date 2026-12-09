@@ -16,7 +16,9 @@ views "6 Journeys / Experimenter" {
     alt {
       when "Working in the Control Panel" {
         human -> splitch.control-panel.measurement "sets the Segment predicates and saves"
-        splitch.control-panel.measurement -> splitch.control-plane-api.measurement "creates or updates the Segment"
+        splitch.control-panel.measurement -> splitch.control-plane-api.measurement "creates or updates the Segment" {
+          navigateTo flow-segment-update
+        }
       }
       else "Working from a terminal" {
         human -> splitch.cli.measurement "finds, inspects, or edits the Segment" {
@@ -24,7 +26,7 @@ views "6 Journeys / Experimenter" {
             Use `segments list` and `segments get` to inspect it. Use `segments create` or `segments update` to save the predicates. Use `segments delete` when retiring a Segment that is no longer referenced.
           """
         }
-        splitch.cli.measurement -> splitch.control-plane-api.public-door "runs the requested Segment operation"
+        splitch.cli.measurement -> splitch.control-plane-api.public-door.routes-segments "runs the requested Segment operation"
       }
     }
     human -> splitch.control-panel.flags "references the Segment in a Targeting Rule for the chosen Environment"
@@ -43,14 +45,16 @@ views "6 Journeys / Experimenter" {
         Use `event-definitions list` and `event-definitions get` to find the Definition. Use `event-definition-versions list` or `event-definition-versions get` to inspect the immutable schema.
       """
     }
-    splitch.cli.measurement -> splitch.control-plane-api.public-door "reads the Definition and version history"
+    splitch.cli.measurement -> splitch.control-plane-api.public-door.routes-event-definitions "reads the Definition and version history"
     opt "The Definition or schema needs a change" {
       human -> splitch.cli.measurement "edits the Definition or registers a new schema" {
         notes """
           Use `event-definitions update` for metadata or `event-definition-versions create` for a schema change.
         """
       }
-      splitch.cli.measurement -> splitch.control-plane-api.public-door "applies the metadata change or creates the new version"
+      splitch.cli.measurement -> splitch.control-plane-api.public-door.routes-event-definitions "applies the metadata change or creates the new version" {
+        navigateTo flow-event-definition-version
+      }
     }
     human -> splitch.cli.measurement "uses splitch metrics list and splitch metrics get to inspect the App's Metrics"
     alt {
@@ -61,7 +65,7 @@ views "6 Journeys / Experimenter" {
         human -> splitch.cli.measurement "runs splitch metrics delete"
       }
     }
-    splitch.cli.measurement -> splitch.control-plane-api.public-door "applies the Metric change"
+    splitch.cli.measurement -> splitch.control-plane-api.public-door.routes-experiments "applies the Metric change"
   }
 
   dynamic view journey-compare-run-setup {
@@ -75,7 +79,11 @@ views "6 Journeys / Experimenter" {
         The `$orgSlug.$appSlug.$env.experiments.$experimentId.setup` route shows the latest Run's Setup.
       """
     }
-    splitch.control-panel.experiments -> splitch.control-plane-api.experiments "loads Experiment details and Run history"
+    splitch.control-panel.experiments -> splitch.control-plane-api.experiments "loads Experiment details and Run history" {
+      notes """
+        See [[view:control-plane-experiments]].
+      """
+    }
     human <- splitch.control-panel.experiments "reads the Run's allocation and commitments"
     human -> splitch.control-panel.experiments "selects a prior Run in history and opens its Setup" {
       notes """
@@ -97,31 +105,36 @@ views "6 Journeys / Experimenter" {
         Use `experiment plan` for planning and `experiments create` to save a new draft. Use `experiments list`, `experiments get`, and `experiments update` to find and revise an existing draft.
       """
     }
-    splitch.cli.experiments -> splitch.control-plane-api.public-door "plans or updates the Experiment"
+    splitch.cli.experiments -> splitch.control-plane-api.public-door.routes-experiments "plans or updates the Experiment"
     alt {
       when "The Experiment will run" {
         human -> splitch.cli.experiments "runs splitch experiments start with the Run commitments and any required Review"
-        splitch.cli.experiments -> splitch.control-plane-api.public-door "starts the Run subject to the Environment Policy"
+        splitch.cli.experiments -> splitch.control-plane-api.public-door.routes-experiments "starts the Run subject to the Environment Policy" {
+          navigateTo flow-run-start
+        }
         human -> splitch.cli.experiments "finds the selected Run with splitch runs list and splitch runs get"
         human -> splitch.cli.results "reads the selected Run's results" {
           notes """
             Use `experiment-results get` with query selectors or `experiment-results post` with a JSON selection. Check readiness and blockers before concluding.
           """
         }
-        splitch.cli.results -> splitch.control-plane-api.public-door "requests Run results"
+        splitch.cli.results -> splitch.control-plane-api.public-door.routes-analysis "requests Run results" {
+          navigateTo flow-experiment-results
+        }
         alt {
           when "Record a winner and decision evidence" {
             human -> splitch.cli.experiments "runs splitch runs conclude"
+            splitch.cli.experiments -> splitch.control-plane-api.public-door.routes-experiment-conclusions "submits the Run Conclusion"
           }
           else "Stop without recording a Conclusion" {
             human -> splitch.cli.experiments "runs splitch runs end"
+            splitch.cli.experiments -> splitch.control-plane-api.public-door.routes-experiments "submits the Run End"
           }
         }
-        splitch.cli.experiments -> splitch.control-plane-api.public-door "submits the Run lifecycle change"
       }
       else "The Experiment will be discarded" {
         human -> splitch.cli.experiments "runs splitch experiments delete for the draft"
-        splitch.cli.experiments -> splitch.control-plane-api.public-door "archives the Experiment and retains any historical Runs"
+        splitch.cli.experiments -> splitch.control-plane-api.public-door.routes-experiments "archives the Experiment and retains any historical Runs"
       }
     }
   }
@@ -132,9 +145,11 @@ views "6 Journeys / Experimenter" {
     link ../../../../../packages/contracts/src/routes/routes-experiment-conclusions.ts "Conclusion Promotion requests"
 
     human -> splitch.cli.approvals "uses splitch approval-requests get to find the Conclusion linked to the stale Promotion"
-    splitch.cli.approvals -> splitch.control-plane-api.public-door "loads the Approval Request and its linked Conclusion identifier"
+    splitch.cli.approvals -> splitch.control-plane-api.public-door.routes-approvals "loads the Approval Request and its linked Conclusion identifier"
     human -> splitch.cli.approvals "runs splitch conclusion-promotion-requests create for the existing Conclusion"
-    splitch.cli.approvals -> splitch.control-plane-api.public-door "requests a fresh winner Promotion against the current target Configuration"
+    splitch.cli.approvals -> splitch.control-plane-api.public-door.routes-experiment-conclusions "requests a fresh winner Promotion against the current target Configuration" {
+      navigateTo flow-run-conclusion
+    }
     human <- splitch.cli.approvals "checks whether the Promotion applied or has a pending Approval Request"
   }
 }
