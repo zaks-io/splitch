@@ -116,6 +116,7 @@ model {
         refreshed by configuration update notices.
       """
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/provider-port.md "Provider port"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0067-evaluation-reads-immutable-versioned-environment-snapshots.md "ADR-0067 · Versioned Environment snapshots"
       link ../../../../apps/evaluation-api/src/provider/runtime-provider.ts "Runtime provider"
       link ../../../../apps/evaluation-api/src/provider/config-updates.ts "Config updates"
       link ../../../../apps/evaluation-api/src/provider/kv-provider.ts "Source"
@@ -158,6 +159,7 @@ model {
       link ../../../../apps/evaluation-api/src/evaluation-commit-sink.ts "Commit sink"
       link ../../../../apps/evaluation-api/src/evaluation-usage-sink.ts "Usage sink"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0057-evaluation-hot-path-uses-identity-leases-and-a-usage-outbox.md "ADR-0057"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0069-evaluation-usage-is-metered-in-aggregate.md "ADR-0069 · Aggregate Evaluation usage"
     }
 
     entity-privacy = component "Entity assignment privacy" {
@@ -172,6 +174,7 @@ model {
 
     identity = component "App identity lookup" {
       description "Derives App-scoped identity for Evaluation and Exposure. Local targets can use KV in place of the App identity coordinator."
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0068-app-identity-leases-refresh-ahead-of-expiry.md "ADR-0068 · Refresh-ahead identity leases"
       link ../../../../apps/evaluation-api/src/local-salt-store.ts "Identity store selection"
       link ../../../../packages/privacy/src/app-identity-store.ts#makeKvAppIdentityStore "Local App identity store"
       link ../../../../packages/privacy/src/app-identity-store.ts#putWrappedAppIdentityIfAbsent "Persist local App identity"

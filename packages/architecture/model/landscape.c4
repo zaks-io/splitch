@@ -56,6 +56,7 @@ model {
         link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/credentials.md "Credentials"
         link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/exposure-accessor.md "Exposure accessor"
         link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/seen-set.md "SDK seen-set specification"
+        link https://github.com/zaks-io/splitch/blob/main/docs/adr/0071-server-sdks-evaluate-locally-from-the-environment-snapshot.md "ADR-0071 · Server SDK local evaluation"
         link ../../sdk/README.md "SDK README"
       }
     }

@@ -2,6 +2,8 @@
 
 **Status:** accepted
 
+**Amended by:** [ADR-0070](./0070-exposures-take-one-queue-send-and-dedup-downstream.md) (redemption claims retired).
+
 Static-context clients — a browser session, an SSR render hydrating into one — need every Flag for
 one Evaluation Context in one round trip, then synchronous local reads with no flicker and no
 per-read network. The existing data plane cannot serve that: `evaluate` is one Flag per call and
