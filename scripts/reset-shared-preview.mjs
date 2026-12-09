@@ -12,10 +12,7 @@ const COPY_PIPE = "cp_deduped_exposures";
 const SYSTEM_D1_TABLE_PREFIXES = ["_cf_", "d1_", "sqlite_"];
 const RESET_VERSION_TABLE = "shared_preview_snapshot_version";
 const SNAPSHOT_DELETIONS = "environment_snapshot_deletions";
-const SNAPSHOT_COUNTERS = new Set([
-  "environment_snapshot_totals",
-  "environment_snapshot_flag_sizes",
-]);
+const SNAPSHOT_COUNTERS = new Set(["environment_snapshot_state"]);
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export function runReset(

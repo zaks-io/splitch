@@ -167,7 +167,7 @@ model {
 
     environment-snapshots = dataDomain "Environment snapshots" {
       #generated
-      description "environment_snapshot_deletions, environment_snapshot_flag_sizes, environment_snapshot_publications, environment_snapshot_totals"
+      description "environment_snapshot_deletions, environment_snapshot_publications, environment_snapshot_state"
 
       environment_snapshot_deletions = table "environment_snapshot_deletions" {
         #generated
@@ -182,26 +182,6 @@ model {
         """
         metadata {
           table "environment_snapshot_deletions"
-          source "packages/db/src/schema/environment-snapshots.ts"
-        }
-        link ../../../db/src/schema/environment-snapshots.ts "Drizzle schema"
-      }
-
-      environment_snapshot_flag_sizes = table "environment_snapshot_flag_sizes" {
-        #generated
-        technology "D1 table"
-        summary "5 columns"
-        description """
-          | Column | Type | Nullable | Default | Key |
-          | --- | --- | --- | --- | --- |
-          | environment_id | text | no |  | PK, FK environments.id |
-          | flag_id | text | no |  | PK |
-          | payload_bytes | integer | no |  |  |
-          | experiment_count | integer | no |  |  |
-          | run_count | integer | no |  |  |
-        """
-        metadata {
-          table "environment_snapshot_flag_sizes"
           source "packages/db/src/schema/environment-snapshots.ts"
         }
         link ../../../db/src/schema/environment-snapshots.ts "Drizzle schema"
@@ -228,23 +208,18 @@ model {
         link ../../../db/src/schema/environment-snapshots.ts "Drizzle schema"
       }
 
-      environment_snapshot_totals = table "environment_snapshot_totals" {
+      environment_snapshot_state = table "environment_snapshot_state" {
         #generated
         technology "D1 table"
-        summary "7 columns"
+        summary "2 columns"
         description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | environment_id | text | no |  | PK, FK environments.id |
-          | envelope_bytes | integer | no |  |  |
-          | payload_bytes | integer | no | yes |  |
-          | flag_count | integer | no | yes |  |
-          | experiment_count | integer | no | yes |  |
-          | run_count | integer | no | yes |  |
           | publication_started | integer | no | yes |  |
         """
         metadata {
-          table "environment_snapshot_totals"
+          table "environment_snapshot_state"
           source "packages/db/src/schema/environment-snapshots.ts"
         }
         link ../../../db/src/schema/environment-snapshots.ts "Drizzle schema"
@@ -1338,9 +1313,8 @@ model {
   splitch.d1.credentials.api_keys -[references]-> splitch.d1.identity.environments "environment_id"
   splitch.d1.credentials.client_keys -[references]-> splitch.d1.identity.apps "app_id"
   splitch.d1.credentials.client_keys -[references]-> splitch.d1.identity.environments "environment_id"
-  splitch.d1.environment-snapshots.environment_snapshot_flag_sizes -[references]-> splitch.d1.identity.environments "environment_id"
   splitch.d1.environment-snapshots.environment_snapshot_publications -[references]-> splitch.d1.identity.environments "environment_id"
-  splitch.d1.environment-snapshots.environment_snapshot_totals -[references]-> splitch.d1.identity.environments "environment_id"
+  splitch.d1.environment-snapshots.environment_snapshot_state -[references]-> splitch.d1.identity.environments "environment_id"
   splitch.d1.event-definitions.event_definition_versions -[references]-> splitch.d1.identity.apps "app_id"
   splitch.d1.event-definitions.event_definition_versions -[references]-> splitch.d1.event-definitions.event_definitions "event_definition_id"
   splitch.d1.event-definitions.event_definitions -[references]-> splitch.d1.identity.apps "app_id"

@@ -3,7 +3,7 @@ import {
   environments,
   environmentSnapshotPublications as publications,
   runStartResets,
-  environmentSnapshotTotals as totals,
+  environmentSnapshotState as snapshotState,
 } from "../schema/index";
 import type { Db } from "./client";
 import { assertMintedScope, type EnvScope, type TenantScope } from "./scope";
@@ -32,11 +32,11 @@ export function makeEnvironmentSnapshotPublicationRepo(db: Db) {
       return db
         .select({ environmentId: environments.id })
         .from(environments)
-        .innerJoin(totals, eq(totals.environmentId, environments.id))
+        .innerJoin(snapshotState, eq(snapshotState.environmentId, environments.id))
         .where(
           and(
             eq(environments.appId, scope.appId),
-            eq(totals.publicationStarted, 1),
+            eq(snapshotState.publicationStarted, 1),
             sql`(${environments.expiresAt} IS NULL OR ${environments.expiresAt} > ${now})`,
           ),
         )

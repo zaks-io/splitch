@@ -24,8 +24,7 @@ views "5 Flows / Configuration" {
       }
       else "Direct change allowed" {
         splitch.control-plane-api.flags -> splitch.control-plane-api.config-store-writer "writeFlagConfig()"
-        splitch.control-plane-api.config-store-writer -> splitch.d1.flags.flag_configs "Commit the configuration after D1 checks the Environment snapshot size"
-        splitch.control-plane-api.config-store-writer -> splitch.d1.environment-snapshots.environment_snapshot_totals "Update the snapshot byte total within the same D1 transaction"
+        splitch.control-plane-api.config-store-writer -> splitch.d1.flags.flag_configs "Commit the configuration after checking the Environment snapshot size"
         splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Put the per-Flag projection"
         human <- splitch.control-plane-api.config-store-writer "Configuration change nudge" {
           navigateTo flow-panel-live-updates

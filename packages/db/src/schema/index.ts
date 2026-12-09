@@ -11,9 +11,8 @@ export { controlPlaneAuditEvents } from "./control-plane-audit-events";
 export { apiKeys, clientKeys } from "./credentials";
 export {
   environmentSnapshotDeletions,
-  environmentSnapshotFlagSizes,
   environmentSnapshotPublications,
-  environmentSnapshotTotals,
+  environmentSnapshotState,
 } from "./environment-snapshots";
 export { eventDefinitions, eventDefinitionVersions } from "./event-definitions";
 export { conclusionApprovalRequests, experimentConclusions } from "./experiment-conclusions";

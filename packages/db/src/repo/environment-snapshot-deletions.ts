@@ -18,9 +18,8 @@ export function makeEnvironmentSnapshotDeletionRepo(db: Db) {
     async trackPublication(scope: EnvScope, retiredVersion: number) {
       assertMintedScope(scope);
       const row = await db.get<{ environment_id: string }>(sql`
-        INSERT INTO environment_snapshot_totals (environment_id, envelope_bytes, publication_started)
-        SELECT e.id, snapshot.envelope_bytes, 1 FROM environments e
-        JOIN environment_snapshot_envelopes snapshot ON snapshot.environment_id = e.id
+        INSERT INTO environment_snapshot_state (environment_id, publication_started)
+        SELECT e.id, 1 FROM environments e
         WHERE e.app_id = ${scope.appId} AND e.id = ${scope.environmentId}
           AND e.config_version > ${retiredVersion}
         ON CONFLICT(environment_id) DO UPDATE SET publication_started = 1

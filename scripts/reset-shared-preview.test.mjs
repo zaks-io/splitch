@@ -160,7 +160,7 @@ function fixtureD1Result(args, db, firstCleanupCheck) {
             { name: "shared_preview_snapshot_version" },
             { name: "environments" },
             { name: "environment_snapshot_deletions" },
-            { name: "environment_snapshot_totals" },
+            { name: "environment_snapshot_state" },
             { name: "d1_migrations" },
             { name: "sqlite_sequence" },
           ],

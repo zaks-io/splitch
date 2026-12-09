@@ -51,10 +51,7 @@ model {
   splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.flags.targeting_rules "replaces Targeting Rules" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_flag_sizes "remeasures the edited Flag through D1 triggers" {
-    metadata { binding "DB" }
-  }
-  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_totals "applies the Environment byte limit in the authoring transaction" {
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_state "tracks whether snapshot publication has started for an Environment" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.privacy.entity_deletions "records Entity deletion suppression" {
