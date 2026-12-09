@@ -12,11 +12,11 @@ export function cloudflareState(cwd: string): CloudflareState {
   return {
     version: 1,
     environment: "production",
-    workerName: "splitch-config-production",
+    workerName: "splitch-config-customer-app-production",
     installationId: "00000000-0000-4000-8000-000000000000",
     pushSecret: "p".repeat(43),
     endpoint:
-      "https://splitch-config-production.example.workers.dev/integrations/splitch/configuration",
+      "https://splitch-config-customer-app-production.example.workers.dev/integrations/splitch/configuration",
     appConfigPath: join(cwd, "wrangler.jsonc"),
     appBindingPath: ["services"],
   };
@@ -29,7 +29,7 @@ export const INSTALLATION_STATUS = {
   environmentVersion: 7,
   status: "active",
   endpoint:
-    "https://splitch-config-production.customer.workers.dev/integrations/splitch/configuration",
+    "https://splitch-config-customer-app-production.customer.workers.dev/integrations/splitch/configuration",
   lastAppliedVersion: 7,
   lastAppliedAt: "2026-08-25T00:00:00.000Z",
   pendingCount: 0,
@@ -73,14 +73,36 @@ export class RecordingRunner implements CliCommandRunner {
     this.calls.push({ command, args });
     if (options.input) this.secretInputs.push(options.input);
     if (args.includes("--version")) return { exitCode: 0, stdout: "4.126.0\n", stderr: "" };
-    if (args.includes("deploy"))
+    if (args.includes("deployments") && args.includes("status")) {
+      return {
+        exitCode: 1,
+        stdout: "",
+        stderr: "workers.api.error.script_not_found [code: 10007]",
+      };
+    }
+    if (args.includes("deploy")) {
+      const deployedWorker = await deployedWorkerName(args);
       return {
         exitCode: 0,
-        stdout: "https://splitch-config-production.customer.workers.dev",
+        stdout: `https://${deployedWorker}.customer.workers.dev`,
         stderr: "",
       };
+    }
     return { exitCode: 0, stdout: "ok", stderr: "" };
   }
+}
+
+async function deployedWorkerName(args: readonly string[]): Promise<string> {
+  const configIndex = args.indexOf("--config");
+  const configPath = configIndex !== -1 ? args[configIndex + 1] : undefined;
+  if (!configPath) return "splitch-config-customer-app-production";
+  try {
+    const parsed = JSON.parse(await readFile(configPath, "utf8")) as { readonly name?: unknown };
+    if (typeof parsed.name === "string" && parsed.name.length > 0) return parsed.name;
+  } catch {
+    // Keep the default fixture Worker name when no config file exists.
+  }
+  return "splitch-config-customer-app-production";
 }
 
 export async function installFakeAppPackages(cwd: string): Promise<void> {

@@ -68,6 +68,40 @@ describe("cloudflare setup and remove against real wrangler types", () => {
     expect(types).toContain("interface PreviewEnv {");
     expect(baseEnv(types)).toContain("ARCHIVE?: KVNamespace;");
   }, 60_000);
+
+  it("types top-level services alongside a named Wrangler environment", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "splitch-cloudflare-types-top-level-"));
+    await installFakeCloudflarePackage(cwd);
+    const wrangler = dirname(createRequire(import.meta.url).resolve("wrangler/package.json"));
+    await mkdir(join(cwd, "node_modules"), { recursive: true });
+    await symlink(wrangler, join(cwd, "node_modules", "wrangler"), "dir");
+    await writeFile(
+      join(cwd, "wrangler.jsonc"),
+      JSON.stringify({
+        name: "honkfall-web",
+        compatibility_date: "2026-08-22",
+        env: { preview: {} },
+      }),
+    );
+
+    await setupCloudflare(cwd, new RealTypesRunner(), ["--env", "production", "--top-level"]);
+    await setupCloudflare(cwd, new RealTypesRunner(), [
+      "--env",
+      "dev",
+      "--wrangler-env",
+      "preview",
+    ]);
+
+    const types = await readFile(join(cwd, TYPES_FILE), "utf8");
+    const header = types.split("\n").slice(0, 3).join("\n");
+    expect(header).toContain(
+      "wrangler types --config=wrangler.jsonc --config=.splitch/cloudflare/dev/wrangler.jsonc --config=.splitch/cloudflare/production/wrangler.jsonc`",
+    );
+    expect(types).toContain(
+      'Service<typeof import("./.splitch/cloudflare/production/worker").default>',
+    );
+    expect(types).toContain(DEV_SERVICE);
+  }, 60_000);
 });
 
 async function multiEnvironmentApp(): Promise<string> {

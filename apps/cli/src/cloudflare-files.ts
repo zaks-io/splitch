@@ -12,8 +12,13 @@ import {
 import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { boundServices, isRecord } from "./cloudflare-binding.js";
+import { boundServices, isRecord, readJsoncConfig } from "./cloudflare-binding.js";
 import { cloudflareUsage } from "./cloudflare-error.js";
+import {
+  defaultWorkerName as deriveDefaultWorkerName,
+  isValidIntegrationWorkerName,
+  WORKER_PREFIX,
+} from "./cloudflare-worker-name.js";
 import type { CliDeps } from "./execute-types.js";
 import { resolveDataPlaneBaseUrl } from "./sdks.js";
 
@@ -30,7 +35,6 @@ export interface CloudflareState {
 }
 
 const COMPATIBILITY_DATE = "2026-08-22";
-const WORKER_PREFIX = "splitch-config-";
 const STATE_GITIGNORE_PATTERN = ".splitch/cloudflare/*/state.json";
 
 export function generatedPaths(cwd: string, environment: string) {
@@ -54,13 +58,13 @@ export function generatedPaths(cwd: string, environment: string) {
 export async function boundIntegrationConfigs(
   cwd: string,
   appConfigPath: string,
-  pendingEnvironment?: string,
+  pending?: { readonly environment: string; readonly workerName: string },
 ): Promise<string[]> {
   const generated = await generatedConfigsByWorker(cwd);
   const workers = await boundServices(appConfigPath);
-  if (pendingEnvironment !== undefined) {
-    const worker = workerName(pendingEnvironment);
-    const { configPath } = generatedPaths(cwd, pendingEnvironment);
+  if (pending !== undefined) {
+    const worker = pending.workerName;
+    const { configPath } = generatedPaths(cwd, pending.environment);
     const existing = generated.get(worker) ?? [];
     if (!existing.includes(configPath)) generated.set(worker, [...existing, configPath]);
     workers.add(worker);
@@ -89,10 +93,18 @@ async function generatedConfigsByWorker(cwd: string): Promise<Map<string, string
   for (const environment of await integrationDirectories(cwd)) {
     const { configPath } = generatedPaths(cwd, environment);
     if (!(await fileExists(configPath))) continue;
-    const worker = integrationWorkerName(environment);
+    const worker = await readGeneratedWorkerName(configPath);
+    if (worker === null) continue;
     byWorker.set(worker, [...(byWorker.get(worker) ?? []), configPath]);
   }
   return byWorker;
+}
+
+async function readGeneratedWorkerName(configPath: string): Promise<string | null> {
+  const document = await readJsoncConfig(configPath);
+  return typeof document.name === "string" && isValidIntegrationWorkerName(document.name)
+    ? document.name
+    : null;
 }
 
 async function integrationDirectories(cwd: string): Promise<string[]> {
@@ -229,9 +241,15 @@ export async function assertStateProject(
   if (state.environment !== environment) {
     throw cloudflareUsage(`Cloudflare state belongs to ${state.environment}, not ${environment}`);
   }
-  const expectedWorkerName = workerName(environment);
-  if (state.workerName !== expectedWorkerName) {
+  if (!isValidIntegrationWorkerName(state.workerName)) {
     throw cloudflareUsage(`Cloudflare state names an unexpected Worker; refusing to continue`);
+  }
+  const { configPath } = generatedPaths(cwd, environment);
+  if (await fileExists(configPath)) {
+    const generatedWorkerName = await readGeneratedWorkerName(configPath);
+    if (generatedWorkerName !== null && generatedWorkerName !== state.workerName) {
+      throw cloudflareUsage(`Cloudflare state names an unexpected Worker; refusing to continue`);
+    }
   }
   const expectedConfigPath = await findApplicationConfig(cwd);
   const projectRoot = await realpath(cwd);
@@ -269,16 +287,8 @@ export function assertStateEnvironment(state: CloudflareState, environment: stri
     throw cloudflareUsage(`The Cloudflare integration for ${environment} was removed`);
 }
 
-export function workerName(environment: string): string {
-  const name = integrationWorkerName(safeSegment(environment));
-  if (name.length > 63)
-    throw cloudflareUsage(`Environment ${environment} produces a Worker name over 63 characters`);
-  return name;
-}
-
-function integrationWorkerName(segment: string): string {
-  const suffix = segment.toLowerCase().replace(/[^a-z0-9-]/g, "-");
-  return `${WORKER_PREFIX}${suffix}`.replace(/-+/g, "-").replace(/-$/, "");
+export function defaultWorkerName(appConfigPath: string, environment: string): Promise<string> {
+  return deriveDefaultWorkerName(appConfigPath, environment, safeSegment(environment));
 }
 
 function isCloudflareState(value: unknown): value is CloudflareState {
