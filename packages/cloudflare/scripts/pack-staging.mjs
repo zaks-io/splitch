@@ -73,6 +73,23 @@ export function assertPackedTarball(tarballPath) {
     throw new Error("packed @splitch/cloudflare must not ship devDependencies");
   if (manifest.exports?.["./worker"]?.import !== "./dist/worker.js")
     throw new Error("packed @splitch/cloudflare is missing its Worker export");
+  const declarationFiles = listing
+    .split("\n")
+    .map((file) => file.trim())
+    .filter((file) => file.startsWith("package/dist/") && file.endsWith(".d.ts"));
+  for (const declarationPath of declarationFiles) {
+    const content = execFileSync("tar", ["-xOf", tarballPath, declarationPath], {
+      encoding: "utf8",
+    });
+    for (const match of content.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)["']([^"']+)["']/g)) {
+      const specifier = match[1];
+      if (specifier !== "cloudflare:workers" && !specifier.startsWith("./")) {
+        throw new Error(
+          `packed ${declarationPath} imports undeclared external specifier ${JSON.stringify(specifier)}`,
+        );
+      }
+    }
+  }
   const license = execFileSync("tar", ["-xOf", tarballPath, "package/LICENSE.md"], {
     encoding: "utf8",
   });

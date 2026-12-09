@@ -94,15 +94,17 @@ describe("cloudflare remove refuses to orphan a binding", () => {
 
     await expectRemoveRefused(
       cwd,
-      /splitch-config-dev is still bound at env\.staging\.services \(SPLITCH\)/,
+      /splitch-config-customer-app-dev is still bound at env\.staging\.services \(SPLITCH\)/,
     );
   });
 
   it("refuses while any other binding points at the Worker", async () => {
     const cwd = await installedInPreview();
     const config = await appConfig(cwd);
-    config.services = [{ binding: "FLAGS", service: "splitch-config-dev" }];
-    config.env.production.services = [{ binding: "SPLITCH", service: "splitch-config-dev" }];
+    config.services = [{ binding: "FLAGS", service: "splitch-config-customer-app-dev" }];
+    config.env.production.services = [
+      { binding: "SPLITCH", service: "splitch-config-customer-app-dev" },
+    ];
     await writeConfig(cwd, config);
 
     await expectRemoveRefused(

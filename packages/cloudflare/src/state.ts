@@ -13,6 +13,7 @@ import type {
   CloudflareEvaluationContext,
   CloudflareResolutionDetails,
   CloudflareRuntimeStatus,
+  CloudflareVariantValue,
 } from "./public-types";
 import { detailsFor, failureDetails } from "./resolution";
 import { STATE_SCHEMA } from "./state-schema";
@@ -93,7 +94,9 @@ export class SplitchState extends DurableObject<Env> {
     flagKey: string,
     rawContext: CloudflareEvaluationContext,
   ): Promise<CloudflareResolutionDetails> {
-    const defaultValue = VariantValueSchema.parse(rawContext.defaultValue ?? false);
+    const defaultValue = VariantValueSchema.parse(
+      rawContext.defaultValue ?? false,
+    ) as CloudflareVariantValue;
     if (!rawContext.idempotencyKey)
       return failureDetails(
         defaultValue,
@@ -260,7 +263,9 @@ export class SplitchState extends DurableObject<Env> {
       throw new Error(
         `IDEMPOTENCY_KEY_CONFLICT: ${idempotencyKey} was reused for a different evaluation`,
       );
-    return ResolutionDetailsSchema.parse(JSON.parse(claim.resultJson));
+    return ResolutionDetailsSchema.parse(
+      JSON.parse(claim.resultJson),
+    ) as CloudflareResolutionDetails;
   }
 }
 

@@ -478,6 +478,8 @@ Usage:
 Flags:
   --env <environment>    [type: string; default: SPLITCH_ENV or config] Environment ID or key.
   --wrangler-env <name>  [type: string; default: --env value] Application Wrangler environment that receives the SPLITCH binding; recorded for status, remove, and reruns.
+  --top-level            [type: boolean; default: false] Bind SPLITCH into top-level services even when the application config also defines env; cannot be combined with --wrangler-env.
+  --worker-name <name>   [type: string; default: splitch-config-<app>-<env>] Cloudflare Worker name for this integration (must start with splitch-config-, max 63 chars); recorded for status, remove, and reruns.
   --json                 [type: boolean; default: false] Write machine-readable JSON to stdout.
   -h, --help             [type: boolean; default: false] Show help and exit.
 

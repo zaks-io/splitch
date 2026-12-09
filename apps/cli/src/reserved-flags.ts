@@ -37,4 +37,6 @@ export const RESERVED_CLI_FLAG_KEBABS = new Set([
   "when",
   "serve",
   "wrangler-env",
+  "top-level",
+  "worker-name",
 ]);
