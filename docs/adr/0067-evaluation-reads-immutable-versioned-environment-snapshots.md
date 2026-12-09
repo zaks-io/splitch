@@ -17,9 +17,10 @@ tenant, so this path caps the whole platform near 1,000 queries per second.
 1. **One immutable snapshot per committed Environment version.** After the D1 commit and before
    any broadcast, the Config Store DO builds the complete Environment snapshot once and writes it to
    Workers KV under `config:snapshot:{appId}:{environmentId}:{environmentVersion}`. It also keeps
-   the latest snapshot in its own storage. The key never changes after it is written. The snapshot
-   uses the existing `ConfigSnapshot` contract, so Evaluation isolates and local-evaluation SDKs
-   read one shape. Its Flag list is the inventory for bulk evaluation, so discovery never lists KV.
+   the latest snapshot in its own SQLite storage in bounded chunks (to support payloads up to the
+   20 MiB cap). The key never changes after it is written. The snapshot uses the existing
+   `ConfigSnapshot` contract, so Evaluation isolates and local-evaluation SDKs read one shape. Its
+   Flag list is the inventory for bulk evaluation, so discovery never lists KV.
 2. **Isolates serve by version.** An isolate holds at most the current and previous snapshot per
    `(App, Environment)` in memory and serves a Flag only from a snapshot whose version is at least
    the latest announced version. The `DeltaNudge` and the subscribe handshake carry the current

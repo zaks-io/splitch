@@ -34,10 +34,11 @@ this chain buys exactly-once delivery that the pipeline does not need.
    an admission tier stored with its credential record. Rows per request are capped by contract.
    No admission object sits on the request path.
 5. **Consumers scale and combine.** Queue messages may pack many rows up to the 64,000-byte envelope.
-   Consumers run with `max_concurrency` up to 10. Combining gateways merge rows from many
-   invocations into Tinybird requests of up to 5 MiB. Tinybird request starts stay inside the
-   per-datasource start governor. For `raw_events` and `raw_evaluations`, an uncertain append may be
-   resent, because rows carry deterministic IDs. Metric Events keep their write-ahead attempts.
+   Consumers run with `max_concurrency` up to 10. Sharded combining gateways merge rows from many
+   invocations into Tinybird requests of up to 5 MiB while staying below the 200 rps per-DO ceiling.
+   Tinybird request starts stay inside the per-datasource start governor. For `raw_events` and
+   `raw_evaluations`, an uncertain append may be resent, because rows carry deterministic IDs.
+   Metric Events keep their write-ahead attempts.
 
 ## Considered options
 
@@ -50,8 +51,10 @@ this chain buys exactly-once delivery that the pipeline does not need.
 
 ## Consequences
 
-- An exposing Evaluation makes zero Durable Object calls before it responds, except the per-Entity
-  holdover write on first touch.
+- An exposing Evaluation makes zero Durable Object calls before it responds for returning Entities;
+  on first touch of an Experiment-backed Flag, the per-Entity Assignment writer reserves the winning
+  Exposure ([ADR-0064](./0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md)) before
+  Queue send and coalesced KV publication.
 - Sixteen `raw_events` queues and their dead-letter queues are new production resources, created
   by a maintainer before the slice that uses them merges.
 - Raw tables hold more duplicate rows. Dedup queries and storage already account for them.

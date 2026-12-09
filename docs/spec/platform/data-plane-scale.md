@@ -9,8 +9,10 @@ The slice that implements a section rewrites those specs in the same PR.
 Decision: [ADR-0067](../../adr/0067-evaluation-reads-immutable-versioned-environment-snapshots.md).
 
 - The Config Store DO writes `config:snapshot:{appId}:{environmentId}:{environmentVersion}` to KV
-  after the D1 commit and before broadcast. The value is the `ConfigSnapshot` contract
-  ([convex-component.md](../sdk/convex-component.md#configuration-snapshot)). It never changes.
+  after the D1 commit and before broadcast, and stores the latest snapshot in bounded SQLite chunks
+  in its own storage. The value is the `ConfigSnapshot` contract
+  ([convex-component.md](../sdk/convex-component.md#configuration-snapshot)). It never changes. The
+  20 MiB serialized UTF-8 cap is enforced inside the D1 authoring transaction before commit.
 - Subscribe handshakes and every `DeltaNudge` carry the current Environment version. A re-pin with
   an unchanged version keeps the cache. A moved version loads the new snapshot.
 - A KV miss for an announced version reads that version from the DO, which serves its stored copy
@@ -91,10 +93,14 @@ identity, Flag Key)` for `evaluate`, and over the ticket fingerprint for redempt
 
 ## First-touch Assignment writes
 
+Context: [ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md).
+
 - The App inventory lock is a readers-writer section (ADR-0056 pattern). Per-Entity writes take the
   shared side. Reset and delete take the exclusive side.
-- First writer wins per `(App, idType, hash)`. Concurrent Experiment Assignments for one Entity never
-  lose a sibling. Reset or delete cannot recreate an old projection.
+- First writer wins per `(App, idType, hash)`. The per-Entity writer reserves the winning Exposure
+  across Run boundaries before Queue send and KV publication (SPL-812). Concurrent Experiment
+  Assignments for one Entity never lose a sibling. Reset or delete cannot recreate an old
+  projection.
 - KV publication per Entity key is coalesced from durable winners to at most one write per second
   per key, and a failed publication retries from the durable winner.
 
@@ -103,7 +109,9 @@ identity, Flag Key)` for `evaluate`, and over the ticket fingerprint for redempt
 - Messages pack rows up to the 64,000-byte envelope. Consumers run with `max_concurrency` up to 10.
 - Per-datasource combining gateways merge rows across invocations into Tinybird requests of up to
   5 MiB, inside the start governor
-  ([edge-ingest-contract.md](../pipeline/edge-ingest-contract.md#fixed-drain-governor)).
+  ([edge-ingest-contract.md](../pipeline/edge-ingest-contract.md#fixed-drain-governor)). Gateways
+  are sharded so no single Durable Object exceeds the 200 rps per-object budget in
+  [scale-envelope.md](./scale-envelope.md#request-budgets).
 - `raw_events` and `raw_evaluations` may resend an uncertain append. Metric Events keep write-ahead
   attempts.
 - Each dead-letter queue has a backlog alert and an operator re-drive command that refuses unknown
@@ -138,5 +146,6 @@ Decision: [ADR-0071](../../adr/0071-server-sdks-evaluate-locally-from-the-enviro
 - [Scale envelope](./scale-envelope.md)
 - [ADR-0009](../../adr/0009-assignment-store-substrate-kv-read-do-write.md)
 - [ADR-0056](../../adr/0056-privacy-durable-objects-exclude-reset-from-delivery-not-delivery-from-itself.md)
+- [ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md)
 - [Workers Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
 - [Cloudflare Queues limits](https://developers.cloudflare.com/queues/platform/limits/)

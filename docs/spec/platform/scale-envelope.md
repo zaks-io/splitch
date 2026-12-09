@@ -31,7 +31,8 @@ A warm `evaluate` or `evaluate-all` request may perform:
   section allows;
 - one Rate Limiting binding call for the credential, plus one for admission when it exposes;
 - one Queue `send` when it exposes;
-- one per-Entity holdover object write on first touch.
+- on first touch of an Experiment-backed Flag, per-Entity holdover reservation and coalesced KV
+  publication under the App inventory's shared readers-writer lock ([ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md)).
 
 Cold paths have their own budgets. A cold isolate makes one identity lease read and one snapshot
 read per `(App, Environment)`. A Flag edit makes one snapshot build. No single Durable Object
@@ -45,8 +46,9 @@ serves more than 200 requests per second at the design target.
 - For each run, it reads Cloudflare GraphQL Analytics for: requests per Durable Object instance,
   D1 queries per second, open sockets per Config Store object, and queue backlog and age. It
   reports them beside client-side latency percentiles.
-- Evaluation and Event Ingest sample traces and logs at a head rate of 0.05 in production. Errors
-  are captured at 100%. Traces reach Sentry through one path.
+- Sentry SDK traces sample at 0.10 in production (SPL-825). Evaluation and Event Ingest lower
+  Cloudflare Workers Observability trace and log head sampling to 0.05 in production. Errors are
+  captured at 100%. Traces reach Sentry through one path.
 
 ## Rollout
 
