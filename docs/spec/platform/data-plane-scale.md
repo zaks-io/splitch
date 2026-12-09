@@ -12,7 +12,7 @@ Decision: [ADR-0067](../../adr/0067-evaluation-reads-immutable-versioned-environ
   after the D1 commit and before broadcast, and stores the latest snapshot in bounded SQLite chunks
   in its own storage. The value is the `ConfigSnapshot` contract
   ([convex-component.md](../sdk/convex-component.md#configuration-snapshot)). It never changes. The
-  20 MiB serialized UTF-8 cap is enforced inside the D1 authoring transaction before commit.
+  20 MiB serialized UTF-8 cap is enforced at the application write boundary before commit.
 - Subscribe handshakes and every `DeltaNudge` carry the current Environment version. A re-pin with
   an unchanged version keeps the cache. A moved version loads the new snapshot.
 - A KV miss for an announced version reads that version from the DO, which serves its stored copy
