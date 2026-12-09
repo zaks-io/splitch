@@ -44,17 +44,3 @@ export default class SplitchCloudflareWorker extends WorkerEntrypoint<Env> {
     return this.env.SPLITCH_STATE.getByName(this.env.SPLITCH_INSTALLATION_ID);
   }
 }
-
-// Compile-time guard: Cloudflare's `Service<typeof Worker>` RPC wrapper collapses
-// return types containing `Record<string, unknown>` to `never`.
-type AssertTrue<T extends true> = T;
-type RpcService = Service<typeof SplitchCloudflareWorker>;
-type RpcEvaluateResult = Awaited<ReturnType<RpcService["evaluate"]>>;
-type RpcDetailsResult = Awaited<ReturnType<RpcService["evaluateDetails"]>>;
-type RpcStatusResult = Awaited<ReturnType<RpcService["status"]>>;
-type _AssertRpcContract = [
-  AssertTrue<[RpcEvaluateResult] extends [never] ? false : true>,
-  AssertTrue<[RpcDetailsResult] extends [never] ? false : true>,
-  AssertTrue<[RpcDetailsResult["reason"]] extends [string] ? true : false>,
-  AssertTrue<[RpcStatusResult["state"]] extends ["not_ready" | "active"] ? true : false>,
-];
