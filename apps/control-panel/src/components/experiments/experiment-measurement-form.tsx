@@ -101,7 +101,9 @@ export function ExperimentMeasurementForm({
             patch,
           },
         }),
-      refresh,
+      async () => {
+        await refresh();
+      },
       setState,
     );
   }
