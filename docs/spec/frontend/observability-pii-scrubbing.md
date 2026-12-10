@@ -36,7 +36,7 @@ Worker SDK tracing inherits parent sampling decisions, so a panel server functio
 browser's decision. Scheduled roots (`scheduled` with `faas.trigger: "timer"`) sample at `0`. Error
 events are never sampled: errors, including scheduled ones, reach Sentry independently of trace
 sampling.
-Native tracing owns D1 spans; the SDK drops automatic D1 spans by their exact `sentry.origin`
+Native tracing owns D1 spans, so they appear in Axiom only; the SDK drops automatic D1 spans by their exact `sentry.origin`
 `auto.db.cloudflare.d1`. Custom performance, Durable Object, RPC, and service-binding spans remain. Worker `strictTraceContinuation` remains enabled, so traces
 from a different Sentry organization start a new trace. This check is a telemetry policy, not
 authentication: incoming baggage is caller-controlled.
@@ -82,9 +82,8 @@ configuration WebSocket this way, so a successful response taking about one seco
 native invocation lasting about 31 seconds. Preserve the pin: it keeps configuration invalidation
 working across requests.
 
-The evaluation Worker annotates the native root with `sentry.op:function.cloudflare.invocation`.
-Sentry's OTLP conversion preserves custom attributes, and its normalization keeps an explicit
-`sentry.op` instead of inferring `http.server`. The SDK response root retains `http.server` and
+The evaluation Worker annotates the native root with `sentry.op:function.cloudflare.invocation`,
+which Axiom keeps as a custom attribute. The SDK response root retains `http.server` and
 `auto.http.cloudflare`. Both root and child SDK spans receive `resource.service.name` from the
 closed Worker vocabulary after privacy scrubbing, with `-shared-preview` on that target.
 
@@ -108,10 +107,8 @@ authoritative Config Store DO, not KV. No additional KV TTL is imposed on mutabl
 identity state. The shared-preview-only [evaluate probe](../../../scripts/evaluate-probe.md)
 records a small latency sample and produces native evaluation traces using existing smoke credentials.
 
-Sources: [Cloudflare custom span attributes](https://developers.cloudflare.com/workers/observability/traces/custom-spans/),
-[Cloudflare waitUntil lifetime](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil),
-[Sentry OTLP attribute conversion](https://github.com/getsentry/relay/blob/master/relay-spans/src/otel_to_sentry_v2.rs),
-and [Sentry operation normalization](https://github.com/getsentry/relay/blob/master/relay-event-normalization/src/eap/mod.rs).
+Sources: [Cloudflare custom span attributes](https://developers.cloudflare.com/workers/observability/traces/custom-spans/)
+and [Cloudflare waitUntil lifetime](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil).
 
 ## Expected domain failures: breadcrumb only
 
@@ -285,10 +282,10 @@ Addresses" toggles are off because they would apply to every project in the `zak
 
 ## Cloudflare telemetry export
 
-All eight hosted Splitch Workers export native traces to `axiom-traces` and
-`sentry-splitch-traces`, and native logs to `axiom-logs`. Declare these destination names in each
-Worker's local, shared-preview, and production Wrangler configuration so a deployment preserves the
-routing. Endpoint URLs and authentication headers belong to the account-level Cloudflare destinations;
+All eight hosted Splitch Workers export native traces to `axiom-traces` and native logs to
+`axiom-logs`. Native traces do not go to Sentry; Sentry receives only SDK spans and error events.
+Declare these destination names in each Worker's local, shared-preview, and production Wrangler
+configuration so a deployment preserves the routing. Endpoint URLs and authentication headers belong to the account-level Cloudflare destinations;
 Worker configuration contains only destination names.
 
 Native Cloudflare telemetry does not pass through the application Sentry scrubber. Set
