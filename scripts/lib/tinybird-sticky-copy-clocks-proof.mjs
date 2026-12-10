@@ -76,8 +76,19 @@ export async function proveStickyCopyClocksAfterExpiry(cwd, shiftMs, fail) {
     );
   }
 
+  const crossEpoch = await queryCrossEpochActivationClock(cwd, fail);
+  const expectedCrossEpochActivationMs = shiftMs(Date.parse("2026-07-02T06:00:00Z"));
+  if (
+    crossEpoch?.targeting_key_hash !== "v1:cccc-legacy" ||
+    crossEpoch?.activation_ingest_ts_ms !== expectedCrossEpochActivationMs
+  ) {
+    fail(
+      `Copy replace must persist cross-epoch Activation eligibility via entity_family_hash; got targeting_key_hash=${crossEpoch?.targeting_key_hash}, activation_ingest_ts_ms=${crossEpoch?.activation_ingest_ts_ms}`,
+    );
+  }
+
   console.log(
-    "✓ cp_deduped_exposures: Copy replace after raw TTL keeps sticky clocks and Variant quarantine",
+    "✓ cp_deduped_exposures: Copy replace after raw TTL keeps sticky clocks, Variant quarantine, and cross-epoch Activation eligibility",
   );
   return copyWatermark;
 }
@@ -131,6 +142,32 @@ async function queryVariantEvidence(cwd, fail) {
     return Object.fromEntries(rows.map((row) => [row.targeting_key_hash, row.variant]));
   } catch {
     fail("deduped_exposures Variant quarantine query returned invalid JSON");
+  }
+}
+
+async function queryCrossEpochActivationClock(cwd, fail) {
+  const raw = await output(
+    "tb",
+    [
+      "--no-version-warning",
+      "--output",
+      "json",
+      "sql",
+      `SELECT
+        targeting_key_hash,
+        toUnixTimestamp64Milli(activation_ingest_ts) AS activation_ingest_ts_ms
+      FROM deduped_exposures
+      WHERE app_id = 'app_epoch_activation'
+        AND run_id = 'run_epoch_activation'
+        AND entity_family_hash = 'v1:cccc-legacy'
+      LIMIT 1`,
+    ],
+    cwd,
+  );
+  try {
+    return JSON.parse(raw).data?.[0] ?? null;
+  } catch {
+    fail("deduped_exposures cross-epoch Activation query returned invalid JSON");
   }
 }
 

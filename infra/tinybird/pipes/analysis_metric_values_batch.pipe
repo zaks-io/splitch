@@ -119,7 +119,7 @@ SQL >
         raw_events.environment_id AS environment_id,
         raw_events.run_id AS run_id,
         raw_events.id_type AS id_type,
-        raw_events.targeting_key_hash AS targeting_key_hash,
+        raw_events.entity_family_hash AS entity_family_hash,
         assumeNotNull(raw_events.activation_ts) AS activation_ts
     FROM raw_events
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
@@ -142,7 +142,7 @@ SQL >
         raw_events.environment_id,
         raw_events.run_id,
         raw_events.id_type,
-        raw_events.targeting_key_hash,
+        raw_events.entity_family_hash,
         raw_events.activation_ts
 
 NODE activation_anchors
@@ -152,7 +152,7 @@ SQL >
         candidates.environment_id AS environment_id,
         candidates.run_id AS run_id,
         candidates.id_type AS id_type,
-        candidates.targeting_key_hash AS targeting_key_hash,
+        candidates.entity_family_hash AS entity_family_hash,
         min(candidates.activation_ts) AS activation_ts
     FROM activation_candidates AS candidates
     INNER JOIN serve_deduped_exposures AS exposures
@@ -160,14 +160,14 @@ SQL >
         AND exposures.environment_id = candidates.environment_id
         AND exposures.run_id = candidates.run_id
         AND exposures.id_type = candidates.id_type
-        AND exposures.targeting_key_hash = candidates.targeting_key_hash
+        AND exposures.entity_family_hash = candidates.entity_family_hash
     WHERE candidates.activation_ts > exposures.first_exposure_ts
     GROUP BY
         candidates.app_id,
         candidates.environment_id,
         candidates.run_id,
         candidates.id_type,
-        candidates.targeting_key_hash
+        candidates.entity_family_hash
 
 NODE scoped_exposures
 SQL >
@@ -199,7 +199,7 @@ SQL >
         AND anchors.environment_id = exposures.environment_id
         AND anchors.run_id = exposures.run_id
         AND anchors.id_type = exposures.id_type
-        AND anchors.targeting_key_hash = exposures.targeting_key_hash
+        AND anchors.entity_family_hash = exposures.entity_family_hash
     {% end %}
     WHERE
         exposures.app_id = {{ String(app_id) }}

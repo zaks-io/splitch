@@ -48,6 +48,12 @@
   expected_http_status: 200
   expected_result: |
     {"targeting_key_hash":"tk_ttl_gap","run_id":"run_ttl_gap","activation_ts":"2026-07-05 00:00:00.000","activation_ingest_ts":"2026-07-05 00:00:00.000","counterfactual":0,"activated":1}
+- name: cross_epoch_activation_joins_by_entity_family_hash
+  description: A v1 Exposure and a later app-v2 Activation sharing the same entity_family_hash join across retained epochs, preserve the Exposure's canonical targeting_key_hash, and compute pairwise eligibility.
+  parameters: "app_id=app_epoch_activation&environment_id=env_prod&experiment_id=exp_epoch_activation&run_id=run_epoch_activation"
+  expected_http_status: 200
+  expected_result: |
+    {"targeting_key_hash":"v1:cccc-legacy","run_id":"run_epoch_activation","activation_ts":"2026-07-02 06:00:00.000","activation_ingest_ts":"2026-07-02 06:00:00.000","counterfactual":0,"activated":1}
 - name: missing_environment_id_is_rejected
   description: A required scope parameter is never defaulted; the request fails loudly rather than reading across Environments.
   parameters: "app_id=app_1&experiment_id=exp_1&run_id=run_1"
