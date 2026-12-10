@@ -1,24 +1,24 @@
 import { resolveLocalBuildWorkspace } from "./tinybird-local-workspace.mjs";
 import { output } from "./tinybird-process.mjs";
 
-const COPY_TOKEN = "copy_pipes_run";
+const COPY_TOKEN = "deduped_exposures_copy";
 // Any deployed token with no grant on a Copy Pipe: the control that proves
-// Tinybird Local enforces scopes, so an accepted run above means something.
+// Tinybird Local enforces scopes, so an accepted start below means something.
 const UNRELATED_TOKEN = "raw_events_ingest";
 const SNAPSHOT_COPY = "cp_deduped_exposures";
-const STATE_POPULATE_COPY = "populate_metric_event_delivery_state";
+const OTHER_COPY = "populate_metric_event_delivery_state";
 const JOB_POLL_MS = 500;
 const JOB_DEADLINE_MS = 60_000;
 
 /**
- * `TINYBIRD_COPY_TOKEN` is the deployment-defined `copy_pipes_run` token. This
- * makes the two start requests the Workers make with it: the Analysis snapshot
- * refresh and the Event Ingest state populate. Each job is then followed to
- * completion with the workspace token, because Tinybird refuses `/v0/jobs` reads
- * to a resource-scoped token. Runs last: the snapshot Copy replaces
- * deduped_exposures.
+ * The Analysis Worker's `TINYBIRD_COPY_TOKEN` is the deployment-defined
+ * `deduped_exposures_copy` token. This makes the Worker's own request with it,
+ * the hourly snapshot refresh, and follows the job to completion with the
+ * workspace token. It also proves the token's limits: an unrelated token cannot
+ * start the snapshot, and this token cannot start the other Copy Pipe.
+ * Runs last: the snapshot Copy replaces deduped_exposures.
  */
-export async function proveCopyTokenRunsCopyPipes(projectDir, copyWatermarkTs, fail) {
+export async function proveSnapshotCopyToken(projectDir, copyWatermarkTs, fail) {
   const { origin, workspaceToken } = await resolveLocalBuildWorkspace(projectDir, "Copy token");
   const tokens = await deployedTokens(origin, workspaceToken, fail);
   const copyToken = tokens.get(COPY_TOKEN);
@@ -26,30 +26,29 @@ export async function proveCopyTokenRunsCopyPipes(projectDir, copyWatermarkTs, f
   if (!copyToken) fail(`Tinybird Local did not deploy the ${COPY_TOKEN} token`);
   if (!unrelatedToken) fail(`Tinybird Local did not deploy the ${UNRELATED_TOKEN} token`);
 
-  const runs = [
-    {
-      pipe: SNAPSHOT_COPY,
-      params: { _mode: "replace", copy_watermark_ts: copyWatermarkTs },
-    },
-    { pipe: STATE_POPULATE_COPY, params: await populateParams(projectDir, fail) },
-  ];
-  for (const { pipe, params } of runs) {
-    const refused = await startCopy(origin, unrelatedToken, pipe, params);
-    if (refused.status !== 403) {
-      fail(
-        `${pipe}: a token with no grant on the Copy Pipe must be refused with HTTP 403; got ${refused.status}`,
-      );
-    }
-    const started = await startCopy(origin, copyToken, pipe, params);
-    if (!started.ok) {
-      fail(`${pipe}: ${COPY_TOKEN} could not start the Copy; Tinybird answered ${started.status}`);
-    }
-    const jobId = (await started.json()).job?.job_id;
-    if (typeof jobId !== "string" || !jobId) fail(`${pipe}: Copy start returned no job id`);
-    await waitForJob(origin, workspaceToken, jobId, pipe, fail);
+  const snapshotParams = { _mode: "replace", copy_watermark_ts: copyWatermarkTs };
+  await expectRefused(
+    await startCopy(origin, unrelatedToken, SNAPSHOT_COPY, snapshotParams),
+    `${SNAPSHOT_COPY}: a token with no grant on the Copy Pipe`,
+    fail,
+  );
+  await expectRefused(
+    await startCopy(origin, copyToken, OTHER_COPY, await otherCopyParams(projectDir, fail)),
+    `${OTHER_COPY}: ${COPY_TOKEN}`,
+    fail,
+  );
+
+  const started = await startCopy(origin, copyToken, SNAPSHOT_COPY, snapshotParams);
+  if (!started.ok) {
+    fail(
+      `${SNAPSHOT_COPY}: ${COPY_TOKEN} could not start the Copy; Tinybird answered ${started.status}`,
+    );
   }
+  const jobId = (await started.json()).job?.job_id;
+  if (typeof jobId !== "string" || !jobId) fail(`${SNAPSHOT_COPY}: Copy start returned no job id`);
+  await waitForJob(origin, workspaceToken, jobId, fail);
   console.log(
-    `✓ ${COPY_TOKEN}: starts both Copy Pipes to completion; an unrelated token is refused`,
+    `✓ ${COPY_TOKEN}: starts the snapshot Copy to completion and nothing else; an unrelated token is refused`,
   );
 }
 
@@ -62,7 +61,8 @@ async function deployedTokens(origin, workspaceToken, fail) {
   return new Map((body.tokens ?? []).map((token) => [token.name, token.token]));
 }
 
-async function populateParams(projectDir, fail) {
+// Real parameters, so a refusal is about the token and not a rejected request.
+async function otherCopyParams(projectDir, fail) {
   const raw = await output(
     "tb",
     [
@@ -83,7 +83,7 @@ async function populateParams(projectDir, fail) {
     projectDir,
   );
   const row = JSON.parse(raw).data?.[0];
-  if (!row) fail("metric_events fixtures must hold a row for the state populate Copy");
+  if (!row) fail(`metric_events fixtures must hold a row to address ${OTHER_COPY}`);
   return row;
 }
 
@@ -93,19 +93,35 @@ function startCopy(origin, token, pipe, params) {
   return fetch(url, { method: "POST", headers: { authorization: `Bearer ${token}` } });
 }
 
-async function waitForJob(origin, token, jobId, pipe, fail) {
+async function expectRefused(response, subject, fail) {
+  await response.body?.cancel();
+  if (response.status !== 403) {
+    fail(`${subject} must be refused with HTTP 403; got ${response.status}`);
+  }
+}
+
+async function waitForJob(origin, token, jobId, fail) {
   const deadline = Date.now() + JOB_DEADLINE_MS;
   for (;;) {
-    const response = await fetch(new URL(`/v0/jobs/${encodeURIComponent(jobId)}`, origin), {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) fail(`${SNAPSHOT_COPY}: Copy job did not finish within a minute`);
+    // The bound covers the request and its body: a stalled Local service must
+    // not hold the machine-wide lock past the deadline.
+    const status = await fetch(new URL(`/v0/jobs/${encodeURIComponent(jobId)}`, origin), {
       headers: { authorization: `Bearer ${token}` },
-    });
-    if (!response.ok) fail(`${pipe}: Copy job lookup failed with HTTP ${response.status}`);
-    const { status } = await response.json();
+      signal: AbortSignal.timeout(remainingMs),
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          fail(`${SNAPSHOT_COPY}: Copy job lookup failed with HTTP ${response.status}`);
+        }
+        return (await response.json()).status;
+      })
+      .catch((cause) => fail(`${SNAPSHOT_COPY}: Copy job lookup did not complete (${cause.name})`));
     if (status === "done") return;
     if (status !== "waiting" && status !== "working") {
-      fail(`${pipe}: Copy job ended with status ${status}`);
+      fail(`${SNAPSHOT_COPY}: Copy job ended with status ${status}`);
     }
-    if (Date.now() > deadline) fail(`${pipe}: Copy job did not finish within a minute`);
     await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
   }
 }
