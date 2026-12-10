@@ -37,7 +37,9 @@ test("shared preview rejects non-default and unprotected refs before secrets are
   assert.match(authorize, /\[ "\$DEPLOY_REF_PROTECTED" != "true" \]/);
   assert.doesNotMatch(authorize, /secrets\.|environment: preview|actions\/checkout/);
   assert.match(deploy, /needs: authorize/);
+  assert.match(deploy, /if: needs\.authorize\.outputs\.should_deploy == 'true'/);
   assert.match(deploy, /environment: preview/);
+  assert.doesNotMatch(workflow, /blacksmith-/);
   assert.doesNotMatch(workflow, /inputs\.ref/);
 });
 

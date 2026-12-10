@@ -24,7 +24,7 @@ versus fail-loud operator repair.**
 | [monorepo-and-toolchain.md](./monorepo-and-toolchain.md)                     | pnpm + Turborepo layout; capability Workers; shared `ui` seam; TanStack Query; cron Workers; StrykerJS policy             |
 | [local-quality-gates.md](./local-quality-gates.md)                           | Git hooks, lean pre-push and full CI, Biome, TypeScript, Knip, Gitleaks, dependency-cruiser, local validation policy      |
 | [agent-verification.md](./agent-verification.md)                             | Slice-level Done proof, local Worker smoke, remote Cursor requirements, and verification ladder                           |
-| [deployment-pipeline.md](./deployment-pipeline.md)                           | GitHub Actions on Blacksmith with Turborepo cache; PR CI with Tinybird Local; shared preview; production rollback rules   |
+| [deployment-pipeline.md](./deployment-pipeline.md)                           | GitHub Actions on ubuntu-24.04 with Turborepo cache; PR CI with Tinybird Local; shared preview; production rollback rules |
 | [backup-and-disaster-recovery.md](./backup-and-disaster-recovery.md)         | What is and is not backed up, per-store recovery tiers, RPO/RTO, nightly bundle design, restore paths, drill cadence      |
 | [tinybird-backup-export.md](./tinybird-backup-export.md)                     | Tinybird vendor recovery options, why Sinks cannot target R2, S3 Sinks into an AWS bucket, manifest verification, restore |
 | [sdk-release.md](./sdk-release.md)                                           | Human-operated SDK and CLI draft-release, trusted-publish, provider setup, and first-release runbook                      |

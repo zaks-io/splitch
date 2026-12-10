@@ -31,7 +31,7 @@ concurrency:
 jobs:
   plan:
     name: Plan Mutation Scope
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 2
     outputs:
       matrix: ${{ steps.scope.outputs.matrix }}
@@ -75,7 +75,7 @@ jobs:
   mutation:
     name: Mutation (${{ matrix.name }})
     needs: plan
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, posix } from "node:path";
 import test from "node:test";
 import { classifyCiChanges, createCiVerificationPlan } from "./plan-ci-verification.mjs";
 
@@ -119,31 +121,99 @@ test("the populated PAT migration validator triggers D1 verification", () => {
   assert.equal(classifyCiChanges(["scripts/check-d1-populated-pat.mjs"]).d1, true);
 });
 
-test("a lockfile bump revalidates D1 but not Tinybird", () => {
-  // `d1:migrate:*` shell out to `pnpm exec wrangler`, so the resolved dependency
-  // graph changes what they prove. `tb` is curl-installed and the Tinybird
-  // validator imports node builtins only, so a lockfile bump cannot affect it.
-  for (const lockfilePath of ["pnpm-lock.yaml", "pnpm-workspace.yaml"]) {
-    const plan = classifyCiChanges([lockfilePath]);
-    assert.equal(plan.d1, true, `${lockfilePath} must revalidate D1`);
-    assert.equal(plan.tinybird, false, `${lockfilePath} must not revalidate Tinybird`);
+test("root package.json and lockfile bumps revalidate D1 without unnecessary Tinybird runs", () => {
+  for (const depPath of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]) {
+    const plan = classifyCiChanges([depPath]);
+    assert.equal(plan.d1, true, `${depPath} must revalidate D1`);
+    assert.equal(plan.tinybird, false, `${depPath} must not revalidate Tinybird by path alone`);
   }
 });
 
-test("every helper the Tinybird validator imports triggers it", () => {
-  for (const helperPath of [
-    "scripts/check-tinybird-local.mjs",
-    "scripts/lib/tinybird-analysis-scope-proof.mjs",
-    "scripts/lib/tinybird-exposure-status-contract.mjs",
-    "scripts/lib/tinybird-forward-query-cleanup-contract.mjs",
-    "scripts/lib/tinybird-process.mjs",
-    "scripts/lib/tinybird-metric-stub-tripwire.mjs",
-    "scripts/machine-lock.mjs",
+test("editing scripts['tinybird:local'] in package.json triggers Tinybird while unrelated edits do not", () => {
+  const unchanged = createCiVerificationPlan({
+    afterSha: headSha,
+    beforeSha: baseSha,
+    eventName: "push",
+    runGit(args) {
+      if (args[0] === "diff") return ok("package.json\n");
+      return ok(
+        JSON.stringify({ scripts: { "tinybird:local": "node scripts/check-tinybird-local.mjs" } }),
+      );
+    },
+  });
+  assert.equal(unchanged.d1, true);
+  assert.equal(unchanged.tinybird, false);
+
+  const changed = createCiVerificationPlan({
+    afterSha: headSha,
+    beforeSha: baseSha,
+    eventName: "push",
+    runGit(args) {
+      if (args[0] === "diff") return ok("package.json\n");
+      if (args[1] === `${baseSha}:package.json`) {
+        return ok(
+          JSON.stringify({
+            scripts: { "tinybird:local": "node scripts/check-tinybird-local.mjs" },
+          }),
+        );
+      }
+      return ok(
+        JSON.stringify({
+          scripts: { "tinybird:local": "node scripts/check-tinybird-local.mjs --strict" },
+        }),
+      );
+    },
+  });
+  assert.equal(changed.d1, true);
+  assert.equal(changed.tinybird, true);
+
+  const unreadable = createCiVerificationPlan({
+    afterSha: headSha,
+    beforeSha: baseSha,
+    eventName: "push",
+    runGit(args) {
+      if (args[0] === "diff") return ok("package.json\n");
+      return { ok: false, stderr: "missing blob", stdout: "" };
+    },
+  });
+  assert.equal(unreadable.tinybird, true);
+});
+
+test("every file in the Tinybird validator import tree and audit integration proof triggers it", () => {
+  const discovered = collectLocalImports("scripts/check-tinybird-local.mjs");
+  const expected = new Set([
+    ".github/actions/setup-tinybird-cli/action.yml",
+    "apps/control-plane-api/test/app-audit-conclusion-fixture.ts",
+    "apps/control-plane-api/test/app-audit-mutation-fixture.ts",
+    "apps/control-plane-api/test/audit-tinybird-conclusion-proof.ts",
+    "apps/control-plane-api/test/audit-tinybird-delivery-proof.ts",
+    "apps/control-plane-api/test/audit-tinybird-fixture.ts",
+    "apps/control-plane-api/test/audit-tinybird.integration.ts",
+    "apps/control-plane-api/vitest.config.audit-integration.ts",
+    "apps/control-plane-api/vitest.config.unit.ts",
+    "apps/control-plane-api/vitest.d1-tests.ts",
+    "scripts/vitest-test-manifest.ts",
     "tinybird.config.json",
-  ]) {
+    ...discovered,
+  ]);
+  assert.ok(discovered.has("scripts/lib/tinybird-analysis-activation-scope-proof.mjs"));
+  assert.ok(discovered.has("scripts/lib/tinybird-fixture-clock.mjs"));
+  assert.ok(discovered.has("scripts/lib/tinybird-sticky-copy-clocks-proof.mjs"));
+  for (const helperPath of expected) {
     assert.equal(classifyCiChanges([helperPath]).tinybird, true, `${helperPath} must trigger`);
   }
 });
+
+function collectLocalImports(entryPath, seen = new Set()) {
+  if (seen.has(entryPath)) return seen;
+  seen.add(entryPath);
+  const source = readFileSync(entryPath, "utf8");
+  for (const match of source.matchAll(/from\s+["'](\.[^"']+)["']/gu)) {
+    const resolved = posix.normalize(posix.join(dirname(entryPath), match[1]));
+    collectLocalImports(resolved, seen);
+  }
+  return seen;
+}
 
 function ok(stdout) {
   return { ok: true, stderr: "", stdout };

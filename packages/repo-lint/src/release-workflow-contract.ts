@@ -51,10 +51,13 @@ export function registerReleaseWorkflowContract(options: ReleaseContractOptions)
       expect(workflow).toMatch(/ {2}validate:\n[\s\S]*? {4}needs: authorize/);
     });
 
-    it("uses Blacksmith runners for all jobs", () => {
+    it("uses standard GitHub-hosted ubuntu-24.04 runners for all jobs", () => {
       const runners = workflow.split("\n").filter((line) => line.trim().startsWith("runs-on:"));
       expect(runners.length).toBeGreaterThanOrEqual(3);
-      for (const runner of runners) expect(runner).toContain("blacksmith-");
+      for (const runner of runners) {
+        expect(runner).toContain("ubuntu-24.04");
+        expect(runner).not.toContain("blacksmith-");
+      }
     });
 
     it(`derives the ${options.label} tag without a manual version input`, () => {

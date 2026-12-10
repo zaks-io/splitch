@@ -123,7 +123,7 @@ back. `verify:push` is not a substitute for the required `verify:ci` graph in ho
 
 ## CI policy
 
-The required CI check uses Blacksmith for trusted runs and GitHub-hosted runners for fork PRs.
+The required CI check runs on standard GitHub-hosted `ubuntu-24.04` runners for both trusted runs and fork PRs.
 `verify:ci` executes `pnpm audit --audit-level=high` before the
 affected `verify:ci` graph, including dependency-cruiser over the repository's app and package
 sources. The workflow

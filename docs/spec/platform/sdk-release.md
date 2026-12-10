@@ -38,7 +38,7 @@ tag.
 | `convex`     | `packages/convex/package.json`     | `convex-v<version>`     | `convex-release`                                            | `convex-publish`                                            |
 | `cloudflare` | `packages/cloudflare/package.json` | `cloudflare-v<version>` | `cloudflare-release`                                        | `cloudflare-publish`                                        |
 
-The release workflows are manual `workflow_dispatch` jobs on Blacksmith. They validate the
+The release workflows are manual `workflow_dispatch` jobs on `ubuntu-24.04`. They validate the
 repo-wide candidate, prepare artifacts, and create or update a draft GitHub Release. They never
 publish to npm. Publishing the reviewed GitHub Release triggers the matching package's
 GitHub-hosted `ubuntu-24.04` workflow, which revalidates live release state and runs

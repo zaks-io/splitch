@@ -61,7 +61,7 @@ env:
 jobs:
   validate:
     name: Validate Production Deploy
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
       base_sha: ${{ steps.plan.outputs.base_sha }}
@@ -72,6 +72,11 @@ jobs:
       worker_packages: ${{ steps.plan.outputs.worker_packages }}
       workers: ${{ steps.plan.outputs.workers }}
     steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
       - name: Validate deploy source
         env:
           GITHUB_REF: ${{ github.ref }}
@@ -213,7 +218,7 @@ jobs:
 
   deploy:
     name: Deploy Production
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     needs: validate
     if: needs.validate.outputs.should_deploy == 'true'
@@ -256,6 +261,11 @@ jobs:
       WORKOS_ISSUER: ${{ vars.WORKOS_ISSUER }}
       WORKOS_JWKS_URI: ${{ vars.WORKOS_JWKS_URI }}
     steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -402,12 +412,17 @@ jobs:
 
   release:
     name: Track Linear Release
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: deploy
     if: needs.deploy.outputs.superseded != 'true'
     environment: production
     steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

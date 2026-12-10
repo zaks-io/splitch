@@ -3,7 +3,7 @@
 Last updated: 2026-10-27
 
 The repo is a pnpm/Turborepo workspace with
-package scripts, Lefthook local gates, Blacksmith-backed GitHub Actions config,
+package scripts, Lefthook local gates, GitHub Actions config (standard `ubuntu-24.04` public-repo runners),
 and Worker-shaped deploy units. The code host now exists: `main` is pushed to
 `github.com/zaks-io/splitch` (public) and the `ci` workflow (secret scanning
 included) runs on every push. Shared-preview and production deploy workflows are wired through
@@ -88,13 +88,14 @@ in this config; refresh them from Linear during each workflow run.
   excuses, live in
   `scripts/request-contract-compat-allowlist.json`. The Tinybird and D1 validators are conditional steps inside the same
   job, each gated on `scripts/plan-ci-verification.mjs` outputs so it no-ops
-  unless its inputs changed. A lockfile bump revalidates D1 (it shells out to
-  `pnpm exec wrangler`) but not Tinybird (`tb` is curl-installed and the
-  validator imports node builtins only).
+  unless its inputs changed. A lockfile or root `package.json` bump revalidates
+  D1 (it shells out to `pnpm exec wrangler`), while Tinybird revalidates on
+  `package.json` edits only when `scripts["tinybird:local"]` itself changes.
 - Separate hosted checks: `Control Panel E2E` runs the local full-stack
   Playwright harness weekly in the `e2e` workflow and on manual dispatch; a red run is
-  signal-only. `nightly-verify` reruns the full graph daily without the Turbo cache,
-  `mutation` runs advisory mutation testing weekly (ADR-0031), and `evaluate-probe` probes the
+  signal-only. `nightly-verify` runs daily on schedule and forces a full uncached
+  graph rebuild whenever `main` has moved or more than 7 days have elapsed since
+  the last completed forced run, `mutation` runs advisory mutation testing weekly (ADR-0031), and `evaluate-probe` probes the
   shared preview hourly; all three are signal-only. The stats
   full simulation audit runs on manual dispatch in `stats-simulation-audit` (`--mode=audit`);
   regular `@splitch/stats` tests include simulation files at smoke settings. There is no
@@ -114,14 +115,13 @@ in this config; refresh them from Linear during each workflow run.
 - Generated artifacts: package-local `dist/**`, `.output/**`, `build/**`,
   coverage, `.turbo/`, and `.wrangler/` are ignored.
 - PR CI: `.github/workflows/ci.yml`, running `pnpm verify:ci` plus a range-scoped Gitleaks secret
-  scan. Same-repository PRs use Blacksmith; fork PRs use GitHub-hosted `ubuntu-24.04` without
-  repository secrets or hosted infrastructure access.
+  scan on standard GitHub-hosted `ubuntu-24.04` (4 vCPU / 16 GB, free on public repositories);
+  fork PRs receive no repository secrets or hosted infrastructure access.
 - npm package publish: the OIDC `.github/workflows/sdk-publish.yml`,
   `.github/workflows/cli-publish.yml`, `.github/workflows/cloudflare-publish.yml`, and
-  `.github/workflows/convex-publish.yml` workflows are
-  explicit Blacksmith exceptions. Each runs only after its namespaced GitHub Release is published,
-  on GitHub-hosted `ubuntu-24.04` because npm trusted publishing does not support Blacksmith, and
-  carries no long-lived npm token. Package publish workflows do not create Linear Releases. CLI
+  `.github/workflows/convex-publish.yml` workflows run only after their namespaced GitHub Release is published,
+  on GitHub-hosted `ubuntu-24.04` for npm trusted publishing, and
+  carry no long-lived npm token. Package publish workflows do not create Linear Releases. CLI
   bootstrap, trusted-publisher configuration, and provider-side verification remain human-owned and
   unverified.
 - Shared preview deploy: the workflow runs nightly at 00:17 `America/Los_Angeles` and accepts manual
@@ -410,8 +410,8 @@ real package API boundary.
 - Local: self-contained. `pnpm install` then `pnpm verify:push`.
 - Git hooks: wired with Lefthook. `pre-commit` runs `pnpm verify:commit`;
   `pre-push` runs `pnpm verify:push`.
-- PR CI: wired in `.github/workflows/ci.yml`, running affected `pnpm verify:ci` on Blacksmith for
-  same-repository PRs and GitHub-hosted `ubuntu-24.04` for fork PRs; `spec:lint` runs inside its
+- PR CI: wired in `.github/workflows/ci.yml`, running affected `pnpm verify:ci` on standard GitHub-hosted
+  `ubuntu-24.04` for all PRs and `main`; `spec:lint` runs inside its
   graph, while Tinybird Local and D1 local validators run conditionally from the same exact
   changed-path plan. Fork runs receive no repository secrets and never deploy shared preview.
   `Control Panel E2E` runs weekly in the `e2e` workflow and on manual dispatch as a signal-only
