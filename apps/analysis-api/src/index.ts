@@ -6,6 +6,7 @@ import {
   routesDelegatedTo,
 } from "@splitch/contracts";
 import {
+  createWorkerFaultReporter,
   createWorkerObservability,
   workerEmitter,
   workerObservabilityWithWaitUntil,
@@ -136,7 +137,8 @@ function runScheduled(
   env: AnalysisApiEnv,
   ctx: ExecutionContext,
 ): void {
-  const axiomEmitter = workerEmitter(env, workerObservabilityWithWaitUntil("analysis-api", ctx));
+  const observability = workerObservabilityWithWaitUntil("analysis-api", ctx);
+  const axiomEmitter = workerEmitter(env, observability);
   ctx.waitUntil(
     runScheduledSnapshot({
       cron: event.cron,
@@ -146,13 +148,10 @@ function runScheduled(
             args[0] && typeof args[0] === "object" ? (args[0] as Record<string, unknown>) : {};
           axiomEmitter.log("info", String(message), fields);
         },
-        error: (message, ...args) => {
-          const fields =
-            args[0] && typeof args[0] === "object" ? (args[0] as Record<string, unknown>) : {};
-          axiomEmitter.log("error", String(message), fields);
-        },
       },
+      reportFault: createWorkerFaultReporter(env, observability),
       scheduledTimeMs: event.scheduledTime,
+      service,
       tinybird: createTinybirdCopyTransport(env),
     }),
   );
