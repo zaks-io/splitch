@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
 import type {
   PerformanceSpanAttribute,
   PerformanceSpanDescriptor,
   PerformanceSpanRecorder,
 } from "@splitch/observability/performance-spans";
+import { describe, expect, it } from "vitest";
 import {
   createTinybirdCopyTransport,
   createTinybirdReadTransport,
@@ -255,6 +255,21 @@ describe("Tinybird Copy Pipe transport", () => {
     expect(calledUrl.searchParams.get("copy_watermark_ts")).toBe("2026-07-03 21:00:00.123");
     expect(calledMethod).toBe("POST");
     expect(calledAuth).toBe("Bearer copy-token");
+  });
+
+  it("carries Tinybird's HTTP status on a refused Copy Pipe run", async () => {
+    const transport = createTinybirdCopyTransport(
+      {
+        TINYBIRD_API_URL: "https://tinybird.test",
+        TINYBIRD_COPY_TOKEN: "copy-token",
+      },
+      { fetchFn: async () => new Response("forbidden", { status: 403 }) },
+    );
+
+    const failure = await transport.runCopyPipe("cp_deduped_exposures", {}).catch((cause) => cause);
+
+    expect(failure).toBeInstanceOf(TinybirdCopyError);
+    expect((failure as TinybirdCopyError).httpStatus).toBe(403);
   });
 
   it("requires a dedicated copy token", async () => {

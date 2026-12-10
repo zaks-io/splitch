@@ -75,7 +75,7 @@ describe("scheduled snapshot refresh", () => {
   });
 
   it("reports a refused copy run as one Worker fault and rejects with only the fault code", async () => {
-    const failure = new TinybirdCopyError("Tinybird copy run failed with HTTP 403");
+    const failure = new TinybirdCopyError("Tinybird copy run failed with HTTP 403", 403);
     const tinybird = new FakeTinybirdCopy(failure);
     const { faults, reportFault } = faultRecorder();
 
@@ -96,8 +96,30 @@ describe("scheduled snapshot refresh", () => {
       service: SERVICE,
       job: "snapshot-refresh",
       cron: HOURLY_CRON,
+      http_status: 403,
     });
     expect(faults[0]?.detail.fault).toEqual(expect.stringContaining("TinybirdCopyError"));
+  });
+
+  it("reports no HTTP status when Tinybird never answered", async () => {
+    const tinybird = new FakeTinybirdCopy(
+      new TinybirdCopyError("Tinybird copy run failed: timeout"),
+    );
+    const { faults, reportFault } = faultRecorder();
+
+    await expect(
+      runScheduledSnapshot({
+        cron: HOURLY_CRON,
+        logger: { log: () => undefined },
+        reportFault,
+        scheduledTimeMs: SCHEDULED_TIME_MS,
+        service: SERVICE,
+        tinybird,
+      }),
+    ).rejects.toThrow(/^snapshot_refresh_failed$/);
+
+    expect(faults).toHaveLength(1);
+    expect(faults[0]?.detail).not.toHaveProperty("http_status");
   });
 
   it("formats Tinybird DateTime64 query parameters with millisecond precision", () => {

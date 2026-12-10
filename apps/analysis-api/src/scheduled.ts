@@ -1,5 +1,5 @@
 import { serializeFault } from "@splitch/observability/worker";
-import { type TinybirdCopyTransport, tinybirdDateTime64 } from "./tinybird";
+import { TinybirdCopyError, type TinybirdCopyTransport, tinybirdDateTime64 } from "./tinybird";
 
 const SNAPSHOT_COPY_PIPE = "cp_deduped_exposures";
 const SNAPSHOT_COPY_MODE = "replace";
@@ -31,6 +31,10 @@ export async function runScheduledSnapshot(deps: ScheduledSnapshotDeps): Promise
       service: deps.service,
       job: SNAPSHOT_JOB,
       cron: deps.cron,
+      // serializeFault withholds messages, so the status has to travel as its own field.
+      ...(cause instanceof TinybirdCopyError && cause.httpStatus !== undefined
+        ? { http_status: cause.httpStatus }
+        : {}),
       fault: serializeFault(cause),
     });
     throw new Error(SNAPSHOT_REFRESH_FAILED);
