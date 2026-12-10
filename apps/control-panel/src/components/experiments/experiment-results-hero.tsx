@@ -1,4 +1,4 @@
-import type { ArmResult, GuardrailResult } from "@splitch/contracts";
+import type { ArmResult, GuardrailResult, RunCommitments } from "@splitch/contracts";
 import { formatPValue } from "@splitch/contracts";
 import type {
   PanelExperimentResultsReady,
@@ -12,6 +12,7 @@ import {
 } from "#lib/experiments/experiment-results-verdict";
 import { type MetricNames, metricDisplayName } from "#lib/experiments/metric-names";
 import { formatLift } from "./experiment-results-format";
+import { RunCommitmentsChip, RunCommitmentsSummary } from "./experiment-run-commitments";
 
 export function ExperimentResultsHero({
   results,
@@ -55,13 +56,18 @@ export function ExperimentResultsHero({
     >
       <div className="flex flex-col gap-7 lg:flex-row lg:items-start lg:gap-10">
         <div className="min-w-0 flex-1">
-          <HeroChips breachedCount={breached.length} shipAllowed={results.gate.shipAllowed} />
+          <HeroChips
+            breachedCount={breached.length}
+            commitments={results.runCommitments}
+            shipAllowed={results.gate.shipAllowed}
+          />
           <VerdictHeading baseline={baseline} segments={verdict} variantOrder={variantOrder} />
 
           <p className="mt-4 max-w-[70ch] text-muted-foreground text-sm leading-relaxed">
             Measured on Run {results.runNumber} alone. splitch never pools data across Runs. Peeking
             is safe because every interval is an always-valid confidence sequence.
           </p>
+          <RunCommitmentsSummary commitments={results.runCommitments} />
         </div>
 
         <HeroTiles
@@ -81,9 +87,11 @@ export function ExperimentResultsHero({
 
 function HeroChips({
   breachedCount,
+  commitments,
   shipAllowed,
 }: {
   breachedCount: number;
+  commitments: RunCommitments | undefined;
   shipAllowed: boolean;
 }) {
   return (
@@ -100,6 +108,7 @@ function HeroChips({
         </span>
         {shipAllowed ? "No blocking check" : "Blocked"}
       </span>
+      <RunCommitmentsChip commitments={commitments} />
       {breachedCount > 0 ? (
         <span className="inline-flex items-center gap-2 rounded-md border border-warning/40 bg-warning-muted px-2.5 py-1 font-medium text-warning-foreground text-xs">
           <span aria-hidden="true">▲</span>

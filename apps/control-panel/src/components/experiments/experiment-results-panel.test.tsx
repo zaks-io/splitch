@@ -1,3 +1,4 @@
+import { ANALYSIS_V2_VERSION, LEGACY_RUN_COMMITMENTS } from "@splitch/contracts";
 import { cleanScenario } from "@splitch/contracts/testing";
 import type { PanelExperimentRun } from "@splitch/control-plane-sdk/panel-experiments";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -142,6 +143,38 @@ describe("Experiment Results route no_data waiting state", () => {
 
     expect(html).toContain("+6.4%");
     expect(html).not.toContain('data-testid="results-waiting"');
+  });
+
+  it("surfaces frozen Run commitments on ready Results", () => {
+    resultsData.current = {
+      ...resultsFixture(cleanScenario()),
+      runCommitments: {
+        analysis_version_source: "frozen",
+        analysis_version: ANALYSIS_V2_VERSION,
+        target_n: 5000,
+        target_n_source: "default",
+        planned_duration_days: 10,
+        planned_duration_override_reason: "holiday code freeze",
+      },
+    };
+
+    const html = renderPanel();
+
+    expect(html).toContain(ANALYSIS_V2_VERSION);
+    expect(html).toContain("10 days planned (override: holiday code freeze)");
+    expect(html).toContain("target n 5,000 (default)");
+  });
+
+  it("labels legacy Runs on ready Results without inventing commitments", () => {
+    resultsData.current = {
+      ...resultsFixture(cleanScenario()),
+      runCommitments: LEGACY_RUN_COMMITMENTS,
+    };
+
+    const html = renderPanel();
+
+    expect(html).toContain("legacy-unversioned · legacy");
+    expect(html).toContain("no recorded sequential target or planned duration commitment");
   });
 });
 

@@ -4,6 +4,7 @@ import {
   type ExperimentResultsResponse,
   type ExperimentResultsView,
   ExperimentResultsViewSchema,
+  LEGACY_ANALYSIS_VERSION,
   type PersistedSrmAlarm,
   parseResponseBody,
   resolveAnalysisControlIntegrity,
@@ -106,6 +107,7 @@ export async function enrichAnalysisResultsResponse(
   if (analysis.run_id !== run.id) {
     throw new Error(`analysis answered for Run ${analysis.run_id}, not Run ${run.id}`);
   }
+  assertAnalysisVersionIntegrity(run, analysis);
   const control = resolveAnalysisControlIntegrity(
     resolveFrozenControlIdentity(run.controlVariantId, run.variantSet),
     analysis.control_variant,
@@ -255,6 +257,25 @@ export function produceNoRunResults(view: ExperimentResultsView): ExperimentResu
     run: null,
     canConclude: false,
   });
+}
+
+function assertAnalysisVersionIntegrity(
+  run: { id: string; analysisVersion: string | null },
+  analysis: Extract<
+    ReturnType<typeof AnalysisResultsEnvelopeSchema.parse>,
+    { state: "ready" | "no_data" }
+  >,
+): void {
+  if (analysis.state !== "ready" || analysis.run_commitments === undefined) return;
+  const reportedVersion =
+    analysis.run_commitments.analysis_version_source === "frozen"
+      ? analysis.run_commitments.analysis_version
+      : null;
+  if (reportedVersion !== run.analysisVersion) {
+    throw new Error(
+      `analysis answered under ${analysis.run_commitments.analysis_version}, not Run ${run.id}'s frozen analysis_version ${run.analysisVersion ?? LEGACY_ANALYSIS_VERSION}`,
+    );
+  }
 }
 
 function withoutSkinSelectors(record: Record<string, unknown>): Record<string, unknown> {

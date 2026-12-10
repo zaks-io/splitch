@@ -106,7 +106,12 @@ export function computeShipRecommendation(input: {
     return { recommendationUnavailable: primary.reason };
   }
 
-  const guardrailMetricIds = new Set(input.stats.guardrail_results.map((row) => row.metric_id));
+  // Only locked (decision-valid) Guardrail Metrics are excluded from goal
+  // combination; a post-start exploratory Guardrail must not alter the locked
+  // decision family (ADR-0003).
+  const guardrailMetricIds = new Set(
+    input.stats.guardrail_results.filter((row) => row.decision_valid).map((row) => row.metric_id),
+  );
   const goals = goalEffects(
     input.preRegistration,
     input.stats.arm_results,
@@ -159,5 +164,8 @@ function firstFailedCheck(
 }
 
 function firstBreachedGuardrail(rows: readonly GuardrailResult[]): GuardrailResult | undefined {
-  return rows.find((row) => row.is_breached === true);
+  // Post-start exploratory Guardrails stay visible in guardrail_results, but
+  // only Guardrails locked at Run Start (decision_valid) can change the locked
+  // ship recommendation (ADR-0003).
+  return rows.find((row) => row.is_breached === true && row.decision_valid);
 }

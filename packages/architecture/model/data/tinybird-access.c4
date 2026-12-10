@@ -81,8 +81,9 @@ model {
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.tinybird.audit_log "Archive decided Approval Requests" {
     link ../../../../apps/control-plane-api/src/approval-archive-tinybird.ts "Approval archive"
   }
-  splitch.control-plane-api.experiments -[writes]-> splitch.tinybird.run_snapshots "Append Run Snapshots" {
+  splitch.control-plane-api.experiments -[writes]-> splitch.tinybird.run_snapshots "Append Run Snapshots at Start and on mid-Run measurement edits" {
     link ../../../../apps/control-plane-api/src/run-snapshot.ts "Run Snapshot append"
+    link ../../../../apps/control-plane-api/src/experiment-measurement-snapshot.ts "Measurement Run Snapshot"
   }
   splitch.control-plane-api.approvals -[writes]-> splitch.tinybird.run_snapshots "Append the Run Snapshot after approval" {
     link ../../../../apps/control-plane-api/src/approval-application-experiment-start.ts "Apply Run Start"

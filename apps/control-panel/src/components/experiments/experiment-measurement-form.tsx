@@ -53,7 +53,9 @@ export function ExperimentMeasurementForm({
   const [guardrails, setGuardrails] = useState(() =>
     experiment.guardrailMetricIds.filter((id) => !decisionGuardrails.has(id)),
   );
-  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "snapshot_failed" | "error">(
+    "idle",
+  );
   const hoursError =
     !Number.isFinite(conversionHours) || conversionHours < 0
       ? "Conversion Window must be zero or greater."
@@ -80,7 +82,7 @@ export function ExperimentMeasurementForm({
         setState("error");
         return;
       }
-      setState("saved");
+      setState(result.data.runSnapshotShipped === false ? "snapshot_failed" : "saved");
       await refresh();
     } catch {
       setState("error");
@@ -135,22 +137,7 @@ export function ExperimentMeasurementForm({
               }}
               selected={guardrails}
             />
-            {state === "error" ? (
-              <Alert variant="destructive">
-                <AlertTitle>Measurement not saved</AlertTitle>
-                <AlertDescription>
-                  The Worker refused the edit. Check the fields and retry.
-                </AlertDescription>
-              </Alert>
-            ) : null}
-            {state === "saved" ? (
-              <Alert>
-                <AlertTitle>Measurement saved</AlertTitle>
-                <AlertDescription>
-                  Existing Run history is unchanged. Analysis will recompute from the raw log.
-                </AlertDescription>
-              </Alert>
-            ) : null}
+            <MeasurementStatusAlert state={state} />
           </FieldGroup>
         </CardContent>
         <CardFooter className="justify-end">
@@ -162,6 +149,45 @@ export function ExperimentMeasurementForm({
       </Card>
     </form>
   );
+}
+
+function MeasurementStatusAlert({
+  state,
+}: {
+  state: "idle" | "saving" | "saved" | "snapshot_failed" | "error";
+}) {
+  if (state === "error") {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>Measurement not saved</AlertTitle>
+        <AlertDescription>
+          The Worker refused the edit. Check the fields and retry.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "snapshot_failed") {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>Measurement saved, but recompute snapshot failed</AlertTitle>
+        <AlertDescription>
+          The Experiment updated, but the Run Snapshot did not reach the analytics store. Live Run
+          results will stay on the previous measurement config until retried.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "saved") {
+    return (
+      <Alert>
+        <AlertTitle>Measurement saved</AlertTitle>
+        <AlertDescription>
+          Existing Run history is unchanged. Analysis will recompute from the raw log.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  return null;
 }
 
 function MetricChoices({

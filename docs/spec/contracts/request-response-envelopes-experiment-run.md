@@ -131,7 +131,10 @@ Run state, and `stageForNextRun: true` does not change it.
 
 On a running Run, assignment fields without `stageForNextRun: true` return `RUN_FROZEN`. The marker
 does not weaken Run immutability: it writes only the Experiment's draft staging fields. Start still
-owns the atomic boundary that ends Run N and opens Run N+1.
+owns the atomic boundary that ends Run N and opens Run N+1. Measurement edits (`metrics`,
+`guardrailMetrics`, `conversionWindowMs`) while a Run is live append a recomputed Run Snapshot to
+Tinybird (preserving the Run's locked decision family, locked Guardrails, locked variance rules,
+and frozen commitments) and report delivery in the optional `runSnapshotShipped` response field.
 
 ---
 

@@ -181,8 +181,9 @@ export function runCommitmentColumns(
 }
 
 /**
- * Start stamps CURRENT. A caller-supplied version is only accepted when this
- * deployment can analyze it; unsupported versions fail loud (ADR-0059).
+ * Start always stamps CURRENT. A caller-supplied version is accepted only when
+ * it names CURRENT_ANALYSIS_VERSION; older supported versions or unknown ones
+ * fail loud rather than silently opening under a different engine (ADR-0036 / ADR-0059).
  */
 function rejectUnsupportedRequestedAnalysisVersion(
   body: Record<string, unknown>,
@@ -196,13 +197,13 @@ function rejectUnsupportedRequestedAnalysisVersion(
         : null;
   if (field === null) return null;
   const requested = body[field];
-  if (typeof requested === "string" && SUPPORTED_ANALYSIS_VERSIONS.includes(requested)) {
+  if (requested === CURRENT_ANALYSIS_VERSION) {
     return null;
   }
   return validationErrors(requestId, [
     {
       path: ["body", field],
-      message: `analysis_version must be one of ${SUPPORTED_ANALYSIS_VERSIONS.join(", ")}; received ${JSON.stringify(requested)}`,
+      message: `analysis_version for new Runs must be ${CURRENT_ANALYSIS_VERSION}; received ${JSON.stringify(requested)}`,
     },
   ]);
 }

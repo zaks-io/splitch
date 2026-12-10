@@ -212,7 +212,7 @@ Precedence (first matching row wins):
 | 1     | No pre-registration                                                                                                                  | `recommendationUnavailable: "no_pre_registration"`                   |
 | 2     | Trust/health gate fail (Control identity, SRM, activation balance, engine, decision family)                                          | `invalid`                                                            |
 | 3     | Gate not ready (`underpowered` or `planned_duration`)                                                                                | `keep_running`                                                       |
-| 4     | Any Guardrail `is_breached: true`                                                                                                    | `do_not_ship` (before interval-availability returns)                 |
+| 4     | Any locked (`decision_valid: true`) Guardrail `is_breached: true`                                                                    | `do_not_ship` (before interval-availability returns)                 |
 | 5     | Sequential Run with a relative ship-rule margin                                                                                      | `recommendationUnavailable: "relative_sequential_coverage_unproven"` |
 | 6     | Relative ship-rule margin with a non-positive Control mean                                                                           | `recommendationUnavailable: "relative_control_mean_non_positive"`    |
 | 7     | Combining goals (`unanimous_goals` / `any_goal`) with a locked goal missing desirability in the freeze                               | `recommendationUnavailable: "locked_goal_desirability_missing"`      |

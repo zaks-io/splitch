@@ -20,6 +20,44 @@ describe("ExperimentAssignmentSnapshot", () => {
     expect(html).not.toContain("<textarea");
     expect(html).not.toContain("<select");
   });
+
+  it("renders frozen analysis version and planned duration commitments", () => {
+    const html = renderToStaticMarkup(
+      <ExperimentAssignmentSnapshot
+        data={detail()}
+        run={{
+          ...run(),
+          analysisVersion: "analysis-v2",
+          targetNSource: "default",
+          plannedDurationDays: 10,
+          plannedDurationOverrideReason: "holiday code freeze",
+        }}
+      />,
+    );
+
+    expect(html).toContain("Analysis version");
+    expect(html).toContain("analysis-v2");
+    expect(html).toContain("Planned duration");
+    expect(html).toContain("10 days planned (override: holiday code freeze)");
+  });
+
+  it("labels legacy Runs without inventing a planned duration commitment", () => {
+    const html = renderToStaticMarkup(
+      <ExperimentAssignmentSnapshot
+        data={detail()}
+        run={{
+          ...run(),
+          analysisVersion: null,
+          targetNSource: null,
+          plannedDurationDays: null,
+          plannedDurationOverrideReason: null,
+        }}
+      />,
+    );
+
+    expect(html).toContain("legacy-unversioned (legacy)");
+    expect(html).toContain("None recorded (legacy)");
+  });
 });
 
 function detail(): PanelExperimentDetailOutput {

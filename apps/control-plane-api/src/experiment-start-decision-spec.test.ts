@@ -1,4 +1,4 @@
-import { CURRENT_ANALYSIS_VERSION, canonicalJson } from "@splitch/contracts";
+import { ANALYSIS_V1_VERSION, CURRENT_ANALYSIS_VERSION, canonicalJson } from "@splitch/contracts";
 import { describe, expect, it } from "vitest";
 import {
   decisionSpecFromProposal,
@@ -95,6 +95,19 @@ describe("runDecisionSpecFromBody", () => {
     });
     if (!result.ok) return;
     expect(runCommitmentColumns(result.value).analysisVersion).toBe(CURRENT_ANALYSIS_VERSION);
+  });
+
+  it("rejects an older supported analysis_version instead of silently stamping CURRENT", async () => {
+    const result = runDecisionSpecFromBody({ analysis_version: ANALYSIS_V1_VERSION }, REQUEST_ID);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.response.status).toBe(400);
+    const body = await errorBody(result.response);
+    expect(body.code).toBe("VALIDATION_ERROR");
+    expect(body.details.issues[0]?.path).toEqual(["body", "analysis_version"]);
+    expect(body.details.issues[0]?.message).toContain(CURRENT_ANALYSIS_VERSION);
+    expect(body.details.issues[0]?.message).toContain(ANALYSIS_V1_VERSION);
   });
 
   it("rejects an unknown analysis_version with a structured validation error", async () => {
