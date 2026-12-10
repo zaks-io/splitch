@@ -35,13 +35,11 @@ test("new main pushes cannot cancel or coalesce an in-flight production call", (
   assert.match(workflow, /cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}/);
 });
 
-test("Verify keeps its stable check name and gives forks public compute", () => {
+test("Verify keeps its stable check name and uses standard public GitHub-hosted compute", () => {
   assert.ok(verifyJob);
   assert.match(verifyJob, /name: Verify/);
-  assert.match(
-    verifyJob,
-    /runs-on: \$\{\{ github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.repo\.full_name != github\.repository && 'ubuntu-24\.04' \|\| 'blacksmith-8vcpu-ubuntu-2404' \}\}/,
-  );
+  assert.match(verifyJob, /runs-on: ubuntu-24\.04\n/);
+  assert.doesNotMatch(verifyJob, /blacksmith-/);
 });
 
 test("pull request verification never receives preview infrastructure authority", () => {
@@ -119,7 +117,7 @@ test("the required Verify check gates merges on high and critical dependency adv
   assert.equal(typeof verifyCi, "string");
   assert.match(
     verifyCi,
-    /^pnpm audit --audit-level=high && (?:VITEST_MAX_WORKERS=\d+ )?turbo run /,
+    /^pnpm audit --audit-level=high && (?:VITEST_MAX_WORKERS=(?:\d+|\$\{VITEST_MAX_WORKERS:-\d+\}) )?turbo run /,
   );
   assert.match(verifyJob, /pnpm verify:ci --affected --output-logs=new-only/);
   assert.match(verifyJob, /pnpm verify:ci --output-logs=new-only/);

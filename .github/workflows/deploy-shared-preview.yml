@@ -22,8 +22,10 @@ env:
 jobs:
   authorize:
     name: Authorize Shared Preview Ref
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      should_deploy: ${{ steps.freshness.outputs.should_deploy }}
     steps:
       - name: Require the default branch
         env:
@@ -38,10 +40,42 @@ jobs:
             exit 1
           fi
 
+      # Skip redundant nightly redeploys when shared preview already serves
+      # current main. Manual dispatches and failed health lookups fail open.
+      - name: Check whether shared preview needs deploy
+        id: freshness
+        env:
+          TRIGGER_EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$TRIGGER_EVENT" != "schedule" ]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if health="$(curl --fail --silent --max-time 15 https://auth.preview.splitch.dev/health)"; then
+            target="$(jq -r '.platformTarget // ""' <<< "$health" 2>/dev/null || true)"
+            deployed_sha="$(jq -r '.deployedCommitSha // ""' <<< "$health" 2>/dev/null || true)"
+            if [ "$target" = "shared-preview" ] && [ "$deployed_sha" = "$GITHUB_SHA" ]; then
+              echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::Shared preview already serves $GITHUB_SHA; skipping scheduled redeploy."
+              {
+                echo "## Shared preview deploy skipped"
+                echo
+                echo "- Commit: \`$GITHUB_SHA\`"
+                echo "- Reason: shared preview already serves current \`main\`"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+
+          echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+
   deploy:
     name: Deploy Shared Preview
     needs: authorize
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    if: needs.authorize.outputs.should_deploy == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: preview
     env:

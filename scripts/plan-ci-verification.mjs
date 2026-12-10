@@ -17,18 +17,20 @@ const ZERO_SHA = "0".repeat(40);
 // forced verify is the sole staleness backstop.
 const GLOBAL_VALIDATION_INPUTS = new Set([
   ".github/workflows/ci.yml",
-  "package.json",
   "scripts/plan-ci-verification.mjs",
 ]);
 // The D1 validators shell out to `pnpm exec wrangler`, so a resolved-dependency
-// change can alter what they prove. The Tinybird validator cannot: `tb` is
-// curl-installed rather than a workspace dependency, and check-tinybird-local.mjs
-// and its helpers import node builtins only. Triggering a ~95s Tinybird spin-up
-// on every lockfile bump bought nothing.
-const DEPENDENCY_GRAPH_INPUTS = new Set(["pnpm-lock.yaml", "pnpm-workspace.yaml"]);
+// or root script change can alter what they prove. The Tinybird validator
+// cannot: `tb` is installed via the pinned setup-tinybird-cli action rather than
+// pnpm, and check-tinybird-local.mjs imports node builtins only. Triggering a
+// ~140s Tinybird spin-up on unrelated root package.json or lockfile bumps
+// bought nothing.
+const DEPENDENCY_GRAPH_INPUTS = new Set(["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]);
 const TINYBIRD_INPUTS = new Set([
+  ".github/actions/setup-tinybird-cli/action.yml",
   "scripts/check-tinybird-local.mjs",
   "scripts/lib/tinybird-analysis-scope-proof.mjs",
+  "scripts/lib/tinybird-app-audit-proof.mjs",
   "scripts/lib/tinybird-exposure-status-contract.mjs",
   "scripts/lib/tinybird-forward-query-cleanup-contract.mjs",
   "scripts/lib/tinybird-metric-stub-tripwire.mjs",

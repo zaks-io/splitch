@@ -9,11 +9,11 @@ splitch product **Environment** under an App.
 
 ## Decision
 
-Use GitHub Actions on Blacksmith runners as the orchestrator, except the four package publish
-workflows, which must run on GitHub-hosted infrastructure for npm trusted publishing. Use Turborepo as the monorepo task graph
+Use GitHub Actions on standard GitHub-hosted `ubuntu-24.04` runners (4 vCPU / 16 GB RAM, $0 on
+public repositories) as the orchestrator, Turborepo as the monorepo task graph
 and task-output cache, Wrangler as the Cloudflare source of truth, and Tinybird CLI deployments for
 analytics resources. Every non-doc PR gets local validation against disposable CI services. Hosted
-preview is a single shared target updated nightly and on demand. Production releases are queued, approval-gated
+preview is a single shared target updated nightly (when `main` advances) and on demand. Production releases are queued, approval-gated
 GitHub deployments that run migrations as part of the release, not as a side manual step.
 
 The repository has the `ci` workflow (with a range-scoped Gitleaks secret-scan step), the
@@ -46,22 +46,18 @@ bindings, Cloudflare service bindings, Tinybird Cloud, routes, DNS, or GitHub en
 
 ## Runner policy
 
-- Trusted GitHub Actions jobs use Blacksmith runner tags, starting with
-  `blacksmith-2vcpu-ubuntu-2404`. The required `Verify` job selects `ubuntu-24.04` for a pull request
-  whose head repository differs from the base repository, so an external contributor does not depend
-  on the private runner integration. Same-repository PRs and `main` retain the measured
-  `blacksmith-8vcpu-ubuntu-2404` path. Package publish workflows also use GitHub-hosted
-  `ubuntu-24.04` because npm trusted publishing does not support Blacksmith, and they must not receive
-  an npm token.
-- Use larger Blacksmith Linux runners only for measured bottlenecks, for example large build or test
-  shards. The affected `ci` Verify job uses `blacksmith-8vcpu-ubuntu-2404`. The 4-vCPU trial was
-  rejected after forced uncached runs exceeded the four-minute target and repeatedly tripped
-  existing five-second test budgets under load. Revisit the smaller runner only after the graph can
-  meet the same p95 and normalized-compute criteria.
-- Keep upstream cache actions such as `actions/cache` and `actions/setup-node`; Blacksmith redirects
-  standard caches without workflow-specific cache forks.
-- Every repository that uses `runs-on: blacksmith-*` must have the Blacksmith GitHub App installed.
-  Otherwise jobs can be adopted by runners provisioned for another repo in the org.
+- Because `zaks-io/splitch` is a public repository, all GitHub Actions jobs run on standard
+  GitHub-hosted `ubuntu-24.04` runners (4 vCPU / 16 GB RAM, $0 unlimited compute, independent of
+  the organization's private-repo compute quota). Fork PRs run on the same standard runner without
+  repository secrets or hosted infrastructure access. Package publish workflows stay on
+  `ubuntu-24.04` for npm trusted publishing (OIDC) and receive no npm token.
+- `ci` and `nightly-verify` set `TURBO_CONCURRENCY=3` and `VITEST_MAX_WORKERS=4` to saturate all
+  four runner vCPUs while local shared sandboxes keep the two-worker default (`turbo.json`
+  `concurrency: "2"`, `VITEST_MAX_WORKERS=${VITEST_MAX_WORKERS:-2}`).
+- Keep standard `actions/cache` and `actions/setup-node` alongside Turborepo signed remote caching
+  so unchanged packages replay from cache across runs. Keep workflow artifact retention tight
+  (`architecture-site`: 3 days; E2E reports: 7 days) so artifact storage stays well under the
+  GitHub plan allowance.
 
 ## Turborepo cache policy
 
@@ -356,10 +352,9 @@ updates and confirms that a further rewrite is a no-op.
 
 - GitHub stores separate preview and production secrets. Production secrets are only available to jobs
   using the GitHub `production` environment after its protection rules pass.
-- Production jobs run on ephemeral Blacksmith VMs. Do not add the per-job `step-security/harden-runner`
-  action to these jobs: its agent installation is unsupported on this runner path and only adds a
-  timeout. If runtime egress enforcement is required, install the StepSecurity agent in the runner
-  image instead.
+- Production jobs run on ephemeral GitHub-hosted `ubuntu-24.04` VMs without the per-job
+  `step-security/harden-runner` action, keeping the deploy workflow minimal and consistent with
+  `scripts/deploy-production-workflow.test.mjs`.
 - Cloudflare deploy tokens are scoped as tightly as Cloudflare supports. Prefer separate preview and
   production API tokens.
 - Runtime secret names are declared in Wrangler config with `secrets.required`.

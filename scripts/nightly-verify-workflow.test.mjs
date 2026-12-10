@@ -32,6 +32,14 @@ test("nightly verify checks out the cli-v* tags the request-contract gate anchor
 });
 
 test("nightly verify is signal-only and cannot mutate anything", () => {
-  assert.match(workflow, /permissions:\n {2}contents: read/);
+  assert.match(workflow, /permissions:\n {2}contents: read\n {2}actions: read/);
+  assert.match(workflow, /runs-on: ubuntu-24\.04/);
+  assert.doesNotMatch(workflow, /blacksmith-/);
   assert.doesNotMatch(workflow, /deploy|secrets: inherit|CLOUDFLARE_API_TOKEN/);
+});
+
+test("nightly verify skips scheduled reruns when main already passed within 7 days", () => {
+  assert.match(workflow, /id: freshness/);
+  assert.match(workflow, /if \[ "\$TRIGGER_EVENT" != "schedule" \]; then/);
+  assert.match(workflow, /if: steps\.freshness\.outputs\.should_run == 'true'/);
 });

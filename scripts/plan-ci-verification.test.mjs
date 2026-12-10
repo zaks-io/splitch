@@ -119,21 +119,24 @@ test("the populated PAT migration validator triggers D1 verification", () => {
   assert.equal(classifyCiChanges(["scripts/check-d1-populated-pat.mjs"]).d1, true);
 });
 
-test("a lockfile bump revalidates D1 but not Tinybird", () => {
+test("root package.json and lockfile bumps revalidate D1 but not Tinybird", () => {
   // `d1:migrate:*` shell out to `pnpm exec wrangler`, so the resolved dependency
-  // graph changes what they prove. `tb` is curl-installed and the Tinybird
-  // validator imports node builtins only, so a lockfile bump cannot affect it.
-  for (const lockfilePath of ["pnpm-lock.yaml", "pnpm-workspace.yaml"]) {
-    const plan = classifyCiChanges([lockfilePath]);
-    assert.equal(plan.d1, true, `${lockfilePath} must revalidate D1`);
-    assert.equal(plan.tinybird, false, `${lockfilePath} must not revalidate Tinybird`);
+  // graph or root script changes can alter what they prove. `tb` is installed
+  // by setup-tinybird-cli and the Tinybird validator imports node builtins only,
+  // so root package/lockfile bumps cannot affect it.
+  for (const depPath of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]) {
+    const plan = classifyCiChanges([depPath]);
+    assert.equal(plan.d1, true, `${depPath} must revalidate D1`);
+    assert.equal(plan.tinybird, false, `${depPath} must not revalidate Tinybird`);
   }
 });
 
 test("every helper the Tinybird validator imports triggers it", () => {
   for (const helperPath of [
+    ".github/actions/setup-tinybird-cli/action.yml",
     "scripts/check-tinybird-local.mjs",
     "scripts/lib/tinybird-analysis-scope-proof.mjs",
+    "scripts/lib/tinybird-app-audit-proof.mjs",
     "scripts/lib/tinybird-exposure-status-contract.mjs",
     "scripts/lib/tinybird-forward-query-cleanup-contract.mjs",
     "scripts/lib/tinybird-process.mjs",

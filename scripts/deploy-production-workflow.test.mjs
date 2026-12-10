@@ -139,7 +139,8 @@ test("production deploy runs only planned mutation phases in contract order", ()
   assert.match(workflow, /WORKERS_OUTCOME: \$\{\{ steps\.workers\.outcome \}\}/);
 });
 
-test("production deploy does not run unsupported per-job Harden Runner installation on Blacksmith", () => {
+test("production deploy stays on standard GitHub-hosted ubuntu-24.04 without per-job Harden Runner", () => {
+  assert.doesNotMatch(workflow, /blacksmith-/);
   assert.doesNotMatch(workflow, /step-security\/harden-runner/);
   assert.doesNotMatch(workflow, /name: Harden runner/);
 });

@@ -18,17 +18,18 @@ concurrency:
 jobs:
   verify:
     name: Verify
-    # Forks cannot rely on the repository's private runner integration. Keep
-    # their required check on GitHub-hosted compute; trusted branches retain
-    # the measured Blacksmith runner and signed remote cache.
-    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || 'blacksmith-8vcpu-ubuntu-2404' }}
+    # Public repository: standard GitHub-hosted ubuntu-24.04 provides 4 vCPU and
+    # 16 GB RAM at $0 for both same-repo and fork runs. Fork PRs still receive no
+    # repository secrets and fall back to uncached verification.
+    runs-on: ubuntu-24.04
     # The validators run serially inside this job, so the ceiling covers a
     # worst-case run that triggers both on top of a large affected graph.
     timeout-minutes: 25
     env:
-      # Budget nested test pools alongside other tasks on the 8-vCPU runner.
-      TURBO_CONCURRENCY: 2
-      VITEST_MAX_WORKERS: 2
+      # Use all 4 vCPUs on the standard runner without oversubscribing parallel
+      # Vitest pools; local sandboxes keep their 2-worker default via package.json.
+      TURBO_CONCURRENCY: 3
+      VITEST_MAX_WORKERS: 4
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
@@ -110,7 +111,7 @@ jobs:
             # --affected selects packages, so a docs, Tinybird or workspace-only change never
             # selects the architecture model that reads them. Its test hash covers those files,
             # so this is a cache hit unless one of them changed.
-            VITEST_MAX_WORKERS=2 pnpm exec turbo run test --filter=@splitch/architecture --output-logs=new-only
+            pnpm exec turbo run test --filter=@splitch/architecture --output-logs=new-only
           else
             pnpm verify:ci --output-logs=new-only
           fi
@@ -125,7 +126,7 @@ jobs:
           name: architecture-site
           path: packages/architecture/dist
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
       # The validators live inside Verify rather than as sibling jobs: most
       # pushes skip both, and a skipped step costs nothing while a sibling job

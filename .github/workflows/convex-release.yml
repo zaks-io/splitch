@@ -16,7 +16,7 @@ env:
 jobs:
   authorize:
     name: Authorize CONVEX Release Ref
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require the default branch
@@ -35,7 +35,7 @@ jobs:
   validate:
     name: Validate CONVEX Candidate
     needs: authorize
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
       convex_version: ${{ steps.resolve.outputs.convex_version }}
@@ -43,6 +43,8 @@ jobs:
       commit_sha: ${{ steps.resolve.outputs.commit_sha }}
       already_released: ${{ steps.release-state.outputs.already_released }}
     env:
+      TURBO_CONCURRENCY: 3
+      VITEST_MAX_WORKERS: 4
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
@@ -153,7 +155,7 @@ jobs:
 
   prepare:
     name: Prepare CONVEX Release Artifacts
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     needs: validate
     if: needs.validate.outputs.already_released != 'true'
@@ -161,6 +163,8 @@ jobs:
       convex_tag: ${{ needs.validate.outputs.convex_tag }}
       commit_sha: ${{ needs.validate.outputs.commit_sha }}
     env:
+      TURBO_CONCURRENCY: 3
+      VITEST_MAX_WORKERS: 4
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
@@ -222,7 +226,7 @@ jobs:
 
   draft-release:
     name: Create Or Update Draft Release
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: [validate, prepare]
     if: needs.validate.outputs.already_released != 'true'

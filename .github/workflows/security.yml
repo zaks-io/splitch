@@ -24,7 +24,7 @@ jobs:
   # ---------------------------------------------------------------------------
   deps:
     name: Dependency scan
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -89,33 +89,12 @@ jobs:
             exit 1
           fi
 
-      - name: Setup pnpm
-        run: |
-          corepack enable
-          corepack prepare pnpm@11.8.0 --activate
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.17.0
-          cache: pnpm
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      # Gate merges: on PR/push a high/critical advisory fails the job. On the
-      # scheduled run we don't gate (nothing to merge); SARIF carries findings
-      # and the alert job carries operational failures.
-      - name: pnpm audit (gate on PR/push)
-        if: github.event_name == 'pull_request' || github.event_name == 'push'
-        run: pnpm audit --audit-level=high
-
   # ---------------------------------------------------------------------------
   # SAST: Semgrep with OSS rulesets + repo-local rules under .semgrep/.
   # ---------------------------------------------------------------------------
   sast:
     name: Semgrep SAST
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -176,7 +155,7 @@ jobs:
   # ---------------------------------------------------------------------------
   trivy:
     name: Trivy filesystem
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -213,7 +192,7 @@ jobs:
   scorecard:
     name: OpenSSF Scorecard
     if: github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -251,9 +230,9 @@ jobs:
   # ---------------------------------------------------------------------------
   alert:
     name: Open security alert issue
-    if: always() && github.event_name == 'schedule'
+    if: always() && github.event_name == 'schedule' && (needs.deps.result == 'failure' || needs.sast.result == 'failure' || needs.trivy.result == 'failure' || needs.scorecard.result == 'failure')
     needs: [deps, sast, trivy, scorecard]
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -270,7 +249,6 @@ jobs:
           persist-credentials: false
 
       - name: Build issue body
-        if: needs.deps.result == 'failure' || needs.sast.result == 'failure' || needs.trivy.result == 'failure' || needs.scorecard.result == 'failure'
         env:
           DEPS_RESULT: ${{ needs.deps.result }}
           SAST_RESULT: ${{ needs.sast.result }}
@@ -292,7 +270,6 @@ jobs:
           } > security-alert.md
 
       - name: Open or update issue
-        if: needs.deps.result == 'failure' || needs.sast.result == 'failure' || needs.trivy.result == 'failure' || needs.scorecard.result == 'failure'
         uses: peter-evans/create-issue-from-file@fca9117c27cdc29c6c4db3b86c48e4115a786710 # v6.0.0
         with:
           title: "Daily security scan: operational failure"

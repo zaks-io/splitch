@@ -143,37 +143,37 @@ function migrate(seed, firstMigration = FIRST_REBUILD_MIGRATION) {
   const sandboxDb = join(sandbox, "db");
   const sandboxMigrations = join(sandboxDb, "migrations");
   const sandboxConfig = join(sandboxDb, "wrangler.jsonc");
+  const baseArgs = [D1_BINDING, "--local", "--config", sandboxConfig, "--persist-to", persistDir];
+  let batchSeq = 0;
 
-  function wrangler(args) {
-    return spawnSync(
-      "pnpm",
-      [
-        "exec",
-        "wrangler",
-        "d1",
-        ...args,
-        D1_BINDING,
-        "--local",
-        "--config",
-        sandboxConfig,
-        "--persist-to",
-        persistDir,
-      ],
-      { cwd: dbDir, encoding: "utf8", timeout: WRANGLER_TIMEOUT_MS },
-    );
-  }
+  const wrangler = (args) =>
+    spawnSync("pnpm", ["exec", "wrangler", "d1", ...args, ...baseArgs], {
+      cwd: dbDir,
+      encoding: "utf8",
+      timeout: WRANGLER_TIMEOUT_MS,
+    });
 
-  function execSql(sql, label, json = false) {
-    const result = wrangler(["execute", `--command=${sql}`, ...(json ? ["--json"] : [])]);
+  function runChecked(args, label) {
+    const result = wrangler(args);
     if (result.signal) {
       fail(
         `${label}: wrangler was killed with ${result.signal} (timed out after ${WRANGLER_TIMEOUT_MS / 60000}m?).`,
       );
     }
-    if (result.status !== 0) {
-      fail(`${label} failed:\n${result.stderr || result.stdout}`);
-    }
+    if (result.status !== 0) fail(`${label} failed:\n${result.stderr || result.stdout}`);
     return result.stdout;
+  }
+
+  const execSql = (sql, label, json = false) =>
+    runChecked(["execute", `--command=${sql}`, ...(json ? ["--json"] : [])], label);
+
+  function execSqlBatch(statements, label, json = false) {
+    const batchFile = join(sandbox, `batch-${++batchSeq}.sql`);
+    writeFileSync(
+      batchFile,
+      `${statements.map((s) => `${s.trim().replace(/;$/u, "")};`).join("\n")}\n`,
+    );
+    return runChecked(["execute", `--file=${batchFile}`, ...(json ? ["--json"] : [])], label);
   }
 
   cpSync(join(dbDir, "migrations"), sandboxMigrations, { recursive: true });
@@ -201,8 +201,8 @@ function migrate(seed, firstMigration = FIRST_REBUILD_MIGRATION) {
     fail(`could not apply the pre-rebuild prefix:\n${preRebuild.stderr || preRebuild.stdout}`);
   }
 
-  for (const statement of seed) {
-    execSql(statement, "seeding the parent/child graph");
+  if (seed.length > 0) {
+    execSqlBatch(seed, "seeding the parent/child graph");
   }
 
   for (const { file, sql } of withheld) {
@@ -213,6 +213,7 @@ function migrate(seed, firstMigration = FIRST_REBUILD_MIGRATION) {
   return {
     apply,
     execSql,
+    execSqlBatch,
     execFile: (file) => wrangler(["execute", `--file=${file}`, "--json"]),
     dispose: () => rmSync(sandbox, { recursive: true, force: true }),
   };
@@ -237,99 +238,86 @@ try {
     );
   }
 
-  const violations = populated.execSql("PRAGMA foreign_key_check", "foreign-key check");
-  if (violations.includes("org_fk_probe")) {
-    fail(`the foreign-key graph did not survive the migration:\n${violations}`);
-  }
+  const checks = [
+    ["PRAGMA foreign_key_check", null, "the foreign-key graph did not survive the migration"],
+    [
+      "SELECT organization_id FROM apps WHERE id = 'app_fk_probe'",
+      ["org_fk_probe"],
+      "the child App row lost its Organization reference",
+    ],
+    [
+      "SELECT org_id FROM org_memberships WHERE user_id = 'user_fk_probe'",
+      ["org_fk_probe"],
+      "the membership row lost its Organization reference",
+    ],
+    [
+      "SELECT slug FROM organizations WHERE id = 'org_fk_probe'",
+      ["org_fk_probe"],
+      "the slug backfill did not run against the pre-existing row",
+    ],
+    [
+      "SELECT lifecycle_class, owner, expires_at FROM flags WHERE id = 'flag_fk_probe'",
+      ['"lifecycle_class": "unclassified"'],
+      "a pre-existing Flag did not land in the unclassified lifecycle state",
+    ],
+    [
+      "SELECT control_variant_id FROM runs WHERE id = 'run_fk_probe'",
+      ["variant_control_fk_probe"],
+      "the frozen Control backfill did not preserve the existing Run",
+    ],
+    [
+      `SELECT m.event_field_name, d.name, d.display_name, d.family, d.state, d.current_published_version_id
+       FROM metrics AS m
+       JOIN event_definitions AS d ON d.app_id = m.app_id AND d.id = m.event_definition_id
+       WHERE m.id = 'metric_fk_probe'`,
+      [
+        "amount",
+        "purchase_completed",
+        "metric",
+        "incomplete",
+        '"current_published_version_id": null',
+      ],
+      "the Metric lost its Event binding or falsely published a Version during migration",
+    ],
+    [
+      `SELECT count(*) AS version_count
+       FROM event_definition_versions AS v
+       JOIN metrics AS m ON m.event_definition_id = v.event_definition_id
+       WHERE m.id = 'metric_fk_probe'`,
+      ['"version_count": 0'],
+      "the incomplete Event Definition created a published Version",
+    ],
+    [
+      `SELECT m.id AS metric_id, m.app_id AS metric_app_id, d.id AS definition_id, d.app_id AS definition_app_id
+       FROM metrics AS m
+       JOIN event_definitions AS d ON d.id = m.event_definition_id AND d.app_id = m.app_id
+       WHERE m.id IN ('metric_fk_probe', 'metric_fk_probe_other')
+       ORDER BY m.id`,
+      [
+        "metric_fk_probe_other",
+        "app_fk_probe_other",
+        "event_definition_migrated_6170705f666b5f70726f6265_",
+        "event_definition_migrated_6170705f666b5f70726f62655f6f74686572_",
+      ],
+      "Apps sharing an Event name lost distinct Event Definitions",
+    ],
+  ];
+  const outputs = JSON.parse(
+    populated.execSqlBatch(
+      checks.map(([sql]) => sql),
+      "verifying populated migration state",
+      true,
+    ),
+  ).map((entry) => JSON.stringify(entry, null, 2));
 
-  const app = populated.execSql(
-    "SELECT organization_id FROM apps WHERE id = 'app_fk_probe'",
-    "verifying the child App row",
-  );
-  if (!app.includes("org_fk_probe")) {
-    fail(`the child App row lost its Organization reference:\n${app}`);
-  }
-
-  const membership = populated.execSql(
-    "SELECT org_id FROM org_memberships WHERE user_id = 'user_fk_probe'",
-    "verifying the child membership row",
-  );
-  if (!membership.includes("org_fk_probe")) {
-    fail(`the membership row lost its Organization reference:\n${membership}`);
-  }
-
-  const slug = populated.execSql(
-    "SELECT slug FROM organizations WHERE id = 'org_fk_probe'",
-    "verifying the backfill",
-  );
-  if (!slug.includes("org_fk_probe")) {
-    fail(`the slug backfill did not run against the pre-existing row:\n${slug}`);
-  }
-
-  const lifecycle = populated.execSql(
-    "SELECT lifecycle_class, owner, expires_at FROM flags WHERE id = 'flag_fk_probe'",
-    "verifying the Flag lifecycle migration state",
-  );
-  if (!lifecycle.includes('"lifecycle_class": "unclassified"')) {
-    fail(`a pre-existing Flag did not land in the unclassified lifecycle state:\n${lifecycle}`);
-  }
-
-  const controlVariant = populated.execSql(
-    "SELECT control_variant_id FROM runs WHERE id = 'run_fk_probe'",
-    "verifying the frozen Control backfill",
-  );
-  if (!controlVariant.includes("variant_control_fk_probe")) {
-    fail(`the frozen Control backfill did not preserve the existing Run:\n${controlVariant}`);
-  }
-
-  const migratedMetric = populated.execSql(
-    `SELECT m.event_field_name, d.name, d.display_name, d.family, d.state,
-            d.current_published_version_id
-     FROM metrics AS m
-     JOIN event_definitions AS d
-       ON d.app_id = m.app_id AND d.id = m.event_definition_id
-     WHERE m.id = 'metric_fk_probe'`,
-    "verifying the Metric Event Definition backfill",
-  );
-  for (const expected of ["amount", "purchase_completed", "metric", "incomplete"]) {
-    if (!migratedMetric.includes(expected)) {
-      fail(`the Metric lost its Event binding during migration:\n${migratedMetric}`);
+  for (const [index, [, expectedValues, message]] of checks.entries()) {
+    const output = outputs[index];
+    if (expectedValues === null) {
+      if (output.includes("org_fk_probe")) fail(`${message}:\n${output}`);
+      continue;
     }
-  }
-
-  if (!migratedMetric.includes('"current_published_version_id": null')) {
-    fail(`the incomplete Event Definition falsely reports a published Version:\n${migratedMetric}`);
-  }
-
-  const migratedVersions = populated.execSql(
-    `SELECT count(*) AS version_count
-     FROM event_definition_versions AS v
-     JOIN metrics AS m ON m.event_definition_id = v.event_definition_id
-     WHERE m.id = 'metric_fk_probe'`,
-    "verifying the incomplete Event Definition backfill",
-  );
-  if (!migratedVersions.includes('"version_count": 0')) {
-    fail(`the incomplete Event Definition created a published Version:\n${migratedVersions}`);
-  }
-
-  const tenantBindings = populated.execSql(
-    `SELECT m.id AS metric_id, m.app_id AS metric_app_id,
-            d.id AS definition_id, d.app_id AS definition_app_id
-     FROM metrics AS m
-     JOIN event_definitions AS d
-       ON d.id = m.event_definition_id AND d.app_id = m.app_id
-     WHERE m.id IN ('metric_fk_probe', 'metric_fk_probe_other')
-     ORDER BY m.id`,
-    "verifying App-scoped Metric Event Definition backfills",
-  );
-  for (const expected of [
-    "metric_fk_probe_other",
-    "app_fk_probe_other",
-    "event_definition_migrated_6170705f666b5f70726f6265_",
-    "event_definition_migrated_6170705f666b5f70726f62655f6f74686572_",
-  ]) {
-    if (!tenantBindings.includes(expected)) {
-      fail(`Apps sharing an Event name lost distinct Event Definitions:\n${tenantBindings}`);
+    for (const expected of expectedValues) {
+      if (!output.includes(expected)) fail(`${message}:\n${output}`);
     }
   }
 

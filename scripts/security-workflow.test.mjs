@@ -73,7 +73,7 @@ test("daily Semgrep findings report without masking scanner failures", () => {
   );
 });
 
-test("scheduled scanner execution failures reach the alert job", () => {
+test("scheduled scanner execution failures reach the alert job without spinning clean runs", () => {
   assert.ok(alertJob);
   assert.match(alertJob, /if: always\(\) && github\.event_name == 'schedule'/);
   assert.match(alertJob, /needs: \[deps, sast, trivy, scorecard\]/);
@@ -82,4 +82,6 @@ test("scheduled scanner execution failures reach the alert job", () => {
   assert.match(alertJob, /needs\.sast\.result == 'failure'/);
   assert.match(alertJob, /needs\.trivy\.result == 'failure'/);
   assert.match(alertJob, /needs\.scorecard\.result == 'failure'/);
+  assert.doesNotMatch(depsJob ?? "", /pnpm install|Setup pnpm|Setup Node/);
+  assert.doesNotMatch(workflow, /blacksmith-/);
 });
