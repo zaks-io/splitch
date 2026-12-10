@@ -9,8 +9,8 @@ rules:
     severity: ERROR
     message: >
       Potential secret logged. Never log API Keys, tokens, passwords, or raw
-      credentials. Redact before logging. See the never-leak-secrets rule in
-      CLAUDE.md and docs/spec/control-plane/credentials-and-keys.md.
+      credentials. Redact before logging. See AGENTS.md and
+      docs/spec/control-plane/credentials-and-keys.md.
     patterns:
       - pattern-either:
           - patterns:
