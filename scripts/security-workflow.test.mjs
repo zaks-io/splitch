@@ -75,13 +75,12 @@ test("daily Semgrep findings report without masking scanner failures", () => {
 
 test("scheduled scanner execution failures reach the alert job without spinning clean runs", () => {
   assert.ok(alertJob);
-  assert.match(alertJob, /if: always\(\) && github\.event_name == 'schedule'/);
+  assert.match(
+    alertJob,
+    /^ {4}if: always\(\) && github\.event_name == 'schedule' && \(needs\.deps\.result == 'failure' \|\| needs\.sast\.result == 'failure' \|\| needs\.trivy\.result == 'failure' \|\| needs\.scorecard\.result == 'failure'\)$/m,
+  );
   assert.match(alertJob, /needs: \[deps, sast, trivy, scorecard\]/);
   assert.match(alertJob, /permissions:\n {6}contents: read\n {6}issues: write/);
-  assert.match(alertJob, /needs\.deps\.result == 'failure'/);
-  assert.match(alertJob, /needs\.sast\.result == 'failure'/);
-  assert.match(alertJob, /needs\.trivy\.result == 'failure'/);
-  assert.match(alertJob, /needs\.scorecard\.result == 'failure'/);
   assert.doesNotMatch(depsJob ?? "", /pnpm install|Setup pnpm|Setup Node/);
   assert.doesNotMatch(workflow, /blacksmith-/);
 });
