@@ -123,3 +123,43 @@
 .likec4-navigation-panel__root .likec4-navigation-panel__logo {
   width: auto;
 }
+
+/* Live test-status pills rendered when ./test-status.json is present. Every pair holds >= 4.5:1 WCAG AA contrast. */
+.splitch-test-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  font-family: var(--fonts-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  box-shadow: 0 1px 2px rgba(10, 12, 16, 0.28);
+  pointer-events: auto;
+  user-select: none;
+}
+
+.splitch-test-badge--passing {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.splitch-test-badge--failing {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+.splitch-test-badge--stale {
+  background: #b45309;
+  color: #ffffff;
+}
+
+.splitch-test-badge--untested {
+  background: #374151;
+  color: #f8f9fb;
+}
