@@ -76,19 +76,33 @@ export async function proveStickyCopyClocksAfterExpiry(cwd, shiftMs, fail) {
     );
   }
 
-  const crossEpoch = await queryCrossEpochActivationClock(cwd, fail);
-  const expectedCrossEpochActivationMs = shiftMs(Date.parse("2026-07-02T06:00:00Z"));
-  if (
-    crossEpoch?.targeting_key_hash !== "v1:cccc-legacy" ||
-    crossEpoch?.activation_ingest_ts_ms !== expectedCrossEpochActivationMs
-  ) {
-    fail(
-      `Copy replace must persist cross-epoch Activation eligibility via entity_family_hash; got targeting_key_hash=${crossEpoch?.targeting_key_hash}, activation_ingest_ts_ms=${crossEpoch?.activation_ingest_ts_ms}`,
-    );
-  }
+  await assertActivationClock(cwd, fail, {
+    appId: "app_epoch_activation",
+    runId: "run_epoch_activation",
+    entityFamilyHash: "v1:cccc-legacy",
+    expectedTargetingKeyHash: "v1:cccc-legacy",
+    expectedActivationMs: shiftMs(Date.parse("2026-07-02T06:00:00Z")),
+    label: "cross-epoch Activation eligibility via entity_family_hash",
+  });
+  await assertActivationClock(cwd, fail, {
+    appId: "app_epoch_deleted_activation",
+    runId: "run_epoch_del",
+    entityFamilyHash: "v1:dddd-del",
+    expectedTargetingKeyHash: "app-v2:dddd-reentered",
+    expectedActivationMs: shiftMs(Date.parse("2026-07-02T05:00:00Z")),
+    label: "post-deletion Activation eligibility without pre-deletion backdating",
+  });
+  await assertActivationClock(cwd, fail, {
+    appId: "app_epoch_stale_copy",
+    runId: "run_epoch_stale",
+    entityFamilyHash: "v1:eeee-stale",
+    expectedTargetingKeyHash: "v1:eeee-legacy",
+    expectedActivationMs: shiftMs(Date.parse("2026-07-02T02:00:00Z")),
+    label: "earlier cross-epoch raw pair improving a later persisted Copy clock",
+  });
 
   console.log(
-    "✓ cp_deduped_exposures: Copy replace after raw TTL keeps sticky clocks, Variant quarantine, and cross-epoch Activation eligibility",
+    "✓ cp_deduped_exposures: Copy replace after raw TTL keeps sticky clocks, Variant quarantine, deletion cutoffs, and cross-epoch Activation eligibility",
   );
   return copyWatermark;
 }
@@ -145,7 +159,19 @@ async function queryVariantEvidence(cwd, fail) {
   }
 }
 
-async function queryCrossEpochActivationClock(cwd, fail) {
+async function assertActivationClock(cwd, fail, spec) {
+  const row = await queryEntityActivationClock(cwd, fail, spec);
+  if (
+    row?.targeting_key_hash !== spec.expectedTargetingKeyHash ||
+    row?.activation_ingest_ts_ms !== spec.expectedActivationMs
+  ) {
+    fail(
+      `Copy replace must preserve ${spec.label}; got targeting_key_hash=${row?.targeting_key_hash}, activation_ingest_ts_ms=${row?.activation_ingest_ts_ms}`,
+    );
+  }
+}
+
+async function queryEntityActivationClock(cwd, fail, { appId, runId, entityFamilyHash }) {
   const raw = await output(
     "tb",
     [
@@ -157,9 +183,9 @@ async function queryCrossEpochActivationClock(cwd, fail) {
         targeting_key_hash,
         toUnixTimestamp64Milli(activation_ingest_ts) AS activation_ingest_ts_ms
       FROM deduped_exposures
-      WHERE app_id = 'app_epoch_activation'
-        AND run_id = 'run_epoch_activation'
-        AND entity_family_hash = 'v1:cccc-legacy'
+      WHERE app_id = '${appId}'
+        AND run_id = '${runId}'
+        AND entity_family_hash = '${entityFamilyHash}'
       LIMIT 1`,
     ],
     cwd,
@@ -167,7 +193,7 @@ async function queryCrossEpochActivationClock(cwd, fail) {
   try {
     return JSON.parse(raw).data?.[0] ?? null;
   } catch {
-    fail("deduped_exposures cross-epoch Activation query returned invalid JSON");
+    fail(`deduped_exposures Activation query for ${appId} returned invalid JSON`);
   }
 }
 

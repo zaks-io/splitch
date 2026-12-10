@@ -107,6 +107,19 @@ SQL >
     FROM metric_configs
     WHERE metric_type = 'ratio'
 
+NODE entity_deletion_cutoffs
+SQL >
+    %
+    {% if not defined(app_id) %} {{ error('app_id is required') }}{% end %}
+    SELECT
+        app_id,
+        id_type,
+        entity_family_hash,
+        max(delete_before_ts) AS delete_before_ts
+    FROM entity_deletions
+    WHERE app_id = {{ String(app_id) }}
+    GROUP BY app_id, id_type, entity_family_hash
+
 NODE activation_candidates
 SQL >
     %
@@ -122,6 +135,10 @@ SQL >
         raw_events.entity_family_hash AS entity_family_hash,
         assumeNotNull(raw_events.activation_ts) AS activation_ts
     FROM raw_events
+    LEFT JOIN entity_deletion_cutoffs AS deletions
+        ON deletions.app_id = raw_events.app_id
+        AND deletions.id_type = raw_events.id_type
+        AND deletions.entity_family_hash = raw_events.entity_family_hash
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = raw_events.app_id
         AND generation_tombstones.targeting_key_version = splitByChar(':', raw_events.targeting_key_hash)[1]
@@ -134,6 +151,11 @@ SQL >
         AND raw_events.run_id = {{ String(run_id) }}
         AND raw_events.counterfactual = 0
         AND generation_tombstones.app_id = ''
+        AND (
+            deletions.app_id = ''
+            OR deletions.delete_before_ts IS NULL
+            OR raw_events.server_received_at > deletions.delete_before_ts
+        )
         {% if defined(ingest_watermark_ts) %}
         AND raw_events.ingest_ts <= {{DateTime64(ingest_watermark_ts)}}
         {% end %}
