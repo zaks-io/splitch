@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { proveAnalysisScopePredicates } from "./lib/tinybird-analysis-scope-proof.mjs";
 import { proveAppAuditBoundary } from "./lib/tinybird-app-audit-proof.mjs";
+import { proveCopyTokenRunsCopyPipes } from "./lib/tinybird-copy-token-proof.mjs";
 import { assertEnvironmentExposureStatusContract } from "./lib/tinybird-exposure-status-contract.mjs";
 import { stageTinybirdProject } from "./lib/tinybird-fixture-clock.mjs";
 import { assertPromotedForwardQueriesRemoved } from "./lib/tinybird-forward-query-cleanup-contract.mjs";
@@ -70,7 +71,8 @@ try {
   // COPY_MODE replace rewrites the whole deduped_exposures snapshot. Run after
   // fixture tests so the replace cannot change Variant quarantine / membership
   // that analysis_* yaml expectations pin to the staged fixtures.
-  await proveStickyCopyClocksAfterExpiry(projectDir, staged.shiftMs, fail);
+  const copyWatermarkTs = await proveStickyCopyClocksAfterExpiry(projectDir, staged.shiftMs, fail);
+  await proveCopyTokenRunsCopyPipes(projectDir, copyWatermarkTs, fail);
 } finally {
   await removeTinybirdLocal(projectDir);
   lock.release();

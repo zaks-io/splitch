@@ -389,6 +389,15 @@ updates and confirms that a further rewrite is a no-op.
   endpoint. It cannot be a hand-created static token: the production workspace rejects out-of-band
   resource-scoped tokens ("can only be done via deployments"). Neither value is a workspace admin
   token.
+- Analysis and Event Ingest declare `TINYBIRD_COPY_TOKEN` as a required Worker secret. Its value is
+  Tinybird's deployment-defined `copy_pipes_run` token: READ on the two Copy Pipes,
+  `cp_deduped_exposures` and `populate_metric_event_delivery_state`, and APPEND on their targets,
+  `deduped_exposures` and `deduped_metric_events_state`. Starting a Copy needs both grants, so each
+  Copy Pipe and its target datasource declare the token in their datafiles; a new Copy Pipe a Worker
+  starts must declare it too. A token without those grants is refused with HTTP 403, which is how
+  the Analysis hourly snapshot refresh failed in production. `scripts/check-tinybird-local.mjs`
+  proves both starts with the deployed token and the refusal of an unrelated one. The token cannot
+  read `/v0/jobs`: Tinybird refuses job reads to a resource-scoped token.
 - Control Plane declares `CONVEX_WEBHOOK_KEK` as a required 32-byte base64 secret. It encrypts Convex
   webhook HMAC secrets at rest and must differ between preview and production. Rotation rewraps
   stored webhook secrets before the prior value is removed.

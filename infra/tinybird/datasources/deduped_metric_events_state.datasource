@@ -17,3 +17,4 @@ ENGINE "AggregatingMergeTree"
 ENGINE_PARTITION_KEY "toYYYYMM(event_date)"
 ENGINE_SORTING_KEY "app_id, environment_id, event_date, id_type, event_definition_id, server_received_at, targeting_key_hash, dedup_key"
 ENGINE_TTL "toDateTime(server_received_at) + toIntervalDay(90)"
+TOKEN copy_pipes_run APPEND

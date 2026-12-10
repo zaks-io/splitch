@@ -79,6 +79,7 @@ export async function proveStickyCopyClocksAfterExpiry(cwd, shiftMs, fail) {
   console.log(
     "✓ cp_deduped_exposures: Copy replace after raw TTL keeps sticky clocks and Variant quarantine",
   );
+  return copyWatermark;
 }
 
 async function queryDedupedTtlEntity(cwd, fail) {
