@@ -1,4 +1,4 @@
-import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import appConfig from "../../likec4.app.config";
@@ -74,13 +74,21 @@ export function notFoundPage(title: string): string {
  * Brands the site LikeC4 wrote to `outDir`. LikeC4 copies its own favicon.ico after `publicDir`,
  * so public/ is copied again on top of the build.
  */
-export function brandBuild(outDir: string, publicDir: string, title: string): void {
+export function brandBuild(
+  outDir: string,
+  publicDir: string,
+  title: string,
+  testStatusPath?: string,
+): void {
   const indexPath = join(outDir, "index.html");
   const index = brandHtml(readFileSync(indexPath, "utf8"), title);
   writeFileSync(indexPath, index.html);
   rmSync(join(outDir, index.replacedIcon));
   writeFileSync(join(outDir, "404.html"), notFoundPage(title));
   cpSync(publicDir, outDir, { recursive: true });
+  if (testStatusPath && existsSync(testStatusPath)) {
+    cpSync(testStatusPath, join(outDir, "test-status.json"));
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -90,5 +98,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     fileURLToPath(new URL("../../dist/", import.meta.url)),
     fileURLToPath(new URL("../../public/", import.meta.url)),
     title,
+    fileURLToPath(new URL("../../../../.architecture/test-status.json", import.meta.url)),
   );
 }

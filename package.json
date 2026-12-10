@@ -12,6 +12,7 @@
     }
   },
   "scripts": {
+    "arch": "pnpm --filter @splitch/architecture exec tsx src/test-status-cli.ts",
     "build": "turbo run build",
     "brand:assets": "node scripts/generate-brand-assets.mjs",
     "check:cli-mcp-parity": "pnpm --filter @splitch/cli exec tsx ../../scripts/check-cli-mcp-parity.ts",
