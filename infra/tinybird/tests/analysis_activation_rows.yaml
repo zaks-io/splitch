@@ -71,6 +71,11 @@
   parameters: "app_id=app_skewed_del_exposure&environment_id=env_prod&experiment_id=exp_skew_del&run_id=run_skew_del"
   expected_http_status: 200
   expected_result: ""
+- name: deleted_delayed_insert_snapshot_exposure_cannot_qualify_later_activation
+  description: A snapshotted Exposure received at 12:00 whose queue insert arrived at 12:03 is still excluded by a 12:02 deletion cutoff, so a 12:05 Activation with no post-deletion Exposure does not qualify.
+  parameters: "app_id=app_delayed_del_exposure&environment_id=env_prod&experiment_id=exp_delay_del&run_id=run_delay_del"
+  expected_http_status: 200
+  expected_result: ""
 - name: missing_environment_id_is_rejected
   description: A required scope parameter is never defaulted; the request fails loudly rather than reading across Environments.
   parameters: "app_id=app_1&experiment_id=exp_1&run_id=run_1"

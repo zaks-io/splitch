@@ -100,16 +100,7 @@ export async function proveStickyCopyClocksAfterExpiry(cwd, shiftMs, fail) {
     expectedActivationMs: shiftMs(Date.parse("2026-07-02T02:00:00Z")),
     label: "earlier cross-epoch raw pair improving a later persisted Copy clock",
   });
-  const deletedSkewedCount = await queryEntityRowCount(cwd, fail, {
-    appId: "app_skewed_del_exposure",
-    runId: "run_skew_del",
-    entityFamilyHash: "v1:ffff-skew",
-  });
-  if (deletedSkewedCount !== 0) {
-    fail(
-      `Copy replace must drop deleted Exposure whose first_ingest_ts <= delete_before_ts even when first_exposure_ts > delete_before_ts; got row_count=${deletedSkewedCount}`,
-    );
-  }
+  await assertDeletedSnapshotsDropped(cwd, fail);
 
   console.log(
     "✓ cp_deduped_exposures: Copy replace after raw TTL keeps sticky clocks, Variant quarantine, deletion cutoffs, and cross-epoch Activation eligibility",
@@ -204,6 +195,29 @@ async function queryEntityActivationClock(cwd, fail, { appId, runId, entityFamil
     return JSON.parse(raw).data?.[0] ?? null;
   } catch {
     fail(`deduped_exposures Activation query for ${appId} returned invalid JSON`);
+  }
+}
+
+async function assertDeletedSnapshotsDropped(cwd, fail) {
+  const cases = [
+    {
+      appId: "app_skewed_del_exposure",
+      runId: "run_skew_del",
+      entityFamilyHash: "v1:ffff-skew",
+      label: "first_ingest_ts <= delete_before_ts with skewed first_exposure_ts",
+    },
+    {
+      appId: "app_delayed_del_exposure",
+      runId: "run_delay_del",
+      entityFamilyHash: "v1:gggg-delay",
+      label: "first_exposure_ts <= delete_before_ts with delayed first_ingest_ts",
+    },
+  ];
+  for (const deleted of cases) {
+    const count = await queryEntityRowCount(cwd, fail, deleted);
+    if (count !== 0) {
+      fail(`Copy replace must drop deleted Exposure (${deleted.label}); got row_count=${count}`);
+    }
   }
 }
 

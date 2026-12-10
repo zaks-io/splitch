@@ -196,7 +196,10 @@ SQL >
         AND (
             deletions.app_id = ''
             OR deletions.delete_before_ts IS NULL
-            OR exposures.first_ingest_ts > deletions.delete_before_ts
+            OR (
+                exposures.first_exposure_ts > deletions.delete_before_ts
+                AND exposures.first_ingest_ts > deletions.delete_before_ts
+            )
         )
 
 NODE deduped_from_raw
