@@ -13,6 +13,10 @@ import {
 } from "../src/flag-definition-test-harness";
 import { FLAG_LIST_READ_LIMIT } from "../src/overview-thresholds";
 import { makePoolBindings as makeLocalBindings } from "./pool-bindings";
+import {
+  seedDuplicateRunningExperiments,
+  withDisabledRunningFlagIndex,
+} from "./test-running-index-bypass";
 
 let h: FlagDefinitionHarness;
 
@@ -161,38 +165,18 @@ describe("hydrated Flag definition reads", () => {
     const flag = await createFlag(h, createdApp.app.id, jwt);
     const dev = requiredEnvironment(createdApp.environments, "dev");
     const repo = createRepository(h.bindings.d1);
-    // Drop the DB-level partial unique index in this test to simulate legacy
-    // corrupted state and keep proving the hydration handler's fail-loud guard.
-    await h.bindings.d1.prepare("DROP INDEX experiments_one_running_per_flag_unique").run();
-    const scope = envScope(createdApp.app.id, dev.id);
-    for (const suffix of ["first", "second"]) {
-      await repo.experiments.experiments.insert(scope, {
-        id: `exp_hydration_duplicate_${suffix}`,
-        appId: createdApp.app.id,
-        environmentId: dev.id,
-        key: `hydration-duplicate-${suffix}`,
-        flagId: flag.id,
-        name: `Hydration duplicate ${suffix}`,
-        status: "running",
-        targetingKeyField: "userId",
-        targetingKeyType: "user",
-        metrics: "[]",
-        guardrailMetrics: "[]",
-        dimensions: "[]",
-        createdAt: NOW_ISO,
-        updatedAt: NOW_ISO,
-      });
-    }
-
-    const response = await request(
-      h,
-      "GET",
-      `/apps/${createdApp.app.id}/flags/${flag.id}?include=config`,
-      jwt,
-    );
-
-    expect(response.status).toBe(500);
-    expect(await response.json()).toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+    const cleanup = "DELETE FROM experiments WHERE id LIKE 'exp_hydration_duplicate_%'";
+    await withDisabledRunningFlagIndex(h.bindings.d1, cleanup, async () => {
+      await seedDuplicateRunningExperiments(repo, createdApp.app.id, dev.id, flag.id, NOW_ISO);
+      const response = await request(
+        h,
+        "GET",
+        `/apps/${createdApp.app.id}/flags/${flag.id}?include=config`,
+        jwt,
+      );
+      expect(response.status).toBe(500);
+      expect(await response.json()).toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+    });
   });
 
   it("names the Flag and Environment when a Configuration row is missing", async () => {

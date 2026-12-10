@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createRepository, envScope } from "./index";
+import { appScope, createRepository, envScope } from "./index";
 import { createLocalD1, type LocalD1 } from "./repo/test-d1-pool";
 import { FLAG_CHANGE_NOW as NOW } from "./repo/test-flag-change-fixtures";
 import { type SeededTenants, seedTwoTenants } from "./repo/test-seed";
@@ -136,7 +136,9 @@ describe("0048 flag_change_events attribution, expanded diffs, and single-write 
       actor_via: null,
     });
   });
+});
 
+describe("0048 Flag lifecycle/delete and Run end actor attribution", () => {
   it("captures lifecycle/schema Flag diffs and attributes Run end via ended_by", async () => {
     await local.d1
       .prepare(
@@ -218,6 +220,46 @@ describe("0048 flag_change_events attribution, expanded diffs, and single-write 
       .bind(seed.a.appId)
       .first<{ actor_ref: string | null }>();
     expect(resetLog?.actor_ref).toBeNull();
+  });
+
+  it("records NULL actor_ref when deleteFlagCascade deletes an edited Flag with a code-removal claim", async () => {
+    await local.d1
+      .prepare(
+        `INSERT INTO flags (id, app_id, key, name, lifecycle_class, created_at, updated_at, created_by, updated_by)
+         VALUES ('flag_cascade_del', ?, 'cascade-del', 'Cascade Del', 'ops', ?, ?, 'user_alice', 'user_alice')`,
+      )
+      .bind(seed.a.appId, NOW, NOW)
+      .run();
+    const deleted = await repo.flags.deleteFlagCascade(
+      appScope(seed.a.appId),
+      "flag_cascade_del",
+      [seed.a.environmentId],
+      { codeRemoval: { state: "claimed", reference: "PR #806" } },
+    );
+    expect(deleted).toBe(true);
+
+    const rows = await local.d1
+      .prepare(
+        `SELECT action, actor_ref, actor_via, diff_json
+         FROM flag_change_events
+         WHERE app_id = ? AND flag_id = 'flag_cascade_del' AND action = 'deleted'`,
+      )
+      .bind(seed.a.appId)
+      .all<{
+        action: string;
+        actor_ref: string | null;
+        actor_via: string | null;
+        diff_json: string | null;
+      }>();
+    expect(rows.results).toHaveLength(1);
+    expect(rows.results[0]).toMatchObject({
+      action: "deleted",
+      actor_ref: null,
+      actor_via: null,
+    });
+    expect(JSON.parse(rows.results[0]?.diff_json ?? "{}")).toEqual({
+      codeRemoval: { state: "claimed", reference: "PR #806" },
+    });
   });
 });
 
