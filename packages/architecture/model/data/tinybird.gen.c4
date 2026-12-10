@@ -504,6 +504,7 @@ model {
   }
 
   splitch.tinybird.app_identity_generation_tombstones -[feeds]-> splitch.tinybird.analysis_activation_rows "Input"
+  splitch.tinybird.entity_deletions -[feeds]-> splitch.tinybird.analysis_activation_rows "Input"
   splitch.tinybird.raw_events -[feeds]-> splitch.tinybird.analysis_activation_rows "Input"
   splitch.tinybird.serve_deduped_exposures -[feeds]-> splitch.tinybird.analysis_activation_rows "Input"
   splitch.tinybird.serve_deduped_exposures -[feeds]-> splitch.tinybird.analysis_deduped_exposures "Input"
@@ -511,6 +512,7 @@ model {
   splitch.tinybird.serve_deduped_exposures -[feeds]-> splitch.tinybird.analysis_metric_values "Input"
   splitch.tinybird.serve_deduped_metric_events -[feeds]-> splitch.tinybird.analysis_metric_values "Input"
   splitch.tinybird.app_identity_generation_tombstones -[feeds]-> splitch.tinybird.analysis_metric_values_batch "Input"
+  splitch.tinybird.entity_deletions -[feeds]-> splitch.tinybird.analysis_metric_values_batch "Input"
   splitch.tinybird.raw_events -[feeds]-> splitch.tinybird.analysis_metric_values_batch "Input"
   splitch.tinybird.serve_deduped_exposures -[feeds]-> splitch.tinybird.analysis_metric_values_batch "Input"
   splitch.tinybird.serve_deduped_metric_events -[feeds]-> splitch.tinybird.analysis_metric_values_batch "Input"
@@ -553,6 +555,7 @@ model {
   splitch.tinybird.materialize_environment_exposure_status -[feeds]-> splitch.tinybird.environment_exposure_status_state "Append"
   splitch.tinybird.app_identity_generation_tombstones -[feeds]-> splitch.tinybird.cp_deduped_exposures "Input"
   splitch.tinybird.deduped_exposures -[feeds]-> splitch.tinybird.cp_deduped_exposures "Input"
+  splitch.tinybird.entity_deletions -[feeds]-> splitch.tinybird.cp_deduped_exposures "Input"
   splitch.tinybird.raw_events -[feeds]-> splitch.tinybird.cp_deduped_exposures "Input"
   splitch.tinybird.cp_deduped_exposures -[feeds]-> splitch.tinybird.deduped_exposures "Replace"
   splitch.tinybird.app_identity_generation_tombstones -[feeds]-> splitch.tinybird.populate_metric_event_delivery_state "Input"
