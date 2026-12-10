@@ -9,6 +9,9 @@ const SNAPSHOT_COPY = "cp_deduped_exposures";
 const OTHER_COPY = "populate_metric_event_delivery_state";
 const JOB_POLL_MS = 500;
 const JOB_DEADLINE_MS = 60_000;
+// Every request is bounded: a stalled Local service must not hold the
+// machine-wide lock, which the validator only releases when this returns.
+const REQUEST_TIMEOUT_MS = 30_000;
 
 /**
  * The Analysis Worker's `TINYBIRD_COPY_TOKEN` is the deployment-defined
@@ -28,23 +31,23 @@ export async function proveSnapshotCopyToken(projectDir, copyWatermarkTs, fail) 
 
   const snapshotParams = { _mode: "replace", copy_watermark_ts: copyWatermarkTs };
   await expectRefused(
-    await startCopy(origin, unrelatedToken, SNAPSHOT_COPY, snapshotParams),
+    await startCopy(origin, unrelatedToken, SNAPSHOT_COPY, snapshotParams, fail),
     `${SNAPSHOT_COPY}: a token with no grant on the Copy Pipe`,
     fail,
   );
   await expectRefused(
-    await startCopy(origin, copyToken, OTHER_COPY, await otherCopyParams(projectDir, fail)),
+    await startCopy(origin, copyToken, OTHER_COPY, await otherCopyParams(projectDir, fail), fail),
     `${OTHER_COPY}: ${COPY_TOKEN}`,
     fail,
   );
 
-  const started = await startCopy(origin, copyToken, SNAPSHOT_COPY, snapshotParams);
+  const started = await startCopy(origin, copyToken, SNAPSHOT_COPY, snapshotParams, fail);
   if (!started.ok) {
     fail(
       `${SNAPSHOT_COPY}: ${COPY_TOKEN} could not start the Copy; Tinybird answered ${started.status}`,
     );
   }
-  const jobId = (await started.json()).job?.job_id;
+  const jobId = (await started.json().catch(() => null))?.job?.job_id;
   if (typeof jobId !== "string" || !jobId) fail(`${SNAPSHOT_COPY}: Copy start returned no job id`);
   await waitForJob(origin, workspaceToken, jobId, fail);
   console.log(
@@ -53,11 +56,15 @@ export async function proveSnapshotCopyToken(projectDir, copyWatermarkTs, fail) 
 }
 
 async function deployedTokens(origin, workspaceToken, fail) {
-  const response = await fetch(new URL("/v0/tokens", origin), {
+  const body = await fetch(new URL("/v0/tokens", origin), {
     headers: { authorization: `Bearer ${workspaceToken}` },
-  });
-  if (!response.ok) fail(`Tinybird Local token listing failed with HTTP ${response.status}`);
-  const body = await response.json();
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  })
+    .then(async (response) => {
+      if (!response.ok) fail(`Tinybird Local token listing failed with HTTP ${response.status}`);
+      return await response.json();
+    })
+    .catch((cause) => fail(`Tinybird Local token listing did not complete (${cause.name})`));
   return new Map((body.tokens ?? []).map((token) => [token.name, token.token]));
 }
 
@@ -87,10 +94,15 @@ async function otherCopyParams(projectDir, fail) {
   return row;
 }
 
-function startCopy(origin, token, pipe, params) {
+// The bound covers the response body too: the signal stays attached to it.
+function startCopy(origin, token, pipe, params, fail) {
   const url = new URL(`/v0/pipes/${pipe}/copy`, origin);
   for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
-  return fetch(url, { method: "POST", headers: { authorization: `Bearer ${token}` } });
+  return fetch(url, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  }).catch((cause) => fail(`${pipe}: Copy start did not complete (${cause.name})`));
 }
 
 async function expectRefused(response, subject, fail) {
@@ -105,8 +117,6 @@ async function waitForJob(origin, token, jobId, fail) {
   for (;;) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) fail(`${SNAPSHOT_COPY}: Copy job did not finish within a minute`);
-    // The bound covers the request and its body: a stalled Local service must
-    // not hold the machine-wide lock past the deadline.
     const status = await fetch(new URL(`/v0/jobs/${encodeURIComponent(jobId)}`, origin), {
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(remainingMs),
