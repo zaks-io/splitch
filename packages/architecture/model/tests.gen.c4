@@ -434,6 +434,7 @@ model {
   extend splitch.control-panel.experiments {
     metadata {
       unitTests [
+        "apps/control-panel/src/components/experiments/experiment-measurement-form.test.tsx",
         "apps/control-panel/src/components/experiments/experiment-results-panel.test.tsx",
         "apps/control-panel/src/components/experiments/experiment-run-draft-fields.test.tsx",
         "apps/control-panel/src/lib/experiments/ci-plot-scale.test.ts",
@@ -604,6 +605,7 @@ model {
         "apps/control-plane-api/src/experiment-model-preregistration.test.ts",
         "apps/control-plane-api/src/experiment-plan-handler.test.ts",
         "apps/control-plane-api/src/experiment-results-analysis-compat.test.ts",
+        "apps/control-plane-api/src/experiment-results-version-integrity.test.ts",
         "apps/control-plane-api/src/experiment-start-decision-spec.test.ts",
         "apps/control-plane-api/src/flag-change-diff-parse.test.ts",
         "apps/control-plane-api/src/flag-change-handlers.test.ts",
@@ -711,6 +713,9 @@ model {
         "apps/control-plane-api/test/experiment-archive-parent-teardown.test.ts",
         "apps/control-plane-api/test/experiment-decision-spec.test.ts",
         "apps/control-plane-api/test/experiment-frozen-targeting-visibility.test.ts",
+        "apps/control-plane-api/test/experiment-measurement-races.test.ts",
+        "apps/control-plane-api/test/experiment-measurement-snapshot-integrity.test.ts",
+        "apps/control-plane-api/test/experiment-measurement-snapshot.test.ts",
         "apps/control-plane-api/test/experiment-metric-delete-after-end.test.ts",
         "apps/control-plane-api/test/experiment-run-atomicity.test.ts",
         "apps/control-plane-api/test/experiment-run-invariants.test.ts",
@@ -1574,6 +1579,7 @@ model {
         "packages/control-plane-sdk/src/panel-convex.test.ts",
         "packages/control-plane-sdk/src/panel-experiment-results-client.test.ts",
         "packages/control-plane-sdk/src/panel-experiment-results.test.ts",
+        "packages/control-plane-sdk/src/panel-experiment-run-commitments.test.ts",
         "packages/control-plane-sdk/src/panel-experiments.test.ts",
         "packages/control-plane-sdk/src/panel-exposure-status.test.ts",
         "packages/control-plane-sdk/src/panel-metrics.test.ts",
