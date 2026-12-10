@@ -5,6 +5,11 @@ import { makePurgeArchivedExperimentsInEnvironment } from "./experiment-archive-
 import { makeExperimentBatchReads } from "./experiment-batch-reads";
 import { makeEndRun } from "./experiment-end-run";
 import { makeStartRun } from "./experiment-start-run";
+import {
+  type ExpectedExperimentState,
+  expectedExperimentPredicates,
+  metricNotLockedByRunningRun,
+} from "./metric-run-lock";
 import { assertMintedScope, type EnvScope, type TenantScope } from "./scope";
 import { type ReadOptions, scopedTable } from "./scoped-table";
 
@@ -154,6 +159,10 @@ export function makeExperimentRepo(db: Db, d1: D1Database) {
       return existing.reduce((max, run) => Math.max(max, run.runNumber), 0) + 1;
     },
 
+    listRunningRuns(scope: EnvScope) {
+      return runsTable.findMany(scope, eq(runs.status, "running"));
+    },
+
     async findRunningRunForExperiment(scope: EnvScope, experimentId: string) {
       const rows = await runsTable.findMany(
         scope,
@@ -168,6 +177,14 @@ export function makeExperimentRepo(db: Db, d1: D1Database) {
     startRun,
     endRun,
 
+    ...makeMetricMutations(metricsTable),
+  };
+}
+
+type MetricsTable = ReturnType<typeof scopedTable<typeof metrics>>;
+
+function makeMetricMutations(metricsTable: MetricsTable) {
+  return {
     getMetric(scope: TenantScope, metricId: string) {
       return metricsTable.findOne(scope, eq(metrics.id, metricId));
     },
@@ -197,12 +214,19 @@ export function makeExperimentRepo(db: Db, d1: D1Database) {
       >,
     ): Promise<typeof metrics.$inferSelect | null> {
       return metricsTable
-        .update(scope, patch, eq(metrics.id, metricId))
+        .update(
+          scope,
+          patch,
+          and(eq(metrics.id, metricId), metricNotLockedByRunningRun(scope, metricId)),
+        )
         .then((rows) => rows[0] ?? null);
     },
 
     removeMetric(scope: TenantScope, metricId: string): Promise<number> {
-      return metricsTable.remove(scope, eq(metrics.id, metricId));
+      return metricsTable.remove(
+        scope,
+        and(eq(metrics.id, metricId), metricNotLockedByRunningRun(scope, metricId)),
+      );
     },
   };
 }
@@ -262,9 +286,18 @@ function makeUpdateExperiment(table: ExperimentsTable) {
     experimentId: string,
     patch: ExperimentUpdatePatch,
     expectedLiveRunId: string | null,
+    expected?: ExpectedExperimentState,
   ): Promise<typeof experiments.$inferSelect | null> =>
     table
-      .update(scope, patch, and(eq(experiments.id, experimentId), liveRunIdIs(expectedLiveRunId)))
+      .update(
+        scope,
+        patch,
+        and(
+          eq(experiments.id, experimentId),
+          liveRunIdIs(expectedLiveRunId),
+          ...expectedExperimentPredicates(scope, expected),
+        ),
+      )
       .then((rows) => rows[0] ?? null);
 }
 

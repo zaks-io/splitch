@@ -131,7 +131,10 @@ Run state, and `stageForNextRun: true` does not change it.
 
 On a running Run, assignment fields without `stageForNextRun: true` return `RUN_FROZEN`. The marker
 does not weaken Run immutability: it writes only the Experiment's draft staging fields. Start still
-owns the atomic boundary that ends Run N and opens Run N+1.
+owns the atomic boundary that ends Run N and opens Run N+1. Measurement edits (`metrics`,
+`guardrailMetrics`, `conversionWindowMs`) while a Run is live append a recomputed Run Snapshot to
+Tinybird (preserving the Run's locked decision family, locked Guardrails, locked variance rules,
+and frozen commitments) and report delivery in the optional `runSnapshotShipped` response field.
 
 ---
 
@@ -152,17 +155,18 @@ stage them; every other decision-spec field (`confidenceLevel`, the goal Metric 
 Metric set, `dimensions`) is staged on the Experiment and frozen from there. All of them lock at
 Start (ADR-0002 Run immutability, ADR-0003 assignment-vs-measurement edits):
 
-| Field                           | Required | Notes                                                                                                                      |
-| ------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `review`                        | no       | `{ action: 'approve_and_apply' }`; inline use of the canonical Review action under `confirm`                               |
-| `reason`                        | no       | Human or agent-readable Start reason copied onto the Run                                                                   |
-| `horizon`                       | no       | `sequential` (default) or `fixed`; frozen onto `runs.horizon`                                                              |
-| `sampleSizeLocked`              | no       | Required when `horizon = 'fixed'`, refused when `sequential`; frozen onto `runs.sample_size_locked`                        |
-| `targetN`                       | no       | Sequential tuning target; defaults to 5000 and is recorded as defaulted (ADR-0059)                                         |
-| `plannedDurationDays`           | no       | Integer 1 to 365; defaults to 7; non-whole-weeks need a non-empty override reason                                          |
-| `plannedDurationOverrideReason` | no       | Label when the planned duration is not whole weeks                                                                         |
-| `preRegistration`               | no       | Optional pre-registration (hypothesis, primary Metric, per-Metric MDE/ROPE, ship rule, futility mode); frozen when present |
-| `idempotency_key`               | yes      | Idempotently owns Approval Request creation and any inline Review; no assignment config is accepted                        |
+| Field                           | Required | Notes                                                                                                                       |
+| ------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `review`                        | no       | `{ action: 'approve_and_apply' }`; inline use of the canonical Review action under `confirm`                                |
+| `reason`                        | no       | Human or agent-readable Start reason copied onto the Run                                                                    |
+| `horizon`                       | no       | `sequential` (default) or `fixed`; frozen onto `runs.horizon`                                                               |
+| `sampleSizeLocked`              | no       | Required when `horizon = 'fixed'`, refused when `sequential`; frozen onto `runs.sample_size_locked`                         |
+| `targetN`                       | no       | Sequential tuning target; defaults to 5000 and is recorded as defaulted (ADR-0059)                                          |
+| `plannedDurationDays`           | no       | Integer 1 to 365; defaults to 7; non-whole-weeks need a non-empty override reason                                           |
+| `plannedDurationOverrideReason` | no       | Label when the planned duration is not whole weeks                                                                          |
+| `preRegistration`               | no       | Optional pre-registration (hypothesis, primary Metric, per-Metric MDE/ROPE, ship rule, futility mode); frozen when present  |
+| `analysisVersion`               | no       | Optional explicit analysis version pin; when provided, must equal `CURRENT_ANALYSIS_VERSION` or Start fails loud (ADR-0059) |
+| `idempotency_key`               | yes      | Idempotently owns Approval Request creation and any inline Review; no assignment config is accepted                         |
 
 A `fixed` horizon with no `sampleSizeLocked`, or a `sequential` horizon carrying one, is refused with
 `VALIDATION_ERROR` at `["body","sampleSizeLocked"]` rather than defaulted: a silently chosen stopping

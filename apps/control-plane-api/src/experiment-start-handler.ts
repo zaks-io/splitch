@@ -120,6 +120,9 @@ export async function startExperiment(
       draftSegmentIds: experiment.draftSegmentIds,
       defaultVariantId: prepared.value.controlVariantId,
       liveRunId: experiment.liveRunId,
+      metrics: experiment.metrics,
+      guardrailMetrics: experiment.guardrailMetrics,
+      conversionWindowMs: experiment.conversionWindowMs,
     },
     run: {
       id: `run_${randomHex(12)}`,
@@ -164,7 +167,7 @@ export async function startExperiment(
     committed.run,
     scope,
     prepared.value.metricQueryConfig,
-    nowIso(deps),
+    committed.run.startedAt,
   );
 
   return Response.json(

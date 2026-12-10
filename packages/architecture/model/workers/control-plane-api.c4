@@ -81,7 +81,7 @@ model {
     }
 
     experiments = component "Experiments and Runs" {
-      description "Creates Experiments, Starts and Ends Runs, and records Conclusions and their decision evidence."
+      description "Creates and updates Experiments, stages assignment edits for the next Run, recomputes live Runs on measurement edits, Starts and Ends Runs, and records Conclusions and their decision evidence."
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/conclusion-and-winner-promotion.md "Conclusion and winner Promotion"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/run-lifecycle.md "Evaluation Run lifecycle"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/experiment-power-planner.md "Experiment power planner"
@@ -96,6 +96,7 @@ model {
       link ../../../../apps/control-plane-api/src/experiment-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/experiment-start-handler.ts "Start Run"
       link ../../../../apps/control-plane-api/src/experiment-conclusion-handler.ts "Conclude"
+      link ../../../../apps/control-plane-api/src/experiment-measurement-snapshot.ts "Measurement Run Snapshot"
       link ../../../../apps/control-plane-api/src/run-snapshot.ts "Run Snapshot append"
       link ../../../../apps/control-plane-api/src/experiment-conclusion-replacement.ts "Source"
       link ../../../../apps/control-plane-api/src/experiment-conclusion-proposal-validation.ts "Source"
@@ -143,7 +144,7 @@ model {
     }
 
     analysis-requests = component "Analysis requests" {
-      description "Checks scope before forwarding results, usage, Exposure status, and audit queries. Enriches results and records sample ratio mismatch alarms."
+      description "Checks scope before forwarding results, usage, Exposure status, and audit queries. Verifies the Run's frozen analysis version against D1, enriches results, and records sample ratio mismatch alarms."
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-web-analytics.md "Web Analytics reads (planned)"
       link ../../../../apps/control-plane-api/src/experiment-results-delegated.ts "Source"
       link ../../../../apps/control-plane-api/src/analysis-binding.ts "Analysis binding"

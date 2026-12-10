@@ -26,6 +26,8 @@ model {
 
   extend splitch.tinybird.run_snapshots {
     link https://github.com/zaks-io/splitch/blob/main/docs/adr/0047-run-inputs-reach-analysis-as-a-tinybird-run-snapshot-written-at-start.md "ADR-0047 · Run Snapshots at Start"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0003-material-edits-including-measurement-open-a-new-run.md "ADR-0003 · Measurement recompute and locked decision family"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0059-runs-freeze-an-analysis-version-and-legacy-runs-read-under-a-labeled-one.md "ADR-0059 · Frozen Analysis version"
   }
 
   extend splitch.tinybird.analysis_activation_rows {

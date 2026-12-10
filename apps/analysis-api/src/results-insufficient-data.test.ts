@@ -67,6 +67,7 @@ describe("GET experiment results insufficient-data typing (SPL-302)", () => {
           ...runInput,
           decision_family: JSON.stringify([]),
           guardrail_decisions: JSON.stringify([]),
+          metric_query_config: JSON.stringify([]),
         },
       ],
       analysis_metric_values_batch: [],

@@ -1,6 +1,5 @@
 import type { ApprovalRequest, ErrorCode } from "@splitch/contracts";
 import { type ApprovalCommit, envScope } from "@splitch/db";
-import { nowIso } from "./app-environment-model";
 import type { ApprovalApplicationDeps } from "./approval-application";
 import { syncExperimentConfigFromD1 } from "./experiment-handler-shared";
 import { json } from "./experiment-model";
@@ -63,6 +62,9 @@ export async function applyExperimentStart(
       draftSegmentIds: experiment.draftSegmentIds,
       defaultVariantId: prepared.value.controlVariantId,
       liveRunId: experiment.liveRunId,
+      metrics: experiment.metrics,
+      guardrailMetrics: experiment.guardrailMetrics,
+      conversionWindowMs: experiment.conversionWindowMs,
     },
     run: {
       id: commit.resultingResourceId,
@@ -101,7 +103,7 @@ export async function applyExperimentStart(
     committed.run,
     scope,
     prepared.value.metricQueryConfig,
-    nowIso(deps),
+    committed.run.startedAt,
   );
   return { ok: true as const };
 }

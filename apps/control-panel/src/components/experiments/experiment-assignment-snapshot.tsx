@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@splitch/ui/components/card";
+import { formatRunAnalysisVersion, formatRunPlannedDuration } from "./experiment-run-commitments";
 
 export function ExperimentAssignmentSnapshot({
   data,
@@ -22,6 +23,8 @@ export function ExperimentAssignmentSnapshot({
   if (!run) return null;
   const variants = variantNames(run.variantsJson);
   const activationMetric = metricName(data, run.activationMetricId);
+  const analysisVersion = formatRunAnalysisVersion(run);
+  const plannedDuration = formatRunPlannedDuration(run);
 
   return (
     <Card data-testid="frozen-assignment">
@@ -42,6 +45,12 @@ export function ExperimentAssignmentSnapshot({
           <SnapshotValue label="Activation Metric" value={activationMetric} />
           <SnapshotValue label="Variants" value={variants.join(", ") || "None"} />
           <SnapshotValue label="Allocation" value={formatAllocation(run.allocation)} />
+          {analysisVersion !== null ? (
+            <SnapshotValue label="Analysis version" mono value={analysisVersion} />
+          ) : null}
+          {plannedDuration !== null ? (
+            <SnapshotValue label="Planned duration" value={plannedDuration} />
+          ) : null}
           <SnapshotValue
             className="sm:col-span-2"
             label="Targeting"

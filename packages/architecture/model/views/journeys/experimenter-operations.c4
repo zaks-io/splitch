@@ -84,13 +84,17 @@ views "6 Journeys / Experimenter" {
         See [[view:control-plane-experiments]].
       """
     }
-    human <- splitch.control-panel.experiments "reads the Run's allocation and commitments"
+    human <- splitch.control-panel.experiments "reads the Run's allocation, frozen analysis version, and planned duration commitments" {
+      notes """
+        Shows the stamped analysis_version or legacy-unversioned label alongside frozen targeting and allocation settings.
+      """
+    }
     human -> splitch.control-panel.experiments "selects a prior Run in history and opens its Setup" {
       notes """
         The `$orgSlug.$appSlug.$env.experiments.$experimentId.runs.$runId.setup` route reads the selected historical Run.
       """
     }
-    human <- splitch.control-panel.experiments "compares the two Runs' frozen settings"
+    human <- splitch.control-panel.experiments "compares the two Runs' frozen settings and analysis versions"
   }
 
   dynamic view journey-cli-run-lifecycle {
@@ -102,10 +106,12 @@ views "6 Journeys / Experimenter" {
 
     human -> splitch.cli.experiments "plans the Experiment and saves the draft" {
       notes """
-        Use `experiment plan` for planning and `experiments create` to save a new draft. Use `experiments list`, `experiments get`, and `experiments update` to find and revise an existing draft.
+        Use `experiment plan` for planning and `experiments create` to save a new draft. Use `experiments list`, `experiments get`, and `experiments update` to revise a draft, stage next-Run assignment changes, or recompute live-Run measurement inputs.
       """
     }
-    splitch.cli.experiments -> splitch.control-plane-api.public-door.routes-experiments "plans or updates the Experiment"
+    splitch.cli.experiments -> splitch.control-plane-api.public-door.routes-experiments "plans or updates the Experiment" {
+      navigateTo flow-experiment-edit
+    }
     alt {
       when "The Experiment will run" {
         human -> splitch.cli.experiments "runs splitch experiments start with the Run commitments and any required Review"

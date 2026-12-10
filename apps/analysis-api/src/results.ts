@@ -161,7 +161,9 @@ async function readResultsComputationFromTinybird(
   requireExposures(exposures, run.run_id, run.control_variant);
 
   const hasAnalyzedMetrics =
-    run.decision_family.length > 0 || (run.guardrail_decisions?.length ?? 0) > 0;
+    run.decision_family.length > 0 ||
+    (run.guardrail_decisions?.length ?? 0) > 0 ||
+    metricQueryConfig.length > 0;
   if (hasAnalyzedMetrics) assertMetricQueryCoverage(run, metricQueryConfig);
   const startedAt = stringField(rowObject(runInput), "started_at");
   const activationGated = optionalString(rowObject(runInput).activation_metric_id) !== undefined;

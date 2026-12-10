@@ -55,14 +55,40 @@ function emitStartNotices(payload: unknown, io: CliIo): void {
 }
 
 function emitUpdateNotices(payload: unknown, io: CliIo): void {
-  if (!isObject(payload) || !isObject(payload.liveRunUnaffected)) return;
-  const runId =
-    typeof payload.liveRunUnaffected.runId === "string"
-      ? payload.liveRunUnaffected.runId
-      : "unknown";
-  const frozen = targetingRulesFrom(payload.liveRunUnaffected.frozenTargetingRules);
-  io.error(`Live Run ${runId} is unaffected; this edit staged the next-Run draft only.`);
-  io.error(formatFrozenTargetingNotice(runId, frozen));
+  if (!isObject(payload)) return;
+  const runSnapshotShipped =
+    typeof payload.runSnapshotShipped === "boolean" ? payload.runSnapshotShipped : undefined;
+  if (isObject(payload.liveRunUnaffected)) {
+    const runId =
+      typeof payload.liveRunUnaffected.runId === "string"
+        ? payload.liveRunUnaffected.runId
+        : "unknown";
+    const frozen = targetingRulesFrom(payload.liveRunUnaffected.frozenTargetingRules);
+    io.error(formatLiveRunUpdateSummary(runId, runSnapshotShipped));
+    io.error(formatFrozenTargetingNotice(runId, frozen));
+    return;
+  }
+  if (runSnapshotShipped === false) {
+    io.error(
+      "Measurement edit saved, but the updated Run Snapshot failed to ship to Tinybird; retry the measurement update so Results reflect the new configuration.",
+    );
+  }
+}
+
+function formatLiveRunUpdateSummary(
+  runId: string,
+  runSnapshotShipped: boolean | undefined,
+): string {
+  if (runSnapshotShipped === true) {
+    return `Live Run ${runId} assignment is unaffected (staged for the next Run); measurement changes recomputed on the live Run.`;
+  }
+  if (runSnapshotShipped === false) {
+    return (
+      `Live Run ${runId} assignment is unaffected (staged for the next Run), ` +
+      "but the updated measurement Run Snapshot failed to ship to Tinybird; retry the measurement update so Results reflect the new configuration."
+    );
+  }
+  return `Live Run ${runId} is unaffected; this edit staged the next-Run draft only.`;
 }
 
 export function formatFrozenTargetingNotice(

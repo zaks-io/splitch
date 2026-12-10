@@ -129,7 +129,9 @@ export async function frozenAnalysisConfig(
         })),
       ),
       metricQueryConfig: metricQueryConfig.value,
-      metricVarianceConfig: analyzedIds.map((metricId) => varianceConfig(rows, metricId)),
+      metricVarianceConfig: analyzedIds.map((metricId) =>
+        resolveMetricVarianceConfig(rows, metricId),
+      ),
     },
   };
 }
@@ -150,7 +152,10 @@ async function loadMetrics(
  * original numbers without consulting a Metric row that may have been edited
  * since, and "unset" would resolve against whatever the engine defaults to then.
  */
-function varianceConfig(rows: Map<string, MetricRow>, metricId: string): MetricVarianceConfig {
+export function resolveMetricVarianceConfig(
+  rows: Map<string, MetricRow>,
+  metricId: string,
+): MetricVarianceConfig {
   const row = rows.get(metricId);
   if (!row) throw new Error(`prepareStart: Metric ${metricId} was not loaded`);
   return {

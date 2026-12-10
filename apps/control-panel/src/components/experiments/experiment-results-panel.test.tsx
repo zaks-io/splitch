@@ -1,3 +1,4 @@
+import { ANALYSIS_V2_VERSION, LEGACY_RUN_COMMITMENTS } from "@splitch/contracts";
 import { cleanScenario } from "@splitch/contracts/testing";
 import type { PanelExperimentRun } from "@splitch/control-plane-sdk/panel-experiments";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -142,6 +143,68 @@ describe("Experiment Results route no_data waiting state", () => {
 
     expect(html).toContain("+6.4%");
     expect(html).not.toContain('data-testid="results-waiting"');
+  });
+
+  it("surfaces frozen Run commitments on ready Results", () => {
+    resultsData.current = {
+      ...resultsFixture(cleanScenario()),
+      runCommitments: {
+        analysis_version_source: "frozen",
+        analysis_version: ANALYSIS_V2_VERSION,
+        target_n: 5000,
+        target_n_source: "default",
+        planned_duration_days: 10,
+        planned_duration_override_reason: "holiday code freeze",
+      },
+    };
+
+    const html = renderPanel();
+
+    expect(html).toContain(ANALYSIS_V2_VERSION);
+    expect(html).toContain("10 days planned (override: holiday code freeze)");
+    expect(html).toContain("target n 5,000 (default)");
+  });
+
+  it("labels legacy Runs on ready Results without inventing commitments", () => {
+    resultsData.current = {
+      ...resultsFixture(cleanScenario()),
+      runCommitments: LEGACY_RUN_COMMITMENTS,
+    };
+
+    const html = renderPanel();
+
+    expect(html).toContain("legacy-unversioned · legacy");
+    expect(html).toContain("no recorded sequential target or planned duration commitment");
+  });
+
+  it("separates exploratory Guardrail breaches from Start-locked regression advisories", () => {
+    const scenario = cleanScenario();
+    resultsData.current = resultsFixture(scenario, {
+      stats: {
+        ...scenario.stats,
+        guardrail_results: [
+          {
+            metric_id: "checkout_latency_p95",
+            variant: "treatment",
+            threshold: -0.05,
+            ci_lower: -0.18,
+            is_breached: true,
+            breach_reason: "threshold_crossed",
+            in_bh_family: false,
+            exploratory: true,
+            decision_valid: false,
+          },
+        ],
+      },
+    });
+
+    const html = renderPanel();
+
+    expect(html).not.toContain('data-testid="ship-guardrail-advisory"');
+    expect(html).not.toContain("would ship a known regression");
+    expect(html).toContain('data-testid="exploratory-guardrail-advisory"');
+    expect(html).toContain("Checkout latency p95");
+    expect(html).toContain("do not alter the locked Ship Recommendation");
   });
 });
 
