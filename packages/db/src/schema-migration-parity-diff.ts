@@ -2,6 +2,7 @@ export interface ColumnSnapshot {
   name: string;
   type: string;
   notNull: boolean;
+  generated: "virtual" | "stored" | null;
 }
 
 export interface ForeignKeySnapshot {
@@ -107,7 +108,7 @@ function diffKeyedItems<T>(
 }
 
 function columnsEqual(a: ColumnSnapshot, b: ColumnSnapshot): boolean {
-  return a.type === b.type && a.notNull === b.notNull;
+  return a.type === b.type && a.notNull === b.notNull && a.generated === b.generated;
 }
 
 function indexesEqual(a: IndexSnapshot, b: IndexSnapshot): boolean {

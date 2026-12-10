@@ -5,9 +5,9 @@ function baseTable(overrides: Partial<TableSchemaSnapshot> = {}): TableSchemaSna
   return {
     name: "widgets",
     columns: [
-      { name: "app_id", type: "text", notNull: true },
-      { name: "id", type: "text", notNull: true },
-      { name: "label", type: "text", notNull: false },
+      { name: "app_id", type: "text", notNull: true, generated: null },
+      { name: "id", type: "text", notNull: true, generated: null },
+      { name: "label", type: "text", notNull: false, generated: null },
     ],
     primaryKey: ["id"],
     foreignKeys: [
@@ -53,38 +53,38 @@ describe("compareSchemas", () => {
     });
   });
 
-  it("detects missing columns, extra columns, type mismatches, and nullability mismatches", () => {
+  it("detects missing columns, extra columns, type, nullability, and generation mismatches", () => {
     const declared = baseTable({
       columns: [
-        { name: "app_id", type: "text", notNull: true },
-        { name: "declared_col", type: "integer", notNull: true },
-        { name: "id", type: "text", notNull: true },
-        { name: "label", type: "text", notNull: true },
+        { name: "app_id", type: "text", notNull: true, generated: null },
+        { name: "declared_col", type: "integer", notNull: true, generated: null },
+        { name: "id", type: "text", notNull: true, generated: null },
+        { name: "label", type: "text", notNull: true, generated: null },
       ],
     });
     const applied = baseTable({
       columns: [
-        { name: "app_id", type: "integer", notNull: true },
-        { name: "applied_col", type: "text", notNull: false },
-        { name: "id", type: "text", notNull: true },
-        { name: "label", type: "text", notNull: false },
+        { name: "app_id", type: "integer", notNull: true, generated: null },
+        { name: "applied_col", type: "text", notNull: false, generated: "virtual" },
+        { name: "id", type: "text", notNull: true, generated: null },
+        { name: "label", type: "text", notNull: false, generated: "stored" },
       ],
     });
 
     const drift = compareSchemas({ widgets: declared }, { widgets: applied });
     expect(drift.tables.widgets?.columns).toEqual({
-      declaredOnly: [{ name: "declared_col", type: "integer", notNull: true }],
-      appliedOnly: [{ name: "applied_col", type: "text", notNull: false }],
+      declaredOnly: [{ name: "declared_col", type: "integer", notNull: true, generated: null }],
+      appliedOnly: [{ name: "applied_col", type: "text", notNull: false, generated: "virtual" }],
       mismatched: [
         {
           name: "app_id",
-          declared: { name: "app_id", type: "text", notNull: true },
-          applied: { name: "app_id", type: "integer", notNull: true },
+          declared: { name: "app_id", type: "text", notNull: true, generated: null },
+          applied: { name: "app_id", type: "integer", notNull: true, generated: null },
         },
         {
           name: "label",
-          declared: { name: "label", type: "text", notNull: true },
-          applied: { name: "label", type: "text", notNull: false },
+          declared: { name: "label", type: "text", notNull: true, generated: null },
+          applied: { name: "label", type: "text", notNull: false, generated: "stored" },
         },
       ],
     });

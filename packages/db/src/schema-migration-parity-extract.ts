@@ -73,6 +73,7 @@ function normalizeSqlChunk(chunk: string, tableName: string): string {
     .replace(/["`]([^"`]+)["`]/g, "$1")
     .toLowerCase()
     .replace(/\s+/g, " ")
+    .replace(/\s*(<=|>=|!=|<>|=|<|>)\s*/g, " $1 ")
     .replace(/\s*([(),])\s*/g, "$1");
 }
 
@@ -83,7 +84,9 @@ function normalizeWherePredicate(rawWhere: string, tableName: string): string {
     const token = match[0];
     parts.push(token.startsWith("'") ? token : normalizeSqlChunk(token, tableName));
   }
-  return stripOuterParens(parts.join("").replace(/\s+/g, " ").trim());
+  // Never run whitespace normalization after joining: string literals like
+  // 'rollout  active' must remain verbatim.
+  return stripOuterParens(parts.join("").trim());
 }
 
 function extractDeclaredWhere(where: SQL | undefined, tableName: string): string | null {
@@ -115,6 +118,7 @@ function snapshotDeclaredTable(table: SQLiteTable): TableSchemaSnapshot {
       name: col.name,
       type: normalizeSqlType(col.getSQLType()),
       notNull: col.notNull,
+      generated: col.generated ? (col.generated.mode ?? "virtual") : null,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -187,7 +191,9 @@ async function readAppliedColumnsAndPk(
       // SQLite's single-column INTEGER PRIMARY KEY aliases rowid and cannot store
       // NULL even when DDL omits NOT NULL and PRAGMA table_xinfo returns 0.
       const isRowidAlias = row.name === singleIntPk && type === "integer";
-      return { name: row.name, type, notNull: row.notnull === 1 || isRowidAlias };
+      const generated: ColumnSnapshot["generated"] =
+        row.hidden === 2 ? "virtual" : row.hidden === 3 ? "stored" : null;
+      return { name: row.name, type, notNull: row.notnull === 1 || isRowidAlias, generated };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
