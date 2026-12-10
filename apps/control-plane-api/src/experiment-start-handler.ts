@@ -164,7 +164,7 @@ export async function startExperiment(
     committed.run,
     scope,
     prepared.value.metricQueryConfig,
-    nowIso(deps),
+    committed.run.startedAt,
   );
 
   return Response.json(

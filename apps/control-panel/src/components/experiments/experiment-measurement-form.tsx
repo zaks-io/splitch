@@ -53,9 +53,7 @@ export function ExperimentMeasurementForm({
   const [guardrails, setGuardrails] = useState(() =>
     experiment.guardrailMetricIds.filter((id) => !decisionGuardrails.has(id)),
   );
-  const [state, setState] = useState<"idle" | "saving" | "saved" | "snapshot_failed" | "error">(
-    "idle",
-  );
+  const [state, setState] = useState<MeasurementFormState>("idle");
   const hoursError =
     !Number.isFinite(conversionHours) || conversionHours < 0
       ? "Conversion Window must be zero or greater."
@@ -64,29 +62,23 @@ export function ExperimentMeasurementForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (hoursError) return;
-    setState("saving");
-    try {
-      const result = await updateControlPanelExperiment({
-        data: {
-          appId,
-          environmentId,
-          experimentId: experiment.id,
-          patch: {
-            conversionWindowMs: Math.round(conversionHours * 3_600_000),
-            metrics: metricRefs([...decisionMetrics, ...secondary]),
-            guardrailMetrics: metricRefs([...decisionGuardrails, ...guardrails]),
+    await saveMeasurementUpdate(
+      () =>
+        updateControlPanelExperiment({
+          data: {
+            appId,
+            environmentId,
+            experimentId: experiment.id,
+            patch: {
+              conversionWindowMs: Math.round(conversionHours * 3_600_000),
+              metrics: metricRefs([...decisionMetrics, ...secondary]),
+              guardrailMetrics: metricRefs([...decisionGuardrails, ...guardrails]),
+            },
           },
-        },
-      });
-      if (!result.ok) {
-        setState("error");
-        return;
-      }
-      setState(result.data.runSnapshotShipped === false ? "snapshot_failed" : "saved");
-      await refresh();
-    } catch {
-      setState("error");
-    }
+        }),
+      refresh,
+      setState,
+    );
   }
 
   return (
@@ -151,11 +143,46 @@ export function ExperimentMeasurementForm({
   );
 }
 
-function MeasurementStatusAlert({
-  state,
-}: {
-  state: "idle" | "saving" | "saved" | "snapshot_failed" | "error";
-}) {
+export type MeasurementFormState =
+  | "idle"
+  | "saving"
+  | "saved"
+  | "saved_refresh_failed"
+  | "snapshot_failed"
+  | "error";
+
+export async function saveMeasurementUpdate(
+  save: () => Promise<{ ok: true; data: { runSnapshotShipped?: boolean } } | { ok: false }>,
+  refresh: () => Promise<void>,
+  onState: (state: MeasurementFormState) => void,
+): Promise<MeasurementFormState> {
+  onState("saving");
+  let result: { ok: true; data: { runSnapshotShipped?: boolean } } | { ok: false };
+  try {
+    result = await save();
+  } catch {
+    onState("error");
+    return "error";
+  }
+  if (!result.ok) {
+    onState("error");
+    return "error";
+  }
+  const snapshotFailed = result.data.runSnapshotShipped === false;
+  const savedState: MeasurementFormState = snapshotFailed ? "snapshot_failed" : "saved";
+  onState(savedState);
+  try {
+    await refresh();
+  } catch {
+    if (!snapshotFailed) {
+      onState("saved_refresh_failed");
+      return "saved_refresh_failed";
+    }
+  }
+  return savedState;
+}
+
+export function MeasurementStatusAlert({ state }: { state: MeasurementFormState }) {
   if (state === "error") {
     return (
       <Alert variant="destructive">
@@ -173,6 +200,17 @@ function MeasurementStatusAlert({
         <AlertDescription>
           The Experiment updated, but the Run Snapshot did not reach the analytics store. Live Run
           results will stay on the previous measurement config until retried.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "saved_refresh_failed") {
+    return (
+      <Alert>
+        <AlertTitle>Measurement saved</AlertTitle>
+        <AlertDescription>
+          The edit was saved, but refreshing this view failed. Reload to verify the latest Run
+          state.
         </AlertDescription>
       </Alert>
     );

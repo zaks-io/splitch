@@ -256,15 +256,38 @@ type ExperimentUpdatePatch = Partial<
  * can skip the check by forgetting it. A `null` result means either "no such
  * Experiment" or "lost the race" — the caller re-reads to tell them apart.
  */
+type ExpectedMeasurementState = {
+  updatedAt: string;
+  metrics: string;
+  guardrailMetrics: string;
+  conversionWindowMs: number;
+};
+
 function makeUpdateExperiment(table: ExperimentsTable) {
   return (
     scope: EnvScope,
     experimentId: string,
     patch: ExperimentUpdatePatch,
     expectedLiveRunId: string | null,
+    expectedMeasurement?: ExpectedMeasurementState,
   ): Promise<typeof experiments.$inferSelect | null> =>
     table
-      .update(scope, patch, and(eq(experiments.id, experimentId), liveRunIdIs(expectedLiveRunId)))
+      .update(
+        scope,
+        patch,
+        and(
+          eq(experiments.id, experimentId),
+          liveRunIdIs(expectedLiveRunId),
+          ...(expectedMeasurement
+            ? [
+                eq(experiments.updatedAt, expectedMeasurement.updatedAt),
+                eq(experiments.metrics, expectedMeasurement.metrics),
+                eq(experiments.guardrailMetrics, expectedMeasurement.guardrailMetrics),
+                eq(experiments.conversionWindowMs, expectedMeasurement.conversionWindowMs),
+              ]
+            : []),
+        ),
+      )
       .then((rows) => rows[0] ?? null);
 }
 

@@ -190,3 +190,49 @@ describe("mutation next CLI notices (plan 1.5)", () => {
     ).toBe(true);
   });
 });
+
+describe("measurement recompute CLI notices", () => {
+  it("reports both staged assignment and live measurement recompute on a mixed PATCH", () => {
+    const errors: string[] = [];
+    const io: CliIo = {
+      log: () => {},
+      error: (line) => {
+        errors.push(line);
+      },
+    };
+    emitOperationNotices(
+      "experiments_update",
+      {
+        id: "exp_1",
+        runSnapshotShipped: true,
+        liveRunUnaffected: { runId: "run_live", frozenTargetingRules: [] },
+      },
+      false,
+      io,
+    );
+    expect(errors.some((line) => line.includes("staged the next-Run draft only"))).toBe(false);
+    expect(
+      errors.some((line) => line.includes("measurement changes recomputed on the live Run")),
+    ).toBe(true);
+    expect(errors.some((line) => line.includes("Frozen targeting rules for run_live"))).toBe(true);
+  });
+
+  it("warns loudly when a measurement edit's Run Snapshot fails to ship", () => {
+    const errors: string[] = [];
+    const io: CliIo = {
+      log: () => {},
+      error: (line) => {
+        errors.push(line);
+      },
+    };
+    emitOperationNotices(
+      "experiments_update",
+      { id: "exp_1", runSnapshotShipped: false },
+      false,
+      io,
+    );
+    expect(
+      errors.some((line) => line.includes("updated Run Snapshot failed to ship to Tinybird")),
+    ).toBe(true);
+  });
+});

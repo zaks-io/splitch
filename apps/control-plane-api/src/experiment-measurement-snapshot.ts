@@ -41,6 +41,10 @@ function isMeasurementEdit(body: Record<string, unknown>): boolean {
  * in the appended snapshot as exploratory (outside `decision_family`, and with
  * `guardrail_locked_at_run_start: false` / `threshold_locked_at_run_start: false`).
  */
+function invalidMeasurement(path: string[], message: string, requestId: string): Result<never> {
+  return { ok: false, response: experimentStartInvalid([{ path, message }], requestId) };
+}
+
 async function prepareMeasurementSnapshot(
   repo: Repository,
   scope: EnvScope,
@@ -54,18 +58,11 @@ async function prepareMeasurementSnapshot(
       ? (body.conversionWindowMs as number)
       : experiment.conversionWindowMs;
   if (!Number.isInteger(conversionWindowMs) || conversionWindowMs < 0) {
-    return {
-      ok: false,
-      response: experimentStartInvalid(
-        [
-          {
-            path: ["body", "conversionWindowMs"],
-            message: "conversionWindowMs must be a non-negative integer",
-          },
-        ],
-        requestId,
-      ),
-    };
+    return invalidMeasurement(
+      ["body", "conversionWindowMs"],
+      "conversionWindowMs must be a non-negative integer",
+      requestId,
+    );
   }
 
   const lockedGuardrails = parseLockedGuardrails(runningRun, requestId);
@@ -74,22 +71,9 @@ async function prepareMeasurementSnapshot(
   if (!lockedVariance.ok) return lockedVariance;
 
   const lockedDecisionIds = lockedMetricIds(runningRun.decisionFamily);
-  const lockedGuardrailIds = uniqueIds(
-    lockedGuardrails.value.map((guardrail) => guardrail.metric_id),
-  );
-  const nextMetricIds = uniqueIds(
-    (body.metrics !== undefined
-      ? (body.metrics as MetricRef[])
-      : jsonArray<MetricRef>(experiment.metrics)
-    ).map((ref) => ref.metricId),
-  );
-  const nextGuardrailIds = uniqueIds(
-    (body.guardrailMetrics !== undefined
-      ? (body.guardrailMetrics as MetricRef[])
-      : jsonArray<MetricRef>(experiment.guardrailMetrics)
-    ).map((ref) => ref.metricId),
-  );
-
+  const lockedGuardrailIds = uniqueIds(lockedGuardrails.value.map((g) => g.metric_id));
+  const nextMetricIds = metricRefIds(body.metrics, experiment.metrics);
+  const nextGuardrailIds = metricRefIds(body.guardrailMetrics, experiment.guardrailMetrics);
   const allMetricIds = uniqueIds([
     ...lockedDecisionIds,
     ...lockedGuardrailIds,
@@ -102,9 +86,9 @@ async function prepareMeasurementSnapshot(
     return {
       ok: false,
       response: experimentStartInvalid(
-        missing.map((metricId) => ({
-          path: ["body", "metrics", metricId],
-          message: `Metric ${metricId} must belong to this App`,
+        missing.map((id) => ({
+          path: ["body", "metrics", id],
+          message: `Metric ${id} must belong to this App`,
         })),
         requestId,
       ),
@@ -154,12 +138,57 @@ export function prepareLiveMeasurementSnapshot(
   return prepareMeasurementSnapshot(repo, scope, experiment, runningRun, body, requestId);
 }
 
+export function expectedMeasurementState(
+  experiment: ExperimentRow,
+  prepared: PreparedMeasurementSnapshot | null,
+) {
+  if (!prepared) return undefined;
+  return {
+    updatedAt: experiment.updatedAt,
+    metrics: experiment.metrics,
+    guardrailMetrics: experiment.guardrailMetrics,
+    conversionWindowMs: experiment.conversionWindowMs,
+  };
+}
+
+/**
+ * `analysis_run_inputs` orders by `started_at DESC, snapshot_at DESC LIMIT 1`.
+ * Stamp each committed measurement update strictly after both the Run's Start
+ * timestamp and the previous Experiment `updatedAt` so serialized CAS writes
+ * always win in Tinybird regardless of HTTP arrival order or frozen clocks.
+ */
+function measurementUpdateTimestamp(
+  now: string,
+  experimentUpdatedAt: string,
+  runStartedAt: string,
+): string {
+  const candidates = [Date.parse(now)];
+  for (const prior of [experimentUpdatedAt, runStartedAt]) {
+    const ms = Date.parse(prior);
+    if (Number.isFinite(ms)) candidates.push(ms + 1);
+  }
+  const finite = candidates.filter((ms) => Number.isFinite(ms));
+  if (finite.length === 0) return now;
+  return new Date(Math.max(...finite)).toISOString();
+}
+
+export function stampMeasurementUpdate(
+  patch: { updatedAt?: string },
+  now: string,
+  experiment: ExperimentRow,
+  runningRun: RunRow | null,
+  prepared: PreparedMeasurementSnapshot | null,
+): void {
+  if (!prepared || !runningRun) return;
+  patch.updatedAt = measurementUpdateTimestamp(now, experiment.updatedAt, runningRun.startedAt);
+}
+
 export async function shipMeasurementRunSnapshot(
   delivery: RunSnapshotDelivery | undefined,
   run: RunRow | null,
   scope: EnvScope,
   prepared: PreparedMeasurementSnapshot | null,
-  now: string,
+  committedUpdatedAt: string,
 ): Promise<boolean | undefined> {
   if (!run || !prepared) return undefined;
   return shipCommittedRunSnapshot(
@@ -167,7 +196,7 @@ export async function shipMeasurementRunSnapshot(
     run,
     scope,
     prepared.metricQueryConfig,
-    measurementSnapshotTimestamp(now, run.startedAt),
+    committedUpdatedAt,
     {
       guardrailDecisions: prepared.guardrailDecisions,
       metricVarianceConfig: prepared.metricVarianceConfig,
@@ -175,36 +204,14 @@ export async function shipMeasurementRunSnapshot(
   );
 }
 
-/**
- * `analysis_run_inputs` orders by `started_at DESC, snapshot_at DESC LIMIT 1`.
- * Ensure the recomputed snapshot sorts strictly after the Run's Start snapshot
- * even under a frozen test clock.
- */
-function measurementSnapshotTimestamp(now: string, runStartedAt: string): string {
-  const nowMs = Date.parse(now);
-  const startedMs = Date.parse(runStartedAt);
-  if (Number.isFinite(nowMs) && Number.isFinite(startedMs) && nowMs <= startedMs) {
-    return new Date(startedMs + 1).toISOString();
-  }
-  return now;
-}
-
 function parseLockedGuardrails(run: RunRow, requestId: string): Result<GuardrailDecision[]> {
   const parsed = GuardrailDecisionSchema.array().safeParse(jsonArray(run.guardrailDecisions));
   if (!parsed.success) {
-    return {
-      ok: false,
-      response: experimentStartInvalid(
-        [
-          {
-            path: ["body", "guardrailMetrics"],
-            message:
-              "This Run predates guardrail freezing and cannot recompute mid-Run measurement edits; re-Start the Run.",
-          },
-        ],
-        requestId,
-      ),
-    };
+    return invalidMeasurement(
+      ["body", "guardrailMetrics"],
+      "This Run predates guardrail freezing and cannot recompute mid-Run measurement edits; re-Start the Run.",
+      requestId,
+    );
   }
   return { ok: true, value: parsed.data };
 }
@@ -212,21 +219,19 @@ function parseLockedGuardrails(run: RunRow, requestId: string): Result<Guardrail
 function parseLockedVarianceConfig(run: RunRow, requestId: string): Result<MetricVarianceConfig[]> {
   const parsed = MetricVarianceConfigSchema.array().safeParse(jsonArray(run.metricVarianceConfig));
   if (!parsed.success) {
-    return {
-      ok: false,
-      response: experimentStartInvalid(
-        [
-          {
-            path: ["body", "metrics"],
-            message:
-              "This Run's frozen metric variance config is malformed and cannot recompute mid-Run measurement edits; re-Start the Run.",
-          },
-        ],
-        requestId,
-      ),
-    };
+    return invalidMeasurement(
+      ["body", "metrics"],
+      "This Run's frozen metric variance config is malformed and cannot recompute mid-Run measurement edits; re-Start the Run.",
+      requestId,
+    );
   }
   return { ok: true, value: parsed.data };
+}
+
+function metricRefIds(bodyValue: unknown, storedRaw: string): string[] {
+  const refs =
+    bodyValue !== undefined ? (bodyValue as MetricRef[]) : jsonArray<MetricRef>(storedRaw);
+  return uniqueIds(refs.map((ref) => ref.metricId));
 }
 
 function buildExploratoryGuardrails(

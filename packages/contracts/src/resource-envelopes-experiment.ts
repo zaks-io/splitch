@@ -202,6 +202,11 @@ export const StartRunRequestSchema = z
      * desirability / MDE / ROPE, ship rule). Frozen immutably when present.
      */
     preRegistration: PreRegistrationIntentSchema.optional(),
+    /**
+     * Optional explicit analysis version pin. When supplied, it must name the
+     * deployment's CURRENT_ANALYSIS_VERSION; older or unknown versions fail loud.
+     */
+    analysisVersion: z.string().optional(),
     idempotency_key: IdempotencyKeySchema,
   })
   .strict();

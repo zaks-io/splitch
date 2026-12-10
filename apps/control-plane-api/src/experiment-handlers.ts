@@ -31,8 +31,10 @@ import {
   jsonArrayOrNull,
 } from "./experiment-model";
 import {
+  expectedMeasurementState,
   prepareLiveMeasurementSnapshot,
   shipMeasurementRunSnapshot,
+  stampMeasurementUpdate,
 } from "./experiment-measurement-snapshot";
 import { planExperimentHandler } from "./experiment-plan-handler";
 import { makeRunHandlers } from "./experiment-run-handlers";
@@ -215,11 +217,21 @@ async function attemptExperimentUpdate(
   );
   if (!patch.ok) return patch.response;
 
+  const preparedSnapshot = measurementSnapshot?.ok ? measurementSnapshot.value : null;
+  stampMeasurementUpdate(
+    patch.value,
+    nowIso(deps),
+    context.experiment,
+    guard.runningRun,
+    preparedSnapshot,
+  );
+
   const updated = await deps.repo.experiments.updateExperiment(
     scope,
     context.experiment.id,
     patch.value,
     context.experiment.liveRunId,
+    expectedMeasurementState(context.experiment, preparedSnapshot),
   );
   if (!updated) return null;
 
@@ -227,8 +239,8 @@ async function attemptExperimentUpdate(
     deps.runSnapshotDelivery,
     guard.runningRun,
     scope,
-    measurementSnapshot?.ok ? measurementSnapshot.value : null,
-    nowIso(deps),
+    preparedSnapshot,
+    updated.updatedAt,
   );
   return Response.json(
     experimentUpdateResponse(updated, {

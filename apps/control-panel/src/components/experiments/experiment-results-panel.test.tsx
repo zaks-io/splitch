@@ -176,6 +176,36 @@ describe("Experiment Results route no_data waiting state", () => {
     expect(html).toContain("legacy-unversioned · legacy");
     expect(html).toContain("no recorded sequential target or planned duration commitment");
   });
+
+  it("separates exploratory Guardrail breaches from Start-locked regression advisories", () => {
+    const scenario = cleanScenario();
+    resultsData.current = resultsFixture(scenario, {
+      stats: {
+        ...scenario.stats,
+        guardrail_results: [
+          {
+            metric_id: "checkout_latency_p95",
+            variant: "treatment",
+            threshold: -0.05,
+            ci_lower: -0.18,
+            is_breached: true,
+            breach_reason: "threshold_crossed",
+            in_bh_family: false,
+            exploratory: true,
+            decision_valid: false,
+          },
+        ],
+      },
+    });
+
+    const html = renderPanel();
+
+    expect(html).not.toContain('data-testid="ship-guardrail-advisory"');
+    expect(html).not.toContain("would ship a known regression");
+    expect(html).toContain('data-testid="exploratory-guardrail-advisory"');
+    expect(html).toContain("Checkout latency p95");
+    expect(html).toContain("do not alter the locked Ship Recommendation");
+  });
 });
 
 function renderPanel(run: PanelExperimentRun = runningRun()): string {
