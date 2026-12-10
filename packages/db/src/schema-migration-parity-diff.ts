@@ -16,6 +16,7 @@ export interface IndexSnapshot {
   columns: string[];
   unique: boolean;
   partial: boolean;
+  where: string | null;
 }
 
 export interface TableSchemaSnapshot {
@@ -113,6 +114,7 @@ function indexesEqual(a: IndexSnapshot, b: IndexSnapshot): boolean {
   return (
     a.unique === b.unique &&
     a.partial === b.partial &&
+    a.where === b.where &&
     columnListKey(a.columns) === columnListKey(b.columns)
   );
 }

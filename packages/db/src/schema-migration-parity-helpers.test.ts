@@ -24,6 +24,7 @@ function baseTable(overrides: Partial<TableSchemaSnapshot> = {}): TableSchemaSna
         columns: ["app_id", "label"],
         unique: false,
         partial: false,
+        where: null,
       },
     ],
     inlineUniqueConstraints: [],
@@ -133,7 +134,7 @@ describe("compareSchemas", () => {
     });
   });
 
-  it("detects index column order, uniqueness, partial flag, and inline unique drift", () => {
+  it("detects index column order, uniqueness, partial predicate, and inline unique drift", () => {
     const declared = baseTable({
       indexes: [
         {
@@ -141,6 +142,7 @@ describe("compareSchemas", () => {
           columns: ["app_id", "label"],
           unique: true,
           partial: true,
+          where: "label is not null",
         },
       ],
       inlineUniqueConstraints: [["label"]],
@@ -151,7 +153,8 @@ describe("compareSchemas", () => {
           name: "widgets_app_label_idx",
           columns: ["label", "app_id"],
           unique: false,
-          partial: false,
+          partial: true,
+          where: "label is null",
         },
       ],
       inlineUniqueConstraints: [],
@@ -166,12 +169,14 @@ describe("compareSchemas", () => {
           columns: ["app_id", "label"],
           unique: true,
           partial: true,
+          where: "label is not null",
         },
         applied: {
           name: "widgets_app_label_idx",
           columns: ["label", "app_id"],
           unique: false,
-          partial: false,
+          partial: true,
+          where: "label is null",
         },
       },
     ]);

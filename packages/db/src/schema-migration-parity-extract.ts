@@ -1,5 +1,10 @@
-import { is } from "drizzle-orm";
-import { getTableConfig, SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
+import { is, type SQL } from "drizzle-orm";
+import {
+  getTableConfig,
+  SQLiteColumn,
+  SQLiteSyncDialect,
+  SQLiteTable,
+} from "drizzle-orm/sqlite-core";
 import {
   type ColumnSnapshot,
   columnListKey,
@@ -10,6 +15,7 @@ import {
 } from "./schema-migration-parity-diff";
 
 const EXCLUDED_SYSTEM_TABLES = new Set(["_cf_METADATA", "d1_migrations"]);
+const SQLITE_DIALECT = new SQLiteSyncDialect();
 
 function quoteIdentifier(identifier: string): string {
   return `"${identifier.replaceAll('"', '""')}"`;
@@ -21,6 +27,79 @@ function normalizeSqlType(sqlType: string): string {
 
 function normalizeFkAction(action: string | undefined): string {
   return (action ?? "NO ACTION").trim().toUpperCase();
+}
+
+function formatSqlParam(param: unknown): string {
+  if (param === null) return "null";
+  if (typeof param === "number") return String(param);
+  if (typeof param === "boolean") return param ? "1" : "0";
+  return `'${String(param).replaceAll("'", "''")}'`;
+}
+
+function inlineSqlParams(sqlText: string, params: unknown[]): string {
+  if (params.length === 0) return sqlText;
+  let paramIdx = 0;
+  return sqlText.replace(/'(?:''|[^'])*'|\?/g, (token) => {
+    if (token !== "?") return token;
+    const param = params[paramIdx];
+    paramIdx += 1;
+    return formatSqlParam(param);
+  });
+}
+
+function hasWrappingParens(expr: string): boolean {
+  if (!expr.startsWith("(") || !expr.endsWith(")")) return false;
+  let depth = 0;
+  for (let i = 0; i < expr.length - 1; i += 1) {
+    if (expr[i] === "(") depth += 1;
+    else if (expr[i] === ")") depth -= 1;
+    if (depth === 0) return false;
+  }
+  return true;
+}
+
+function stripOuterParens(expr: string): string {
+  let result = expr.trim();
+  while (hasWrappingParens(result)) {
+    result = result.slice(1, -1).trim();
+  }
+  return result;
+}
+
+function normalizeSqlChunk(chunk: string, tableName: string): string {
+  const tablePrefix = new RegExp(`(?:["\`]?${tableName}["\`]?\\.)`, "gi");
+  return chunk
+    .replace(tablePrefix, "")
+    .replace(/["`]([^"`]+)["`]/g, "$1")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .replace(/\s*([(),])\s*/g, "$1");
+}
+
+function normalizeWherePredicate(rawWhere: string, tableName: string): string {
+  const parts: string[] = [];
+  const tokenPattern = /'(?:''|[^'])*'|[^']+/g;
+  for (const match of rawWhere.trim().replace(/;$/u, "").matchAll(tokenPattern)) {
+    const token = match[0];
+    parts.push(token.startsWith("'") ? token : normalizeSqlChunk(token, tableName));
+  }
+  return stripOuterParens(parts.join("").replace(/\s+/g, " ").trim());
+}
+
+function extractDeclaredWhere(where: SQL | undefined, tableName: string): string | null {
+  if (!where) return null;
+  const query = SQLITE_DIALECT.sqlToQuery(where);
+  return normalizeWherePredicate(inlineSqlParams(query.sql, query.params), tableName);
+}
+
+function extractAppliedWhere(
+  createSql: string | null | undefined,
+  tableName: string,
+): string | null {
+  if (!createSql) return null;
+  const match = /\bWHERE\b([\s\S]+)$/i.exec(createSql);
+  if (!match?.[1]) return null;
+  return normalizeWherePredicate(match[1], tableName);
 }
 
 function snapshotDeclaredTable(table: SQLiteTable): TableSchemaSnapshot {
@@ -59,6 +138,7 @@ function snapshotDeclaredTable(table: SQLiteTable): TableSchemaSnapshot {
       ),
       unique: entry.config.unique,
       partial: Boolean(entry.config.where),
+      where: extractDeclaredWhere(entry.config.where, config.name),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -86,22 +166,26 @@ async function readAppliedColumnsAndPk(
   d1: D1Database,
   quotedTable: string,
 ): Promise<{ columns: ColumnSnapshot[]; primaryKey: string[] }> {
+  // table_xinfo exposes virtual/stored generated columns (hidden = 2 | 3) in
+  // addition to ordinary columns (hidden = 0); hidden = 1 is SQLite-internal.
   const tableInfo = await d1
-    .prepare(`PRAGMA table_info(${quotedTable})`)
-    .all<{ name: string; type: string; notnull: number; pk: number }>();
+    .prepare(`PRAGMA table_xinfo(${quotedTable})`)
+    .all<{ name: string; type: string; notnull: number; pk: number; hidden: number }>();
 
-  const primaryKey = [...tableInfo.results]
+  const visibleRows = tableInfo.results.filter((row) => row.hidden !== 1);
+
+  const primaryKey = [...visibleRows]
     .filter((row) => row.pk > 0)
     .sort((a, b) => a.pk - b.pk)
     .map((row) => row.name);
 
   const singleIntPk = primaryKey.length === 1 ? primaryKey[0] : undefined;
 
-  const columns: ColumnSnapshot[] = tableInfo.results
+  const columns: ColumnSnapshot[] = visibleRows
     .map((row) => {
       const type = normalizeSqlType(row.type);
       // SQLite's single-column INTEGER PRIMARY KEY aliases rowid and cannot store
-      // NULL even when DDL omits NOT NULL and PRAGMA table_info returns 0.
+      // NULL even when DDL omits NOT NULL and PRAGMA table_xinfo returns 0.
       const isRowidAlias = row.name === singleIntPk && type === "integer";
       return { name: row.name, type, notNull: row.notnull === 1 || isRowidAlias };
     })
@@ -148,6 +232,7 @@ async function readAppliedForeignKeys(
 
 async function readAppliedIndexes(
   d1: D1Database,
+  tableName: string,
   quotedTable: string,
 ): Promise<{ indexes: IndexSnapshot[]; inlineUniqueConstraints: string[][] }> {
   const indexList = await d1.prepare(`PRAGMA index_list(${quotedTable})`).all<{
@@ -156,6 +241,12 @@ async function readAppliedIndexes(
     origin: string;
     partial: number;
   }>();
+
+  const indexSqlRows = await d1
+    .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ?")
+    .bind(tableName)
+    .all<{ name: string; sql: string | null }>();
+  const indexSqlByName = new Map(indexSqlRows.results.map((row) => [row.name, row.sql]));
 
   const indexes: IndexSnapshot[] = [];
   const inlineUniqueConstraints: string[][] = [];
@@ -175,6 +266,10 @@ async function readAppliedIndexes(
         columns: cols,
         unique: entry.unique === 1,
         partial: entry.partial === 1,
+        where:
+          entry.partial === 1
+            ? extractAppliedWhere(indexSqlByName.get(entry.name), tableName)
+            : null,
       });
     } else if (entry.origin === "u") {
       inlineUniqueConstraints.push(cols);
@@ -202,7 +297,11 @@ export async function extractAppliedSchema(
     const quotedTable = quoteIdentifier(tableName);
     const { columns, primaryKey } = await readAppliedColumnsAndPk(d1, quotedTable);
     const foreignKeys = await readAppliedForeignKeys(d1, tableName, quotedTable);
-    const { indexes, inlineUniqueConstraints } = await readAppliedIndexes(d1, quotedTable);
+    const { indexes, inlineUniqueConstraints } = await readAppliedIndexes(
+      d1,
+      tableName,
+      quotedTable,
+    );
     snapshots[tableName] = {
       name: tableName,
       columns,
