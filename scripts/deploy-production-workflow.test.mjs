@@ -4,6 +4,7 @@ import test from "node:test";
 
 const workflow = readFileSync(".github/workflows/deploy-production.yml", "utf8");
 const validateJob = workflow.match(/\n {2}validate:\n([\s\S]*?)\n {2}deploy:\n/)?.[1];
+const deployJob = workflow.match(/\n {2}deploy:\n([\s\S]*?)\n {2}release:\n/)?.[1];
 const releaseJob = workflow.match(/\n {2}release:\n([\s\S]*)$/)?.[1];
 
 test("production deploy reuses successful CI instead of rerunning validation", () => {
@@ -139,10 +140,16 @@ test("production deploy runs only planned mutation phases in contract order", ()
   assert.match(workflow, /WORKERS_OUTCOME: \$\{\{ steps\.workers\.outcome \}\}/);
 });
 
-test("production deploy stays on standard GitHub-hosted ubuntu-24.04 without per-job Harden Runner", () => {
+test("production deploy runs on standard GitHub-hosted ubuntu-24.04 with audit-mode Harden Runner on every checkout job", () => {
   assert.doesNotMatch(workflow, /blacksmith-/);
-  assert.doesNotMatch(workflow, /step-security\/harden-runner/);
-  assert.doesNotMatch(workflow, /name: Harden runner/);
+  for (const job of [validateJob, deployJob, releaseJob]) {
+    assert.ok(job);
+    assert.match(job, /runs-on: ubuntu-24\.04/);
+    assert.match(
+      job,
+      /name: Harden runner\n\s+uses: step-security\/harden-runner@[0-9a-f]{40} # v[\d.]+\n\s+with:\n\s+egress-policy: audit/,
+    );
+  }
 });
 
 test("phase-specific setup and credentials stay conditional", () => {

@@ -75,7 +75,7 @@
       "outputs": []
     },
     "@splitch/architecture#test": {
-      "dependsOn": [],
+      "dependsOn": ["@splitch/mcp-server#generate"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/*/wrangler.jsonc",

@@ -43,8 +43,8 @@ jobs:
       commit_sha: ${{ steps.resolve.outputs.commit_sha }}
       already_released: ${{ steps.release-state.outputs.already_released }}
     env:
-      TURBO_CONCURRENCY: 3
-      VITEST_MAX_WORKERS: 4
+      TURBO_CONCURRENCY: 2
+      VITEST_MAX_WORKERS: 2
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
@@ -164,8 +164,8 @@ jobs:
       cli_tag: ${{ needs.validate.outputs.cli_tag }}
       commit_sha: ${{ needs.validate.outputs.commit_sha }}
     env:
-      TURBO_CONCURRENCY: 3
-      VITEST_MAX_WORKERS: 4
+      TURBO_CONCURRENCY: 2
+      VITEST_MAX_WORKERS: 2
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}

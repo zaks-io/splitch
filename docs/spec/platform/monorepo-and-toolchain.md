@@ -81,8 +81,10 @@ Every build-affecting environment variable must be listed in `globalEnv` or task
 production builds cannot reuse the wrong cache entry.
 
 Cache-trust contract: per-PR/per-push runs replay cached results freely because the `nightly-verify`
-workflow re-executes the full `verify:ci` graph with `TURBO_FORCE=true` every day, rewriting fresh
-signed cache entries — a stale or wrong entry survives at most one day. Workflows that run Turbo
+workflow runs on a daily schedule and re-executes the full `verify:ci` graph with `TURBO_FORCE=true`
+whenever `main` has moved or more than 7 days have elapsed since the last completed forced run,
+rewriting fresh signed cache entries — a stale or wrong entry survives at most one day after a
+change to `main` (and at most 7 days on an idle `main`). Workflows that run Turbo
 tasks must (a) route builds through `turbo run` (never `pnpm --filter <pkg> build`, which bypasses
 the cache) and (b) set `SPLITCH_PLATFORM_TARGET: pr-ci` to match the `ci` Verify hash-space, unless
 they intentionally build for another platform target. The npm publish workflows (`sdk-publish`,

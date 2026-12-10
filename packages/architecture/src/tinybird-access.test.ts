@@ -88,16 +88,31 @@ function accessProblems(expected: readonly Access[], relationships: readonly Mod
   ];
 }
 
+const workers = loadDeployedWorkers();
+
+// One test per Worker keeps each TypeScript program build inside its own timeout; a single hook
+// for all eight Workers can exceed its limit under 4-vCPU CI concurrency.
 describe("Worker access to Tinybird", () => {
   let model: ModelSnapshot;
-  let expected: Access[];
+  let owners: ReturnType<typeof sourceOwners>;
+  const expected: Access[] = [];
   beforeAll(async () => {
     model = await loadModel();
-    const owners = sourceOwners(model);
-    expected = loadDeployedWorkers().flatMap(({ worker, main }) =>
-      expectedWorkerAccess(worker, owners, workerSourceProgram(main, workerApps[worker])),
-    );
-  }, 55_000);
+    owners = sourceOwners(model);
+  });
+
+  it.each(workers.map((worker) => [worker.worker, worker] as const))(
+    "attributes every %s Tinybird access to one linked component",
+    (_, worker) => {
+      expected.push(
+        ...expectedWorkerAccess(
+          worker.worker,
+          owners,
+          workerSourceProgram(worker.main, workerApps[worker.worker]),
+        ),
+      );
+    },
+  );
 
   it("models Worker appends, endpoint reads, Copy triggers, and deletions", () => {
     expect(expected.length).toBeGreaterThan(0);

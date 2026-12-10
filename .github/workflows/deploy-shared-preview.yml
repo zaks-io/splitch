@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: shared-preview-deploy
@@ -40,11 +41,14 @@ jobs:
             exit 1
           fi
 
-      # Skip redundant nightly redeploys when shared preview already serves
-      # current main. Manual dispatches and failed health lookups fail open.
+      # Skip redundant nightly redeploys only when every public shared-preview
+      # Worker reports current main AND a prior workflow run completed the full
+      # deploy step (Tinybird, D1, internal analysis-api, and all Workers) for
+      # this exact SHA. Manual dispatches, mixed fleets, or lookup errors fail open.
       - name: Check whether shared preview needs deploy
         id: freshness
         env:
+          GH_TOKEN: ${{ github.token }}
           TRIGGER_EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
@@ -53,21 +57,86 @@ jobs:
             exit 0
           fi
 
-          if health="$(curl --fail --silent --max-time 15 https://auth.preview.splitch.dev/health)"; then
-            target="$(jq -r '.platformTarget // ""' <<< "$health" 2>/dev/null || true)"
-            deployed_sha="$(jq -r '.deployedCommitSha // ""' <<< "$health" 2>/dev/null || true)"
-            if [ "$target" = "shared-preview" ] && [ "$deployed_sha" = "$GITHUB_SHA" ]; then
+          routes=(
+            "splitch-marketing|https://preview.splitch.dev/health"
+            "splitch-control-panel|https://app.preview.splitch.dev/health"
+            "splitch-control-plane-api|https://api.preview.splitch.dev/health"
+            "splitch-auth-api|https://auth.preview.splitch.dev/health"
+            "splitch-evaluation-api|https://edge.preview.splitch.dev/health"
+            "splitch-event-ingest-api|https://ingest.preview.splitch.dev/health"
+            "splitch-mcp-server|https://mcp.preview.splitch.dev/health"
+          )
+
+          for entry in "${routes[@]}"; do
+            expected_service="${entry%%|*}"
+            health_url="${entry#*|}"
+            if ! health="$(curl --fail --silent --max-time 15 "$health_url")"; then
+              echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if ! matched="$(jq -r \
+              --arg service "$expected_service" \
+              --arg sha "$GITHUB_SHA" \
+              '(.ok == true and .service == $service and .platformTarget == "shared-preview" and .deployedCommitSha == $sha) | tostring' \
+              <<< "$health" 2>/dev/null)"; then
+              echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$matched" != "true" ]; then
+              echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+
+          if ! runs="$(curl --fail --silent --max-time 15 \
+            --header "Accept: application/vnd.github+json" \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/deploy-shared-preview.yml/runs?branch=main&head_sha=$GITHUB_SHA&status=success&per_page=30")"; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! run_ids="$(jq -r --arg sha "$GITHUB_SHA" --arg current_id "${GITHUB_RUN_ID:-}" '
+            if (.workflow_runs | type) != "array" then error("invalid runs payload") else . end
+            | .workflow_runs[]
+            | select(.head_sha == $sha and .conclusion == "success" and ((.id | tostring) != $current_id))
+            | .id
+          ' <<< "$runs" 2>/dev/null)"; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          while IFS= read -r run_id; do
+            [[ "$run_id" =~ ^[0-9]+$ ]] || continue
+            if ! jobs="$(curl --fail --silent --max-time 15 \
+              --header "Accept: application/vnd.github+json" \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --header "X-GitHub-Api-Version: 2022-11-28" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100")"; then
+              echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if ! completed_deploy="$(jq -r '
+              if (.jobs | type) != "array" then error("invalid jobs payload") else . end
+              | any(.jobs[].steps[]?; .name == "Deploy shared preview" and .conclusion == "success")
+            ' <<< "$jobs" 2>/dev/null)"; then
+              echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$completed_deploy" = "true" ]; then
               echo "should_deploy=false" >> "$GITHUB_OUTPUT"
-              echo "::notice::Shared preview already serves $GITHUB_SHA; skipping scheduled redeploy."
+              echo "::notice::Shared preview fleet already serves $GITHUB_SHA (verified by completed deploy run $run_id); skipping scheduled redeploy."
               {
                 echo "## Shared preview deploy skipped"
                 echo
                 echo "- Commit: \`$GITHUB_SHA\`"
-                echo "- Reason: shared preview already serves current \`main\`"
+                echo "- Verified completed deploy run: \`$run_id\`"
+                echo "- Reason: every shared-preview Worker already serves current \`main\` after a completed deploy"
               } >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
-          fi
+          done <<< "$run_ids"
 
           echo "should_deploy=true" >> "$GITHUB_OUTPUT"
 

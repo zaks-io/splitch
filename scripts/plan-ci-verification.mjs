@@ -20,21 +20,25 @@ const GLOBAL_VALIDATION_INPUTS = new Set([
   "scripts/plan-ci-verification.mjs",
 ]);
 // The D1 validators shell out to `pnpm exec wrangler`, so a resolved-dependency
-// or root script change can alter what they prove. The Tinybird validator
-// cannot: `tb` is installed via the pinned setup-tinybird-cli action rather than
-// pnpm, and check-tinybird-local.mjs imports node builtins only. Triggering a
-// ~140s Tinybird spin-up on unrelated root package.json or lockfile bumps
-// bought nothing.
+// or root script change can alter what they prove. The Tinybird validator uses
+// the pinned setup-tinybird-cli action and only triggers on root package.json
+// edits when `scripts["tinybird:local"]` itself changes (compared below), so
+// unrelated root manifest or lockfile bumps skip the ~140s Tinybird spin-up.
 const DEPENDENCY_GRAPH_INPUTS = new Set(["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]);
 const TINYBIRD_INPUTS = new Set([
   ".github/actions/setup-tinybird-cli/action.yml",
+  "apps/control-plane-api/test/audit-tinybird.integration.ts",
+  "apps/control-plane-api/vitest.config.audit-integration.ts",
   "scripts/check-tinybird-local.mjs",
+  "scripts/lib/tinybird-analysis-activation-scope-proof.mjs",
   "scripts/lib/tinybird-analysis-scope-proof.mjs",
   "scripts/lib/tinybird-app-audit-proof.mjs",
   "scripts/lib/tinybird-exposure-status-contract.mjs",
+  "scripts/lib/tinybird-fixture-clock.mjs",
   "scripts/lib/tinybird-forward-query-cleanup-contract.mjs",
   "scripts/lib/tinybird-metric-stub-tripwire.mjs",
   "scripts/lib/tinybird-process.mjs",
+  "scripts/lib/tinybird-sticky-copy-clocks-proof.mjs",
   "scripts/machine-lock.mjs",
   "tinybird.config.json",
 ]);
@@ -91,14 +95,39 @@ export function createCiVerificationPlan({
   }
 
   const changedPaths = diff.stdout.split(/\r?\n/u).map(normalizePath).filter(Boolean);
+  const classified = classifyCiChanges(changedPaths);
+  const tinybird =
+    classified.tinybird ||
+    (changedPaths.includes("package.json") &&
+      didTinybirdScriptChange({ baseSha: range.baseSha, headSha: range.headSha, runGit }));
   return {
-    ...classifyCiChanges(changedPaths),
+    ...classified,
+    tinybird,
     baseSha: range.baseSha,
     changedPaths,
     headSha: range.headSha,
     reason: `resolved ${eventName} comparison`,
     useAffected: true,
   };
+}
+
+function didTinybirdScriptChange({ baseSha, headSha, runGit }) {
+  const baseScript = readTinybirdScript(baseSha, runGit);
+  const headScript = readTinybirdScript(headSha, runGit);
+  if (!baseScript.ok || !headScript.ok) return true;
+  return baseScript.value !== headScript.value;
+}
+
+function readTinybirdScript(sha, runGit) {
+  const show = runGit(["show", `${sha}:package.json`]);
+  if (!show.ok) return { ok: false, value: undefined };
+  try {
+    const manifest = JSON.parse(show.stdout);
+    const value = manifest?.scripts?.["tinybird:local"];
+    return { ok: true, value: typeof value === "string" ? value : undefined };
+  } catch {
+    return { ok: false, value: undefined };
+  }
 }
 
 function resolveRange({ afterSha, baseSha, beforeSha, eventName, headSha, runGit }) {

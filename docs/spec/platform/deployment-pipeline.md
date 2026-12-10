@@ -51,9 +51,10 @@ bindings, Cloudflare service bindings, Tinybird Cloud, routes, DNS, or GitHub en
   the organization's private-repo compute quota). Fork PRs run on the same standard runner without
   repository secrets or hosted infrastructure access. Package publish workflows stay on
   `ubuntu-24.04` for npm trusted publishing (OIDC) and receive no npm token.
-- `ci` and `nightly-verify` set `TURBO_CONCURRENCY=3` and `VITEST_MAX_WORKERS=4` to saturate all
-  four runner vCPUs while local shared sandboxes keep the two-worker default (`turbo.json`
-  `concurrency: "2"`, `VITEST_MAX_WORKERS=${VITEST_MAX_WORKERS:-2}`).
+- `ci`, `nightly-verify`, and package release workflows set `TURBO_CONCURRENCY=2` and
+  `VITEST_MAX_WORKERS=2` (4 concurrent workers matching the 4 runner vCPUs without oversubscribing
+  parallel Vitest pools), matching the local sandbox default (`turbo.json` `concurrency: "2"`,
+  `VITEST_MAX_WORKERS=${VITEST_MAX_WORKERS:-2}`).
 - Keep standard `actions/cache` and `actions/setup-node` alongside Turborepo signed remote caching
   so unchanged packages replay from cache across runs. Keep workflow artifact retention tight
   (`architecture-site`: 3 days; E2E reports: 7 days) so artifact storage stays well under the
@@ -62,7 +63,7 @@ bindings, Cloudflare service bindings, Tinybird Cloud, routes, DNS, or GitHub en
 ## Turborepo cache policy
 
 Root scripts call `turbo`, not `pnpm -r`. CI uses two cache layers:
-pnpm package-store caching through standard GitHub cache actions on Blacksmith, and Turborepo remote
+pnpm package-store caching through standard GitHub cache actions on GitHub-hosted runners, and Turborepo remote
 caching for task outputs.
 
 Required Turbo shape:
@@ -352,8 +353,8 @@ updates and confirms that a further rewrite is a no-op.
 
 - GitHub stores separate preview and production secrets. Production secrets are only available to jobs
   using the GitHub `production` environment after its protection rules pass.
-- Production jobs run on ephemeral GitHub-hosted `ubuntu-24.04` VMs without the per-job
-  `step-security/harden-runner` action, keeping the deploy workflow minimal and consistent with
+- Production jobs run on ephemeral GitHub-hosted `ubuntu-24.04` VMs with audit-mode
+  `step-security/harden-runner` on every checkout job, matching ADR-0035 and
   `scripts/deploy-production-workflow.test.mjs`.
 - Cloudflare deploy tokens are scoped as tightly as Cloudflare supports. Prefer separate preview and
   production API tokens.
@@ -728,13 +729,13 @@ is compatible with current data.
 - [ ] Add script for `rollback:production`.
 - [x] Add `deploy:production` and hook Tinybird deployment into it.
 - [x] Add Tinybird project files and `tinybird.config.json` with local-mode development.
-- [x] Add Blacksmith-backed GitHub workflows for CI and Gitleaks.
-- [x] Add a Blacksmith-backed GitHub workflow for shared preview reset.
-- [ ] Add a Blacksmith-backed GitHub workflow for production rollback.
-- [x] Add a Blacksmith-backed `sdk-release` workflow for manual SDK draft release prep.
+- [x] Add GitHub-hosted workflows for CI and Gitleaks.
+- [x] Add a GitHub-hosted workflow for shared preview reset.
+- [ ] Add a GitHub-hosted workflow for production rollback.
+- [x] Add a GitHub-hosted `sdk-release` workflow for manual SDK draft release prep.
 - [x] Add a GitHub-hosted `sdk-publish` workflow for release-published npm trusted publishing with provenance.
-- [x] Add a Blacksmith-backed `deploy-shared-preview` workflow.
-- [x] Add a Blacksmith-backed `deploy-production` workflow for Tinybird, D1, and Worker deploy legs.
+- [x] Add a GitHub-hosted `deploy-shared-preview` workflow.
+- [x] Add a GitHub-hosted `deploy-production` workflow for Tinybird, D1, and Worker deploy legs.
 - [x] Add Cloudflare and Sentry source-map upload wiring for Worker deploys.
 - [ ] Configure GitHub `preview` and `production` environments and required production reviewers.
 - [x] Wire `TURBO_TOKEN`, `TURBO_TEAM`, and `TURBO_REMOTE_CACHE_SIGNATURE_KEY` into CI/deploy workflows
@@ -783,10 +784,6 @@ is compatible with current data.
   <https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments>,
   <https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments>,
   <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax>
-- Blacksmith runner docs:
-  <https://docs.blacksmith.sh/introduction/quickstart>,
-  <https://docs.blacksmith.sh/blacksmith-runners/overview>,
-  <https://docs.blacksmith.sh/blacksmith-caching/dependencies-actions>
 - Turborepo CI, remote cache, configuration, and environment variable docs:
   <https://turborepo.dev/docs/crafting-your-repository/constructing-ci>,
   <https://turborepo.dev/docs/guides/ci-vendors/github-actions>,

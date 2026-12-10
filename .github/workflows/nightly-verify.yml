@@ -2,8 +2,10 @@ name: nightly-verify
 
 # Per-PR and per-push CI leans fully on the Turbo remote cache. This nightly
 # run is the staleness backstop: TURBO_FORCE re-executes every task from
-# source and rewrites fresh signed cache entries, so a stale or wrong cache
-# entry can survive at most one day. Signal-only; it gates nothing.
+# source and rewrites fresh signed cache entries whenever main has moved or
+# more than 7 days have elapsed since the last completed forced run, so a
+# stale or wrong cache entry survives at most 1 day after a change to main
+# (and at most 7 days on an idle main). Signal-only; it gates nothing.
 on:
   schedule:
     - cron: "47 8 * * *"
@@ -23,8 +25,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TURBO_CONCURRENCY: 3
-      VITEST_MAX_WORKERS: 4
+      TURBO_CONCURRENCY: 2
+      VITEST_MAX_WORKERS: 2
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
@@ -37,8 +39,8 @@ jobs:
           egress-policy: audit
 
       # Skip redundant nightly rebuilds when main has not moved since a recent
-      # (<7d) successful forced run. Manual dispatches and API lookup errors
-      # always fail open and run the full forced verification.
+      # (<7d) completed forced verification run. Skipped runs do not renew the
+      # 7-day window; manual dispatches and API/JSON errors always fail open.
       - name: Check whether forced verification is due
         id: freshness
         env:
@@ -55,30 +57,61 @@ jobs:
             --header "Accept: application/vnd.github+json" \
             --header "Authorization: Bearer $GH_TOKEN" \
             --header "X-GitHub-Api-Version: 2022-11-28" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/nightly-verify.yml/runs?branch=main&status=success&per_page=1")"; then
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/nightly-verify.yml/runs?branch=main&head_sha=$GITHUB_SHA&status=success&per_page=30")"; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          last_sha="$(jq -r '.workflow_runs[0].head_sha // ""' <<< "$runs")"
-          last_at="$(jq -r '.workflow_runs[0].created_at // ""' <<< "$runs")"
-          if [ "$last_sha" = "$GITHUB_SHA" ] && [ -n "$last_at" ]; then
-            last_epoch="$(date -u -d "$last_at" +%s 2>/dev/null || echo 0)"
-            now_epoch="$(date -u +%s)"
-            age_seconds="$(( now_epoch - last_epoch ))"
-            if [ "$last_epoch" -gt 0 ] && [ "$age_seconds" -lt 604800 ]; then
+          if ! candidates="$(jq -r --arg sha "$GITHUB_SHA" --arg current_id "${GITHUB_RUN_ID:-}" '
+            if (.workflow_runs | type) != "array" then error("invalid runs payload") else . end
+            | .workflow_runs[]
+            | select(.head_sha == $sha and .conclusion == "success" and ((.id | tostring) != $current_id))
+            | "\(.id)\t\(.created_at // "")"
+          ' <<< "$runs" 2>/dev/null)"; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          now_epoch="$(date -u +%s)"
+          while IFS=$'\t' read -r run_id run_at; do
+            [[ "$run_id" =~ ^[0-9]+$ ]] || continue
+            [ -n "$run_at" ] || continue
+            run_epoch="$(date -u -d "$run_at" +%s 2>/dev/null || echo 0)"
+            age_seconds="$(( now_epoch - run_epoch ))"
+            if [ "$run_epoch" -le 0 ] || [ "$age_seconds" -ge 604800 ]; then
+              continue
+            fi
+
+            if ! jobs="$(curl --fail --silent --max-time 15 \
+              --header "Accept: application/vnd.github+json" \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --header "X-GitHub-Api-Version: 2022-11-28" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100")"; then
+              echo "should_run=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            if ! ran_forced="$(jq -r '
+              if (.jobs | type) != "array" then error("invalid jobs payload") else . end
+              | any(.jobs[].steps[]?; .name == "Verify (forced, no cache reads)" and .conclusion == "success")
+            ' <<< "$jobs" 2>/dev/null)"; then
+              echo "should_run=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            if [ "$ran_forced" = "true" ]; then
               echo "should_run=false" >> "$GITHUB_OUTPUT"
-              echo "::notice::main ($GITHUB_SHA) already passed forced verification on $last_at (<7d ago); skipping redundant rebuild."
+              echo "::notice::main ($GITHUB_SHA) already passed forced verification in run $run_id on $run_at (<7d ago); skipping redundant rebuild."
               {
                 echo "## Nightly verify skipped"
                 echo
                 echo "- Commit: \`$GITHUB_SHA\`"
-                echo "- Last successful forced verify: \`$last_at\`"
-                echo "- Reason: \`main\` has not changed since a successful forced run within the last 7 days"
+                echo "- Last completed forced verify: \`$run_at\` (run \`$run_id\`)"
+                echo "- Reason: \`main\` has not changed since a completed forced run within the last 7 days"
               } >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
-          fi
+          done <<< "$candidates"
 
           echo "should_run=true" >> "$GITHUB_OUTPUT"
 

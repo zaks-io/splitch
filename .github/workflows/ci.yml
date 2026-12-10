@@ -26,10 +26,11 @@ jobs:
     # worst-case run that triggers both on top of a large affected graph.
     timeout-minutes: 25
     env:
-      # Use all 4 vCPUs on the standard runner without oversubscribing parallel
-      # Vitest pools; local sandboxes keep their 2-worker default via package.json.
-      TURBO_CONCURRENCY: 3
-      VITEST_MAX_WORKERS: 4
+      # Fit the 4-vCPU standard runner without oversubscribing parallel Vitest
+      # pools (2 Turbo tasks x 2 Vitest workers = 4); local sandboxes keep the
+      # same 2-worker default via package.json.
+      TURBO_CONCURRENCY: 2
+      VITEST_MAX_WORKERS: 2
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
@@ -69,7 +70,7 @@ jobs:
       # forced verify is the sole staleness backstop. The old SPL-258 guard
       # (force-uncached when ci.yml or the planner changed) re-billed the whole
       # suite on every push of such a PR plus its merge commit, so it was
-      # dropped in favor of that 24h backstop.
+      # dropped in favor of that scheduled backstop.
       - name: Plan CI verification
         id: plan
         env:

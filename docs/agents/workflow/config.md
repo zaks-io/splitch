@@ -88,13 +88,14 @@ in this config; refresh them from Linear during each workflow run.
   excuses, live in
   `scripts/request-contract-compat-allowlist.json`. The Tinybird and D1 validators are conditional steps inside the same
   job, each gated on `scripts/plan-ci-verification.mjs` outputs so it no-ops
-  unless its inputs changed. A lockfile bump revalidates D1 (it shells out to
-  `pnpm exec wrangler`) but not Tinybird (`tb` is curl-installed and the
-  validator imports node builtins only).
+  unless its inputs changed. A lockfile or root `package.json` bump revalidates
+  D1 (it shells out to `pnpm exec wrangler`), while Tinybird revalidates on
+  `package.json` edits only when `scripts["tinybird:local"]` itself changes.
 - Separate hosted checks: `Control Panel E2E` runs the local full-stack
   Playwright harness weekly in the `e2e` workflow and on manual dispatch; a red run is
-  signal-only. `nightly-verify` reruns the full graph daily without the Turbo cache,
-  `mutation` runs advisory mutation testing weekly (ADR-0031), and `evaluate-probe` probes the
+  signal-only. `nightly-verify` runs daily on schedule and forces a full uncached
+  graph rebuild whenever `main` has moved or more than 7 days have elapsed since
+  the last completed forced run, `mutation` runs advisory mutation testing weekly (ADR-0031), and `evaluate-probe` probes the
   shared preview hourly; all three are signal-only. The stats
   full simulation audit runs on manual dispatch in `stats-simulation-audit` (`--mode=audit`);
   regular `@splitch/stats` tests include simulation files at smoke settings. There is no
