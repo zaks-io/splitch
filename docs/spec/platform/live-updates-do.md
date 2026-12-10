@@ -79,6 +79,12 @@ invalidate. That degraded mode holds for every request of an outage, not only th
 found the pin expired, so a Config Store that refuses upgrades slows nudge delivery without taking
 evaluation down.
 
+The pin itself ends at the same 25 seconds. Evaluation closes the socket with code 1000 and lets
+the `waitUntil` promise settle, so the connecting invocation finishes on its own instead of being
+cancelled by the platform at about 30 seconds. Nothing is lost by closing early: once a pin is 25
+seconds old the next request re-subscribes and drops the Environment cache whether or not the old
+socket is still open.
+
 Every re-subscribe logs `evaluation_config_resubscribed` with the pin age, so a healthy isolate is
 observably re-pinning on schedule and a pin window that drifts above the platform's cancellation
 bound shows up as a missing or over-age signal rather than as silent staleness.

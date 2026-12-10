@@ -41,10 +41,12 @@ export type WaitUntil = (promise: Promise<unknown>) => void;
 /**
  * The platform cancels a `ctx.waitUntil` promise about 30 seconds after its
  * request responds. Re-subscribe below that bound so a request always runs on a
- * socket whose I/O context is still alive.
+ * socket whose I/O context is still alive, and release each pin at the same
+ * bound so no invocation runs into that cancellation.
  * https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil
  */
 const PIN_WINDOW_MS = 25_000;
+const PIN_RELEASED_CLOSE_CODE = 1000;
 
 interface Subscription {
   // waitUntil on the connecting request keeps the socket's I/O context alive
@@ -188,11 +190,11 @@ export class DurableConfigUpdates {
     state.socket = socket;
     state.connected = true;
     state.everConnected = true;
-    // Pin the originating request's I/O context for the socket lifetime so
+    // Pin the originating request's I/O context for the pin window so
     // DeltaNudge delivery survives across Evaluation requests in this isolate.
     state.pinnedAt = this.now();
     socket.accept();
-    this.waitUntil?.(untilSocketClosed(socket));
+    this.waitUntil?.(this.untilPinReleased(state, socket));
     state.listener.onReconnect();
   }
 
@@ -212,17 +214,30 @@ export class DurableConfigUpdates {
     state.connected = false;
   }
 
+  /**
+   * Settles when the socket closes, or closes it once the pin window elapses.
+   * `ensureSubscribed` stops trusting a pin that old, so holding it longer buys
+   * no nudge delivery and only leaves the platform to cancel the invocation.
+   */
+  private untilPinReleased(state: Subscription, socket: WebSocket): Promise<void> {
+    return new Promise((resolve) => {
+      const release = setTimeout(() => {
+        this.disconnect(state, socket);
+        socket.close(PIN_RELEASED_CLOSE_CODE, "config update pin window elapsed");
+        resolve();
+      }, PIN_WINDOW_MS);
+      const settle = () => {
+        clearTimeout(release);
+        resolve();
+      };
+      socket.addEventListener("close", settle);
+      socket.addEventListener("error", settle);
+    });
+  }
+
   private stub(appId: string, environmentId: string): ConfigStoreStub {
     return this.namespace.getByName(`${appId}:${environmentId}`);
   }
-}
-
-function untilSocketClosed(socket: WebSocket): Promise<void> {
-  return new Promise((resolve) => {
-    const done = () => resolve();
-    socket.addEventListener("close", done);
-    socket.addEventListener("error", done);
-  });
 }
 
 function parseNudge(raw: unknown): DeltaNudge | null {

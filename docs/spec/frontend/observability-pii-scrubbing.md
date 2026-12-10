@@ -78,9 +78,10 @@ and [Cloudflare trace limitations](https://developers.cloudflare.com/workers/obs
 ## Evaluation response latency
 
 Cloudflare native invocation duration includes post-response `waitUntil` work. Evaluation pins its
-configuration WebSocket this way, so a successful response taking about one second can produce a
-native invocation lasting about 31 seconds. Preserve the pin: it keeps configuration invalidation
-working across requests.
+configuration WebSocket this way and releases the pin 25 seconds after connecting, so a successful
+response taking about one second can produce a native invocation lasting about 25 seconds. Preserve
+the pin: it keeps configuration invalidation working across requests. See
+[the pin window](../platform/live-updates-do.md#the-pin-window-an-open-socket-is-not-a-live-socket).
 
 The evaluation Worker annotates the native root with `sentry.op:function.cloudflare.invocation`,
 which Axiom keeps as a custom attribute. The SDK response root retains `http.server` and

@@ -1,9 +1,25 @@
-import type { FlagConfigKV } from "@splitch/contracts";
-import { describe, expect, it, vi } from "vitest";
-import { DurableConfigUpdates, type EvaluationConfigSnapshot } from "./config-updates";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DurableConfigUpdates } from "./config-updates";
+import {
+  closeHandlers,
+  deferred,
+  fakeSocket,
+  pinHarness,
+  refusedResponse,
+  snapshot,
+  upgradeResponse,
+} from "./config-updates-test-harness";
 import { FakeKv } from "./fake-kv";
-import { flagConfigKV } from "./fixtures";
 import { KvProvider } from "./kv-provider";
+
+// Every pinned socket arms a 25s release timer; fake timers keep it out of real time.
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("DurableConfigUpdates", () => {
   it("shares one in-flight connect across concurrent Flag reads", async () => {
@@ -216,7 +232,7 @@ describe("DurableConfigUpdates pin window", () => {
     expect(harness.fetch).toHaveBeenCalledTimes(2);
     harness.invalidateEnvironment.mockClear();
 
-    // The 25s..30s overlap: the superseded socket finally closes.
+    // The superseded socket closes after its replacement connected.
     for (const handler of closeHandlers(harness.sockets[0])) handler();
     await harness.provider.getFlag("app-A", "env-1", "f");
 
@@ -224,92 +240,3 @@ describe("DurableConfigUpdates pin window", () => {
     expect(harness.invalidateEnvironment).not.toHaveBeenCalled();
   });
 });
-
-/**
- * One warm isolate: a controllable clock, a Config Store that can change the
- * Flag between reads, and the KvProvider that caches it.
- */
-function pinHarness() {
-  let clock = 1_000;
-  let enabled = true;
-  let refusals = 0;
-  const sockets: ReturnType<typeof fakeSocket>[] = [];
-  const logger = { error: vi.fn(), info: vi.fn() };
-  const waitUntil = vi.fn();
-  const fetch = vi.fn(async () => {
-    if (refusals > 0) {
-      refusals -= 1;
-      return refusedResponse();
-    }
-    const socket = fakeSocket();
-    sockets.push(socket);
-    return upgradeResponse(socket);
-  });
-  const readFlagConfigForEvaluation = vi.fn(async () =>
-    snapshot(flagConfigKV({ key: "f", enabled }), enabled ? 1 : 2),
-  );
-  const updates = new DurableConfigUpdates(
-    { getByName: () => ({ fetch, readFlagConfigForEvaluation }) },
-    logger,
-    () => clock,
-  );
-  updates.setWaitUntil(waitUntil);
-  const provider = new KvProvider(new FakeKv(), { configUpdates: updates });
-
-  return {
-    advance: (ms: number) => {
-      clock += ms;
-    },
-    fetch,
-    invalidateEnvironment: vi.spyOn(provider, "invalidateEnvironment"),
-    logger,
-    provider,
-    readFlagConfigForEvaluation,
-    refuseConnects: (count: number) => {
-      refusals = count;
-    },
-    sockets,
-    toggleOff: () => {
-      enabled = false;
-    },
-    waitUntil,
-  };
-}
-
-function snapshot(
-  flag: FlagConfigKV = flagConfigKV({ key: "f" }),
-  version = 1,
-): EvaluationConfigSnapshot {
-  return { flag, experiment: null, run: null, version };
-}
-
-function closeHandlers(socket: ReturnType<typeof fakeSocket> | undefined): (() => void)[] {
-  if (socket === undefined) throw new Error("no socket was opened");
-  return socket.addEventListener.mock.calls
-    .filter(([event]) => event === "close")
-    .map(([, handler]) => handler as () => void);
-}
-
-function fakeSocket() {
-  return {
-    addEventListener: vi.fn(),
-    accept: vi.fn(),
-    close: vi.fn(),
-  };
-}
-
-function upgradeResponse(socket: ReturnType<typeof fakeSocket>): Response {
-  return { status: 101, webSocket: socket } as unknown as Response;
-}
-
-function refusedResponse(): Response {
-  return { status: 503, webSocket: null } as unknown as Response;
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((next) => {
-    resolve = next;
-  });
-  return { promise, resolve };
-}
