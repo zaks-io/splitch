@@ -68,7 +68,9 @@ export async function proveNumericFieldsEventsIngest(projectDir, shiftMs, fail) 
       id_type: "user",
       targeting_key_hash: "app-v2:num-empty",
       entity_family_hash: "app-v2:num-empty",
-      fields: JSON.stringify({ non_num: "only_text", flag: true }),
+      // Include a top-level numeric key in fields while explicitly passing `{}` so
+      // this proof distinguishes explicit map preservation from ClickHouse DEFAULT.
+      fields: JSON.stringify({ non_num: "only_text", flag: true, sentinel_in_fields: 99 }),
       numeric_fields: {},
       dimensions: "{}",
       server_received_at: receivedAt,

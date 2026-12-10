@@ -80,6 +80,13 @@
   expected_result: |
     {"store":"raw_events","record_id":"epoch-family-exposure","targeting_key_hash":"app-v2:aaaaaaaa-new","entity_family_hash":"v1:aaaaaaaa-legacy","server_received_at":"2026-07-02 00:00:00.000","record":"{\"environment_id\":\"env_prod\",\"experiment_id\":\"exp_epoch\",\"run_id\":\"run_epoch\",\"type\":\"exposure\",\"event_id\":\"ev-epoch-family\",\"variant\":\"control\"}","record_hash":"e96c9febf5577436dd33591894dd7eb88f14d4d4a22c309ecb4940a2660ed2c3","has_more":0}
 
+- name: undeleted_legacy_epoch_exposure_snapshot_is_exported
+  description: A legacy deduped_exposures row with epoch sentinels in both first_server_received_at and first_ingest_ts remains visible in privacy export when no entity_deletions cutoff matches.
+  parameters: app_id=app_legacy_export&id_type=user&entity_family_hash=v1%3Alegacy-epoch-only&limit=100
+  expected_http_status: 200
+  expected_result: |
+    {"store":"deduped_exposures","record_id":"env_prod:exp_legacy_export:run_legacy_export:v1:legacy-epoch-only","targeting_key_hash":"v1:legacy-epoch-only","entity_family_hash":"v1:legacy-epoch-only","server_received_at":"2026-07-02 00:00:00.000","record":"{\"environment_id\":\"env_prod\",\"experiment_id\":\"exp_legacy_export\",\"run_id\":\"run_legacy_export\",\"variant\":\"control\"}","record_hash":"cac55a4d78f21c8cf9700b72d0f2d32b0c812902b7104194c853668e5e98f75d","has_more":0}
+
 - name: entity_page_limit_is_required
   description: The pipe refuses an unbounded Entity export read.
   parameters: app_id=app_epoch&id_type=user&entity_family_hash=v1%3Aaaaaaaaa-legacy

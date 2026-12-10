@@ -52,7 +52,7 @@ SQL >
         AND events.id_type = {{String(id_type)}}
         AND events.entity_family_hash = {{String(entity_family_hash)}}
         AND generation_tombstones.app_id = ''
-        AND (deletions.delete_before_ts IS NULL OR events.server_received_at > deletions.delete_before_ts)
+        AND (deletions.app_id = '' OR deletions.delete_before_ts IS NULL OR events.server_received_at > deletions.delete_before_ts)
     UNION ALL
     SELECT
         'metric_events' AS store,
@@ -80,7 +80,7 @@ SQL >
         AND events.id_type = {{String(id_type)}}
         AND events.entity_family_hash = {{String(entity_family_hash)}}
         AND generation_tombstones.app_id = ''
-        AND (deletions.delete_before_ts IS NULL OR events.server_received_at > deletions.delete_before_ts)
+        AND (deletions.app_id = '' OR deletions.delete_before_ts IS NULL OR events.server_received_at > deletions.delete_before_ts)
     UNION ALL
     SELECT
         'deduped_exposures' AS store,
@@ -107,7 +107,8 @@ SQL >
         AND exposures.entity_family_hash = {{String(entity_family_hash)}}
         AND generation_tombstones.app_id = ''
         AND (
-            deletions.delete_before_ts IS NULL
+            deletions.app_id = ''
+            OR deletions.delete_before_ts IS NULL
             OR if(
                 exposures.first_server_received_at > toDateTime64('1970-01-01 00:00:00', 3, 'UTC'),
                 exposures.first_server_received_at > deletions.delete_before_ts,
@@ -138,7 +139,7 @@ SQL >
         AND events.id_type = {{String(id_type)}}
         AND events.entity_family_hash = {{String(entity_family_hash)}}
         AND generation_tombstones.app_id = ''
-        AND (deletions.delete_before_ts IS NULL OR events.server_received_at > deletions.delete_before_ts)
+        AND (deletions.app_id = '' OR deletions.delete_before_ts IS NULL OR events.server_received_at > deletions.delete_before_ts)
 
 NODE entity_records
 SQL >
