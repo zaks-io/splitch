@@ -28,10 +28,12 @@ import { type FormEvent, useState } from "react";
 import { updateControlPanelExperiment } from "#lib/experiments/control-plane-experiment-functions";
 import { useExperimentDetailRefresh } from "#lib/experiments/use-experiment-detail-refresh";
 import {
+  applyMeasurementSaveOutcome,
   buildMeasurementPatch,
-  fullMeasurementPatch,
   type MeasurementFormState,
+  type MeasurementSyncState,
   saveMeasurementUpdate,
+  selectMeasurementPatch,
 } from "./experiment-measurement-patch";
 
 type MetricOption = { id: string; name: string };
@@ -56,41 +58,41 @@ export function ExperimentMeasurementForm({
   const initialGuardrails = experiment.guardrailMetricIds.filter(
     (id) => !decisionGuardrails.has(id),
   );
-  const [conversionHours, setConversionHours] = useState(experiment.conversionWindowMs / 3_600_000);
-  const [secondary, setSecondary] = useState<string[]>(initialSecondary);
-  const [guardrails, setGuardrails] = useState<string[]>(initialGuardrails);
+  const [sync, setSync] = useState<MeasurementSyncState>(() => ({
+    baseline: {
+      conversionWindowMs: experiment.conversionWindowMs,
+      secondary: initialSecondary,
+      guardrails: initialGuardrails,
+    },
+    pendingSnapshotPatch: null,
+  }));
+  const [conversionHours, setConversionHours] = useState(
+    sync.baseline.conversionWindowMs / 3_600_000,
+  );
+  const [secondary, setSecondary] = useState<string[]>(() => [...sync.baseline.secondary]);
+  const [guardrails, setGuardrails] = useState<string[]>(() => [...sync.baseline.guardrails]);
   const [state, setState] = useState<MeasurementFormState>("idle");
   const hoursError =
     !Number.isFinite(conversionHours) || conversionHours < 0
       ? "Conversion Window must be zero or greater."
       : null;
+  const draft = { conversionHours, secondary, guardrails };
   const changedPatch = hoursError
     ? {}
     : buildMeasurementPatch({
-        initial: {
-          conversionWindowMs: experiment.conversionWindowMs,
-          secondary: initialSecondary,
-          guardrails: initialGuardrails,
-        },
-        current: { conversionHours, secondary, guardrails },
+        initial: sync.baseline,
+        current: draft,
         decisionMetrics: [...decisionMetrics],
         decisionGuardrails: [...decisionGuardrails],
       });
-  const canSubmit = Object.keys(changedPatch).length > 0 || state === "snapshot_failed";
+  const patchToSubmit = hoursError
+    ? null
+    : selectMeasurementPatch(changedPatch, sync.pendingSnapshotPatch);
+  const canSubmit = patchToSubmit !== null;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (hoursError || !canSubmit) return;
-    const patch =
-      Object.keys(changedPatch).length > 0
-        ? changedPatch
-        : fullMeasurementPatch({
-            conversionHours,
-            secondary,
-            guardrails,
-            decisionMetrics: [...decisionMetrics],
-            decisionGuardrails: [...decisionGuardrails],
-          });
+    if (hoursError || !patchToSubmit) return;
     await saveMeasurementUpdate(
       () =>
         updateControlPanelExperiment({
@@ -98,13 +100,15 @@ export function ExperimentMeasurementForm({
             appId,
             environmentId,
             experimentId: experiment.id,
-            patch,
+            patch: patchToSubmit,
           },
         }),
       async () => {
         await refresh();
       },
       setState,
+      (committed) =>
+        setSync((prev) => applyMeasurementSaveOutcome(prev, draft, patchToSubmit, committed)),
     );
   }
 

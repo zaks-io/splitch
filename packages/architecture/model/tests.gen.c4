@@ -713,6 +713,7 @@ model {
         "apps/control-plane-api/test/experiment-archive-parent-teardown.test.ts",
         "apps/control-plane-api/test/experiment-decision-spec.test.ts",
         "apps/control-plane-api/test/experiment-frozen-targeting-visibility.test.ts",
+        "apps/control-plane-api/test/experiment-measurement-metric-races.test.ts",
         "apps/control-plane-api/test/experiment-measurement-races.test.ts",
         "apps/control-plane-api/test/experiment-measurement-snapshot-integrity.test.ts",
         "apps/control-plane-api/test/experiment-measurement-snapshot.test.ts",

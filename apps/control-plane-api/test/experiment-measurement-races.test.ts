@@ -69,7 +69,7 @@ describe("Run measurement race hardening", () => {
     const scope = envScope(fx.appId, fx.environmentId);
     const before = await ctx.repo.experiments.getExperiment(scope, experiment.id);
     expect(before).not.toBeNull();
-    if (!before || !before.defaultVariantId) throw new Error("expected draft experiment");
+    if (!before?.defaultVariantId) throw new Error("expected draft experiment");
 
     // Draft measurement PATCH lands between Start's read and Start's D1 batch.
     const patchRes = await patchExperiment(ctx, fx, experiment.id, {
@@ -136,6 +136,8 @@ describe("Run measurement race hardening", () => {
       (await patchExperiment(ctx, fx, experiment.id, { conversionWindowMs: 172_800_000 })).status,
     ).toBe(200);
     const firstEditRow = capturedRow(1);
+    // Proves the injected test clock actually reached the API rather than a fixed NOW_ISO.
+    expect(firstEditRow.snapshot_at).toBe("2026-07-02T12:00:10.000Z");
 
     // Delayed metadata PATCH arrives with an earlier clock reading; updatedAt must still advance.
     clock = "2026-07-02T12:00:02.000Z";
@@ -149,9 +151,7 @@ describe("Run measurement race hardening", () => {
       (await patchExperiment(ctx, fx, experiment.id, { conversionWindowMs: 259_200_000 })).status,
     ).toBe(200);
     const secondEditRow = capturedRow(2);
-    expect(Date.parse(secondEditRow.snapshot_at)).toBeGreaterThan(
-      Date.parse(firstEditRow.snapshot_at),
-    );
+    expect(Date.parse(secondEditRow.snapshot_at)).toBeGreaterThan(Date.parse(afterMeta.updatedAt));
   });
 
   it("skips per-Experiment lookups on Metric PATCH when no Runs are running", async () => {

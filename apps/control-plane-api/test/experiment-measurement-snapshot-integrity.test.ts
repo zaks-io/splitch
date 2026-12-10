@@ -103,44 +103,67 @@ describe("mid-Run measurement snapshot concurrency, ordering, metric locking, an
   });
 
   it("stamps Start's Run Snapshot at run.startedAt so delayed KV sync cannot supersede a measurement edit", async () => {
-    const times = [
-      "2026-07-02T12:00:00.000Z", // Start D1 commit (run.startedAt)
-      "2026-07-02T12:00:05.000Z", // Delayed clock after KV sync
-      "2026-07-02T12:00:01.000Z", // Measurement edit clock (after startedAt, before delayed KV finish)
-    ];
-    let tick = 0;
+    let clock = "2026-07-02T12:00:00.000Z";
     const ctx = await makeExperimentRunHarness(makeLocalBindings);
-    ctx.h.nowIso = () => times[Math.min(tick++, times.length - 1)] ?? NOW_ISO;
-    ctx.h.app = makeAppForRepo(
-      ctx.h,
-      ctx.repo,
-      configStoreAccess(ctx.repo, ctx.h.bindings.kv),
-      undefined,
-      capturingDelivery(),
-    );
+    ctx.h.nowIso = () => clock;
+    let fx!: Awaited<ReturnType<typeof experimentFixture>>;
+    let experimentId = "";
+    let interleaved = false;
+    const baseStore = configStoreAccess(ctx.repo, ctx.h.bindings.kv);
+    const interleavedStore = {
+      ...baseStore,
+      writerFor(appId: string, environmentId: string) {
+        const writer = baseStore.writerFor(appId, environmentId);
+        return {
+          ...writer,
+          async syncExperimentConfig(input: Parameters<typeof writer.syncExperimentConfig>[0]) {
+            const result = await writer.syncExperimentConfig(input);
+            if (!interleaved && experimentId && input.experimentId === experimentId) {
+              interleaved = true;
+              // Mid-Run measurement PATCH lands after Start committed in D1 (12:00:00Z),
+              // then Start's KV sync finishes later at 12:00:05Z before shipping Start's snapshot.
+              clock = "2026-07-02T12:00:01.000Z";
+              const patched = await patchExperiment(ctx, fx, experimentId, {
+                conversionWindowMs: 172_800_000,
+              });
+              expect(patched.status).toBe(200);
+              clock = "2026-07-02T12:00:05.000Z";
+            }
+            return result;
+          },
+        };
+      },
+    };
+    ctx.h.app = makeAppForRepo(ctx.h, ctx.repo, interleavedStore, undefined, capturingDelivery());
     disposers.push(ctx.h.bindings.dispose);
 
-    const fx = await experimentFixture(ctx);
+    fx = await experimentFixture(ctx);
     const experiment = await createExperimentDraft(ctx, fx, {
       key: "delayed-start-snapshot",
       allocation: { control: 50, treatment: 50 },
       conversionWindowMs: 86_400_000,
     });
-    tick = 0;
+    experimentId = experiment.id;
+
+    clock = "2026-07-02T12:00:00.000Z";
     const started = await startExperiment(ctx, fx, experiment.id);
     expect(started.status).toBe(200);
     const { run } = (await started.json()) as StartResponse;
-
-    const patched = await patchExperiment(ctx, fx, experiment.id, {
-      conversionWindowMs: 172_800_000,
-    });
-    expect(patched.status).toBe(200);
     expect(captures).toHaveLength(2);
 
-    const startRow = capturedRow(0);
-    const editRow = capturedRow(1);
+    // Measurement PATCH shipped first (12:00:01Z); Start's delayed snapshot shipped second
+    // at 12:00:05Z wall clock, yet stamped with run.startedAt (12:00:00Z) so it cannot win.
+    const editRow = capturedRow(0);
+    const startRow = capturedRow(1);
+    expect(editRow.snapshot_at).toBe("2026-07-02T12:00:01.000Z");
+    expect(startRow.snapshot_at).toBe("2026-07-02T12:00:00.000Z");
     expect(startRow.snapshot_at).toBe(run.startedAt);
-    expect(Date.parse(editRow.snapshot_at)).toBeGreaterThan(Date.parse(startRow.snapshot_at));
+    const latest = [editRow, startRow].sort(
+      (a, b) => Date.parse(b.snapshot_at) - Date.parse(a.snapshot_at),
+    )[0];
+    expect(JSON.parse(latest?.metric_query_config ?? "[]")).toEqual([
+      expect.objectContaining({ metric_id: fx.metricId, window_duration_ms: 172_800_000 }),
+    ]);
   });
 
   it("locks Ratio operand Metrics and removed Start-locked Metrics while a Run is live", async () => {

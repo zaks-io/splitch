@@ -44,6 +44,7 @@ export type {
 // constructors come straight from the internal scope module (this root barrel
 // is INSIDE packages/db, so reaching repo/* is allowed; outside code cannot).
 export { createRepository } from "./repo/index";
+export type { ExpectedMetricSnapshot } from "./repo/metric-run-lock";
 export {
   PersonalAccessTokenClaimRefused,
   type PersonalAccessTokenStepUpUse,

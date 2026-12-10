@@ -77,12 +77,12 @@ views "6 Journeys / Experimenter" {
     }
     human -> splitch.control-panel.experiments "opens Sample Ratio Mismatch diagnostics"
     human <- splitch.control-panel.experiments "sees planned versus observed allocation and the severity of any imbalance"
-    opt "Needs to adjust measurement or stage changes while the Run is live" {
-      human -> splitch.control-panel.experiments "updates measurement inputs or stages an assignment change on Setup"
-      splitch.control-panel.experiments -> splitch.control-plane-api.experiments "saves the Experiment update without resetting the live Run" {
+    opt "Needs to adjust measurement while the Run is live" {
+      human -> splitch.control-panel.experiments "updates measurement inputs on Setup"
+      splitch.control-panel.experiments -> splitch.control-plane-api.experiments "saves the measurement edit without resetting the live Run" {
         navigateTo flow-experiment-edit
       }
-      human <- splitch.control-panel.experiments "sees the staged-for-next-Run notice or measurement recompute status" {
+      human <- splitch.control-panel.experiments "sees the measurement recompute status" {
         notes """
           Surfaces a loud alert when runSnapshotShipped is false so the Experimenter knows the measurement Run Snapshot did not reach Tinybird.
         """

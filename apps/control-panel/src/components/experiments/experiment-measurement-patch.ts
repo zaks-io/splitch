@@ -12,22 +12,32 @@ export interface MeasurementPatch {
   guardrailMetrics?: Array<{ metricId: string }>;
 }
 
+export interface MeasurementBaseline {
+  conversionWindowMs: number;
+  secondary: readonly string[];
+  guardrails: readonly string[];
+}
+
+export interface MeasurementDraft {
+  conversionHours: number;
+  secondary: readonly string[];
+  guardrails: readonly string[];
+}
+
+export interface MeasurementSyncState {
+  baseline: MeasurementBaseline;
+  pendingSnapshotPatch: MeasurementPatch | null;
+}
+
 /**
- * Emit only the measurement fields changed from the loaded Experiment snapshot
+ * Emit only the measurement fields changed from the component's own baseline
  * so two tabs editing independent fields (e.g. Secondary Metrics vs Conversion
- * Window) cannot overwrite each other's changes in D1 or Tinybird.
+ * Window) cannot overwrite each other's changes in D1 or Tinybird, even if
+ * sibling forms refresh Experiment props without remounting this form.
  */
 export function buildMeasurementPatch(input: {
-  initial: {
-    conversionWindowMs: number;
-    secondary: readonly string[];
-    guardrails: readonly string[];
-  };
-  current: {
-    conversionHours: number;
-    secondary: readonly string[];
-    guardrails: readonly string[];
-  };
+  initial: MeasurementBaseline;
+  current: MeasurementDraft;
   decisionMetrics: readonly string[];
   decisionGuardrails: readonly string[];
 }): MeasurementPatch {
@@ -45,17 +55,31 @@ export function buildMeasurementPatch(input: {
   return patch;
 }
 
-export function fullMeasurementPatch(input: {
-  conversionHours: number;
-  secondary: readonly string[];
-  guardrails: readonly string[];
-  decisionMetrics: readonly string[];
-  decisionGuardrails: readonly string[];
-}): MeasurementPatch {
+export function selectMeasurementPatch(
+  changedPatch: MeasurementPatch,
+  pendingSnapshotPatch: MeasurementPatch | null,
+): MeasurementPatch | null {
+  if (Object.keys(changedPatch).length > 0) return changedPatch;
+  return pendingSnapshotPatch;
+}
+
+export function applyMeasurementSaveOutcome(
+  sync: MeasurementSyncState,
+  draft: MeasurementDraft,
+  patch: MeasurementPatch,
+  outcome: "saved" | "snapshot_failed",
+): MeasurementSyncState {
   return {
-    conversionWindowMs: Math.round(input.conversionHours * 3_600_000),
-    metrics: metricRefs([...input.decisionMetrics, ...input.secondary]),
-    guardrailMetrics: metricRefs([...input.decisionGuardrails, ...input.guardrails]),
+    baseline: {
+      conversionWindowMs:
+        patch.conversionWindowMs !== undefined
+          ? patch.conversionWindowMs
+          : sync.baseline.conversionWindowMs,
+      secondary: patch.metrics !== undefined ? [...draft.secondary] : sync.baseline.secondary,
+      guardrails:
+        patch.guardrailMetrics !== undefined ? [...draft.guardrails] : sync.baseline.guardrails,
+    },
+    pendingSnapshotPatch: outcome === "snapshot_failed" ? patch : null,
   };
 }
 
@@ -63,6 +87,7 @@ export async function saveMeasurementUpdate(
   save: () => Promise<{ ok: true; data: { runSnapshotShipped?: boolean } } | { ok: false }>,
   refresh: () => Promise<void>,
   onState: (state: MeasurementFormState) => void,
+  onCommitted?: (committed: "saved" | "snapshot_failed") => void,
 ): Promise<MeasurementFormState> {
   onState("saving");
   let result: { ok: true; data: { runSnapshotShipped?: boolean } } | { ok: false };
@@ -77,7 +102,8 @@ export async function saveMeasurementUpdate(
     return "error";
   }
   const snapshotFailed = result.data.runSnapshotShipped === false;
-  const savedState: MeasurementFormState = snapshotFailed ? "snapshot_failed" : "saved";
+  const savedState = snapshotFailed ? "snapshot_failed" : "saved";
+  onCommitted?.(savedState);
   onState(savedState);
   try {
     await refresh();

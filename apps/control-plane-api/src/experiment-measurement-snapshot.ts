@@ -7,7 +7,7 @@ import {
   MetricVarianceConfigSchema,
   type Variant,
 } from "@splitch/contracts";
-import { appScope, type EnvScope, type Repository } from "@splitch/db";
+import { appScope, type EnvScope, type ExpectedMetricSnapshot, type Repository } from "@splitch/db";
 import { experimentStartInvalid } from "./experiment-errors";
 import { type ExperimentRow, jsonArray, jsonObject, type RunRow } from "./experiment-model";
 import { resolveMetricVarianceConfig } from "./experiment-start-analysis";
@@ -21,6 +21,7 @@ export interface PreparedMeasurementSnapshot {
   metricQueryConfig: MetricQueryConfig[];
   guardrailDecisions: GuardrailDecision[];
   metricVarianceConfig: MetricVarianceConfig[];
+  metricSnapshots: ExpectedMetricSnapshot[];
 }
 
 function isMeasurementEdit(body: Record<string, unknown>): boolean {
@@ -57,7 +58,7 @@ async function prepareMeasurementSnapshot(
     body.conversionWindowMs !== undefined
       ? (body.conversionWindowMs as number)
       : experiment.conversionWindowMs;
-  if (!Number.isInteger(conversionWindowMs) || conversionWindowMs < 0) {
+  if (!Number.isSafeInteger(conversionWindowMs) || conversionWindowMs < 0) {
     return invalidMeasurement(
       ["body", "conversionWindowMs"],
       "conversionWindowMs must be a non-negative integer",
@@ -122,6 +123,7 @@ async function prepareMeasurementSnapshot(
       metricQueryConfig: metricQueryConfig.value,
       guardrailDecisions: [...lockedGuardrails.value, ...exploratoryGuardrails.value],
       metricVarianceConfig: mergeVarianceConfig(lockedVariance.value, rows, allMetricIds),
+      metricSnapshots: [...rows.values()],
     },
   };
 }
@@ -149,6 +151,7 @@ export function expectedExperimentState(
           metrics: experiment.metrics,
           guardrailMetrics: experiment.guardrailMetrics,
           conversionWindowMs: experiment.conversionWindowMs,
+          metricSnapshots: prepared.metricSnapshots,
         }
       : {}),
   };

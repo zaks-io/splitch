@@ -208,6 +208,18 @@ export function metricNotFound(requestId: string): Response {
   );
 }
 
+/** Guarded Metric UPDATE/DELETE lost a concurrent Start/End race; ask caller to retry. */
+export function metricWriteConflict(action: "update" | "delete", requestId: string): Response {
+  return renderError(
+    {
+      code: "SERVICE_UNAVAILABLE",
+      message: `metric ${action} lost a race with a Run transition; retry`,
+      details: { retryAfterMs: 0 },
+    },
+    { requestId },
+  );
+}
+
 export function segmentNotFound(requestId: string): Response {
   return renderError(
     { code: "SEGMENT_NOT_FOUND", message: "segment not found", details: {} },

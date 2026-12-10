@@ -38,6 +38,7 @@ export interface FlagDefinitionHarness {
   app: Hono;
   signer: FixtureSigner;
   bindings: LocalBindings;
+  nowIso?: () => string;
 }
 
 /**
@@ -74,7 +75,7 @@ export async function makeFlagDefinitionHarness(
 }
 
 export function makeAppForRepo(
-  h: Pick<FlagDefinitionHarness, "bindings" | "signer">,
+  h: Pick<FlagDefinitionHarness, "bindings" | "signer" | "nowIso">,
   repo: Repository,
   configStore?: ConfigStoreAccess,
   credentialStore: KVNamespace = h.bindings.credentialKv,
@@ -98,7 +99,7 @@ export function makeAppForRepo(
     exposureStatusCleanup: noOpExposureStatusCleanup,
     holdoverWriteOutboxCleanup: noOpHoldoverWriteOutboxCleanup,
     eventDefinitionStore,
-    nowIso: () => NOW_ISO,
+    nowIso: () => h.nowIso?.() ?? NOW_ISO,
   });
 }
 

@@ -5,7 +5,11 @@ import { makePurgeArchivedExperimentsInEnvironment } from "./experiment-archive-
 import { makeExperimentBatchReads } from "./experiment-batch-reads";
 import { makeEndRun } from "./experiment-end-run";
 import { makeStartRun } from "./experiment-start-run";
-import { metricNotLockedByRunningRun } from "./metric-run-lock";
+import {
+  type ExpectedExperimentState,
+  expectedExperimentPredicates,
+  metricNotLockedByRunningRun,
+} from "./metric-run-lock";
 import { assertMintedScope, type EnvScope, type TenantScope } from "./scope";
 import { type ReadOptions, scopedTable } from "./scoped-table";
 
@@ -276,13 +280,6 @@ type ExperimentUpdatePatch = Partial<
  * can skip the check by forgetting it. A `null` result means either "no such
  * Experiment" or "lost the race" — the caller re-reads to tell them apart.
  */
-type ExpectedExperimentState = {
-  updatedAt: string;
-  metrics?: string;
-  guardrailMetrics?: string;
-  conversionWindowMs?: number;
-};
-
 function makeUpdateExperiment(table: ExperimentsTable) {
   return (
     scope: EnvScope,
@@ -298,14 +295,7 @@ function makeUpdateExperiment(table: ExperimentsTable) {
         and(
           eq(experiments.id, experimentId),
           liveRunIdIs(expectedLiveRunId),
-          ...(expected ? [eq(experiments.updatedAt, expected.updatedAt)] : []),
-          ...(expected?.metrics !== undefined ? [eq(experiments.metrics, expected.metrics)] : []),
-          ...(expected?.guardrailMetrics !== undefined
-            ? [eq(experiments.guardrailMetrics, expected.guardrailMetrics)]
-            : []),
-          ...(expected?.conversionWindowMs !== undefined
-            ? [eq(experiments.conversionWindowMs, expected.conversionWindowMs)]
-            : []),
+          ...expectedExperimentPredicates(scope, expected),
         ),
       )
       .then((rows) => rows[0] ?? null);

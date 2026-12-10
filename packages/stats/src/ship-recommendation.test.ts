@@ -109,6 +109,8 @@ describe("computeShipRecommendation ship and guardrails", () => {
     });
     const result = recommend(output);
     expect(result.recommendation?.verdict).toBe("ship");
+    expect(result.recommendation?.because).toMatch(/no locked Guardrail breach/);
+    expect(result.recommendation?.because).not.toMatch(/with no Guardrail breach/);
   });
 
   it("honors a known Guardrail breach before missing absolute intervals", () => {
@@ -138,6 +140,6 @@ describe("computeShipRecommendation ship and guardrails", () => {
     const result = recommend(output);
     expect(result.recommendation?.verdict).toBe("ship");
     expect(result.recommendation?.because).toMatch(/clears the required/);
-    expect(result.recommendation?.because).toMatch(/no Guardrail breach/);
+    expect(result.recommendation?.because).toMatch(/no locked Guardrail breach/);
   });
 });
