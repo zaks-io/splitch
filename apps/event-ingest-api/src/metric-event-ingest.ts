@@ -19,6 +19,7 @@ import {
 import { ActivationResolutionError, activationRows } from "./metric-event-activation";
 import {
   admitAndClaimMetricEvent,
+  extractNumericFields,
   replayExistingMetricEvent,
   schemaMismatch,
 } from "./metric-event-admission";
@@ -145,6 +146,7 @@ export async function handleAuthorizedMetricEvent(
         dedupKey,
         eventDefinitionId: hot.eventDefinition.id,
         eventDefinitionVersionId: hot.version.id,
+        numericFields: extractNumericFields(parsed.fields, hot.version.fields),
       },
       matchedActivationRows,
       activate,

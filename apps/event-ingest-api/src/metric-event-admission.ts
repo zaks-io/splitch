@@ -1,4 +1,8 @@
-import type { EventDefinition, MetricEventTrackRequest } from "@splitch/contracts";
+import type {
+  EventDefinition,
+  EventFieldDefinition,
+  MetricEventTrackRequest,
+} from "@splitch/contracts";
 import type { MetricEventCredentialScope } from "./client-key-auth";
 import { registerEntityMetricEvent } from "./entity-metric-privacy";
 import { renderError, serviceUnavailable } from "./errors";
@@ -52,6 +56,7 @@ export async function admitAndClaimMetricEvent(
     dedupKey: string;
     eventDefinitionId: string;
     eventDefinitionVersionId: string;
+    numericFields: Readonly<Record<string, number>>;
   },
   activationRows: readonly Record<string, unknown>[] = [],
   includeActivatedRuns = false,
@@ -69,6 +74,7 @@ export async function admitAndClaimMetricEvent(
     targeting_key_hash: identity.targetingKeyHash,
     entity_family_hash: identity.entityFamilyHash,
     fields: canonicalJson(parsed.fields),
+    numeric_fields: identity.numericFields,
     dimensions: canonicalJson(parsed.dimensions),
     server_received_at: serverReceivedAt,
   };
@@ -166,6 +172,24 @@ export function schemaMismatch(
       issues: disclosure === "trusted" ? issues : publicValidationIssues(issues, parsed),
     },
   });
+}
+
+export function extractNumericFields(
+  fields: Record<string, unknown>,
+  definitions: readonly EventFieldDefinition[],
+): Record<string, number> {
+  const numeric: Record<string, number> = {};
+  for (const definition of definitions) {
+    if (definition.type !== "number" || !Object.hasOwn(fields, definition.name)) continue;
+    const value = finiteNumericValue(fields[definition.name]);
+    if (value !== undefined) numeric[definition.name] = value;
+  }
+  return numeric;
+}
+
+function finiteNumericValue(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  return Object.is(value, -0) ? 0 : value;
 }
 
 export function canonicalJson(value: unknown): string {

@@ -7,6 +7,7 @@ import { assertEnvironmentExposureStatusContract } from "./lib/tinybird-exposure
 import { stageTinybirdProject } from "./lib/tinybird-fixture-clock.mjs";
 import { assertPromotedForwardQueriesRemoved } from "./lib/tinybird-forward-query-cleanup-contract.mjs";
 import { assertMetricStubsRetiredWhenMetricEventsExist } from "./lib/tinybird-metric-stub-tripwire.mjs";
+import { proveNumericFieldsEventsIngest } from "./lib/tinybird-numeric-fields-proof.mjs";
 import { output, quietExitCode, quietExitCodeWithInput, run } from "./lib/tinybird-process.mjs";
 import { proveStickyCopyClocksAfterExpiry } from "./lib/tinybird-sticky-copy-clocks-proof.mjs";
 import { acquireMachineLock } from "./machine-lock.mjs";
@@ -68,6 +69,7 @@ try {
     await run("tb", ["--no-version-warning", "test", "run"], projectDir);
   }
   await proveAppAuditBoundary(projectDir);
+  await proveNumericFieldsEventsIngest(projectDir, staged.shiftMs, fail);
   // COPY_MODE replace rewrites the whole deduped_exposures snapshot. Run after
   // fixture tests so the replace cannot change Variant quarantine / membership
   // that analysis_* yaml expectations pin to the staged fixtures.

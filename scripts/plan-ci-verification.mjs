@@ -42,6 +42,7 @@ const TINYBIRD_INPUTS = new Set([
   "scripts/lib/tinybird-forward-query-cleanup-contract.mjs",
   "scripts/lib/tinybird-local-workspace.mjs",
   "scripts/lib/tinybird-metric-stub-tripwire.mjs",
+  "scripts/lib/tinybird-numeric-fields-proof.mjs",
   "scripts/lib/tinybird-process.mjs",
   "scripts/lib/tinybird-sticky-copy-clocks-proof.mjs",
   "scripts/machine-lock.mjs",

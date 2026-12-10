@@ -1220,6 +1220,7 @@ model {
         "apps/event-ingest-api/src/metric-event-ingest-disclosure.test.ts",
         "apps/event-ingest-api/src/metric-event-ingest-hot-path.test.ts",
         "apps/event-ingest-api/src/metric-event-microbatch.test.ts",
+        "apps/event-ingest-api/src/metric-event-numeric-fields.test.ts",
         "apps/event-ingest-api/src/metric-event-outbox-retry.test.ts",
         "apps/event-ingest-api/src/metric-event-prototype-own-property.test.ts",
         "apps/event-ingest-api/src/metric-event-public-shapes.test.ts",

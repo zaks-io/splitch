@@ -212,6 +212,13 @@ async function assertDeletedSnapshotsDropped(cwd, fail) {
       entityFamilyHash: "v1:gggg-delay",
       label: "first_exposure_ts <= delete_before_ts with delayed first_ingest_ts",
     },
+    {
+      appId: "app_skewed_delayed_del_exposure",
+      runId: "run_skew_delay_del",
+      entityFamilyHash: "v1:hhhh-both",
+      label:
+        "first_server_received_at <= delete_before_ts with both skewed first_exposure_ts and delayed first_ingest_ts",
+    },
   ];
   for (const deleted of cases) {
     const count = await queryEntityRowCount(cwd, fail, deleted);

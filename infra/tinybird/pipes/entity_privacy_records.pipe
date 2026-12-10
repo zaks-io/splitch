@@ -43,7 +43,7 @@ SQL >
     FROM raw_events AS events
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = events.app_id
-        AND generation_tombstones.targeting_key_version = splitByChar(':', events.targeting_key_hash)[1]
+        AND generation_tombstones.targeting_key_version = events.targeting_key_version
     LEFT JOIN entity_deletion_cutoffs AS deletions
         ON deletions.app_id = events.app_id
         AND deletions.id_type = events.id_type
@@ -71,7 +71,7 @@ SQL >
     FROM metric_events AS events
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = events.app_id
-        AND generation_tombstones.targeting_key_version = splitByChar(':', events.targeting_key_hash)[1]
+        AND generation_tombstones.targeting_key_version = events.targeting_key_version
     LEFT JOIN entity_deletion_cutoffs AS deletions
         ON deletions.app_id = events.app_id
         AND deletions.id_type = events.id_type
@@ -97,7 +97,7 @@ SQL >
     FROM deduped_exposures AS exposures
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = exposures.app_id
-        AND generation_tombstones.targeting_key_version = splitByChar(':', exposures.targeting_key_hash)[1]
+        AND generation_tombstones.targeting_key_version = exposures.targeting_key_version
     LEFT JOIN entity_deletion_cutoffs AS deletions
         ON deletions.app_id = exposures.app_id
         AND deletions.id_type = exposures.id_type
@@ -106,7 +106,15 @@ SQL >
         AND exposures.id_type = {{String(id_type)}}
         AND exposures.entity_family_hash = {{String(entity_family_hash)}}
         AND generation_tombstones.app_id = ''
-        AND (deletions.delete_before_ts IS NULL OR exposures.first_exposure_ts > deletions.delete_before_ts)
+        AND (
+            deletions.delete_before_ts IS NULL
+            OR if(
+                exposures.first_server_received_at > toDateTime64('1970-01-01 00:00:00', 3, 'UTC'),
+                exposures.first_server_received_at > deletions.delete_before_ts,
+                exposures.first_exposure_ts > deletions.delete_before_ts
+                    AND exposures.first_ingest_ts > deletions.delete_before_ts
+            )
+        )
     UNION ALL
     SELECT
         'deduped_metric_events_state' AS store,
@@ -121,7 +129,7 @@ SQL >
     FROM deduped_metric_events_state AS events
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = events.app_id
-        AND generation_tombstones.targeting_key_version = splitByChar(':', events.targeting_key_hash)[1]
+        AND generation_tombstones.targeting_key_version = events.targeting_key_version
     LEFT JOIN entity_deletion_cutoffs AS deletions
         ON deletions.app_id = events.app_id
         AND deletions.id_type = events.id_type

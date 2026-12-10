@@ -76,3 +76,14 @@
   expected_http_status: 200
   expected_result: |
     {"targeting_key_hash":"v1:cccc-legacy","run_id":"run_epoch_activation","metric_id":"metric_epoch_act","metric_type":"count","value":3,"num_value":0,"denom_value":0,"in_window":1}
+- name: batch_reads_count_revenue_and_ratio_from_numeric_fields
+  description: Batch Metric query reads negative deltas, decimals, explicit zeros, and missing optional fields directly from numeric_fields.
+  parameters: "app_id=app_numeric_map&environment_id=env_prod&experiment_id=exp_num&run_id=run_num&activation_gated=0&metric_query_config=%5B%7B%22metric_id%22%3A%22metric_delta%22%2C%22metric_type%22%3A%22count%22%2C%22event_definition_id%22%3A%22event_definition_num%22%2C%22event_field_name%22%3A%22delta%22%2C%22window_duration_ms%22%3A86400000%7D%2C%7B%22metric_id%22%3A%22metric_rev%22%2C%22metric_type%22%3A%22revenue%22%2C%22event_definition_id%22%3A%22event_definition_num%22%2C%22event_field_name%22%3A%22revenue_usd%22%2C%22window_duration_ms%22%3A86400000%7D%2C%7B%22metric_id%22%3A%22metric_ratio%22%2C%22metric_type%22%3A%22ratio%22%2C%22window_duration_ms%22%3A86400000%2C%22numerator%22%3A%7B%22metric_type%22%3A%22count%22%2C%22event_definition_id%22%3A%22event_definition_num%22%2C%22event_field_name%22%3A%22delta%22%7D%2C%22denominator%22%3A%7B%22metric_type%22%3A%22count%22%2C%22event_definition_id%22%3A%22event_definition_num%22%2C%22event_field_name%22%3A%22denom%22%7D%7D%5D&from_ts=2026-07-01%2000%3A00%3A00.000&to_ts=2026-07-04%2000%3A00%3A00.000"
+  expected_http_status: 200
+  expected_result: |
+    {"targeting_key_hash":"v1:num-entity-a","run_id":"run_num","metric_id":"metric_delta","metric_type":"count","value":-2.5,"num_value":0,"denom_value":0,"in_window":1}
+    {"targeting_key_hash":"v1:num-entity-zero","run_id":"run_num","metric_id":"metric_delta","metric_type":"count","value":0,"num_value":0,"denom_value":0,"in_window":1}
+    {"targeting_key_hash":"v1:num-entity-a","run_id":"run_num","metric_id":"metric_ratio","metric_type":"ratio","value":0,"num_value":-2.5,"denom_value":5,"in_window":1}
+    {"targeting_key_hash":"v1:num-entity-zero","run_id":"run_num","metric_id":"metric_ratio","metric_type":"ratio","value":0,"num_value":0,"denom_value":0,"in_window":1}
+    {"targeting_key_hash":"v1:num-entity-a","run_id":"run_num","metric_id":"metric_rev","metric_type":"revenue","value":12.25,"num_value":0,"denom_value":0,"in_window":1}
+    {"targeting_key_hash":"v1:num-entity-zero","run_id":"run_num","metric_id":"metric_rev","metric_type":"revenue","value":0,"num_value":0,"denom_value":0,"in_window":1}

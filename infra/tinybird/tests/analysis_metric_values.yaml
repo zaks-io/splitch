@@ -139,3 +139,17 @@
     {"targeting_key_hash":"tk_offset_end","run_id":"run_retention_bounds","metric_id":"metric_d7","metric_type":"retention","value":0,"in_window":1}
     {"targeting_key_hash":"tk_offset_end_inside","run_id":"run_retention_bounds","metric_id":"metric_d7","metric_type":"retention","value":1,"in_window":1}
     {"targeting_key_hash":"tk_offset_start","run_id":"run_retention_bounds","metric_id":"metric_d7","metric_type":"retention","value":1,"in_window":1}
+- name: count_reads_negative_and_zero_values_from_numeric_fields
+  description: Count reads negative deltas and explicit zero values directly from numeric_fields without parsing fields JSON.
+  parameters: "app_id=app_numeric_map&environment_id=env_prod&experiment_id=exp_num&run_id=run_num&metric_id=metric_delta&metric_type=count&event_definition_id=event_definition_num&event_field_name=delta&window_duration_ms=86400000&from_ts=2026-07-01%2000%3A00%3A00.000&to_ts=2026-07-04%2000%3A00%3A00.000"
+  expected_http_status: 200
+  expected_result: |
+    {"targeting_key_hash":"v1:num-entity-a","run_id":"run_num","metric_id":"metric_delta","metric_type":"count","value":-2.5,"in_window":1}
+    {"targeting_key_hash":"v1:num-entity-zero","run_id":"run_num","metric_id":"metric_delta","metric_type":"count","value":0,"in_window":1}
+- name: revenue_reads_numeric_fields_and_ignores_missing_optional_keys
+  description: Revenue sums present keys from numeric_fields and treats missing optional keys as absent without JSON parsing.
+  parameters: "app_id=app_numeric_map&environment_id=env_prod&experiment_id=exp_num&run_id=run_num&metric_id=metric_rev&metric_type=revenue&event_definition_id=event_definition_num&event_field_name=revenue_usd&window_duration_ms=86400000&from_ts=2026-07-01%2000%3A00%3A00.000&to_ts=2026-07-04%2000%3A00%3A00.000"
+  expected_http_status: 200
+  expected_result: |
+    {"targeting_key_hash":"v1:num-entity-a","run_id":"run_num","metric_id":"metric_rev","metric_type":"revenue","value":12.25,"in_window":1}
+    {"targeting_key_hash":"v1:num-entity-zero","run_id":"run_num","metric_id":"metric_rev","metric_type":"revenue","value":0,"in_window":1}

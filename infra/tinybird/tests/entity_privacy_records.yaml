@@ -37,6 +37,19 @@
   expected_http_status: 200
   expected_result: ""
 
+- name: materialized_tombstoned_metric_is_hidden_after_reset
+  description: A Metric Event materialized before reset stays invisible to Entity export after dropping the MV-side tombstone join.
+  parameters: app_id=app_reset_generation&id_type=user&entity_family_hash=app-v1%3Atombstoned-metric&limit=100
+  expected_http_status: 200
+  expected_result: ""
+
+- name: deleted_skewed_and_delayed_exposure_snapshot_is_hidden_from_export
+  description: A snapshotted Exposure with first_server_received_at <= delete_before_ts stays hidden even when both first_exposure_ts and first_ingest_ts exceed the cutoff, while the post-cutoff Activation remains visible.
+  parameters: app_id=app_skewed_delayed_del_exposure&id_type=user&entity_family_hash=v1%3Ahhhh-both&limit=100
+  expected_http_status: 200
+  expected_result: |
+    {"store":"raw_events","record_id":"skew-delay-del-act","targeting_key_hash":"v1:hhhh-both","entity_family_hash":"v1:hhhh-both","server_received_at":"2026-07-02 12:05:00.000","record":"{\"environment_id\":\"env_prod\",\"experiment_id\":\"exp_skew_delay_del\",\"run_id\":\"run_skew_delay_del\",\"type\":\"activation\",\"event_id\":\"ev-skew-delay-del-act\",\"variant\":\"\"}","record_hash":"017533ae63829948370f7d7cd23f92369208aa8d50af991361dc658b0e9db988","has_more":0}
+
 - name: replacement_generation_remains_exportable
   description: The replacement App generation remains visible after historical tombstones.
   parameters: app_id=app_reset_generation&id_type=user&entity_family_hash=app-v2%3Areplacement&limit=100

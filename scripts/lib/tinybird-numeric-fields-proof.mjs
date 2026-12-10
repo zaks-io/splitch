@@ -1,0 +1,138 @@
+import { resolveLocalBuildWorkspace } from "./tinybird-local-workspace.mjs";
+import { output } from "./tinybird-process.mjs";
+
+const INGEST_TOKEN = "raw_events_ingest";
+
+/**
+ * Proves that Tinybird's /v0/events NDJSON API ingests explicit Map(String, Float64)
+ * `numeric_fields` directly into `metric_events`, materializes them into
+ * `deduped_metric_events_state.numeric_fields_state`, and preserves an explicit
+ * empty `{}` map without falling back to `fields` JSON parsing.
+ */
+export async function proveNumericFieldsEventsIngest(projectDir, shiftMs, fail) {
+  const { origin, workspaceToken } = await resolveLocalBuildWorkspace(projectDir, "numeric_fields");
+  const ingestToken = await deployedIngestToken(origin, workspaceToken, fail);
+  const receivedAt = formatTs(shiftMs(Date.parse("2026-07-02T10:00:00Z")));
+  const ingestTs = `${receivedAt}001`;
+  const rows = [
+    {
+      dedup_key: "events-api-numeric-direct",
+      event_id: "events-api-numeric-direct",
+      app_id: "app_numeric_events_api",
+      environment_id: "env_prod",
+      event_definition_id: "event_definition_num_api",
+      event_definition_version_id: "event_definition_num_api_v1",
+      event_name: "numeric_api_probe",
+      id_type: "user",
+      targeting_key_hash: "app-v2:num-direct",
+      entity_family_hash: "app-v2:num-direct",
+      fields: JSON.stringify({ non_num: "only_text", flag: true }),
+      numeric_fields: { delta: -3.5, zero_val: 0, revenue_usd: 12.25 },
+      dimensions: "{}",
+      server_received_at: receivedAt,
+      ingest_ts: ingestTs,
+    },
+    {
+      dedup_key: "events-api-numeric-empty",
+      event_id: "events-api-numeric-empty",
+      app_id: "app_numeric_events_api",
+      environment_id: "env_prod",
+      event_definition_id: "event_definition_num_api",
+      event_definition_version_id: "event_definition_num_api_v1",
+      event_name: "numeric_api_probe",
+      id_type: "user",
+      targeting_key_hash: "app-v2:num-empty",
+      entity_family_hash: "app-v2:num-empty",
+      fields: JSON.stringify({ json_number: 42 }),
+      numeric_fields: {},
+      dimensions: "{}",
+      server_received_at: receivedAt,
+      ingest_ts: ingestTs,
+    },
+  ];
+  await postEvents(origin, ingestToken, rows, fail);
+  await assertStoredNumericFields(projectDir, fail);
+  console.log(
+    "✓ metric_events: /v0/events ingests explicit Map(String, Float64) numeric_fields and materializes numeric_fields_state without JSON fallback",
+  );
+}
+
+async function deployedIngestToken(origin, workspaceToken, fail) {
+  const response = await fetch(new URL("/v0/tokens", origin), {
+    headers: { authorization: `Bearer ${workspaceToken}` },
+  });
+  if (!response.ok) fail(`numeric_fields proof failed to list tokens (HTTP ${response.status})`);
+  const body = await response.json();
+  const token = body.tokens?.find((entry) => entry.name === INGEST_TOKEN)?.token;
+  if (!token) fail(`Tinybird Local did not deploy the ${INGEST_TOKEN} token`);
+  return token;
+}
+
+async function postEvents(origin, token, rows, fail) {
+  const url = new URL("/v0/events", origin);
+  url.searchParams.set("name", "metric_events");
+  url.searchParams.set("wait", "true");
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/x-ndjson",
+    },
+    body: `${rows.map((row) => JSON.stringify(row)).join("\n")}\n`,
+  });
+  const body = await response.json().catch(() => null);
+  if (
+    response.status !== 200 ||
+    body?.successful_rows !== rows.length ||
+    body?.quarantined_rows !== 0
+  ) {
+    fail(
+      `metric_events /v0/events numeric_fields ingest failed: status=${response.status} body=${JSON.stringify(body)}`,
+    );
+  }
+}
+
+async function assertStoredNumericFields(cwd, fail) {
+  const raw = await output(
+    "tb",
+    [
+      "--no-version-warning",
+      "--output",
+      "json",
+      "sql",
+      `SELECT
+        dedup_key,
+        targeting_key_version,
+        argMinMerge(numeric_fields_state) AS numeric_fields
+      FROM deduped_metric_events_state
+      WHERE app_id = 'app_numeric_events_api'
+      GROUP BY dedup_key, targeting_key_version
+      ORDER BY dedup_key`,
+    ],
+    cwd,
+  );
+  const rows = JSON.parse(raw).data ?? [];
+  const direct = rows.find((row) => row.dedup_key === "events-api-numeric-direct");
+  const empty = rows.find((row) => row.dedup_key === "events-api-numeric-empty");
+  if (
+    direct?.targeting_key_version !== "app-v2" ||
+    direct?.numeric_fields?.delta !== -3.5 ||
+    direct?.numeric_fields?.zero_val !== 0 ||
+    direct?.numeric_fields?.revenue_usd !== 12.25
+  ) {
+    fail(`direct numeric_fields row did not materialize cleanly: ${JSON.stringify(direct)}`);
+  }
+  if (
+    empty?.targeting_key_version !== "app-v2" ||
+    Object.keys(empty?.numeric_fields ?? {}).length !== 0
+  ) {
+    fail(
+      `explicit empty numeric_fields map must not pull json fields via DEFAULT: ${JSON.stringify(empty)}`,
+    );
+  }
+}
+
+function formatTs(ms) {
+  const iso = new Date(ms).toISOString();
+  return `${iso.slice(0, 10)} ${iso.slice(11, 23)}`;
+}
