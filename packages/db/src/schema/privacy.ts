@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { apps, organizations } from "./identity";
 
@@ -40,6 +41,9 @@ export const privacyRequests = sqliteTable(
       t.requestType,
       t.idempotencyKey,
     ),
+    uniqueIndex("privacy_requests_org_idempotency_unique")
+      .on(t.orgId, t.requestedBy, t.requestType, t.idempotencyKey)
+      .where(sql`${t.appId} IS NULL AND ${t.idempotencyKey} IS NOT NULL`),
   ],
 );
 

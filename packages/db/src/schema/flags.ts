@@ -6,7 +6,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import { isNotNull } from "drizzle-orm";
+import { isNotNull, sql } from "drizzle-orm";
 import { createdAt, updatedAt, userRef } from "./columns";
 import { apps, environments } from "./identity";
 
@@ -60,6 +60,9 @@ export const flags = sqliteTable(
   (t) => [
     uniqueIndex("flags_app_key_unique").on(t.appId, t.key),
     uniqueIndex("flags_create_idempotency_unique").on(t.appId, t.createdBy, t.createIdempotencyKey),
+    uniqueIndex("flags_create_idempotency_system_unique")
+      .on(t.appId, t.createIdempotencyKey)
+      .where(sql`${t.createdBy} IS NULL AND ${t.createIdempotencyKey} IS NOT NULL`),
     index("flags_app_expires_at_idx").on(t.appId, t.expiresAt).where(isNotNull(t.expiresAt)),
   ],
 );

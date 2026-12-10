@@ -161,6 +161,9 @@ describe("hydrated Flag definition reads", () => {
     const flag = await createFlag(h, createdApp.app.id, jwt);
     const dev = requiredEnvironment(createdApp.environments, "dev");
     const repo = createRepository(h.bindings.d1);
+    // Drop the DB-level partial unique index in this test to simulate legacy
+    // corrupted state and keep proving the hydration handler's fail-loud guard.
+    await h.bindings.d1.prepare("DROP INDEX experiments_one_running_per_flag_unique").run();
     const scope = envScope(createdApp.app.id, dev.id);
     for (const suffix of ["first", "second"]) {
       await repo.experiments.experiments.insert(scope, {

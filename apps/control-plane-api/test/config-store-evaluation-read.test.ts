@@ -127,6 +127,9 @@ async function loseLiveRun(): Promise<void> {
 
 async function runTwo(): Promise<void> {
   await startSeededExperiment(h.d1);
+  // Drop the DB-level partial unique index in this test to simulate legacy
+  // corrupted state and keep proving the reader's fail-loud guard.
+  await h.d1.prepare("DROP INDEX experiments_one_running_per_flag_unique").run();
   const scope: EnvScope = envScope(ids.appId, ids.environmentId);
   await h.repo.experiments.experiments.insert(scope, {
     id: "exp_checkout_duplicate",

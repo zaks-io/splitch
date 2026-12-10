@@ -1596,6 +1596,8 @@ model {
     metadata {
       unitTests [
         "packages/db/src/app-deletion-generation-migration.test.ts",
+        "packages/db/src/d1-delivery-and-flag-change-triggers.test.ts",
+        "packages/db/src/d1-partial-unique-invariants.test.ts",
         "packages/db/src/delivery-retention-migration.test.ts",
         "packages/db/src/flag-lifecycle-migration.test.ts",
         "packages/db/src/migration-hygiene.test.ts",

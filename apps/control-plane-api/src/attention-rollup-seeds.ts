@@ -8,13 +8,27 @@ export async function seedRunningExperiments(
   environmentId: string,
   count: number,
 ): Promise<void> {
+  const scope = appScope(ids.appId);
   for (let index = 0; index < count; index += 1) {
+    const flagId = `flag_bulk_${environmentId}_${index}`;
+    await repo.flags.flags.insert(
+      scope,
+      flagRow({
+        lifecycleClass: "ops",
+        id: flagId,
+        appId: ids.appId,
+        key: `bulk-flag-${environmentId}-${index}`,
+        name: `Bulk Flag ${index}`,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }),
+    );
     await repo.experiments.experiments.insert(envScope(ids.appId, environmentId), {
       id: `exp_bulk_${environmentId}_${index}`,
       appId: ids.appId,
       environmentId,
       key: `bulk-${index}`,
-      flagId: ids.flagId,
+      flagId,
       name: `Bulk ${index}`,
       status: "running",
       targetingKeyField: "userId",

@@ -1,3 +1,4 @@
+import { isNull, sql } from "drizzle-orm";
 import {
   index,
   integer,
@@ -102,6 +103,9 @@ export const apps = sqliteTable(
       t.createdBy,
       t.createIdempotencyKey,
     ),
+    uniqueIndex("apps_create_idempotency_system_unique")
+      .on(t.organizationId, t.createIdempotencyKey)
+      .where(sql`${t.createdBy} IS NULL AND ${t.createIdempotencyKey} IS NOT NULL`),
   ],
 );
 
@@ -270,5 +274,8 @@ export const trustedIdps = sqliteTable(
     enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("trusted_idps_org_issuer_unique").on(t.orgId, t.issuer)],
+  (t) => [
+    uniqueIndex("trusted_idps_org_issuer_unique").on(t.orgId, t.issuer),
+    uniqueIndex("trusted_idps_global_issuer_unique").on(t.issuer).where(isNull(t.orgId)),
+  ],
 );
