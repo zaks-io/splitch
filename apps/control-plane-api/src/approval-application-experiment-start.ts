@@ -62,6 +62,9 @@ export async function applyExperimentStart(
       draftSegmentIds: experiment.draftSegmentIds,
       defaultVariantId: prepared.value.controlVariantId,
       liveRunId: experiment.liveRunId,
+      metrics: experiment.metrics,
+      guardrailMetrics: experiment.guardrailMetrics,
+      conversionWindowMs: experiment.conversionWindowMs,
     },
     run: {
       id: commit.resultingResourceId,

@@ -281,4 +281,20 @@ describe("Run commitments at Start (ADR-0059)", () => {
       plannedDurationDays: 7,
     });
   });
+
+  it("persists an explicit analysisVersion pin in Approval proposals and refuses stale pins at apply", () => {
+    const spec = runDecisionSpecFromBody({ analysisVersion: CURRENT_ANALYSIS_VERSION }, REQUEST_ID);
+    if (!spec.ok) throw new Error("expected a valid spec");
+
+    const proposed = startProposalFields({ analysisVersion: CURRENT_ANALYSIS_VERSION }, spec.value);
+    expect(proposed.analysisVersion).toBe(CURRENT_ANALYSIS_VERSION);
+    expect(decisionSpecFromProposal(proposed)).toEqual(spec.value);
+    expect(
+      decisionSpecFromProposal({
+        horizon: "sequential",
+        sampleSizeLocked: null,
+        analysisVersion: ANALYSIS_V1_VERSION,
+      }),
+    ).toBeNull();
+  });
 });

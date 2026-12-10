@@ -21,7 +21,12 @@ type RunInsert = typeof runs.$inferInsert;
 export type StartRunExpectedDraft = Pick<
   ExperimentRow,
   "draftAllocation" | "draftSalt" | "draftTargetingRules" | "draftSegmentIds" | "liveRunId"
-> & { defaultVariantId: string };
+> & {
+  defaultVariantId: string;
+  metrics?: string;
+  guardrailMetrics?: string;
+  conversionWindowMs?: number;
+};
 
 type NonNullableFields<T> = { [Key in keyof T]: NonNullable<T[Key]> };
 

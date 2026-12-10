@@ -133,42 +133,32 @@ async function protectedMetricIds(
 async function anyRunningReference(
   deps: MetricSegmentDeps,
   appId: string,
-  references: (experiment: ExperimentRow, run: RunningRunRef) => boolean,
+  references: (experiment: ExperimentRow | null, run: RunningRunRef) => boolean,
 ): Promise<RunningBlocker | null> {
   const envs = await deps.repo.identity.listEnvironments(appScope(appId));
   for (const env of envs) {
     const scope = envScope(appId, env.id);
-    for (const experiment of await deps.repo.experiments.listExperiments(scope)) {
-      const run = await resolveRunningRun(deps, scope, experiment);
-      if (!run || !references(experiment, run)) continue;
-      return { experimentId: experiment.id, runId: run.id };
+    const runningRuns = await deps.repo.experiments.listRunningRuns(scope);
+    if (runningRuns.length === 0) continue;
+    for (const run of runningRuns) {
+      const experiment = await deps.repo.experiments.getExperiment(scope, run.experimentId);
+      if (!references(experiment, run)) continue;
+      return { experimentId: run.experimentId, runId: run.id };
     }
   }
   return null;
 }
 
-async function resolveRunningRun(
-  deps: MetricSegmentDeps,
-  scope: ReturnType<typeof envScope>,
-  experiment: ExperimentRow,
-): Promise<RunningRunRef | null> {
-  const live = experiment.liveRunId
-    ? await deps.repo.experiments.getRun(scope, experiment.liveRunId)
-    : null;
-  if (live?.status === "running") return live;
-  return deps.repo.experiments.findRunningRunForExperiment(scope, experiment.id);
-}
-
 function experimentOrRunReferencesMetric(
-  experiment: ExperimentRow,
+  experiment: ExperimentRow | null,
   run: RunningRunRef,
   metricIds: Set<string>,
 ): boolean {
   const referenced = [
-    experiment.activationMetricId,
+    experiment?.activationMetricId ?? null,
     run.activationMetricId,
-    ...metricRefs(experiment.metrics),
-    ...metricRefs(experiment.guardrailMetrics),
+    ...(experiment ? metricRefs(experiment.metrics) : []),
+    ...(experiment ? metricRefs(experiment.guardrailMetrics) : []),
     ...metricRefs(run.decisionFamily),
     ...metricRefs(run.guardrailDecisions),
   ];

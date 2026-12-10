@@ -138,32 +138,37 @@ export function prepareLiveMeasurementSnapshot(
   return prepareMeasurementSnapshot(repo, scope, experiment, runningRun, body, requestId);
 }
 
-export function expectedMeasurementState(
+export function expectedExperimentState(
   experiment: ExperimentRow,
   prepared: PreparedMeasurementSnapshot | null,
 ) {
-  if (!prepared) return undefined;
   return {
     updatedAt: experiment.updatedAt,
-    metrics: experiment.metrics,
-    guardrailMetrics: experiment.guardrailMetrics,
-    conversionWindowMs: experiment.conversionWindowMs,
+    ...(prepared
+      ? {
+          metrics: experiment.metrics,
+          guardrailMetrics: experiment.guardrailMetrics,
+          conversionWindowMs: experiment.conversionWindowMs,
+        }
+      : {}),
   };
 }
 
 /**
  * `analysis_run_inputs` orders by `started_at DESC, snapshot_at DESC LIMIT 1`.
- * Stamp each committed measurement update strictly after both the Run's Start
- * timestamp and the previous Experiment `updatedAt` so serialized CAS writes
- * always win in Tinybird regardless of HTTP arrival order or frozen clocks.
+ * Every Experiment PATCH advances `updatedAt` strictly past both the prior
+ * `experiment.updatedAt` and any live `run.startedAt` so neither concurrent
+ * measurement PATCHes nor slower metadata PATCHes can move the ordering
+ * timestamp backward.
  */
-function measurementUpdateTimestamp(
+function monotonicExperimentTimestamp(
   now: string,
   experimentUpdatedAt: string,
-  runStartedAt: string,
+  runStartedAt: string | null,
 ): string {
   const candidates = [Date.parse(now)];
   for (const prior of [experimentUpdatedAt, runStartedAt]) {
+    if (!prior) continue;
     const ms = Date.parse(prior);
     if (Number.isFinite(ms)) candidates.push(ms + 1);
   }
@@ -172,15 +177,17 @@ function measurementUpdateTimestamp(
   return new Date(Math.max(...finite)).toISOString();
 }
 
-export function stampMeasurementUpdate(
+export function stampExperimentUpdate(
   patch: { updatedAt?: string },
   now: string,
   experiment: ExperimentRow,
   runningRun: RunRow | null,
-  prepared: PreparedMeasurementSnapshot | null,
 ): void {
-  if (!prepared || !runningRun) return;
-  patch.updatedAt = measurementUpdateTimestamp(now, experiment.updatedAt, runningRun.startedAt);
+  patch.updatedAt = monotonicExperimentTimestamp(
+    now,
+    experiment.updatedAt,
+    runningRun?.startedAt ?? null,
+  );
 }
 
 export async function shipMeasurementRunSnapshot(

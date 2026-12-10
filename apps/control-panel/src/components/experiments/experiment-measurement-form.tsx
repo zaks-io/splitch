@@ -27,6 +27,12 @@ import { Spinner } from "@splitch/ui/components/spinner";
 import { type FormEvent, useState } from "react";
 import { updateControlPanelExperiment } from "#lib/experiments/control-plane-experiment-functions";
 import { useExperimentDetailRefresh } from "#lib/experiments/use-experiment-detail-refresh";
+import {
+  buildMeasurementPatch,
+  fullMeasurementPatch,
+  type MeasurementFormState,
+  saveMeasurementUpdate,
+} from "./experiment-measurement-patch";
 
 type MetricOption = { id: string; name: string };
 
@@ -46,22 +52,45 @@ export function ExperimentMeasurementForm({
   const refresh = useExperimentDetailRefresh({ appId, environmentId }, experiment.id);
   const decisionMetrics = new Set(liveRun?.decisionMetricIds ?? []);
   const decisionGuardrails = new Set(liveRun?.decisionGuardrailMetricIds ?? []);
+  const initialSecondary = experiment.metricIds.filter((id) => !decisionMetrics.has(id));
+  const initialGuardrails = experiment.guardrailMetricIds.filter(
+    (id) => !decisionGuardrails.has(id),
+  );
   const [conversionHours, setConversionHours] = useState(experiment.conversionWindowMs / 3_600_000);
-  const [secondary, setSecondary] = useState(() =>
-    experiment.metricIds.filter((id) => !decisionMetrics.has(id)),
-  );
-  const [guardrails, setGuardrails] = useState(() =>
-    experiment.guardrailMetricIds.filter((id) => !decisionGuardrails.has(id)),
-  );
+  const [secondary, setSecondary] = useState<string[]>(initialSecondary);
+  const [guardrails, setGuardrails] = useState<string[]>(initialGuardrails);
   const [state, setState] = useState<MeasurementFormState>("idle");
   const hoursError =
     !Number.isFinite(conversionHours) || conversionHours < 0
       ? "Conversion Window must be zero or greater."
       : null;
+  const changedPatch = hoursError
+    ? {}
+    : buildMeasurementPatch({
+        initial: {
+          conversionWindowMs: experiment.conversionWindowMs,
+          secondary: initialSecondary,
+          guardrails: initialGuardrails,
+        },
+        current: { conversionHours, secondary, guardrails },
+        decisionMetrics: [...decisionMetrics],
+        decisionGuardrails: [...decisionGuardrails],
+      });
+  const canSubmit = Object.keys(changedPatch).length > 0 || state === "snapshot_failed";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (hoursError) return;
+    if (hoursError || !canSubmit) return;
+    const patch =
+      Object.keys(changedPatch).length > 0
+        ? changedPatch
+        : fullMeasurementPatch({
+            conversionHours,
+            secondary,
+            guardrails,
+            decisionMetrics: [...decisionMetrics],
+            decisionGuardrails: [...decisionGuardrails],
+          });
     await saveMeasurementUpdate(
       () =>
         updateControlPanelExperiment({
@@ -69,11 +98,7 @@ export function ExperimentMeasurementForm({
             appId,
             environmentId,
             experimentId: experiment.id,
-            patch: {
-              conversionWindowMs: Math.round(conversionHours * 3_600_000),
-              metrics: metricRefs([...decisionMetrics, ...secondary]),
-              guardrailMetrics: metricRefs([...decisionGuardrails, ...guardrails]),
-            },
+            patch,
           },
         }),
       refresh,
@@ -133,7 +158,7 @@ export function ExperimentMeasurementForm({
           </FieldGroup>
         </CardContent>
         <CardFooter className="justify-end">
-          <Button disabled={state === "saving" || Boolean(hoursError)} type="submit">
+          <Button disabled={state === "saving" || Boolean(hoursError) || !canSubmit} type="submit">
             {state === "saving" ? <Spinner data-icon="inline-start" /> : null}
             {state === "saving" ? "Saving…" : "Save measurement"}
           </Button>
@@ -141,45 +166,6 @@ export function ExperimentMeasurementForm({
       </Card>
     </form>
   );
-}
-
-export type MeasurementFormState =
-  | "idle"
-  | "saving"
-  | "saved"
-  | "saved_refresh_failed"
-  | "snapshot_failed"
-  | "error";
-
-export async function saveMeasurementUpdate(
-  save: () => Promise<{ ok: true; data: { runSnapshotShipped?: boolean } } | { ok: false }>,
-  refresh: () => Promise<void>,
-  onState: (state: MeasurementFormState) => void,
-): Promise<MeasurementFormState> {
-  onState("saving");
-  let result: { ok: true; data: { runSnapshotShipped?: boolean } } | { ok: false };
-  try {
-    result = await save();
-  } catch {
-    onState("error");
-    return "error";
-  }
-  if (!result.ok) {
-    onState("error");
-    return "error";
-  }
-  const snapshotFailed = result.data.runSnapshotShipped === false;
-  const savedState: MeasurementFormState = snapshotFailed ? "snapshot_failed" : "saved";
-  onState(savedState);
-  try {
-    await refresh();
-  } catch {
-    if (!snapshotFailed) {
-      onState("saved_refresh_failed");
-      return "saved_refresh_failed";
-    }
-  }
-  return savedState;
 }
 
 export function MeasurementStatusAlert({ state }: { state: MeasurementFormState }) {
@@ -269,10 +255,6 @@ function MetricChoices({
       </FieldGroup>
     </FieldSet>
   );
-}
-
-function metricRefs(ids: string[]) {
-  return [...new Set(ids)].map((metricId) => ({ metricId }));
 }
 
 function slug(value: string): string {

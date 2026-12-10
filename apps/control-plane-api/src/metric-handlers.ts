@@ -94,7 +94,11 @@ async function updateMetric(
     Object.keys(patch).length === 0
       ? metric
       : await deps.repo.experiments.updateMetric(appScope(appId), metric.id, patch);
-  if (!updated) return metricNotFound(args.requestId);
+  if (!updated) {
+    const racedBlocker = await runningMetricReference(deps, appId, metric.id);
+    if (racedBlocker) return decisionLockedError(racedBlocker, Object.keys(body), args.requestId);
+    return metricNotFound(args.requestId);
+  }
   return Response.json(metricResponse(updated));
 }
 
@@ -112,6 +116,10 @@ async function deleteMetric(
   const blocker = await runningMetricReference(deps, appId, metric.id);
   if (blocker) return runningExperimentError(blocker, "DELETE_METRIC", args.requestId);
 
-  await deps.repo.experiments.removeMetric(appScope(appId), metric.id);
+  const removed = await deps.repo.experiments.removeMetric(appScope(appId), metric.id);
+  if (removed === 0) {
+    const racedBlocker = await runningMetricReference(deps, appId, metric.id);
+    if (racedBlocker) return runningExperimentError(racedBlocker, "DELETE_METRIC", args.requestId);
+  }
   return Response.json({ deleted: true });
 }

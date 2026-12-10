@@ -110,7 +110,12 @@ export function hasExpectedDraft(
     experiment.draftTargetingRules === expected.draftTargetingRules &&
     experiment.draftSegmentIds === expected.draftSegmentIds &&
     experiment.defaultVariantId === expected.defaultVariantId &&
-    experiment.liveRunId === expected.liveRunId
+    experiment.liveRunId === expected.liveRunId &&
+    (expected.metrics === undefined || experiment.metrics === expected.metrics) &&
+    (expected.guardrailMetrics === undefined ||
+      experiment.guardrailMetrics === expected.guardrailMetrics) &&
+    (expected.conversionWindowMs === undefined ||
+      experiment.conversionWindowMs === expected.conversionWindowMs)
   );
 }
 
@@ -124,6 +129,9 @@ const DRAFT_GUARD_SQL = `
   AND (draft_segment_ids = ? OR (draft_segment_ids IS NULL AND ? IS NULL))
   AND default_variant_id = ?
   AND (live_run_id = ? OR (live_run_id IS NULL AND ? IS NULL))
+  AND (? IS NULL OR metrics = ?)
+  AND (? IS NULL OR guardrail_metrics = ?)
+  AND (? IS NULL OR conversion_window_ms = ?)
 `;
 
 function startGuardSql(approval?: ApprovalCommit): string {
@@ -172,6 +180,12 @@ function draftGuardParams(
     expected.defaultVariantId,
     expected.liveRunId,
     expected.liveRunId,
+    expected.metrics ?? null,
+    expected.metrics ?? null,
+    expected.guardrailMetrics ?? null,
+    expected.guardrailMetrics ?? null,
+    expected.conversionWindowMs ?? null,
+    expected.conversionWindowMs ?? null,
   ];
 }
 

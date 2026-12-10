@@ -106,7 +106,15 @@ export function startProposalFields(
   sampleSizeLocked: number | null;
   /** Caller intent; apply re-resolves against the Run's Metrics. */
   preRegistration: unknown;
+  /** Explicit caller version pin when supplied; omitted stays undefined for legacy hash identity. */
+  analysisVersion?: unknown;
 } & Required<{ [Field in keyof CommitmentIntent]: unknown }> {
+  const pinnedAnalysisVersion =
+    body.analysisVersion !== undefined
+      ? body.analysisVersion
+      : body.analysis_version !== undefined
+        ? body.analysis_version
+        : undefined;
   return {
     startReason: typeof body.reason === "string" ? body.reason : null,
     horizon: decisionSpec.horizon,
@@ -120,6 +128,7 @@ export function startProposalFields(
     plannedDurationDays: body.plannedDurationDays,
     plannedDurationOverrideReason: body.plannedDurationOverrideReason,
     preRegistration: body.preRegistration,
+    ...(pinnedAnalysisVersion !== undefined ? { analysisVersion: pinnedAnalysisVersion } : {}),
   };
 }
 
@@ -145,6 +154,14 @@ export function decisionSpecFromProposal(
   // breaks it is a malformed row, and applying it would store a stopping rule
   // the ungated path would never have written.
   if ((horizon === "fixed") !== (sampleSizeLocked !== null)) return null;
+  // If the proposer explicitly pinned an analysis version, verify it still
+  // matches CURRENT_ANALYSIS_VERSION at apply time so a pending Approval cannot
+  // silently open under a newer engine version after an upgrade (ADR-0059).
+  const pinnedVersion =
+    proposed.analysisVersion !== undefined ? proposed.analysisVersion : proposed.analysis_version;
+  if (pinnedVersion !== undefined && pinnedVersion !== CURRENT_ANALYSIS_VERSION) {
+    return null;
+  }
   // A proposal recorded before Run commitments rode the Approval carries none
   // of these fields. It resolves exactly like a Start that omitted them: the
   // Run is opened now, under the current defaults, recorded as defaulted.
