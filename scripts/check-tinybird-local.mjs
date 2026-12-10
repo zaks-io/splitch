@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { proveAnalysisScopePredicates } from "./lib/tinybird-analysis-scope-proof.mjs";
 import { proveAppAuditBoundary } from "./lib/tinybird-app-audit-proof.mjs";
 import { proveSnapshotCopyToken } from "./lib/tinybird-copy-token-proof.mjs";
+import { proveEntityDeletePredicates } from "./lib/tinybird-entity-delete-proof.mjs";
 import { assertEnvironmentExposureStatusContract } from "./lib/tinybird-exposure-status-contract.mjs";
 import { stageTinybirdProject } from "./lib/tinybird-fixture-clock.mjs";
 import { assertPromotedForwardQueriesRemoved } from "./lib/tinybird-forward-query-cleanup-contract.mjs";
@@ -75,6 +76,7 @@ try {
   // that analysis_* yaml expectations pin to the staged fixtures.
   const copyWatermarkTs = await proveStickyCopyClocksAfterExpiry(projectDir, staged.shiftMs, fail);
   await proveSnapshotCopyToken(projectDir, copyWatermarkTs, fail);
+  await proveEntityDeletePredicates(projectDir, staged.shiftMs, fail);
 } finally {
   await removeTinybirdLocal(projectDir);
   lock.release();

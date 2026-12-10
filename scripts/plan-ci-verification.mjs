@@ -37,6 +37,7 @@ const TINYBIRD_INPUTS = new Set([
   "scripts/lib/tinybird-analysis-scope-proof.mjs",
   "scripts/lib/tinybird-app-audit-proof.mjs",
   "scripts/lib/tinybird-copy-token-proof.mjs",
+  "scripts/lib/tinybird-entity-delete-proof.mjs",
   "scripts/lib/tinybird-exposure-status-contract.mjs",
   "scripts/lib/tinybird-fixture-clock.mjs",
   "scripts/lib/tinybird-forward-query-cleanup-contract.mjs",

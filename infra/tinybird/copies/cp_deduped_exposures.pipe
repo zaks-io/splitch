@@ -254,11 +254,18 @@ SQL >
             exposures.first_exposure_ts
         ) AS first_exposure_ts,
         -- Sticky earliest Exposure receipt clock (min server_received_at) for
-        -- receipt-time deletion cutoffs across raw TTL.
+        -- receipt-time deletion cutoffs across raw TTL. Legacy migrated rows
+        -- carry the epoch sentinel and MUST keep it across Copy refreshes so a
+        -- later repeat after raw TTL expiry cannot overwrite an unknown
+        -- pre-cutoff receipt time.
         if(
-            previous.first_server_received_at > epoch,
-            least(previous.first_server_received_at, exposures.first_server_received_at),
-            exposures.first_server_received_at
+            previous.app_id = '',
+            exposures.first_server_received_at,
+            if(
+                previous.first_server_received_at > epoch,
+                least(previous.first_server_received_at, exposures.first_server_received_at),
+                epoch
+            )
         ) AS first_server_received_at,
         -- Sticky earliest ingestion clock: min(previous snapshot, raw).
         if(

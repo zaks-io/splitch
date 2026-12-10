@@ -1,8 +1,4 @@
-import type {
-  EventDefinition,
-  EventFieldDefinition,
-  MetricEventTrackRequest,
-} from "@splitch/contracts";
+import type { EventDefinition, MetricEventTrackRequest } from "@splitch/contracts";
 import type { MetricEventCredentialScope } from "./client-key-auth";
 import { registerEntityMetricEvent } from "./entity-metric-privacy";
 import { renderError, serviceUnavailable } from "./errors";
@@ -174,15 +170,24 @@ export function schemaMismatch(
   });
 }
 
-export function extractNumericFields(
-  fields: Record<string, unknown>,
-  definitions: readonly EventFieldDefinition[],
-): Record<string, number> {
+/**
+ * Extract every own top-level finite JSON number from validated `fields`,
+ * matching ClickHouse's `JSONType(fields, k) IN ('Int64', 'UInt64', 'Double')`
+ * `DEFAULT` and `FORWARD_QUERY` semantics so queued pre-deploy events,
+ * migrated rows, and new producer writes emit identical `numeric_fields` maps.
+ */
+export function extractNumericFields(fields: Record<string, unknown>): Record<string, number> {
   const numeric: Record<string, number> = {};
-  for (const definition of definitions) {
-    if (definition.type !== "number" || !Object.hasOwn(fields, definition.name)) continue;
-    const value = finiteNumericValue(fields[definition.name]);
-    if (value !== undefined) numeric[definition.name] = value;
+  for (const [key, rawValue] of Object.entries(fields)) {
+    const value = finiteNumericValue(rawValue);
+    if (value !== undefined) {
+      Object.defineProperty(numeric, key, {
+        value,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    }
   }
   return numeric;
 }

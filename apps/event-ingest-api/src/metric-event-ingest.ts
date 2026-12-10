@@ -146,7 +146,7 @@ export async function handleAuthorizedMetricEvent(
         dedupKey,
         eventDefinitionId: hot.eventDefinition.id,
         eventDefinitionVersionId: hot.version.id,
-        numericFields: extractNumericFields(parsed.fields, hot.version.fields),
+        numericFields: extractNumericFields(parsed.fields),
       },
       matchedActivationRows,
       activate,

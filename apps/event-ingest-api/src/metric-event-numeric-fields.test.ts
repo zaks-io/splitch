@@ -61,7 +61,7 @@ const MIXED_FIELDS = [
 ] as const;
 
 describe("Metric Event numeric_fields extraction", () => {
-  it("populates numeric_fields on the Tinybird row for schema-validated number fields only", async () => {
+  it("populates numeric_fields on the Tinybird row for every top-level JSON number field", async () => {
     const fixture = await makeMetricEventFixture();
     fixture.config.set(
       eventDefinitionConfigKey(METRIC_APP_ID, METRIC_EVENT_NAME),
@@ -90,6 +90,7 @@ describe("Metric Event numeric_fields extraction", () => {
       items: 0,
       delta: -4.5,
       revenue_usd: 19.95,
+      json_number: 42,
     });
     expect(JSON.parse(String(claim?.row?.fields))).toEqual({
       converted: true,
@@ -120,13 +121,6 @@ describe("Metric Event numeric_fields extraction", () => {
       inf: Number.POSITIVE_INFINITY,
     }) as Record<string, unknown>;
 
-    expect(
-      extractNumericFields(fields, [
-        { name: "inherited", type: "number", required: false, numberKind: "count" },
-        { name: "zero", type: "number", required: false, numberKind: "delta" },
-        { name: "nan", type: "number", required: false, numberKind: "measurement" },
-        { name: "inf", type: "number", required: false, numberKind: "measurement" },
-      ]),
-    ).toEqual({ zero: 0 });
+    expect(extractNumericFields(fields)).toEqual({ zero: 0 });
   });
 });

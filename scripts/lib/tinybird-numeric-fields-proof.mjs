@@ -14,6 +14,15 @@ export async function proveNumericFieldsEventsIngest(projectDir, shiftMs, fail) 
   const ingestToken = await deployedIngestToken(origin, workspaceToken, fail);
   const receivedAt = formatTs(shiftMs(Date.parse("2026-07-02T10:00:00Z")));
   const ingestTs = `${receivedAt}001`;
+  const sharedFields = JSON.stringify({
+    non_num: "only_text",
+    flag: true,
+    delta: -3.5,
+    zero_val: 0,
+    revenue_usd: 12.25,
+    json_number: 42,
+    nested: { amount: 99 },
+  });
   const rows = [
     {
       dedup_key: "events-api-numeric-direct",
@@ -26,8 +35,24 @@ export async function proveNumericFieldsEventsIngest(projectDir, shiftMs, fail) 
       id_type: "user",
       targeting_key_hash: "app-v2:num-direct",
       entity_family_hash: "app-v2:num-direct",
-      fields: JSON.stringify({ non_num: "only_text", flag: true }),
-      numeric_fields: { delta: -3.5, zero_val: 0, revenue_usd: 12.25 },
+      fields: sharedFields,
+      numeric_fields: { delta: -3.5, zero_val: 0, revenue_usd: 12.25, json_number: 42 },
+      dimensions: "{}",
+      server_received_at: receivedAt,
+      ingest_ts: ingestTs,
+    },
+    {
+      dedup_key: "events-api-numeric-legacy",
+      event_id: "events-api-numeric-legacy",
+      app_id: "app_numeric_events_api",
+      environment_id: "env_prod",
+      event_definition_id: "event_definition_num_api",
+      event_definition_version_id: "event_definition_num_api_v1",
+      event_name: "numeric_api_probe",
+      id_type: "user",
+      targeting_key_hash: "app-v2:num-legacy",
+      entity_family_hash: "app-v2:num-legacy",
+      fields: sharedFields,
       dimensions: "{}",
       server_received_at: receivedAt,
       ingest_ts: ingestTs,
@@ -43,7 +68,7 @@ export async function proveNumericFieldsEventsIngest(projectDir, shiftMs, fail) 
       id_type: "user",
       targeting_key_hash: "app-v2:num-empty",
       entity_family_hash: "app-v2:num-empty",
-      fields: JSON.stringify({ json_number: 42 }),
+      fields: JSON.stringify({ non_num: "only_text", flag: true }),
       numeric_fields: {},
       dimensions: "{}",
       server_received_at: receivedAt,
@@ -53,7 +78,7 @@ export async function proveNumericFieldsEventsIngest(projectDir, shiftMs, fail) 
   await postEvents(origin, ingestToken, rows, fail);
   await assertStoredNumericFields(projectDir, fail);
   console.log(
-    "✓ metric_events: /v0/events ingests explicit Map(String, Float64) numeric_fields and materializes numeric_fields_state without JSON fallback",
+    "✓ metric_events: /v0/events ingests explicit Map(String, Float64) numeric_fields with exact parity to rolling-deploy DEFAULT",
   );
 }
 
@@ -113,23 +138,32 @@ async function assertStoredNumericFields(cwd, fail) {
   );
   const rows = JSON.parse(raw).data ?? [];
   const direct = rows.find((row) => row.dedup_key === "events-api-numeric-direct");
+  const legacy = rows.find((row) => row.dedup_key === "events-api-numeric-legacy");
   const empty = rows.find((row) => row.dedup_key === "events-api-numeric-empty");
-  if (
-    direct?.targeting_key_version !== "app-v2" ||
-    direct?.numeric_fields?.delta !== -3.5 ||
-    direct?.numeric_fields?.zero_val !== 0 ||
-    direct?.numeric_fields?.revenue_usd !== 12.25
-  ) {
-    fail(`direct numeric_fields row did not materialize cleanly: ${JSON.stringify(direct)}`);
+  const expected = { delta: -3.5, json_number: 42, revenue_usd: 12.25, zero_val: 0 };
+  for (const [label, row] of [
+    ["direct", direct],
+    ["legacy DEFAULT", legacy],
+  ]) {
+    if (
+      row?.targeting_key_version !== "app-v2" ||
+      JSON.stringify(sortedEntries(row?.numeric_fields)) !== JSON.stringify(sortedEntries(expected))
+    ) {
+      fail(`${label} numeric_fields row did not match expected map: ${JSON.stringify(row)}`);
+    }
   }
   if (
     empty?.targeting_key_version !== "app-v2" ||
     Object.keys(empty?.numeric_fields ?? {}).length !== 0
   ) {
     fail(
-      `explicit empty numeric_fields map must not pull json fields via DEFAULT: ${JSON.stringify(empty)}`,
+      `explicit empty numeric_fields map must remain empty without DEFAULT fallback: ${JSON.stringify(empty)}`,
     );
   }
+}
+
+function sortedEntries(record) {
+  return Object.entries(record ?? {}).sort(([a], [b]) => a.localeCompare(b));
 }
 
 function formatTs(ms) {
