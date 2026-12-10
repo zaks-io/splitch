@@ -100,6 +100,16 @@ export async function proveStickyCopyClocksAfterExpiry(cwd, shiftMs, fail) {
     expectedActivationMs: shiftMs(Date.parse("2026-07-02T02:00:00Z")),
     label: "earlier cross-epoch raw pair improving a later persisted Copy clock",
   });
+  const deletedSkewedCount = await queryEntityRowCount(cwd, fail, {
+    appId: "app_skewed_del_exposure",
+    runId: "run_skew_del",
+    entityFamilyHash: "v1:ffff-skew",
+  });
+  if (deletedSkewedCount !== 0) {
+    fail(
+      `Copy replace must drop deleted Exposure whose first_ingest_ts <= delete_before_ts even when first_exposure_ts > delete_before_ts; got row_count=${deletedSkewedCount}`,
+    );
+  }
 
   console.log(
     "✓ cp_deduped_exposures: Copy replace after raw TTL keeps sticky clocks, Variant quarantine, deletion cutoffs, and cross-epoch Activation eligibility",
@@ -194,6 +204,29 @@ async function queryEntityActivationClock(cwd, fail, { appId, runId, entityFamil
     return JSON.parse(raw).data?.[0] ?? null;
   } catch {
     fail(`deduped_exposures Activation query for ${appId} returned invalid JSON`);
+  }
+}
+
+async function queryEntityRowCount(cwd, fail, { appId, runId, entityFamilyHash }) {
+  const raw = await output(
+    "tb",
+    [
+      "--no-version-warning",
+      "--output",
+      "json",
+      "sql",
+      `SELECT count() AS row_count
+      FROM deduped_exposures
+      WHERE app_id = '${appId}'
+        AND run_id = '${runId}'
+        AND entity_family_hash = '${entityFamilyHash}'`,
+    ],
+    cwd,
+  );
+  try {
+    return JSON.parse(raw).data?.[0]?.row_count ?? null;
+  } catch {
+    fail(`deduped_exposures count query for ${appId} returned invalid JSON`);
   }
 }
 

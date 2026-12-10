@@ -60,7 +60,11 @@ SQL >
         AND exposures.watermark_ts <= {{DateTime64(ingest_watermark_ts)}}
         {% end %}
         AND generation_tombstones.app_id = ''
-        AND (deletions.delete_before_ts IS NULL OR exposures.first_exposure_ts > deletions.delete_before_ts)
+        AND (
+            deletions.app_id = ''
+            OR deletions.delete_before_ts IS NULL
+            OR exposures.first_ingest_ts > deletions.delete_before_ts
+        )
 
 NODE tail_layer
 SQL >

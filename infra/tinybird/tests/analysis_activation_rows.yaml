@@ -66,6 +66,11 @@
   expected_http_status: 200
   expected_result: |
     {"targeting_key_hash":"v1:eeee-legacy","run_id":"run_epoch_stale","activation_ts":"2026-07-02 02:00:00.000","activation_ingest_ts":"2026-07-02 02:00:00.000","counterfactual":0,"activated":1}
+- name: deleted_future_skewed_snapshot_exposure_cannot_qualify_later_activation
+  description: A snapshotted Exposure received at 12:00 with a future-skewed encounter time of 12:04 is excluded by a 12:02 deletion cutoff, so a 12:05 Activation with no post-deletion Exposure does not qualify.
+  parameters: "app_id=app_skewed_del_exposure&environment_id=env_prod&experiment_id=exp_skew_del&run_id=run_skew_del"
+  expected_http_status: 200
+  expected_result: ""
 - name: missing_environment_id_is_rejected
   description: A required scope parameter is never defaulted; the request fails loudly rather than reading across Environments.
   parameters: "app_id=app_1&experiment_id=exp_1&run_id=run_1"
