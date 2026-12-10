@@ -48,6 +48,39 @@ test("shared-preview freshness deploys when health checks match but no prior dep
   assert.equal(result.shouldDeploy, "true");
 });
 
+test("shared-preview freshness follows pagination when earlier pages hold only skipped runs", () => {
+  const skippedRuns = Array.from({ length: 100 }, (_, i) => ({
+    conclusion: "success",
+    head_sha: SHA,
+    id: 200 + i,
+  }));
+  const overrides = {
+    [`https://api.example.test/repos/zaks-io/splitch/actions/workflows/deploy-shared-preview.yml/runs?branch=main&head_sha=${SHA}&status=success&per_page=100&page=1`]:
+      { ok: true, body: JSON.stringify({ workflow_runs: skippedRuns }) },
+    [`https://api.example.test/repos/zaks-io/splitch/actions/workflows/deploy-shared-preview.yml/runs?branch=main&head_sha=${SHA}&status=success&per_page=100&page=2`]:
+      {
+        ok: true,
+        body: JSON.stringify({
+          workflow_runs: [{ conclusion: "success", head_sha: SHA, id: 42 }],
+        }),
+      },
+  };
+  for (const run of skippedRuns) {
+    overrides[
+      `https://api.example.test/repos/zaks-io/splitch/actions/runs/${run.id}/jobs?per_page=100`
+    ] = {
+      ok: true,
+      body: JSON.stringify({
+        jobs: [{ steps: [{ conclusion: "skipped", name: "Deploy shared preview" }] }],
+      }),
+    };
+  }
+  const paged = buildFleetRoutes(SHA, { completedDeploy: true, overrides });
+  const result = runFreshnessStep({ eventName: "schedule", routes: paged });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.shouldDeploy, "false");
+});
+
 test("shared-preview freshness fails open on malformed JSON or HTTP errors", () => {
   const badHealth = buildFleetRoutes(SHA, {
     completedDeploy: true,
@@ -60,7 +93,7 @@ test("shared-preview freshness fails open on malformed JSON or HTTP errors", () 
   const badApi = buildFleetRoutes(SHA, {
     completedDeploy: true,
     overrides: {
-      [`https://api.example.test/repos/zaks-io/splitch/actions/workflows/deploy-shared-preview.yml/runs?branch=main&head_sha=${SHA}&status=success&per_page=30`]:
+      [`https://api.example.test/repos/zaks-io/splitch/actions/workflows/deploy-shared-preview.yml/runs?branch=main&head_sha=${SHA}&status=success&per_page=100&page=1`]:
         { ok: true, body: "{not json" },
     },
   });
@@ -86,7 +119,7 @@ function buildFleetRoutes(sha, { completedDeploy, overrides = {} }) {
   for (const [service, url] of HEALTH_ROUTES) {
     routes[url] = healthJson(service, sha);
   }
-  const runsUrl = `https://api.example.test/repos/zaks-io/splitch/actions/workflows/deploy-shared-preview.yml/runs?branch=main&head_sha=${sha}&status=success&per_page=30`;
+  const runsUrl = `https://api.example.test/repos/zaks-io/splitch/actions/workflows/deploy-shared-preview.yml/runs?branch=main&head_sha=${sha}&status=success&per_page=100&page=1`;
   routes[runsUrl] = {
     ok: true,
     body: JSON.stringify({

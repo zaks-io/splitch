@@ -72,13 +72,13 @@ jobs:
             exit 0
           fi
 
-          now_epoch="$(date -u +%s)"
+          now_day_epoch="$(( $(date -u +%s) / 86400 * 86400 ))"
           while IFS=$'\t' read -r run_id run_at; do
             [[ "$run_id" =~ ^[0-9]+$ ]] || continue
-            [ -n "$run_at" ] || continue
-            run_epoch="$(date -u -d "$run_at" +%s 2>/dev/null || echo 0)"
-            age_seconds="$(( now_epoch - run_epoch ))"
-            if [ "$run_epoch" -le 0 ] || [ "$age_seconds" -ge 604800 ]; then
+            [[ "$run_at" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T ]] || continue
+            run_day_epoch="$(date -u -d "${run_at%%T*}T00:00:00Z" +%s 2>/dev/null || echo 0)"
+            day_age_seconds="$(( now_day_epoch - run_day_epoch ))"
+            if [ "$run_day_epoch" -le 0 ] || [ "$day_age_seconds" -ge 604800 ]; then
               continue
             fi
 

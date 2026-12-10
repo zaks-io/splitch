@@ -27,8 +27,8 @@ const GLOBAL_VALIDATION_INPUTS = new Set([
 const DEPENDENCY_GRAPH_INPUTS = new Set(["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]);
 const TINYBIRD_INPUTS = new Set([
   ".github/actions/setup-tinybird-cli/action.yml",
-  "apps/control-plane-api/test/audit-tinybird.integration.ts",
   "apps/control-plane-api/vitest.config.audit-integration.ts",
+  "apps/control-plane-api/vitest.config.unit.ts",
   "scripts/check-tinybird-local.mjs",
   "scripts/lib/tinybird-analysis-activation-scope-proof.mjs",
   "scripts/lib/tinybird-analysis-scope-proof.mjs",
@@ -65,7 +65,12 @@ export function classifyCiChanges(paths) {
     ),
     tinybird:
       globalValidationChanged ||
-      changedPaths.some((path) => path.startsWith("infra/tinybird/") || TINYBIRD_INPUTS.has(path)),
+      changedPaths.some(
+        (path) =>
+          path.startsWith("infra/tinybird/") ||
+          path.startsWith("apps/control-plane-api/test/audit-tinybird") ||
+          TINYBIRD_INPUTS.has(path),
+      ),
   };
 }
 

@@ -43,14 +43,16 @@ test("nightly verify is signal-only and cannot mutate anything", () => {
   assert.doesNotMatch(workflow, /deploy|secrets: inherit|CLOUDFLARE_API_TOKEN/);
 });
 
-test("nightly verify freshness check runs across 8 consecutive schedules without skips renewing the deadline", () => {
-  const baseEpoch = Date.parse("2026-12-01T08:47:00Z") / 1000;
+test("nightly verify freshness check runs across 8 consecutive schedules without skips or cron jitter delaying day 7", () => {
+  // Day 0 runs at 08:48 UTC and day 7 checks at 08:47 UTC (1 minute earlier due
+  // to cron jitter): comparing UTC calendar dates guarantees day 7 still runs.
+  const day0Epoch = Date.parse("2026-12-01T08:48:00Z") / 1000;
   const runs = [];
   const jobsByRunId = new Map();
   let nextRunId = 100;
 
   for (let day = 0; day < 8; day += 1) {
-    const nowEpoch = baseEpoch + day * DAY;
+    const nowEpoch = day === 0 ? day0Epoch : day0Epoch + day * DAY - 60;
     const result = runFreshnessStep({
       eventName: "schedule",
       nowEpoch,
@@ -150,7 +152,6 @@ function runFreshnessStep({ eventName, nowEpoch, routes = {} }) {
 
     const curlBin = join(binDir, "curl");
     const dateBin = join(binDir, "date");
-    const realDate = "/usr/bin/date";
     mkdirSync(binDir, { recursive: true });
 
     writeFileSync(
@@ -166,12 +167,20 @@ process.stdout.write(hit.body);
     );
     writeFileSync(
       dateBin,
-      `#!/usr/bin/env bash
-if [ "$*" = "-u +%s" ]; then
-  echo "$FAKE_NOW_EPOCH"
-  exit 0
-fi
-exec ${realDate} "$@"
+      `#!${process.execPath}
+const args = process.argv.slice(2);
+if (args.join(" ") === "-u +%s") {
+  process.stdout.write(\`\${process.env.FAKE_NOW_EPOCH}\\n\`);
+  process.exit(0);
+}
+const dIndex = args.indexOf("-d");
+if (dIndex !== -1 && args[dIndex + 1]) {
+  const ms = Date.parse(args[dIndex + 1]);
+  if (Number.isNaN(ms)) process.exit(1);
+  process.stdout.write(\`\${Math.floor(ms / 1000)}\\n\`);
+  process.exit(0);
+}
+process.exit(1);
 `,
     );
     chmodSync(curlBin, 0o755);
