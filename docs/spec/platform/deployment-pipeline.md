@@ -389,6 +389,21 @@ updates and confirms that a further rewrite is a no-op.
   endpoint. It cannot be a hand-created static token: the production workspace rejects out-of-band
   resource-scoped tokens ("can only be done via deployments"). Neither value is a workspace admin
   token.
+- Tinybird defines the `deduped_exposures_copy` token for the Analysis hourly snapshot refresh: READ
+  on the `cp_deduped_exposures` Copy Pipe and APPEND on its target, `deduped_exposures`, each
+  declared in its datafile. Starting a Copy needs both grants; a token without them is refused with
+  HTTP 403, which is how the refresh failed in production. The APPEND grant also permits direct
+  appends to `deduped_exposures`, because Tinybird's token granularity stops at the datasource, so
+  only the Analysis Worker may hold this token. `scripts/check-tinybird-local.mjs` proves the start
+  with the deployed token, the refusal of an unrelated token, and the refusal of this token on the
+  other Copy Pipe.
+- Analysis and Event Ingest both declare `TINYBIRD_COPY_TOKEN` and receive the same environment
+  value, so that secret must not be set to `deduped_exposures_copy`: Event Ingest would then hold a
+  write credential for a datasource it does not own. Analysis moves to a secret name of its own for
+  this token (SPL-841), set in the environment before the Worker release that requires it. Event
+  Ingest gets its own deployment-defined token for the `populate_metric_event_delivery_state` Copy
+  and its job-status read (SPL-850). In Tinybird Local a token holding only Copy grants was refused
+  on `GET /v0/jobs/:id` with HTTP 403; Tinybird Cloud's answer for those jobs is unverified.
 - Control Plane declares `CONVEX_WEBHOOK_KEK` as a required 32-byte base64 secret. It encrypts Convex
   webhook HMAC secrets at rest and must differ between preview and production. Rotation rewraps
   stored webhook secrets before the prior value is removed.

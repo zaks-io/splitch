@@ -317,3 +317,4 @@ TYPE COPY
 TARGET_DATASOURCE deduped_exposures
 COPY_SCHEDULE @on-demand
 COPY_MODE replace
+TOKEN deduped_exposures_copy READ
