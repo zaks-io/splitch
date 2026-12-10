@@ -7,7 +7,13 @@ import { assertEnvironmentExposureStatusContract } from "./lib/tinybird-exposure
 import { stageTinybirdProject } from "./lib/tinybird-fixture-clock.mjs";
 import { assertPromotedForwardQueriesRemoved } from "./lib/tinybird-forward-query-cleanup-contract.mjs";
 import { assertMetricStubsRetiredWhenMetricEventsExist } from "./lib/tinybird-metric-stub-tripwire.mjs";
-import { output, quietExitCode, quietExitCodeWithInput, run } from "./lib/tinybird-process.mjs";
+import {
+  output,
+  quietExitCode,
+  quietExitCodeWithInput,
+  registerRedactedSecrets,
+  run,
+} from "./lib/tinybird-process.mjs";
 import { proveStickyCopyClocksAfterExpiry } from "./lib/tinybird-sticky-copy-clocks-proof.mjs";
 import { acquireMachineLock } from "./machine-lock.mjs";
 
@@ -293,6 +299,7 @@ async function generateTinybirdLocalTokens(cwd) {
     if (!parsed.user_token || !parsed.workspace_token) {
       fail("Tinybird Local token generation did not return both required tokens.");
     }
+    registerRedactedSecrets(parsed.user_token, parsed.workspace_token);
     return {
       userToken: parsed.user_token,
       workspaceToken: parsed.workspace_token,

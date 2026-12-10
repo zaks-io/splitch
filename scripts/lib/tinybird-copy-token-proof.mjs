@@ -1,5 +1,5 @@
 import { resolveLocalBuildWorkspace } from "./tinybird-local-workspace.mjs";
-import { output } from "./tinybird-process.mjs";
+import { output, registerRedactedSecrets } from "./tinybird-process.mjs";
 
 const COPY_TOKEN = "deduped_exposures_copy";
 // Any deployed token with no grant on a Copy Pipe: the control that proves
@@ -65,7 +65,9 @@ async function deployedTokens(origin, workspaceToken, fail) {
       return await response.json();
     })
     .catch((cause) => fail(`Tinybird Local token listing did not complete (${cause.name})`));
-  return new Map((body.tokens ?? []).map((token) => [token.name, token.token]));
+  const tokens = new Map((body.tokens ?? []).map((token) => [token.name, token.token]));
+  registerRedactedSecrets(...tokens.values());
+  return tokens;
 }
 
 // Real parameters, so a refusal is about the token and not a rejected request.

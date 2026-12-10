@@ -1,4 +1,4 @@
-import { output } from "./tinybird-process.mjs";
+import { output, registerRedactedSecrets } from "./tinybird-process.mjs";
 
 const DISCOVERY_ENDPOINT = "app_audit_events";
 const LOCAL_ORIGINS = ["http://localhost:7181", "http://127.0.0.1:7181"];
@@ -35,6 +35,7 @@ export async function resolveLocalBuildWorkspace(projectDir, label) {
   }
   const readToken = url.searchParams.get("token");
   if (!readToken) throw new Error(`Tinybird Local ${label} endpoint token is unavailable`);
+  registerRedactedSecrets(readToken);
   const workspace = await localJson(url.origin, "/v1/workspace", readToken, label);
   if (typeof workspace.id !== "string" || !workspace.id) {
     throw new Error(`Tinybird Local ${label} workspace identity is unavailable`);
@@ -46,11 +47,13 @@ export async function resolveLocalBuildWorkspace(projectDir, label) {
   if (typeof userToken !== "string" || !userToken) {
     throw new Error(`Tinybird Local ${label} user token is unavailable`);
   }
+  registerRedactedSecrets(userToken);
   const workspaces = await localJson(url.origin, "/v1/user/workspaces", userToken, label);
   const workspaceToken = workspaces.workspaces?.find((item) => item.id === workspace.id)?.token;
   if (typeof workspaceToken !== "string" || !workspaceToken) {
     throw new Error(`Tinybird Local ${label} build workspace token is unavailable`);
   }
+  registerRedactedSecrets(workspaceToken);
   return { origin: url.origin, workspaceToken };
 }
 
