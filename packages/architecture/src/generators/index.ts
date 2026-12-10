@@ -13,12 +13,12 @@ import type { Generator } from "./generator";
 import { kvGenerator } from "./kv";
 import { loadGeneratorModel } from "./model";
 import { packagesGenerator } from "./packages";
+import { testsGenerator } from "./tests";
 import { tinybirdGenerator, tinybirdViewsGenerator } from "./tinybird";
 
 const codeGenerators: readonly Generator[] = [
   d1Generator,
   d1ViewsGenerator,
-  tinybirdGenerator,
   tinybirdViewsGenerator,
   durableObjectsGenerator,
   convexGenerator,
@@ -79,21 +79,23 @@ function modelFiles(directory = join(architectureDir, "model")): ModelFile[] {
  * output has `next: null`: it should not exist, because LikeC4 would still publish its views.
  */
 export async function staleOutputs(): Promise<Array<{ output: string; next: string | null }>> {
-  const files = modelFiles();
+  const files = modelFiles().filter(({ path }) => !path.endsWith(".local.c4"));
   const api = await apiGenerator.render();
-  const { elements, relationships } = await loadGeneratorModel([
-    ...files
-      .filter(({ path }) => path.endsWith(".c4") && !path.endsWith(".gen.c4"))
-      .map(({ text }) => text),
-    api,
+  const tinybird = await tinybirdGenerator.render();
+  const { elements, relationships, links } = await loadGeneratorModel([
+    ...files.filter(({ path }) => path.endsWith(".c4") && !path.endsWith(".gen.c4")),
+    { path: apiGenerator.output, text: api },
+    { path: tinybirdGenerator.output, text: tinybird },
   ]);
   const generators = [
     ...codeGenerators,
     { output: apiGenerator.output, render: () => api },
+    { output: tinybirdGenerator.output, render: () => tinybird },
     ...entrypointGenerators(elements, relationships),
     ...deploymentGenerators(elements),
     packagesGenerator(elements),
     clientAreasGenerator(elements),
+    testsGenerator(elements, links),
   ];
   const stale: Array<{ output: string; next: string | null }> = [];
   for (const generator of generators) {

@@ -12,6 +12,7 @@
     "dev": "env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY -u MINIMAX_API_KEY -u OLLAMA_HOST -u OPENAI_API_KEY -u OPENROUTER_API_KEY likec4 serve .",
     "generate": "tsx src/generate.ts",
     "lint": "biome lint src && likec4 validate --max-warnings 0 . && likec4 format --check .",
+    "status": "tsx src/test-status-cli.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
