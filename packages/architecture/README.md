@@ -55,6 +55,30 @@ The `dev` script removes AI provider keys from the LikeC4 server's environment. 
 LikeC4 installs an AI SDK into this package and enables a chat that spends tokens. If a layout looks
 stale after an edit, restart the server.
 
+## Test health by node
+
+`model/tests.gen.c4` attaches each component, Worker, shared package, and Tinybird pipe's mapped
+`unitTests`, `integrationTests`, and `pipeTests` in element metadata, derived statically from test
+imports and model source links.
+
+Live pass/fail/stale results stay ephemeral under `.architecture/` (gitignored) and hash each test
+file together with its direct imports and owned production files so any unverified edit flips a
+node to `stale` rather than reporting a cached pass:
+
+```sh
+pnpm arch status                                       # summary across all testable nodes
+pnpm arch status splitch.evaluation-api.evaluate --json
+pnpm arch verify splitch.evaluation-api.evaluate --json
+pnpm arch verify splitch.evaluation-api.evaluate --with-dependents
+pnpm arch record path/to/vitest-report.json            # ingest CI or manual Vitest JSON output
+pnpm arch mcp-overlay                                  # write gitignored model/test-status.local.c4 for `likec4 mcp`
+pnpm arch mcp-overlay --clear                          # remove the local MCP overlay
+```
+
+When `.architecture/test-status.json` is present during `dev` or `build`, the custom `LikeC4Diagram`
+wrapper in `src/site/test-status-overlay.tsx` renders passing, failing, stale, and untested pills on
+diagram nodes.
+
 ## Layout
 
 Every `*.gen.c4` file is generated; never edit one by hand. The rest are hand-written.
@@ -67,6 +91,7 @@ Every `*.gen.c4` file is generated; never edit one by hand. The rest are hand-wr
 | `model/clients.c4`                         | How people, the CLI, and customer software reach splitch.                                |
 | `model/client-areas.gen.c4`                | Each client area's commands, tools, or routes, from the registries and the area's rule.  |
 | `model/packages.c4`                        | Shared workspace libraries. `packages.gen.c4` adds each app's runtime dependencies.      |
+| `model/tests.gen.c4`                       | Mapped `unitTests`, `integrationTests`, and `pipeTests` per node from test imports.      |
 | `model/workers/<worker>.c4`                | One Worker's entrypoints, components, Durable Objects, and bindings.                     |
 | `model/workers/<worker>/`                  | A large Worker's further files, such as `routes.c4` for its route modules.               |
 | `model/workers/<worker>/binding-access.c4` | Further relationships from the Worker's components to stores and other bindings.         |

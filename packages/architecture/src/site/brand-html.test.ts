@@ -79,4 +79,14 @@ describe("brandBuild", () => {
     expect(notFound).not.toContain("./assets/");
     expect(notFound).not.toContain('="./');
   });
+
+  it("copies an optional test-status snapshot into the built site when present", () => {
+    const { outDir, publicDir } = likec4Build();
+    const snapshot = join(outDir, "..", "test-status.json");
+    writeFileSync(snapshot, '{"version":1,"nodes":{}}');
+
+    brandBuild(outDir, publicDir, "splitch architecture", snapshot);
+
+    expect(readFileSync(join(outDir, "test-status.json"), "utf8")).toBe('{"version":1,"nodes":{}}');
+  });
 });
