@@ -14,9 +14,9 @@ export class MemoryApprovalArchiveStore implements ApprovalArchiveStore {
   listError: Error | null = null;
   acknowledgeAppend: (event: ApprovalArchiveEvent) => Promise<void> = () => Promise.resolve();
   mutateRead: ((event: ApprovalArchiveEvent) => ApprovalArchiveEvent) | null = null;
-  /** Reads of a fresh append that come back empty before the row becomes visible. */
-  emptyReadsAfterAppend = 0;
-  private readonly emptyReadsLeft = new Map<string, number>();
+  /** How long an acknowledged append stays unreadable, as Tinybird's replicas do. */
+  readLagMs = 0;
+  private readonly readableAt = new Map<string, number>();
 
   async append(event: ApprovalArchiveEvent): Promise<void> {
     this.appendCalls += 1;
@@ -30,7 +30,7 @@ export class MemoryApprovalArchiveStore implements ApprovalArchiveStore {
     try {
       await this.acknowledgeAppend(structuredClone(event));
       this.events.set(event.dedup_key, pending);
-      this.emptyReadsLeft.set(event.dedup_key, this.emptyReadsAfterAppend);
+      this.readableAt.set(event.dedup_key, Date.now() + this.readLagMs);
     } finally {
       this.pendingEvents.delete(event.dedup_key);
     }
@@ -43,15 +43,16 @@ export class MemoryApprovalArchiveStore implements ApprovalArchiveStore {
   ): Promise<ApprovalArchiveEvent | null> {
     this.getCalls += 1;
     const key = `${requestId}:${archiveVersion}`;
-    const emptyReadsLeft = this.emptyReadsLeft.get(key) ?? 0;
-    if (emptyReadsLeft > 0) {
-      this.emptyReadsLeft.set(key, emptyReadsLeft - 1);
-      return null;
-    }
+    if (Date.now() < (this.readableAt.get(key) ?? 0)) return null;
     const event = this.events.get(key);
     if (!event || event.app_id !== appId) return null;
     const clone = structuredClone(event);
     return this.mutateRead ? this.mutateRead(clone) : clone;
+  }
+
+  /** Every acknowledged append becomes readable now, as it is by the next daily run. */
+  endReadLag(): void {
+    this.readableAt.clear();
   }
 
   async list(query: ApprovalArchiveQuery): Promise<ApprovalArchiveEvent[]> {

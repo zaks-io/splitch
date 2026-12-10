@@ -18,33 +18,37 @@ afterEach(async () => {
   await h.dispose();
 });
 
+// Real time on purpose: the store hides a fresh row for READ_LAG_MS, so these
+// only pass when the read-back waits. An immediate read finds nothing.
+const READ_LAG_MS = 40;
+const DELAYS_MS = [25, 25, 25];
+
 describe("Approval Request archive read-back after a fresh append", () => {
-  it("finalizes in the same run when a fresh append becomes readable after a lag", async () => {
+  it("finalizes in the same run once the appended row becomes readable", async () => {
     const requestId = "apr_01J00000000000000000000115";
     await seedApprovalArchiveFixture(h.d1, { id: requestId, resolvedAt: OLD });
     const store = new MemoryApprovalArchiveStore();
-    store.emptyReadsAfterAppend = 2;
+    store.readLagMs = READ_LAG_MS;
 
     await expect(
-      runApprovalRequestArchival({ repo: h.repo, store, now: NOW, readBackDelaysMs: [1, 1, 1] }),
+      runApprovalRequestArchival({ repo: h.repo, store, now: NOW, readBackDelaysMs: DELAYS_MS }),
     ).resolves.toBe(1);
 
     expect(store.appendCalls).toBe(1);
-    expect(store.getCalls).toBe(4);
     expect(await approvalRowCounts(h.d1, ids.appId, requestId)).toEqual({
       requests: 0,
       reviews: 0,
     });
   });
 
-  it("keeps every D1 row and fails loudly when a fresh append never becomes readable", async () => {
+  it("keeps every D1 row and fails loudly when the row stays unreadable", async () => {
     const requestId = "apr_01J00000000000000000000116";
     await seedApprovalArchiveFixture(h.d1, { id: requestId, resolvedAt: OLD });
     const store = new MemoryApprovalArchiveStore();
-    store.emptyReadsAfterAppend = 3;
+    store.readLagMs = 60_000;
 
     await expect(
-      runApprovalRequestArchival({ repo: h.repo, store, now: NOW, readBackDelaysMs: [1, 1, 1] }),
+      runApprovalRequestArchival({ repo: h.repo, store, now: NOW, readBackDelaysMs: [5, 5, 5] }),
     ).rejects.toMatchObject({
       errors: [
         expect.objectContaining({
@@ -55,18 +59,49 @@ describe("Approval Request archive read-back after a fresh append", () => {
       ],
     });
 
+    expect(store.getCalls).toBe(4);
     expect(await approvalRowCounts(h.d1, ids.appId, requestId)).toEqual({
       requests: 1,
       reviews: 2,
     });
-    // The next run finds the row the first one could not read yet and finalizes without a second append.
-    await expect(
-      runApprovalRequestArchival({ repo: h.repo, store, now: NOW, readBackDelaysMs: [1, 1, 1] }),
-    ).resolves.toBe(1);
+    // The next run finds the row the first one could not read and finalizes without a second append.
+    store.endReadLag();
+    await expect(runApprovalRequestArchival({ repo: h.repo, store, now: NOW })).resolves.toBe(1);
     expect(store.appendCalls).toBe(1);
     expect(await approvalRowCounts(h.d1, ids.appId, requestId)).toEqual({
       requests: 0,
       reviews: 0,
+    });
+  });
+
+  it("reads a fresh append back once, without waiting, after the run's budget is spent", async () => {
+    const requestId = "apr_01J00000000000000000000117";
+    await seedApprovalArchiveFixture(h.d1, { id: requestId, resolvedAt: OLD });
+    const store = new MemoryApprovalArchiveStore();
+    store.readLagMs = READ_LAG_MS;
+
+    await expect(
+      runApprovalRequestArchival({
+        repo: h.repo,
+        store,
+        now: NOW,
+        readBackDelaysMs: DELAYS_MS,
+        readBackBudgetMs: 0,
+      }),
+    ).rejects.toMatchObject({
+      errors: [
+        expect.objectContaining({
+          cause: expect.objectContaining({
+            message: `Approval Request ${requestId} archive verification returned no row`,
+          }),
+        }),
+      ],
+    });
+
+    expect(store.getCalls).toBe(2);
+    expect(await approvalRowCounts(h.d1, ids.appId, requestId)).toEqual({
+      requests: 1,
+      reviews: 2,
     });
   });
 });
