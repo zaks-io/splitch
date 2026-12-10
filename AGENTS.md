@@ -1,40 +1,44 @@
 # Agents
 
-Read **[`docs/vision.md`](docs/vision.md)** for the north star: who splitch is
-for (agents first) and what "good" means (agent parity, enterprise scale,
-statistical rigor, fail-loud, privacy). When a decision is ambiguous, resolve it
-toward that document.
+`splitch` is a pnpm + Turborepo monorepo for unified feature flags and A/B experimentation on
+Cloudflare Workers, D1/KV/Durable Objects, and Tinybird (`apps/*` deployable Workers, CLI, and
+frontends; `packages/*` internal and public libraries; `infra/tinybird` analytics).
 
-Read **`CONTEXT.md`** (repo root) next: the project glossary / ubiquitous
-language. It adopts the Flagship and OpenFeature terms verbatim for the flag side
-and the industry-standard experimentation terms (Statsig/Eppo/GrowthBook) for the
-A/B side. Use these terms exactly; do not invent synonyms.
+## Where to read (load only what the task touches)
 
-Before using the workflow skills, read **`docs/agents/workflow/config.md`**:
-the repo's workflow lookup table (commands, Linear tracker IDs, labels, review
-gates, environment safety).
+| Doc                                                                | Read when                                                                                                                                                                    |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`docs/vision.md`](docs/vision.md)                                 | Resolving ambiguous product or design decisions (agent-first parity, scale, statistical rigor, fail-loud, privacy).                                                          |
+| [`CONTEXT.md`](CONTEXT.md)                                         | Naming or changing domain concepts or APIs. Load only the matching workspace `CONTEXT.md` next. Use Flagship/OpenFeature and splitch terms verbatim; do not invent synonyms. |
+| [`docs/spec/README.md`](docs/spec/README.md)                       | Building or changing contracts, storage, or runtime behavior (`docs/spec/` is source of truth; `docs/adr/` records why).                                                     |
+| [`docs/agents/workflow/config.md`](docs/agents/workflow/config.md) | Using any `ziw-*` workflow skill under `.agents/skills/`, Linear, PR gates, or deploys.                                                                                      |
 
-In a fresh Git worktree, run `pnpm worktree:setup` before anything else. It
-installs dependencies and git hooks and copies the gitignored `.env.local` from
-the main checkout when available. A failed env copy warns and does not block setup.
+## Repo gotchas
 
-## Workflow skills
-
-- `ziw-to-issues`: turn a spec, PRD, or epic into dependency-ordered
-  `kind-slice` tickets
-- `ziw-orchestrate`: the orchestration loop
-- `ziw-implement`: take one startable issue through PR creation
-- `ziw-triage`: current tracker cleanup and readiness repair (Backlog only on request)
-- `ziw-code-review`: the shared review gate
-- `ziw-pr`: PR creation
-
-<!-- BEGIN:turborepo-agent-rules -->
-
-# This is NOT the Turborepo you know
-
-Turborepo configuration, task behavior, and CLI commands can vary between installed versions and may differ from your training data. Resolve the `turbo` package from this file's directory or relevant workspace; in monorepos, it may not be visible from the repository root. For example, run `node -p "require.resolve('turbo/package.json')"` from a workspace that depends on `turbo`.
-
-Read `docs/README.md` inside that installed package first, then read the relevant pages from its `docs/` directory before changing Turborepo configuration or commands. Heed deprecation notices. These bundled docs match the installed package version and are available without network access.
-
-This block is written and re-added by `turbo` before repository-scoped commands when an AI agent is detected. In the Turborepo source repository, its template is defined in `crates/turborepo-cli/src/cli/agent_guidance.rs`. Removing the managed block while updates are enabled means a later qualifying invocation will add it again. Set `"agentGuidance": false` in the root `turbo.json` or `turbo.jsonc` to opt out; this does not remove an existing block. Keep the block committed with your work to avoid an uncommitted change on the next agent invocation.
-<!-- END:turborepo-agent-rules -->
+- **Worktree setup:** In a fresh Git worktree missing `node_modules` or Lefthook hooks, run
+  `pnpm worktree:setup` before running commands or committing. It installs dependencies and hooks
+  and copies `.env.local` from the main checkout when available (a failed env copy warns without
+  blocking).
+- **Local gates vs CI:** `pnpm verify:push` (pre-push hook) is a lean static + D1 + Tinybird check;
+  it skips `test`, `build`, `depcruise`, `spec:lint`, `docs:lint`, `check:cli-mcp-parity`, and
+  `smoke:local:api`. Run `pnpm format:write` to format both code (Biome) and Markdown (Prettier),
+  run `pnpm test` (or targeted package tests) locally, and run `pnpm smoke:local:api` when touching
+  API Workers, SDK, runtime, or contracts. Never bypass hooks with `--no-verify`.
+- **Shared-sandbox concurrency:** Root scripts cap Turbo (`concurrency: 2`) and Vitest
+  (`VITEST_MAX_WORKERS=2`). Pass `--maxWorkers=2` on direct workspace Vitest commands, and never
+  pass Turbo's deprecated `--parallel` flag.
+- **File-size ratchet:** Pre-commit (`scripts/check-file-size.mjs`) rejects staged
+  `.ts/.tsx/.js/.mjs/.cjs/.css` files that cross 300 code lines or 600 total lines (or grow further
+  if already over). Split new modules early rather than at commit time.
+- **Security and tenant isolation:** Never log API Keys, tokens, passwords, or raw credentials, and
+  never return a secret `API Key` after creation (distinct from public `Client Key`). Never import
+  `drizzle-orm/d1` outside `packages/db/src/repo/client.ts` — D1 has no row-level security, so every
+  query must go through scope-bound `createRepository` in `@splitch/db`.
+- **CLI/MCP parity and public surfaces:** Control-plane changes stay in parity across
+  `@splitch/contracts`, `@splitch/control-plane-sdk`, `@splitch/cli`, and `@splitch/mcp-server`
+  (`pnpm check:cli-mcp-parity`). Published CLI help, MCP descriptions, and `skills/splitch/SKILL.md`
+  (the end-user skill for using splitch, not repo dev rules) must not reference repo-internal paths,
+  ADRs, or ticket IDs.
+- **Generated / vendored files:** Do not hand-edit `.agents/skills/*` (generated from
+  `zaks-io/skills`), `*.gen.ts`, `worker-configuration.d.ts`, or
+  `apps/mcp-server/src/mcp-resource-files.generated.ts`.
