@@ -183,12 +183,16 @@ test("every file in the Tinybird validator import tree and audit integration pro
   const discovered = collectLocalImports("scripts/check-tinybird-local.mjs");
   const expected = new Set([
     ".github/actions/setup-tinybird-cli/action.yml",
+    "apps/control-plane-api/test/app-audit-conclusion-fixture.ts",
+    "apps/control-plane-api/test/app-audit-mutation-fixture.ts",
     "apps/control-plane-api/test/audit-tinybird-conclusion-proof.ts",
     "apps/control-plane-api/test/audit-tinybird-delivery-proof.ts",
     "apps/control-plane-api/test/audit-tinybird-fixture.ts",
     "apps/control-plane-api/test/audit-tinybird.integration.ts",
     "apps/control-plane-api/vitest.config.audit-integration.ts",
     "apps/control-plane-api/vitest.config.unit.ts",
+    "apps/control-plane-api/vitest.d1-tests.ts",
+    "scripts/vitest-test-manifest.ts",
     "tinybird.config.json",
     ...discovered,
   ]);

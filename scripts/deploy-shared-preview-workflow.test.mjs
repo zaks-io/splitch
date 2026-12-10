@@ -81,6 +81,17 @@ test("shared-preview freshness follows pagination when earlier pages hold only s
   assert.equal(result.shouldDeploy, "false");
 });
 
+test("shared-preview freshness fails open before authorize timeout when pagination exceeds its deadline", () => {
+  const fleet = buildFleetRoutes(SHA, { completedDeploy: true });
+  const result = runFreshnessStep({
+    dateStepSeconds: 65,
+    eventName: "schedule",
+    routes: fleet,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.shouldDeploy, "true");
+});
+
 test("shared-preview freshness fails open on malformed JSON or HTTP errors", () => {
   const badHealth = buildFleetRoutes(SHA, {
     completedDeploy: true,
@@ -150,7 +161,7 @@ function extractFreshnessScript() {
   return match[1].replace(/^ {10}/gmu, "");
 }
 
-function runFreshnessStep({ eventName, routes }) {
+function runFreshnessStep({ dateStepSeconds = 0, eventName, routes }) {
   const dir = mkdtempSync(join(tmpdir(), "splitch-preview-freshness-"));
   try {
     const binDir = join(dir, "bin");
@@ -158,10 +169,12 @@ function runFreshnessStep({ eventName, routes }) {
     const outputFile = join(dir, "github-output");
     const summaryFile = join(dir, "github-summary");
     const routesFile = join(dir, "routes.json");
+    const clockFile = join(dir, "clock.txt");
     const scriptFile = join(dir, "freshness.sh");
     writeFileSync(outputFile, "");
     writeFileSync(summaryFile, "");
     writeFileSync(routesFile, JSON.stringify(routes));
+    writeFileSync(clockFile, "1796114820");
     writeFileSync(scriptFile, extractFreshnessScript());
 
     const curlBin = join(binDir, "curl");
@@ -178,10 +191,25 @@ process.stdout.write(hit.body);
     );
     chmodSync(curlBin, 0o755);
 
+    if (dateStepSeconds > 0) {
+      const dateBin = join(binDir, "date");
+      writeFileSync(
+        dateBin,
+        `#!${process.execPath}
+import { readFileSync, writeFileSync } from "node:fs";
+const current = Number(readFileSync(process.env.FAKE_CLOCK_FILE, "utf8").trim());
+writeFileSync(process.env.FAKE_CLOCK_FILE, String(current + ${dateStepSeconds}));
+process.stdout.write(\`\${current}\\n\`);
+`,
+      );
+      chmodSync(dateBin, 0o755);
+    }
+
     const result = spawnSync("bash", [scriptFile], {
       encoding: "utf8",
       env: {
         ...process.env,
+        FAKE_CLOCK_FILE: clockFile,
         FAKE_CURL_ROUTES: routesFile,
         GH_TOKEN: "test-token",
         GITHUB_API_URL: "https://api.example.test",

@@ -88,7 +88,14 @@ jobs:
             fi
           done
 
+          # Bound the paginated lookup well below the 5-minute authorize job timeout
+          # so slow API responses fail open to should_deploy=true instead of timing out.
+          deadline="$(( $(date -u +%s) + 120 ))"
           for page in $(seq 1 10); do
+            if [ "$(date -u +%s)" -ge "$deadline" ]; then
+              echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             if ! runs="$(curl --fail --silent --max-time 15 \
               --header "Accept: application/vnd.github+json" \
               --header "Authorization: Bearer $GH_TOKEN" \
@@ -120,6 +127,10 @@ jobs:
 
             while IFS= read -r run_id; do
               [[ "$run_id" =~ ^[0-9]+$ ]] || continue
+              if [ "$(date -u +%s)" -ge "$deadline" ]; then
+                echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
               if ! jobs="$(curl --fail --silent --max-time 15 \
                 --header "Accept: application/vnd.github+json" \
                 --header "Authorization: Bearer $GH_TOKEN" \
