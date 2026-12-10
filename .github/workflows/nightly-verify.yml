@@ -23,7 +23,7 @@ jobs:
   verify-forced:
     name: Verify Forced
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 55
     env:
       TURBO_CONCURRENCY: 2
       VITEST_MAX_WORKERS: 2
@@ -148,7 +148,10 @@ jobs:
       # The SDK consumer smoke packs and installs the real tarball, so it is
       # cache:false by design. Running it per-PR re-billed every push; it rides
       # the nightly forced run instead.
+      # A forced run took 11 minutes on the former 8 vCPU runners and passed 20
+      # on the 4 vCPU GitHub-hosted runner, where every task re-executes at
+      # TURBO_CONCURRENCY=2.
       - name: Verify (forced, no cache reads)
         if: steps.freshness.outputs.should_run == 'true'
-        timeout-minutes: 20
+        timeout-minutes: 45
         run: pnpm verify:ci "@splitch/sdk#test:consumer-smoke"
