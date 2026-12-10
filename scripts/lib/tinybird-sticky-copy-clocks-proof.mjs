@@ -76,8 +76,34 @@ export async function proveStickyCopyClocksAfterExpiry(cwd, shiftMs, fail) {
     );
   }
 
+  await assertActivationClock(cwd, fail, {
+    appId: "app_epoch_activation",
+    runId: "run_epoch_activation",
+    entityFamilyHash: "v1:cccc-legacy",
+    expectedTargetingKeyHash: "v1:cccc-legacy",
+    expectedActivationMs: shiftMs(Date.parse("2026-07-02T06:00:00Z")),
+    label: "cross-epoch Activation eligibility via entity_family_hash",
+  });
+  await assertActivationClock(cwd, fail, {
+    appId: "app_epoch_deleted_activation",
+    runId: "run_epoch_del",
+    entityFamilyHash: "v1:dddd-del",
+    expectedTargetingKeyHash: "app-v2:dddd-reentered",
+    expectedActivationMs: shiftMs(Date.parse("2026-07-02T05:00:00Z")),
+    label: "post-deletion Activation eligibility without pre-deletion backdating",
+  });
+  await assertActivationClock(cwd, fail, {
+    appId: "app_epoch_stale_copy",
+    runId: "run_epoch_stale",
+    entityFamilyHash: "v1:eeee-stale",
+    expectedTargetingKeyHash: "v1:eeee-legacy",
+    expectedActivationMs: shiftMs(Date.parse("2026-07-02T02:00:00Z")),
+    label: "earlier cross-epoch raw pair improving a later persisted Copy clock",
+  });
+  await assertDeletedSnapshotsDropped(cwd, fail);
+
   console.log(
-    "✓ cp_deduped_exposures: Copy replace after raw TTL keeps sticky clocks and Variant quarantine",
+    "✓ cp_deduped_exposures: Copy replace after raw TTL keeps sticky clocks, Variant quarantine, deletion cutoffs, and cross-epoch Activation eligibility",
   );
   return copyWatermark;
 }
@@ -131,6 +157,90 @@ async function queryVariantEvidence(cwd, fail) {
     return Object.fromEntries(rows.map((row) => [row.targeting_key_hash, row.variant]));
   } catch {
     fail("deduped_exposures Variant quarantine query returned invalid JSON");
+  }
+}
+
+async function assertActivationClock(cwd, fail, spec) {
+  const row = await queryEntityActivationClock(cwd, fail, spec);
+  if (
+    row?.targeting_key_hash !== spec.expectedTargetingKeyHash ||
+    row?.activation_ingest_ts_ms !== spec.expectedActivationMs
+  ) {
+    fail(
+      `Copy replace must preserve ${spec.label}; got targeting_key_hash=${row?.targeting_key_hash}, activation_ingest_ts_ms=${row?.activation_ingest_ts_ms}`,
+    );
+  }
+}
+
+async function queryEntityActivationClock(cwd, fail, { appId, runId, entityFamilyHash }) {
+  const raw = await output(
+    "tb",
+    [
+      "--no-version-warning",
+      "--output",
+      "json",
+      "sql",
+      `SELECT
+        targeting_key_hash,
+        toUnixTimestamp64Milli(activation_ingest_ts) AS activation_ingest_ts_ms
+      FROM deduped_exposures
+      WHERE app_id = '${appId}'
+        AND run_id = '${runId}'
+        AND entity_family_hash = '${entityFamilyHash}'
+      LIMIT 1`,
+    ],
+    cwd,
+  );
+  try {
+    return JSON.parse(raw).data?.[0] ?? null;
+  } catch {
+    fail(`deduped_exposures Activation query for ${appId} returned invalid JSON`);
+  }
+}
+
+async function assertDeletedSnapshotsDropped(cwd, fail) {
+  const cases = [
+    {
+      appId: "app_skewed_del_exposure",
+      runId: "run_skew_del",
+      entityFamilyHash: "v1:ffff-skew",
+      label: "first_ingest_ts <= delete_before_ts with skewed first_exposure_ts",
+    },
+    {
+      appId: "app_delayed_del_exposure",
+      runId: "run_delay_del",
+      entityFamilyHash: "v1:gggg-delay",
+      label: "first_exposure_ts <= delete_before_ts with delayed first_ingest_ts",
+    },
+  ];
+  for (const deleted of cases) {
+    const count = await queryEntityRowCount(cwd, fail, deleted);
+    if (count !== 0) {
+      fail(`Copy replace must drop deleted Exposure (${deleted.label}); got row_count=${count}`);
+    }
+  }
+}
+
+async function queryEntityRowCount(cwd, fail, { appId, runId, entityFamilyHash }) {
+  const raw = await output(
+    "tb",
+    [
+      "--no-version-warning",
+      "--output",
+      "json",
+      "sql",
+      `SELECT count() AS row_count
+      FROM deduped_exposures
+      WHERE app_id = '${appId}'
+        AND run_id = '${runId}'
+        AND entity_family_hash = '${entityFamilyHash}'`,
+    ],
+    cwd,
+  );
+  try {
+    return JSON.parse(raw).data?.[0]?.row_count ?? null;
+  } catch {
+    fail(`deduped_exposures count query for ${appId} returned invalid JSON`);
   }
 }
 
