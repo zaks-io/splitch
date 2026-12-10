@@ -107,7 +107,9 @@ export function reservedTermProblems(files: readonly SourceFile[]): string[] {
 export function handWrittenSources(): SourceFile[] {
   const modelDir = join(architectureDir, "model");
   return readdirSync(modelDir, { recursive: true, encoding: "utf8" })
-    .filter((file) => file.endsWith(".c4") && !file.endsWith(".gen.c4"))
+    .filter(
+      (file) => file.endsWith(".c4") && !file.endsWith(".gen.c4") && !file.endsWith(".local.c4"),
+    )
     .sort()
     .map((file) => {
       const path = join(modelDir, file);
