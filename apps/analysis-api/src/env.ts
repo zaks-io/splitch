@@ -1,5 +1,4 @@
 import type { McpDelegationReplayDurableObjectNamespace } from "@splitch/worker-runtime";
-import type { AppRunAttentionDurableObject } from "./run-attention-do";
 
 /**
  * No JWKS origin, no session store: this Worker verifies no caller credential.
@@ -16,8 +15,4 @@ export interface AnalysisApiEnv {
   TINYBIRD_DELETE_TOKEN?: string;
   TINYBIRD_READ_TOKEN?: string;
   SENTRY_DSN?: string;
-}
-
-export interface AnalysisWorkerEnv extends AnalysisApiEnv {
-  APP_RUN_ATTENTION: DurableObjectNamespace<AppRunAttentionDurableObject>;
 }

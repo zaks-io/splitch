@@ -1,16 +1,16 @@
 import {
   AppAttentionRollupResponseSchema,
   type EnvironmentAttentionRollup,
-  RUN_ATTENTION_BATCH_LIMIT,
-  type RunAttentionReading,
-  type RunAttentionRef,
+  type StatsOutput,
 } from "@splitch/contracts";
+import { guardrailBreached, srmFiring } from "@splitch/control-plane-sdk/panel-experiments";
 import { appScope, envScope, type Repository } from "@splitch/db";
 import type { HandlerArgs } from "@splitch/worker-runtime";
 import { appNotFound } from "./app-environment-model";
 import {
-  AnalysisAttentionUnavailableError,
-  type RunAttentionReader,
+  type AnalysisResultsReader,
+  type AnalysisResultsScope,
+  AnalysisResultsUnavailableError,
 } from "./attention-analysis-reader";
 import {
   analysisUnavailable,
@@ -24,10 +24,15 @@ import {
 import { mapWithConcurrency } from "./bounded-map";
 import { pathParam } from "./handler-input";
 
-const ENVIRONMENT_PLAN_CONCURRENCY = 8;
+/** Concurrent Analysis reads per rollup request, across all Environments. */
+export const ANALYSIS_READ_CONCURRENCY = 8;
 
-/** Maximum number of Run summaries in an App poll. A partial batch could conceal attention. */
-export const ANALYSIS_READ_LIMIT = RUN_ATTENTION_BATCH_LIMIT;
+/**
+ * Hard ceiling on Analysis reads for one rollup. This read is polled by agents and
+ * by the Panel, and each read is a subrequest; past this many the request is refused
+ * whole rather than truncated, because a truncated rollup reads as "clear".
+ */
+export const ANALYSIS_READ_LIMIT = 200;
 
 /**
  * Hard ceiling on Environments planned for one rollup. Planning costs one D1 read
@@ -42,7 +47,7 @@ export const ENVIRONMENT_FANOUT_LIMIT = 200;
 /** Exported for attention-rollup-plan-guard.test.ts, which calls planEnvironment directly. */
 export interface AttentionRollupDeps {
   repo: Repository;
-  runAttention: RunAttentionReader;
+  analysisResults: AnalysisResultsReader;
 }
 
 export function makeAttentionRollupHandler(deps: AttentionRollupDeps) {
@@ -56,7 +61,7 @@ export function makeAttentionRollupHandler(deps: AttentionRollupDeps) {
     } catch (cause) {
       if (cause instanceof ExperimentIntegrityError)
         return experimentIntegrityFault(cause, requestId);
-      if (cause instanceof AnalysisAttentionUnavailableError) return analysisUnavailable(requestId);
+      if (cause instanceof AnalysisResultsUnavailableError) return analysisUnavailable(requestId);
       throw cause;
     }
   };
@@ -113,7 +118,7 @@ async function rollupResponse(
     );
   }
 
-  const items = await rollupPlans(deps, appId, plans, actorId);
+  const items = await rollupPlans(deps, plans, actorId);
   // We validate our own output: the SDK checks the far end of the wire, so without
   // this a Worker-side shape bug reaches the Panel and every agent as a plausible
   // 200. Parsing here makes our own fabrication fail loud instead (ADR-0036).
@@ -125,7 +130,7 @@ export interface EnvironmentPlan {
   environmentId: string;
   /** The true running-Experiment count for this Environment, from `COUNT`. */
   runningTotal: number;
-  reads: RunAttentionRef[];
+  reads: AnalysisResultsScope[];
 }
 
 /**
@@ -176,7 +181,7 @@ async function planRollup(
   appId: string,
   environments: readonly { id: string }[],
 ): Promise<EnvironmentPlan[]> {
-  return mapWithConcurrency(environments, ENVIRONMENT_PLAN_CONCURRENCY, (environment) =>
+  return mapWithConcurrency(environments, ANALYSIS_READ_CONCURRENCY, (environment) =>
     planEnvironment(deps, appId, environment.id),
   );
 }
@@ -216,64 +221,48 @@ export async function planEnvironment(
     // used, so the corrupt row is never silently skipped, only reported later.
     reads: experiments.map((experiment) => {
       if (!experiment.liveRunId) throw missingLiveRun(experiment.id);
-      return { environmentId, experimentId: experiment.id, runId: experiment.liveRunId };
+      return { appId, environmentId, experimentId: experiment.id, runId: experiment.liveRunId };
     }),
   };
 }
 
 async function rollupPlans(
   deps: AttentionRollupDeps,
-  appId: string,
   plans: EnvironmentPlan[],
   actorId: string,
 ): Promise<EnvironmentAttentionRollup[]> {
   assertPlansComplete(plans);
 
-  const runs = plans.flatMap((plan) => plan.reads);
-  const results = runs.length ? await deps.runAttention.read(appId, runs, actorId) : [];
+  // One pool across every Environment, so concurrency is a property of the request
+  // rather than of how many Environments the App happens to have.
+  const results = await mapWithConcurrency(
+    plans.flatMap((plan) => plan.reads),
+    ANALYSIS_READ_CONCURRENCY,
+    (scope) => deps.analysisResults.read(scope, actorId),
+  );
 
   const items: EnvironmentAttentionRollup[] = [];
   let offset = 0;
   for (const plan of plans) {
-    const readings = results.slice(offset, offset + plan.reads.length);
+    const available = results
+      .slice(offset, offset + plan.reads.length)
+      .filter((result): result is StatsOutput => result !== null);
     offset += plan.reads.length;
-    items.push(attentionFor(plan, readings));
+    items.push(attentionFor(plan.environmentId, available));
   }
   return items;
 }
 
-function attentionFor(
-  plan: EnvironmentPlan,
-  readings: RunAttentionReading[],
-): EnvironmentAttentionRollup {
-  if (readings.length !== plan.reads.length) {
-    throw new ExperimentIntegrityError("App Run attention batch is incomplete");
+function attentionFor(environmentId: string, available: StatsOutput[]): EnvironmentAttentionRollup {
+  if (available.length === 0) {
+    return { environmentId, state: "no_data", srm: false, guardrail: false };
   }
-  const available = readings.filter((reading) => reading.state === "ready");
-  const srm = available.some((reading) => reading.srm);
-  const guardrail = available.some((reading) => reading.guardrail);
-  const unavailableRuns = plan.reads.flatMap((run, index) => {
-    const reading = readings[index];
-    return reading?.state === "unavailable"
-      ? [
-          {
-            experimentId: run.experimentId,
-            runId: run.runId,
-            reason: reading.reason,
-            retryable: reading.retryable,
-          },
-        ]
-      : [];
-  });
-  const health = { environmentId: plan.environmentId, srm, guardrail };
-  const [first, ...rest] = unavailableRuns;
-  if (first) {
-    return {
-      ...health,
-      state: srm || guardrail ? "attention" : "unavailable",
-      unavailableRuns: [first, ...rest],
-    };
-  }
-  if (srm || guardrail) return { ...health, state: "attention" };
-  return { ...health, state: available.length ? "clear" : "no_data" };
+  const srm = available.some(srmFiring);
+  const guardrail = available.some(guardrailBreached);
+  return {
+    environmentId,
+    state: srm || guardrail ? "attention" : "clear",
+    srm,
+    guardrail,
+  };
 }

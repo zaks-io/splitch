@@ -21,8 +21,7 @@ import {
   type RateLimiter,
 } from "@splitch/worker-runtime";
 import { createApp } from "./app";
-import type { AnalysisWorkerEnv } from "./env";
-import { AppRunAttentionDurableObject, appRunAttention } from "./run-attention-do";
+import type { AnalysisApiEnv } from "./env";
 import { runScheduledSnapshot } from "./scheduled";
 import { createTinybirdCopyTransport, createTinybirdReadTransport } from "./tinybird";
 import { deleteAppIdentityData } from "./tinybird-app-identity-reset";
@@ -42,9 +41,7 @@ const entityPrivacyRoutes = [
   if (!route) throw new Error(`analysis-api: ${operationId} route is not registered`);
   return route;
 });
-const attentionRoute = getRoute("analysis_run_attention_batch");
-if (!attentionRoute) throw new Error("analysis-api: Run attention route is not registered");
-const bindingRoutes = [...delegatedRoutes, cleanupRoute, attentionRoute, ...entityPrivacyRoutes];
+const bindingRoutes = [...delegatedRoutes, cleanupRoute, ...entityPrivacyRoutes];
 const service = "splitch-analysis-api";
 
 const handler = {
@@ -55,7 +52,7 @@ const handler = {
   scheduled(event, env, ctx): void {
     runScheduled(event, env, ctx);
   },
-} satisfies ExportedHandler<AnalysisWorkerEnv>;
+} satisfies ExportedHandler<AnalysisApiEnv>;
 
 export default wrapWorkerHandler(handler, {
   surface: "analysis-api",
@@ -76,10 +73,10 @@ const controlPlaneHandler = {
     if (!identity) return notDelegatedResponse(request);
     return handleRequest(request, env, ctx, { kind: "control-plane", identity });
   },
-} satisfies ExportedHandler<AnalysisWorkerEnv>;
+} satisfies ExportedHandler<AnalysisApiEnv>;
 
 /** Binding-only entrypoint for reads the Control Plane Worker already authorized. */
-export class ControlPlaneEntrypoint extends WorkerEntrypoint<AnalysisWorkerEnv> {
+export class ControlPlaneEntrypoint extends WorkerEntrypoint<AnalysisApiEnv> {
   override async fetch(request: Request): Promise<Response> {
     return wrapWorkerHandler(controlPlaneHandler, { surface: "analysis-api" }).fetch(
       request as Parameters<typeof controlPlaneHandler.fetch>[0],
@@ -93,26 +90,15 @@ export class ControlPlaneEntrypoint extends WorkerEntrypoint<AnalysisWorkerEnv> 
     destroyedVersions: readonly string[],
     resetId: string,
   ): Promise<string> {
-    return purgeAppIdentityAnalytics(this.env, appId, destroyedVersions, resetId);
+    return deleteAppIdentityData(this.env, appId, destroyedVersions, resetId);
   }
-}
-
-async function purgeAppIdentityAnalytics(
-  env: AnalysisWorkerEnv,
-  appId: string,
-  destroyedVersions: readonly string[],
-  resetId: string,
-): Promise<string> {
-  const proof = await deleteAppIdentityData(env, appId, destroyedVersions, resetId);
-  await appRunAttention(env, appId).reset();
-  return proof;
 }
 
 type AnalysisRequestAuthority = { kind: "control-plane"; identity: DelegatedIdentity };
 
 async function handleRequest(
   request: Request,
-  env: AnalysisWorkerEnv,
+  env: AnalysisApiEnv,
   ctx: ExecutionContext,
   authority?: AnalysisRequestAuthority,
 ): Promise<Response> {
@@ -120,8 +106,6 @@ async function handleRequest(
     door: authority ? "binding" : "public",
     authResolver: requestAuthResolver(authority),
     rateLimiter: allowLimiter,
-    runAttention: (appId) => appRunAttention(env, appId),
-    invalidateRunAttention: (appId) => appRunAttention(env, appId).invalidateEvidence(),
     tinybird: createTinybirdReadTransport(env),
     tinybirdDelete: createTinybirdDeleteTransport(env),
     platformTarget: env.SPLITCH_PLATFORM_TARGET,
@@ -149,7 +133,7 @@ const refuseUnauthorized: AuthResolver = () => ({ ok: false, reason: "UNAUTHORIZ
 
 function runScheduled(
   event: ScheduledController,
-  env: AnalysisWorkerEnv,
+  env: AnalysisApiEnv,
   ctx: ExecutionContext,
 ): void {
   const axiomEmitter = workerEmitter(env, workerObservabilityWithWaitUntil("analysis-api", ctx));
@@ -180,4 +164,4 @@ function runScheduled(
  * claims a replay id here, but dropping a Durable Object class needs its own
  * `deleted_classes` migration.
  */
-export { AppRunAttentionDurableObject, McpDelegationReplayDurableObject };
+export { McpDelegationReplayDurableObject };

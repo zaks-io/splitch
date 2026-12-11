@@ -1,20 +1,6 @@
 // biome-ignore-all lint/performance/noBarrelFile: internal sub-barrel of ../index.ts, which stays the only supported import path for these symbols
 
 export { resultTokenStats } from "../result-token-stats";
-export {
-  guardrailBreached,
-  RUN_ATTENTION_BATCH_LIMIT,
-  RunAttentionBatchRequestSchema,
-  type RunAttentionBatchResponse,
-  RunAttentionBatchResponseSchema,
-  type RunAttentionReading,
-  RunAttentionReadingSchema,
-  type RunAttentionRef,
-  type RunAttentionSummary,
-  type RunAttentionUnavailableReason,
-  runAttentionKey,
-  srmFiring,
-} from "../run-attention";
 export type { ResultTokenInput, RunCommitments, TargetNSource } from "../run-commitments";
 export {
   ANALYSIS_V1_VERSION,

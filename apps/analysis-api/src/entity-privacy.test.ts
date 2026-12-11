@@ -2,7 +2,6 @@ import type { AuthResolver, Principal, RateLimiter } from "@splitch/worker-runti
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app";
 import type { PipeParams, TinybirdReadTransport } from "./tinybird";
-import { TinybirdDeleteError } from "./tinybird-delete";
 
 const PATH = "/internal/apps/app_privacy/entity-analysis/export";
 const allowLimiter: RateLimiter = () => ({ limited: false });
@@ -68,44 +67,6 @@ describe("Entity analysis privacy export pages", () => {
     expect(wrongScope.status).toBe(403);
   });
 });
-
-it.each([true, false])(
-  "preserves the suppression outcome when invalidation fails (committed %s)",
-  async (committed) => {
-    const app = createApp({
-      door: "binding",
-      authResolver: () => ({ ok: true, principal: principal() }),
-      rateLimiter: allowLimiter,
-      platformTarget: "local",
-      tinybird: pagedTinybird([]),
-      tinybirdDelete: {
-        deleteExposureStatus: async () => {},
-        suppressEntity: async () => {
-          if (!committed) throw new TinybirdDeleteError("suppression unavailable");
-          return ["entity_deletions"];
-        },
-      },
-      invalidateRunAttention: async () => {
-        throw new Error("DO unavailable");
-      },
-    });
-    const response = await app.request(PATH.replace("/export", "/suppress"), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        idType: "user",
-        targetingKeyHashes: ["app-v1:entity-hash"],
-        entityFamilyHash: "app-v1:family-hash",
-        deleteBeforeTs: "2026-08-07T00:00:00.000Z",
-      }),
-    });
-    expect(response.status, await response.clone().text()).toBe(503);
-    expect(await response.json()).toMatchObject({
-      code: "SERVICE_UNAVAILABLE",
-      details: { retryAfterMs: committed ? 1_000 : 30_000 },
-    });
-  },
-);
 
 function privacyApp(tinybird: TinybirdReadTransport) {
   const authResolver: AuthResolver = () => ({ ok: true, principal: principal() });

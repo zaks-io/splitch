@@ -7,8 +7,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@splitch/ui/components/card";
-import { OverviewUnavailable } from "#components/overview/overview-unavailable";
 import { failureReasonLabel } from "#lib/overview/overview-view";
+import { OverviewUnavailable } from "#components/overview/overview-unavailable";
 
 export function OverviewFailureCard({
   experiments,
@@ -29,13 +29,9 @@ export function OverviewFailureCard({
       </CardHeader>
       <CardContent>
         {experiments.status === "unavailable" ? (
-          <OverviewUnavailable experiments={experiments} onRetry={onRetry} scopeHref={scopeHref} />
+          <OverviewUnavailable experiments={experiments} onRetry={onRetry} />
         ) : experiments.failing.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            {experiments.unavailableRuns
-              ? "No available Run is reporting a failure."
-              : "No running Experiment is failing."}
-          </p>
+          <p className="text-muted-foreground text-sm">No running Experiment is failing.</p>
         ) : (
           <ul className="grid gap-2">
             {experiments.failing.map((experiment) => (

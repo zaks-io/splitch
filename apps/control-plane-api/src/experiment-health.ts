@@ -1,10 +1,11 @@
-import { guardrailBreached, srmFiring } from "@splitch/contracts";
 import {
   AnalysisResultsError,
+  guardrailBreached,
   isAnalysisInsufficientData,
   isAnalysisResultsNoData,
   type PanelExperimentHealth,
   parseAnalysisResults,
+  srmFiring,
 } from "@splitch/control-plane-sdk/panel-experiments";
 import { envScope, type Repository } from "@splitch/db";
 import type { PerformanceSpanRecorder } from "@splitch/observability/performance-spans";

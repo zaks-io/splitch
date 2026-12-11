@@ -1,6 +1,6 @@
 import type { createRepository } from "@splitch/db";
 import { createPerformanceSpanRecorder } from "@splitch/observability/performance-spans";
-import { createRunAttentionReader } from "./attention-analysis-reader";
+import { createAnalysisResultsReader } from "./attention-analysis-reader";
 import type { makeControlPlaneAuthResolver } from "./auth-resolver";
 import { durableConfigStoreAccess } from "./config-store-access";
 import { parseControlPanelBindingOperation } from "./control-panel-operation";
@@ -65,7 +65,7 @@ async function handleSignedPanelOverview(
   return panelOverviewRead(
     {
       repo,
-      runAttention: createRunAttentionReader(
+      analysisResults: createAnalysisResultsReader(
         env.ANALYSIS_API,
         undefined,
         configStore,

@@ -1,4 +1,4 @@
-import { guardrailBreached, srmFiring } from "@splitch/contracts";
+import type { StatsOutput } from "@splitch/contracts";
 import { createExperimentsClient } from "./experiments-client";
 import type { ControlPlaneOperationResult } from "./operation-result";
 import { parseControlPlaneResponse } from "./operation-result";
@@ -152,4 +152,19 @@ export function createPanelExperimentsClient(options: { fetch: typeof fetch; bas
   };
 }
 
-export { guardrailBreached, srmFiring };
+/**
+ * Single source for what "this Run needs attention" means. The Experiment list and
+ * the Environment attention rollup MUST agree: a divergence here silently hides
+ * attention on one surface while showing it on the other.
+ */
+export function srmFiring(results: StatsOutput): boolean {
+  return (
+    results.srm.srm_is_mismatch ||
+    results.srm.activated_srm_mismatch === true ||
+    results.health.activation_balance_mismatch === true
+  );
+}
+
+export function guardrailBreached(results: StatsOutput): boolean {
+  return results.guardrail_results.some((result) => result.is_breached === true);
+}

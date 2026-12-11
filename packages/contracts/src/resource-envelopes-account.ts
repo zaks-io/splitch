@@ -15,7 +15,6 @@ import {
   PersistedIdentifierSchema,
   PersistedNameSchema,
 } from "./persisted-field-limits";
-import { RunAttentionUnavailableSchema } from "./run-attention";
 import { SlugSchema } from "./slug";
 import { listResponse } from "./wire-envelopes-core";
 import { WriteMetricRefSchema } from "./write-persisted-schemas";
@@ -184,33 +183,13 @@ export type SyncEnvironmentResponse = z.infer<typeof SyncEnvironmentResponseSche
 export const EnvironmentAttentionRollupSchema = z
   .object({
     environmentId: z.string(),
-    state: z.enum(["no_data", "clear", "attention", "unavailable"]),
-    unavailableRuns: z
-      .array(
-        RunAttentionUnavailableSchema.extend({
-          experimentId: z.string().min(1),
-          runId: z.string().min(1),
-        }),
-      )
-      .nonempty()
-      .optional(),
+    state: z.enum(["no_data", "clear", "attention"]),
     srm: z.boolean(),
     guardrail: z.boolean(),
   })
   .strict()
   .superRefine((value, context) => {
     const hasAttention = value.srm || value.guardrail;
-    const incomplete = value.unavailableRuns !== undefined;
-    if (
-      incomplete
-        ? value.state === "clear" || value.state === "no_data"
-        : value.state === "unavailable"
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "unavailable Runs require an incomplete health state",
-      });
-    }
     if (value.state === "attention" && !hasAttention) {
       context.addIssue({ code: "custom", message: "attention requires SRM or Guardrail evidence" });
     }

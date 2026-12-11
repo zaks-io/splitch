@@ -2,38 +2,6 @@
 // Do not edit: run `pnpm --filter @splitch/architecture generate`.
 
 model {
-  extend splitch.analysis-api.run-attention {
-    app = table "app" {
-      #generated
-      summary "2 columns"
-      description """
-        | Column | Type | Nullable | Default | Key |
-        | --- | --- | --- | --- | --- |
-        | slot | INTEGER | no |  | PK (1) |
-        | app_id | TEXT | no |  |  |
-      """
-      link ../../../../apps/analysis-api/src/run-attention-do.ts "SQLite schema definition"
-    }
-    runs = table "runs" {
-      #generated
-      summary "7 columns"
-      description """
-        | Column | Type | Nullable | Default | Key |
-        | --- | --- | --- | --- | --- |
-        | run_key | TEXT | yes |  | PK (1) |
-        | ticket | TEXT | no |  |  |
-        | observed_until | INTEGER | no |  |  |
-        | next_attempt | INTEGER | yes |  |  |
-        | evidence | TEXT | yes |  |  |
-        | expires_at | INTEGER | yes |  |  |
-        | summary | TEXT | yes |  |  |
-
-        - `CREATE INDEX runs_due ON runs (next_attempt)`
-        - `CREATE INDEX runs_observed ON runs (observed_until)`
-      """
-      link ../../../../apps/analysis-api/src/run-attention-do.ts "SQLite schema definition"
-    }
-  }
   extend splitch.auth-api.abuse-rate-limit {
     windows = table "windows" {
       #generated

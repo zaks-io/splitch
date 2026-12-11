@@ -100,7 +100,7 @@ model {
     }
 
     analysis-requests = component "Analysis requests" {
-      description "Checks scope before forwarding results, Run attention, usage, Exposure status, and audit queries. Assembles App attention from Analysis summaries, enriches detailed Results, and records sample ratio mismatch alarms."
+      description "Checks scope before forwarding results, usage, Exposure status, and audit queries. Enriches results and records sample ratio mismatch alarms."
       link ../../../../apps/control-plane-api/src/experiment-results-delegated.ts "Source"
       link ../../../../apps/control-plane-api/src/experiment-results-enrich.ts "Results enrichment"
     }

@@ -164,36 +164,3 @@ describe("Overview page", () => {
     expect(html).toContain(`href="${SCOPE_HREF}/settings"`);
   });
 });
-
-it("shows partial attention alongside known failures and offers a retry only for retryable Runs", () => {
-  const ref = { id: "checkout/v2", name: "Checkout redesign", runId: "run_blocked" };
-  const failed = render({
-    experiments: {
-      status: "ok",
-      needingDecision: [],
-      noData: [],
-      failing: [{ ...ref, id: "exp_known", name: "Known failure", reasons: ["srm_firing"] }],
-      unavailableRuns: [{ ...ref, reason: "invalid_analysis_inputs", retryable: false }],
-    },
-  });
-  expect(failed).toContain("Attention is unknown for 1 Run.");
-  expect(failed).toContain("Known failure");
-  expect(failed).toContain("Checkout redesign");
-  expect(failed).toContain("Invalid Analysis inputs");
-  expect(failed).toContain(`href="${SCOPE_HREF}/experiments/checkout%2Fv2/results"`);
-  expect(failed).not.toContain("Nothing needs your attention");
-  expect(failed).not.toContain(">Retry<");
-
-  const retryable = render({
-    experiments: {
-      status: "ok",
-      needingDecision: [],
-      failing: [],
-      noData: [],
-      unavailableRuns: [{ ...ref, reason: "stale", retryable: true }],
-    },
-  });
-  expect(retryable).toContain("Summary is being refreshed");
-  expect(retryable).toContain(">Retry<");
-  expect(retryable).not.toContain("No running Experiment is failing.");
-});

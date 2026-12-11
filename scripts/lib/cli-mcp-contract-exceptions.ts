@@ -84,12 +84,6 @@ export const CLI_MCP_CONTRACT_EXCEPTIONS = [
       "binding-only internal Worker route (auth internal-worker); excluded from every public surface",
   },
   {
-    operationId: "analysis_run_attention_batch",
-    cli: false,
-    mcp: false,
-    reason: "binding-only Run summary read used by App attention and Panel Overview",
-  },
-  {
     operationId: "entity_analysis_privacy_export",
     cli: false,
     mcp: false,

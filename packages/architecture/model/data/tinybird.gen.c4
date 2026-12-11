@@ -365,16 +365,6 @@ model {
       metadata { pipeType "ENDPOINT" }
       link ../../../../infra/tinybird/pipes/analysis_ratio_metric_values.pipe "Pipe definition"
     }
-    analysis_run_attention_evidence = pipe "analysis_run_attention_evidence" {
-      #generated
-      description """
-        Batch fingerprint of the scoped evidence available to Results for each requested Run.
-
-        Endpoint pipe.
-      """
-      metadata { pipeType "ENDPOINT" }
-      link ../../../../infra/tinybird/pipes/analysis_run_attention_evidence.pipe "Pipe definition"
-    }
     analysis_run_bootstrap = pipe "analysis_run_bootstrap" {
       #generated
       description """
@@ -530,12 +520,6 @@ model {
   splitch.tinybird.serve_deduped_metric_events -[feeds]-> splitch.tinybird.analysis_pre_period_covariates_batch "Input"
   splitch.tinybird.serve_deduped_exposures -[feeds]-> splitch.tinybird.analysis_ratio_metric_values "Input"
   splitch.tinybird.serve_deduped_metric_events -[feeds]-> splitch.tinybird.analysis_ratio_metric_values "Input"
-  splitch.tinybird.app_identity_generation_tombstones -[feeds]-> splitch.tinybird.analysis_run_attention_evidence "Input"
-  splitch.tinybird.deduped_exposures -[feeds]-> splitch.tinybird.analysis_run_attention_evidence "Input"
-  splitch.tinybird.deduped_metric_events_state -[feeds]-> splitch.tinybird.analysis_run_attention_evidence "Input"
-  splitch.tinybird.entity_deletions -[feeds]-> splitch.tinybird.analysis_run_attention_evidence "Input"
-  splitch.tinybird.raw_events -[feeds]-> splitch.tinybird.analysis_run_attention_evidence "Input"
-  splitch.tinybird.run_snapshots -[feeds]-> splitch.tinybird.analysis_run_attention_evidence "Input"
   splitch.tinybird.run_snapshots -[feeds]-> splitch.tinybird.analysis_run_bootstrap "Input"
   splitch.tinybird.serve_deduped_exposures -[feeds]-> splitch.tinybird.analysis_run_bootstrap "Input"
   splitch.tinybird.deduped_exposures -[feeds]-> splitch.tinybird.analysis_run_inputs "Input"

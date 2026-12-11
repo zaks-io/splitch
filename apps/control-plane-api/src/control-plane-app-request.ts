@@ -10,7 +10,7 @@ import type { AuthResolver } from "@splitch/worker-runtime";
 import { apiDocumentVersion } from "./api-document-version";
 import { createApp } from "./app";
 import { approvalArchiveStoreFromEnv } from "./approval-archive-tinybird";
-import { createRunAttentionReader } from "./attention-analysis-reader";
+import { createAnalysisResultsReader } from "./attention-analysis-reader";
 import { forwardAuditEvents } from "./audit-events";
 import { durableConfigStoreAccess } from "./config-store-access";
 import { durableCredentialCacheWriterAccess } from "./credential-cache-writer-do";
@@ -65,7 +65,7 @@ export async function handleControlPlaneAppRequest(input: {
       env,
       workerObservabilityWithWaitUntil("control-plane-api", ctx),
     ),
-    runAttention: createRunAttentionReader(
+    analysisResults: createAnalysisResultsReader(
       env.ANALYSIS_API,
       undefined,
       configStore,

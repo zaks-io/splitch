@@ -15,7 +15,6 @@ import {
 } from "./exposure-status-cleanup";
 import { makeResultsHandler, type ResultsDeps } from "./results";
 import { analysisRoute } from "./routes";
-import { makeRunAttentionHandler, type RunAttentionReader } from "./run-attention-handler";
 import { makeUsageHandler, type UsageDeps } from "./usage";
 
 /**
@@ -36,7 +35,6 @@ export interface AnalysisAppDeps
     ExposureStatusCleanupDeps,
     EntityPrivacyDeps {
   door: AnalysisDoor;
-  runAttention?: (appId: string) => RunAttentionReader;
   authResolver: AuthResolver;
   rateLimiter: RateLimiter;
   deployedCommitSha?: string;
@@ -53,11 +51,6 @@ export function createApp(deps: AnalysisAppDeps): Hono {
 
   const registrar = analysisRegistrar(deps);
   registrar.mount(app, analysisRoute("app_audit_list"), makeAppAuditHandler(deps));
-  registrar.mount(
-    app,
-    analysisRoute("analysis_run_attention_batch"),
-    makeRunAttentionHandler(deps.runAttention),
-  );
   const resultsHandler = makeResultsHandler(deps);
   const usageHandler = makeUsageHandler(deps);
   const exposureStatusHandler = makeExposureStatusHandler(deps);

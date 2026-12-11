@@ -1,6 +1,6 @@
 import { envScope, type Repository } from "@splitch/db";
 import { describe, expect, it, vi } from "vitest";
-import { createRunAttentionReader, type RunAttentionReader } from "./attention-analysis-reader";
+import type { AnalysisResultsReader } from "./attention-analysis-reader";
 import { ATTENTION_TEST_TIMEOUT, repository } from "./attention-rollup-fixture";
 import { ids, NOW } from "./config-store-fixture-data";
 import { setupOverviewFixture } from "./overview-flag-change-test-fixture";
@@ -20,13 +20,9 @@ const SEEDED_RUNNING = 1;
 async function seedRunningTo(total: number): Promise<void> {
   const repo = repository();
   const scope = envScope(ids.appId, ids.environmentId);
-  const template = await repo.experiments.getRun(scope, ids.liveRunId);
-  if (!template) throw new Error("Missing seeded Run");
   for (let index = 0; index < total - SEEDED_RUNNING; index += 1) {
-    const experimentId = `exp_bound_${String(index).padStart(3, "0")}`;
-    const runId = `run_bound_${index}`;
     await repo.experiments.experiments.insert(scope, {
-      id: experimentId,
+      id: `exp_bound_${String(index).padStart(3, "0")}`,
       appId: ids.appId,
       environmentId: ids.environmentId,
       key: `bound-${index}`,
@@ -38,11 +34,10 @@ async function seedRunningTo(total: number): Promise<void> {
       metrics: "[]",
       guardrailMetrics: "[]",
       dimensions: "[]",
-      liveRunId: runId,
+      liveRunId: ids.liveRunId,
       createdAt: NOW,
       updatedAt: NOW,
     });
-    await repo.experiments.runs.insert(scope, { ...template, id: runId, experimentId });
   }
 }
 
@@ -58,14 +53,14 @@ function spyOnRunningExperiments(repo: Repository) {
   return { spied, listRunningExperiments };
 }
 
-/** Counts summaries requested from Analysis. */
-function countingReader(): { reader: RunAttentionReader; reads: () => number } {
+/** Counts Analysis reads, which is one per running Experiment the budget admits. */
+function countingReader(): { reader: AnalysisResultsReader; reads: () => number } {
   let reads = 0;
   return {
     reader: {
-      async read(_appId, runs) {
-        reads += runs.length;
-        return runs.map(() => CALM);
+      async read() {
+        reads += 1;
+        return CALM;
       },
     },
     reads: () => reads,
@@ -110,41 +105,6 @@ describe("panelOverviewRead running-Experiment read bound", () => {
       // A truncated attention list renders as "nothing needs you", so the bounded
       // page is thrown away rather than classified.
       expect(counting.reads()).toBe(0);
-    },
-    ATTENTION_TEST_TIMEOUT,
-  );
-
-  it(
-    "keeps measured decisions and failures visible alongside a permanent refusal in a 200-Run batch",
-    async () => {
-      await seedRunningTo(200);
-      const reader = createRunAttentionReader({
-        async fetch(request) {
-          const { runs } = (await request.json()) as { runs: Array<{ experimentId: string }> };
-          expect(runs).toHaveLength(200);
-          return Response.json({
-            appId: ids.appId,
-            items: runs.map((run, index) => ({
-              run,
-              reading:
-                index === 0
-                  ? { state: "unavailable", reason: "invalid_analysis_inputs", retryable: false }
-                  : { ...CALM, srm: index === 1, significanceReached: index === 2 },
-            })),
-          });
-        },
-      });
-      const response = await overview(reader);
-      expect(response.status).toBe(200);
-      await expect(response.json()).resolves.toMatchObject({
-        experiments: {
-          status: "ok",
-          needingDecision: [{ reasons: ["significance_reached"] }],
-          failing: [{ reasons: ["srm_firing"] }],
-          noData: [],
-          unavailableRuns: [{ reason: "invalid_analysis_inputs", retryable: false }],
-        },
-      });
     },
     ATTENTION_TEST_TIMEOUT,
   );

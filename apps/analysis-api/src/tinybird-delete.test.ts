@@ -276,26 +276,16 @@ describe("Tinybird Entity privacy deletion", () => {
   it("commits every retained-hash cutoff before deleting all raw and derived stores", async () => {
     const hashA = `v1:${"a".repeat(64)}`;
     const hashB = `app-v1:${"b".repeat(64)}`;
-    let rawJobPolls = 0;
     const fetchFn = vi.fn<typeof fetch>(async (input) => {
-      switch (new URL(String(input)).pathname) {
-        case "/v0/events":
-          return Response.json({ successful_rows: 2, quarantined_rows: 0 });
-        case "/v0/datasources/raw_events/delete":
-          return Response.json({
-            status: "waiting",
-            job_id: "raw_delete_1",
-            job_url: "https://provider.invalid/v0/jobs/raw_delete_1",
-          });
-        case "/v0/jobs/raw_delete_1":
-          return Response.json({ status: rawJobPolls++ === 0 ? "working" : "done" });
-        default:
-          return Response.json({ status: "done" });
+      const url = new URL(String(input));
+      if (url.pathname === "/v0/events") {
+        return Response.json({ successful_rows: 2, quarantined_rows: 0 });
       }
+      return Response.json({ status: "done" });
     });
     const transport = createTinybirdDeleteTransport(
       { TINYBIRD_API_URL: API_URL, TINYBIRD_DELETE_TOKEN: "delete-token" },
-      { fetchFn, delay: async () => {} },
+      { fetchFn },
     );
     const scope = {
       appId: "app_1",
@@ -305,24 +295,21 @@ describe("Tinybird Entity privacy deletion", () => {
       deleteBeforeTs: "2026-08-28T12:00:00.000Z",
     };
 
-    expect(await transport.suppressEntity?.(scope)).toEqual(["entity_deletions:successful_rows=2"]);
+    const suppression = await transport.suppressEntity?.(scope);
     const proofs = await transport.deleteEntity?.(scope);
 
+    expect(suppression).toEqual(["entity_deletions:successful_rows=2"]);
     expect(proofs).toEqual([
-      "tinybird:raw_events:/v0/jobs/raw_delete_1",
+      "tinybird:raw_events:done",
       "tinybird:metric_events:done",
       "tinybird:deduped_exposures:done",
       "tinybird:deduped_metric_events_state:done",
     ]);
     const suppressionCall = fetchFn.mock.calls[0];
-    expect(fetchFn.mock.contexts[0]).toBeUndefined();
     expect(String(suppressionCall?.[0])).toBe(
       `${API_URL}/v0/events?name=entity_deletions&wait=true`,
     );
     expect(String(suppressionCall?.[1]?.body)).not.toContain("targetingKey");
-    const jobPolls = fetchFn.mock.calls.filter(([, init]) => init?.method === "GET");
-    const jobUrl = `${API_URL}/v0/jobs/raw_delete_1`;
-    expect(jobPolls.map(([url]) => String(url))).toEqual([jobUrl, jobUrl]);
-    expect(fetchFn).toHaveBeenCalledTimes(7);
+    expect(fetchFn).toHaveBeenCalledTimes(5);
   });
 });

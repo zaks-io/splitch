@@ -39,7 +39,7 @@ model {
       binding "PRIVACY_EXPORTS"
     }
   }
-  splitch.control-plane-api.analysis-requests -[rpc]-> splitch.analysis-api.control-plane-door "results, Run attention, usage, Exposure status, and audit queries" {
+  splitch.control-plane-api.analysis-requests -[rpc]-> splitch.analysis-api.control-plane-door "results, usage, Exposure status, and audit queries" {
     metadata {
       binding "ANALYSIS_API"
     }
