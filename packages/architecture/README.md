@@ -34,7 +34,10 @@ Start in **System context**. Open **Management clients** for the Control Panel, 
 **Customer runtimes and SDKs** for hosted and local evaluation. **Application Workers** shows the
 Worker boundaries. **Stores by Worker** links to the D1, KV, Tinybird, Convex, and SQLite schemas.
 **Cloudflare limits** highlights current throughput bottlenecks across Workers, Durable Objects,
-D1, Queues, KV, customer Cloudflare Workers, and Tinybird.
+D1, Queues, KV, customer Cloudflare Workers, and Tinybird. **Security and threat model** maps trust
+boundaries, credential tiers, signed inter-Worker delegations, outbound integration SSRF controls,
+App isolation, privacy reset orchestration, and tracked hardening gaps against
+[docs/spec/platform/security-model.md](../../docs/spec/platform/security-model.md).
 Open a Worker's entrypoint under **Components** to see what it serves. API and binding views
 show route modules and RPC methods with their callers and handlers. The Control Panel, Marketing,
 and MCP server public entrypoints open the views of their request dispatch.
@@ -108,6 +111,7 @@ Every `*.gen.c4` file is generated; never edit one by hand. The rest are hand-wr
 | `model/views/journeys/`                    | User journeys by persona, from the person to the first splitch door.                     |
 | `model/views/deployment.c4`                | Local, shared preview, and production deployment diagrams.                               |
 | `model/views/cloudflare-limits.c4`         | Cloudflare and external throughput bottlenecks, rate limits, and queue consumer caps.    |
+| `model/views/security-threat-model.c4`     | Trust boundaries, credential tiers, delegations, isolation, privacy, and hardening gaps. |
 | `model/views/`                             | Views only, foldered by number in reading order.                                         |
 | `src/generators/`                          | Generators for `*.gen.c4` files.                                                         |
 | `src/access/`                              | Worker source programs, source ownership, binding resolution, and the access checks.     |
@@ -182,6 +186,12 @@ its Cloudflare account, and the group labels before `generate` can fill it.
   `cloudflare-limits` overview summary, a queue consumer label in the limits views disagrees with
   production Wrangler settings, a limits view is unreachable from System context, or a `#bottleneck`
   element appears in no limits view;
+- a view under `9 Security and threat model` is unreachable from System context, has unlabeled or
+  collapsed edges, omits its `security-model.md` link, leaves out a deployed Worker or
+  `#trust-boundary` element, disagrees with `security-model.md` or `system-architecture.md` view
+  references, or drifts from production Wrangler isolation invariants (`workers_dev: false`,
+  `redact_query_string: true`, binding-only `analysis-api`, zero-store `marketing`, and least-privilege
+  `mcp-server`);
 - the model names a binding, queue, KV namespace, or Worker that production no longer has;
 - a Wrangler target has no instance of its Worker in the corresponding deployment environment,
   or a modeled Worker instance has no matching Wrangler target;

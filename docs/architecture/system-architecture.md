@@ -51,7 +51,12 @@ flowchart LR
 
 ## Worker boundaries
 
-The [Workers view](../../packages/architecture/model/views/context.c4) maps the trust boundaries and the clients that call them.
+The [Workers view](../../packages/architecture/model/views/context.c4) maps the trust boundaries and
+the clients that call them, and the
+[security and threat model views](../../packages/architecture/model/views/security-threat-model.c4)
+(`security-threat-model`, `security-public-edge-and-integrations`, `security-auth-and-delegation`,
+`security-isolation-and-privacy`) tie every Worker, entrypoint, Durable Object, and store to
+[security-model.md](../spec/platform/security-model.md).
 
 | Worker                   | Trust boundary               | Owns                                                                                                                                                                                                                                 | Must not own                                                               |
 | ------------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
@@ -86,7 +91,8 @@ Cross-script DO bindings refer to the owning Worker, not a second copy of its st
 Event Ingest binds `RAW_EVENTS_QUEUE`, `RAW_EVALUATIONS_QUEUE`, `METRIC_EVENTS_QUEUE`, and
 `METRIC_EVENTS_RECONCILIATION_QUEUE`, each with its corresponding `_DLQ` producer. The first three
 consumers use batches of 100; reconciliation uses 10. All use a one-second batch timeout, concurrency
-one, and seven retries. Tinybird stores the raw logs, deduped snapshots/states, and Run Snapshots;
+one, and seven retries. Evaluation also produces packed usage on `RAW_EVALUATIONS_QUEUE`.
+Tinybird stores the raw logs, deduped snapshots/states, and Run Snapshots;
 it is an external HTTP service, not a Wrangler storage binding.
 
 `EVALUATION_RATE_LIMITER` is bound in every Evaluation target. The Control Plane's
@@ -120,9 +126,10 @@ The [server evaluation view](../../packages/architecture/model/views/flows/data-
    from the Assignment Store.
 3. Evaluation Worker resolves the Variant and creates the Exposure row when the accessor is `evaluate`.
    `peek` and dry-run test-eval are structurally non-exposing paths.
-4. Evaluation Worker seals Evaluation usage and Exposure rows through the Event Ingest binding,
-   then commits the holdover. `evaluate-all` seals usage without Exposures; first local read redeems
-   its Exposure Ticket. The Workers communicate over bindings, not imports.
+4. The Assignment Store reserves the first-touch winner and delivers its Exposure through the Event
+   Ingest binding. The Evaluation Worker counts served Flags and flushes packed counts to
+   `RAW_EVALUATIONS_QUEUE`. `evaluate-all` counts the Flags in its response. The first local read
+   redeems its Exposure Ticket.
 
 ### Event and analysis flow
 
@@ -138,8 +145,9 @@ The [Tinybird lineage views](../../packages/architecture/model/views/data/tinybi
    and Tinybird delivery to `raw_events`, `raw_evaluations`, and `metric_events`. Metric Events
    also have a reconciliation queue; each primary/reconciliation queue has its own DLQ. No Web
    Event queue is bound yet. Admission Gate objects remain separate from event-id outbox shards.
-4. Intake handlers never post rows directly to Tinybird. The same Worker consumes delivery batches
-   from Cloudflare Queues and writes datasource-specific gzip-compressed NDJSON microbatches.
+4. Intake handlers never post rows directly to Tinybird. Event Ingest checks App generation and
+   charges admission capacity for packed Evaluation usage after dequeueing. It consumes the delivery
+   batches and writes datasource-specific gzip-compressed NDJSON microbatches.
 5. Tinybird remains the append-only system of record.
 6. Analysis Worker is the only Worker that proxies Tinybird Experiment and Web Analytics reads to
    users or agents.
@@ -175,6 +183,23 @@ The [Agent journeys](../../packages/architecture/model/views/journeys/agent.c4) 
 4. MCP terminates the bearer and delegates only to the Control Plane binding. It owns
    `SESSION_STORE` KV access and `MCP_SESSIONS` Durable Objects, with no D1 or Tinybird binding.
 
+## Security boundaries and threat-model integration
+
+Every Worker boundary above maps directly into [security-model.md](../spec/platform/security-model.md)
+and the LikeC4 `9 Security and threat model` views
+([security-threat-model.c4](../../packages/architecture/model/views/security-threat-model.c4)):
+
+| Boundary / surface                  | Authentication & delegation contract                                                                                      | Automated CI guardrails                                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Public edge (`edge.splitch.dev`)    | Client Key (optional origin allowlist) or API Key via `CREDENTIAL_STORE` + permanent `revoked:*`; HMAC Exposure Tickets   | `wrangler-invariants.test.ts`, `hosted-worker-security-wiring.test.ts`, `security.test.ts`                     |
+| Event Ingest (`ingest.splitch.dev`) | Public hostname serves health only; `EvaluationEntrypoint` checks `SPLITCH_EVENT_INGEST_TOKEN` or re-verifies SDK key     | `wrangler-invariants.test.ts`, `security.test.ts`                                                              |
+| Analysis (binding-only)             | No public route; `ControlPlaneEntrypoint` verifies `x-splitch-delegated-identity` and injects `app_id` into Tinybird      | `wrangler-invariants.test.ts`, `security.test.ts`, `@splitch/architecture` conformance                         |
+| Control Panel (`app.splitch.dev`)   | WorkOS AuthKit, `HttpOnly`/`SameSite=Lax` host-only cookie, same-site CSRF middleware, `SignedControlPanelEntrypoint`     | Control Panel CSRF/cookie tests, daily Semgrep rules, `PANEL_DELEGATION_REPLAY` (16 shards)                    |
+| MCP (`mcp.splitch.dev`)             | WorkOS AuthKit OAuth PRM (503 on JWKS fault) or PAT -> signed `McpEntrypoint`; zero D1/Tinybird/data-plane bindings       | `MCP_DELEGATION_REPLAY` (16 shards), `security.test.ts`, `wrangler-invariants.test.ts`                         |
+| Auth API (`auth.splitch.dev`)       | Turnstile + `AuthAbuseRateLimit` DO, WorkOS device flow + 300 s `pat-management` step-up, `global_fetch_strictly_public`  | `wrangler-invariants.test.ts`, `security.test.ts`                                                              |
+| Integrations & egress               | Encrypted KEKs (`CONVEX_WEBHOOK_KEK`, `INTEGRATION_SECRET_KEK`), `redirect: "manual"`, Convex `callback.verify` challenge | `hosted-worker-secret-contract.test.mjs`, `security-public-edge-and-integrations` view                         |
+| Marketing (`splitch.dev`)           | Public static/SSR site with `ASSETS` only and zero data/secret/service bindings                                           | `wrangler-invariants.test.ts`, `security.test.ts`, `depcruise` (`marketing-does-not-import-control-plane-sdk`) |
+
 ## Dependency-cruiser enforcement
 
 The architecture is enforced at the import graph, not by convention. The root
@@ -184,6 +209,7 @@ The architecture is enforced at the import graph, not by convention. The root
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `no-app-to-other-app-imports`                        | Deployable apps cannot import another app's code. Cross-app communication uses HTTP, queues, service bindings, or typed clients.                                                                      |
 | `no-shared-package-to-app-imports`                   | `packages/` stay reusable and cannot import apps.                                                                                                                                                     |
+| `no-raw-d1-client-outside-db-seam`                   | Only `packages/db/src/repo/client.ts` may import `drizzle-orm/d1`, keeping D1 queries behind minted `createRepository` scopes.                                                                        |
 | `contracts-stays-schema-only`                        | `@splitch/contracts` cannot import runtime code, UI, or transport packages.                                                                                                                           |
 | `control-plane-sdk-does-not-import-apps`             | `@splitch/control-plane-sdk` cannot import apps.                                                                                                                                                      |
 | `sdk-client-entries-do-not-import-platform-surfaces` | Client-safe `@splitch/sdk` entries cannot import app code, control-plane transport, private contracts, or UI. Named platform entries are the explicit package interfaces over shared private modules. |
@@ -202,9 +228,12 @@ then a narrow config change.
 
 ## Sources
 
+- [../spec/platform/security-model.md](../spec/platform/security-model.md)
 - [../spec/platform/monorepo-and-toolchain.md](../spec/platform/monorepo-and-toolchain.md)
 - [../spec/control-plane/access-control-matrix.md](../spec/control-plane/access-control-matrix.md)
 - [../spec/control-plane/control-plane-endpoint-inventory.md](../spec/control-plane/control-plane-endpoint-inventory.md)
 - [../spec/pipeline/edge-ingest-contract.md](../spec/pipeline/edge-ingest-contract.md)
 - [../adr/0017-all-cloudflare-stack-workers-serving-and-control-tinybird-analytics.md](../adr/0017-all-cloudflare-stack-workers-serving-and-control-tinybird-analytics.md)
 - [../adr/0023-remote-mcp-and-cli-as-parity-skins-over-a-shared-typed-client.md](../adr/0023-remote-mcp-and-cli-as-parity-skins-over-a-shared-typed-client.md)
+- [../adr/0065-mcp-reaches-every-owner-worker-through-the-control-plane.md](../adr/0065-mcp-reaches-every-owner-worker-through-the-control-plane.md)
+- [../adr/0066-the-architecture-model-is-likec4-checked-against-deploy-config.md](../adr/0066-the-architecture-model-is-likec4-checked-against-deploy-config.md)

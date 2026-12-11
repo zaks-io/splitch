@@ -18,6 +18,7 @@ model {
     }
 
     credential-store = kvNamespace "Credential Store" {
+      #trust-boundary
       description "Hot-path cache of Client Key and API Key validity and scope, plus revocation markers."
       metadata {
         binding "CREDENTIAL_STORE"
@@ -26,6 +27,7 @@ model {
     }
 
     session-store = kvNamespace "Session Store" {
+      #trust-boundary
       description "Session validity, access-token revocations, device refresh sessions, and member profiles."
       metadata {
         binding "SESSION_STORE"
@@ -46,6 +48,7 @@ model {
     }
 
     jti-cache = kvNamespace "JTI cache" {
+      #trust-boundary
       description "Replay guards with a TTL: assertion token ids and WorkOS security-event receipts."
       metadata {
         binding "JTI_CACHE"

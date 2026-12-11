@@ -302,7 +302,9 @@ function requestMethod(input: RequestInfo | URL, init?: RequestInit): string {
 
 function kv(values: Map<string, string>) {
   return {
-    async get(key: string) {
+    async get(key: string | string[]) {
+      if (Array.isArray(key))
+        return new Map(key.map((entry) => [entry, values.get(entry) ?? null]));
       return values.get(key) ?? null;
     },
   } as KVNamespace;

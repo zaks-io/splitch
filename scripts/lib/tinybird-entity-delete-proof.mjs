@@ -147,7 +147,9 @@ async function appendRows(origin, token, datasource, rows, fail) {
     body?.successful_rows !== rows.length ||
     body?.quarantined_rows !== 0
   ) {
-    fail(`append to ${datasource} failed: status=${response.status} body=${JSON.stringify(body)}`);
+    fail(
+      `append to ${datasource} failed: status=${response.status} expected=${rows.length} successful=${body?.successful_rows ?? "unknown"} quarantined=${body?.quarantined_rows ?? "unknown"}`,
+    );
   }
 }
 
@@ -160,7 +162,7 @@ async function runDeleteJob(origin, token, datasource, condition, fail) {
   const initial = await response.json().catch(() => null);
   if (!response.ok || !initial) {
     fail(
-      `delete job on ${datasource} failed: status=${response.status} body=${JSON.stringify(initial)}`,
+      `delete job on ${datasource} failed: status=${response.status} jobStatus=${initial?.status ?? "unknown"}`,
     );
   }
   await waitForDeleteJob(origin, token, initial, fail);
@@ -173,15 +175,18 @@ async function waitForDeleteJob(origin, token, initial, fail) {
     : initial.job_url
       ? new URL(initial.job_url, origin).pathname
       : null;
-  if (!pollPath)
-    fail(`delete job did not finish or return job_id/job_url: ${JSON.stringify(initial)}`);
+  if (!pollPath) {
+    fail(
+      `delete job did not finish or return job_id/job_url (status=${initial.status ?? "unknown"})`,
+    );
+  }
   const pollUrl = new URL(pollPath, origin);
   for (let attempt = 0; attempt < 60; attempt += 1) {
     const response = await fetch(pollUrl, { headers: { authorization: `Bearer ${token}` } });
     const body = await response.json().catch(() => null);
     if (body?.status === "done") return;
     if (["error", "failed"].includes(body?.status)) {
-      fail(`delete job failed: ${JSON.stringify(body)}`);
+      fail(`delete job failed (status=${body.status})`);
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
@@ -194,7 +199,7 @@ async function readPipe(origin, token, pipe, params, fail) {
   const response = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
   const body = await response.json().catch(() => null);
   if (!response.ok || !Array.isArray(body?.data)) {
-    fail(`pipe ${pipe} read failed: status=${response.status} body=${JSON.stringify(body)}`);
+    fail(`pipe ${pipe} read failed: status=${response.status}`);
   }
   return body.data;
 }

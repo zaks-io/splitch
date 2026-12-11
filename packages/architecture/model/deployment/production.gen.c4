@@ -82,6 +82,102 @@ deployment {
   }
 
   extend production.cloudflare.queues {
+    exposure-00 = instanceOf splitch.queues.exposure-00 {
+      metadata { queue "splitch-raw-events-00" }
+    }
+    exposure-00-dlq = instanceOf splitch.queues.exposure-00-dlq {
+      metadata { queue "splitch-raw-events-00-dlq" }
+    }
+    exposure-01 = instanceOf splitch.queues.exposure-01 {
+      metadata { queue "splitch-raw-events-01" }
+    }
+    exposure-01-dlq = instanceOf splitch.queues.exposure-01-dlq {
+      metadata { queue "splitch-raw-events-01-dlq" }
+    }
+    exposure-02 = instanceOf splitch.queues.exposure-02 {
+      metadata { queue "splitch-raw-events-02" }
+    }
+    exposure-02-dlq = instanceOf splitch.queues.exposure-02-dlq {
+      metadata { queue "splitch-raw-events-02-dlq" }
+    }
+    exposure-03 = instanceOf splitch.queues.exposure-03 {
+      metadata { queue "splitch-raw-events-03" }
+    }
+    exposure-03-dlq = instanceOf splitch.queues.exposure-03-dlq {
+      metadata { queue "splitch-raw-events-03-dlq" }
+    }
+    exposure-04 = instanceOf splitch.queues.exposure-04 {
+      metadata { queue "splitch-raw-events-04" }
+    }
+    exposure-04-dlq = instanceOf splitch.queues.exposure-04-dlq {
+      metadata { queue "splitch-raw-events-04-dlq" }
+    }
+    exposure-05 = instanceOf splitch.queues.exposure-05 {
+      metadata { queue "splitch-raw-events-05" }
+    }
+    exposure-05-dlq = instanceOf splitch.queues.exposure-05-dlq {
+      metadata { queue "splitch-raw-events-05-dlq" }
+    }
+    exposure-06 = instanceOf splitch.queues.exposure-06 {
+      metadata { queue "splitch-raw-events-06" }
+    }
+    exposure-06-dlq = instanceOf splitch.queues.exposure-06-dlq {
+      metadata { queue "splitch-raw-events-06-dlq" }
+    }
+    exposure-07 = instanceOf splitch.queues.exposure-07 {
+      metadata { queue "splitch-raw-events-07" }
+    }
+    exposure-07-dlq = instanceOf splitch.queues.exposure-07-dlq {
+      metadata { queue "splitch-raw-events-07-dlq" }
+    }
+    exposure-08 = instanceOf splitch.queues.exposure-08 {
+      metadata { queue "splitch-raw-events-08" }
+    }
+    exposure-08-dlq = instanceOf splitch.queues.exposure-08-dlq {
+      metadata { queue "splitch-raw-events-08-dlq" }
+    }
+    exposure-09 = instanceOf splitch.queues.exposure-09 {
+      metadata { queue "splitch-raw-events-09" }
+    }
+    exposure-09-dlq = instanceOf splitch.queues.exposure-09-dlq {
+      metadata { queue "splitch-raw-events-09-dlq" }
+    }
+    exposure-10 = instanceOf splitch.queues.exposure-10 {
+      metadata { queue "splitch-raw-events-10" }
+    }
+    exposure-10-dlq = instanceOf splitch.queues.exposure-10-dlq {
+      metadata { queue "splitch-raw-events-10-dlq" }
+    }
+    exposure-11 = instanceOf splitch.queues.exposure-11 {
+      metadata { queue "splitch-raw-events-11" }
+    }
+    exposure-11-dlq = instanceOf splitch.queues.exposure-11-dlq {
+      metadata { queue "splitch-raw-events-11-dlq" }
+    }
+    exposure-12 = instanceOf splitch.queues.exposure-12 {
+      metadata { queue "splitch-raw-events-12" }
+    }
+    exposure-12-dlq = instanceOf splitch.queues.exposure-12-dlq {
+      metadata { queue "splitch-raw-events-12-dlq" }
+    }
+    exposure-13 = instanceOf splitch.queues.exposure-13 {
+      metadata { queue "splitch-raw-events-13" }
+    }
+    exposure-13-dlq = instanceOf splitch.queues.exposure-13-dlq {
+      metadata { queue "splitch-raw-events-13-dlq" }
+    }
+    exposure-14 = instanceOf splitch.queues.exposure-14 {
+      metadata { queue "splitch-raw-events-14" }
+    }
+    exposure-14-dlq = instanceOf splitch.queues.exposure-14-dlq {
+      metadata { queue "splitch-raw-events-14-dlq" }
+    }
+    exposure-15 = instanceOf splitch.queues.exposure-15 {
+      metadata { queue "splitch-raw-events-15" }
+    }
+    exposure-15-dlq = instanceOf splitch.queues.exposure-15-dlq {
+      metadata { queue "splitch-raw-events-15-dlq" }
+    }
     metric-events = instanceOf splitch.queues.metric-events {
       metadata { queue "splitch-metric-events" }
     }

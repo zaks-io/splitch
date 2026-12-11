@@ -71,7 +71,7 @@ describe.each(KEY_ROUTES)("$method $path expiry", (route) => {
       expect(await revoked.json()).toMatchObject({ code: "CREDENTIAL_REVOKED" });
       expect(rateLimiter).not.toHaveBeenCalled();
       expect(downstream).not.toHaveBeenCalled();
-      expect(fixture.evaluationUsageSink.writes).toEqual([]);
+      expect(fixture.servedUsage).toEqual([]);
       expect(fixture.exposureSink.writes).toEqual([]);
       expect(fixture.assignmentStore.putCalls).toEqual([]);
       expect(fixture.configKv.getCalls).toEqual([]);
@@ -105,7 +105,7 @@ describe.each(KEY_ROUTES)("$method $path expiry", (route) => {
     );
     expect(rateLimiter).not.toHaveBeenCalled();
     expect(downstream).not.toHaveBeenCalled();
-    expect(fixture.evaluationUsageSink.writes).toEqual([]);
+    expect(fixture.servedUsage).toEqual([]);
   });
 });
 

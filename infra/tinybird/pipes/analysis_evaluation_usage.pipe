@@ -1,4 +1,4 @@
-DESCRIPTION Returns the current-month Evaluation usage rows for one Organization.
+DESCRIPTION Sums Evaluation usage for one Organization after deduplicating legacy event IDs and packed flush row IDs.
 
 NODE usage
 SQL >

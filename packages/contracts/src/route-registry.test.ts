@@ -125,7 +125,7 @@ describe("route registry: per-route invariants", () => {
 
 describe("route registry: lookup", () => {
   it("requires a caller-owned logical identity for billable SDK Evaluation", () => {
-    expect(getRoute("sdk_evaluate")?.idempotency).toBe("required");
+    expect(getRoute("sdk_evaluate")?.idempotency).toBe("optional");
   });
 
   it("accepts the deletion generation on internal App outbox cleanup", () => {

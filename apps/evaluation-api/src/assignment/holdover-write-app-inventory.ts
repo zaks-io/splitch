@@ -125,6 +125,12 @@ export async function admitAppInventoryAssignment(
   return { status: "registered" };
 }
 
+export function currentInventoryIdentityVersion(
+  storage: HoldoverWriteAppInventoryStorage,
+): Promise<string | undefined> {
+  return storage.get<string>(ACTIVE_IDENTITY_VERSION_KEY);
+}
+
 /** Store the replacement generation while suppression is still held. */
 export async function activateAppInventoryIdentityVersion(
   storage: HoldoverWriteAppInventoryStorage,

@@ -17,7 +17,7 @@ const EVALUATE_PATH = "/api/sdk/evaluate";
 describe("POST /api/sdk/evaluate-all: __proto__ Flag Key", () => {
   it("refuses with UNSUPPORTED_OBJECT_KEY when a Flag Key is __proto__", async () => {
     const protoFlag = "__proto__";
-    const { app, configKv, evaluationUsageSink } = await makeSdkRouteHarness({ liveRun: true });
+    const { app, configKv, servedUsage } = await makeSdkRouteHarness({ liveRun: true });
     configKv.put(
       flagConfigKey(APP_ID, ENVIRONMENT_ID, protoFlag),
       flagConfigKV({
@@ -43,7 +43,7 @@ describe("POST /api/sdk/evaluate-all: __proto__ Flag Key", () => {
     });
     expect(body.message).toContain("__proto__");
     expect(JSON.stringify(body)).not.toContain(FLAG_KEY);
-    expect(evaluationUsageSink.writes).toEqual([]);
+    expect(servedUsage).toEqual([]);
   });
 });
 

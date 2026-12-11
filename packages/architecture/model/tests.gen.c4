@@ -542,6 +542,7 @@ model {
         "apps/control-plane-api/src/path-selector-resolution.test.ts",
         "apps/control-plane-api/src/privacy-export-download.test.ts",
         "apps/control-plane-api/src/rate-limit.test.ts",
+        "apps/control-plane-api/src/reserved-exposure-miniflare.test.ts",
         "apps/control-plane-api/src/resolved-environment.test.ts",
         "apps/control-plane-api/src/route-surface-mounting.test.ts",
         "apps/control-plane-api/src/run-preregistration-resolve.test.ts",
@@ -871,6 +872,7 @@ model {
     metadata {
       integrationTests [
         "apps/evaluation-api/src/app-identity-admission.test.ts",
+        "apps/evaluation-api/src/assignment/assignment-concurrency-workerd.test.ts",
         "apps/evaluation-api/src/assignment/fractional-eval.test.ts",
         "apps/evaluation-api/src/assignment/hash.test.ts",
         "apps/evaluation-api/src/assignment/holdover-write-app-deletion-saga.test.ts",
@@ -879,7 +881,7 @@ model {
         "apps/evaluation-api/src/assignment/holdover-write-entity-inventory-unregister.test.ts",
         "apps/evaluation-api/src/assignment/holdover-write-outbox-generation.test.ts",
         "apps/evaluation-api/src/assignment/holdover-write-outbox-scheduling.test.ts",
-        "apps/evaluation-api/src/evaluate-all-durable-usage.test.ts",
+        "apps/evaluation-api/src/assignment/legacy-assignment-snapshot-import.test.ts",
         "apps/evaluation-api/src/evaluate-all-exposure-identity.test.ts",
         "apps/evaluation-api/src/evaluate-all-proto-flag.test.ts",
         "apps/evaluation-api/src/evaluate-cors.test.ts",
@@ -892,6 +894,8 @@ model {
         "apps/evaluation-api/src/evaluation-public-handler-http.test.ts",
         "apps/evaluation-api/src/evaluation-rate-limit-exact.test.ts",
         "apps/evaluation-api/src/evaluation-rate-limit.test.ts",
+        "apps/evaluation-api/src/evaluation-usage.test.ts",
+        "apps/evaluation-api/src/exposure-queue-consumer-workerd.test.ts",
         "apps/evaluation-api/src/exposure-redemption-do-sweep.test.ts",
         "apps/evaluation-api/src/exposures-claim-fault-taxonomy.test.ts",
         "apps/evaluation-api/src/exposures-source-identity.test.ts",
@@ -921,6 +925,7 @@ model {
       unitTests [
         "apps/evaluation-api/src/app-identity-reset-miniflare.test.ts",
         "apps/evaluation-api/src/assignment/assign.test.ts",
+        "apps/evaluation-api/src/assignment/assignment-legacy-workerd.test.ts",
         "apps/evaluation-api/src/assignment/assignment-store-identity.test.ts",
         "apps/evaluation-api/src/assignment/assignment-store-writer.test.ts",
         "apps/evaluation-api/src/assignment/assignment-store.test.ts",
@@ -933,16 +938,10 @@ model {
         "apps/evaluation-api/src/assignment/holdover-write-outbox-exact-retry-miniflare.test.ts",
         "apps/evaluation-api/src/assignment/holdover-write-outbox-miniflare.test.ts",
         "apps/evaluation-api/src/assignment/holdover-write-outbox.test.ts",
+        "apps/evaluation-api/src/assignment/holdover-write-reservation-miniflare.test.ts",
+        "apps/evaluation-api/src/evaluate-winner-recovery.test.ts",
         "apps/evaluation-api/src/evaluate/evaluate-path.test.ts",
         "apps/evaluation-api/src/local-salt-store.test.ts"
-      ]
-    }
-  }
-  extend splitch.evaluation-api.commit-sink {
-    metadata {
-      unitTests [
-        "apps/evaluation-api/src/evaluate.test.ts",
-        "apps/evaluation-api/src/evaluation-usage.test.ts"
       ]
     }
   }
@@ -983,6 +982,11 @@ model {
       ]
     }
   }
+  extend splitch.evaluation-api.exposure-queue-producer {
+    metadata {
+      unitTests ["apps/evaluation-api/src/convex-exposures.test.ts"]
+    }
+  }
   extend splitch.evaluation-api.exposure-redemption {
     metadata {
       unitTests [
@@ -992,6 +996,7 @@ model {
         "apps/evaluation-api/src/convex-exposures-identity-reset.test.ts",
         "apps/evaluation-api/src/convex-exposures.test.ts",
         "apps/evaluation-api/src/evaluate-test-eval-parity.test.ts",
+        "apps/evaluation-api/src/evaluate.test.ts",
         "apps/evaluation-api/src/exposure-redemption-do-miniflare.test.ts",
         "apps/evaluation-api/src/exposure-redemption-do.test.ts",
         "apps/evaluation-api/src/exposure-redemption.test.ts",
@@ -1016,6 +1021,7 @@ model {
     metadata {
       unitTests [
         "apps/evaluation-api/src/assignment/assignment-store-identity.test.ts",
+        "apps/evaluation-api/src/exposure-queue-workerd.test.ts",
         "apps/evaluation-api/src/local-salt-store-lease.test.ts",
         "apps/evaluation-api/src/local-salt-store.test.ts"
       ]
@@ -1038,6 +1044,11 @@ model {
     metadata {
       unitTests [
         "apps/evaluation-api/src/evaluate-renamed-run-arm.test.ts",
+        "apps/evaluation-api/src/evaluate-run-boundary.test.ts",
+        "apps/evaluation-api/src/evaluate-winner-recovery.test.ts",
+        "apps/evaluation-api/src/evaluation-usage-counter.test.ts",
+        "apps/evaluation-api/src/evaluation-usage-workerd.test.ts",
+        "apps/evaluation-api/src/exposure-queue-workerd.test.ts",
         "apps/evaluation-api/src/ofrep/billing.test.ts",
         "apps/evaluation-api/src/ofrep/conformance.test.ts"
       ]
@@ -1055,17 +1066,23 @@ model {
       ]
     }
   }
+  extend splitch.evaluation-api.usage-counter {
+    metadata {
+      unitTests ["apps/evaluation-api/src/evaluation-usage-counter.test.ts"]
+    }
+  }
   extend splitch.event-ingest-api {
     metadata {
       integrationTests [
-        "apps/event-ingest-api/src/delivery-reset-lock.test.ts",
         "apps/event-ingest-api/src/evaluation-commit-index.test.ts",
         "apps/event-ingest-api/src/evaluation-entrypoint.test.ts",
+        "apps/event-ingest-api/src/evaluation-usage-flush.test.ts",
         "apps/event-ingest-api/src/hosted-config.test.ts",
         "apps/event-ingest-api/src/index.test.ts",
         "apps/event-ingest-api/src/ingest-admission-gate.test.ts",
         "apps/event-ingest-api/src/ingest-fault-diagnostics.test.ts",
         "apps/event-ingest-api/src/ingest-phase-timing.test.ts",
+        "apps/event-ingest-api/src/legacy-evaluation-inventory.test.ts",
         "apps/event-ingest-api/src/metric-event-activation-attribution.test.ts",
         "apps/event-ingest-api/src/metric-event-activation-instance.test.ts",
         "apps/event-ingest-api/src/metric-event-dead-letter.test.ts",
@@ -1081,6 +1098,7 @@ model {
         "apps/event-ingest-api/src/queue-routing.test.ts",
         "apps/event-ingest-api/src/raw-event-queue-envelope.test.ts",
         "apps/event-ingest-api/src/raw-event-terminal-delivery.test.ts",
+        "apps/event-ingest-api/src/sharded-exposure-queue-permits.test.ts",
         "apps/event-ingest-api/src/tinybird-microbatch.test.ts",
         "apps/event-ingest-api/src/tinybird.test.ts"
       ]
@@ -1462,6 +1480,7 @@ model {
         "packages/privacy/src/app-identity-lifecycle.test.ts",
         "packages/privacy/src/app-identity-reset-serialization.test.ts",
         "packages/privacy/src/app-identity-reset.test.ts",
+        "packages/privacy/src/delivery-reset-lock.test.ts",
         "packages/privacy/src/derived-salt-store.test.ts",
         "packages/privacy/src/embedded-json.test.ts",
         "packages/privacy/src/entity-privacy.test.ts",

@@ -1,9 +1,9 @@
 views "5 Flows / Data plane" {
   dynamic view flow-server-evaluate {
-    title "Single Flag evaluation and commit"
+    title "Single-Flag Evaluation"
     order 1
     description """
-      The single-Flag route in the Evaluation Worker requires a Client Key. The public evaluate spec also describes API Key access. Evaluation seals the usage row and any fresh Exposure before committing first-touch holdover.
+      The single-Flag SDK route accepts a Client Key. A remote first touch reserves the winner and its Exposure at the Entity writer. The writer checks server-owned admission and waits for the Queue send before its alarm projects confirmed Assignments to KV.
     """
     link https://github.com/zaks-io/splitch/blob/main/packages/contracts/src/routes/routes-data-plane.ts "Implemented credential contract"
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/public-evaluate-endpoint.md "Public evaluate specification"
@@ -15,18 +15,29 @@ views "5 Flows / Data plane" {
     splitch.evaluation-api.credential-auth -> splitch.kv.credential-store "Get credential and revocation"
     splitch.evaluation-api.evaluate -> splitch.evaluation-api.rate-limiter "limit()"
     splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider "Resolve Flag and Run configuration"
-    splitch.evaluation-api.provider -> splitch.kv.config-store "Get serving configuration"
+    opt "Flag Configuration cache miss" {
+      splitch.evaluation-api.provider -> splitch.control-plane-api.config-store-writer "readFlagConfigForEvaluation() including the Run number"
+    }
     splitch.evaluation-api.evaluate -> splitch.evaluation-api.assignment "Resolve Assignment"
     splitch.evaluation-api.assignment -> splitch.kv.assignments "Get the Entity's holdover"
-    splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "Write Evaluation usage and any Exposure"
-    splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door.routes-evaluation-commits "POST /api/internal/evaluation-commits" {
-      navigateTo flow-evaluation-commit-delivery
+    opt "KV miss on a later or unknown Run" {
+      splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "Read the durable winner before resolving the Variant"
     }
-    splitch.evaluation-api.commit-sink <- splitch.event-ingest-api.evaluation-door.routes-evaluation-commits "Durable commit accepted"
-    opt "Fresh Exposure" {
-      splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory "Check the App identity and submit first-touch holdover"
-      splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "POST /put"
-      splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Put Assignment"
+    opt "Exposure candidate, including on the first Run" {
+      splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory "POST /reserve-assignment"
+      splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "Admit concurrently and reserve the Entity winner and delivery"
+      opt "Winner needs delivery" {
+        splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "POST /deliver"
+        splitch.evaluation-api.assignment-store-writer -> splitch.evaluation-api.exposure-queue-producer "Await one send to the selected shard"
+        splitch.evaluation-api.exposure-queue-producer -> splitch.event-ingest-api.evaluation-door.routes-exposure-admission "POST /api/internal/exposure-admission"
+        splitch.evaluation-api.exposure-queue-producer -> splitch.queues.exposure-00 "Send to one of 16 shards"
+      }
+      opt "KV publication pending" {
+        splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Alarm writes the confirmed Assignments for this Entity"
+      }
+    }
+    splitch.evaluation-api.evaluate -> splitch.evaluation-api.usage-counter "Count the served Flag" {
+      navigateTo flow-evaluation-usage-delivery
     }
     customer.server.server-sdk <- splitch.evaluation-api.public-door.routes-data-plane "Resolution Details"
   }
@@ -48,13 +59,15 @@ views "5 Flows / Data plane" {
     splitch.evaluation-api.provider -> splitch.kv.config-store "Read serving configuration"
     splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.assignment "Resolve each Flag for the Evaluation Context"
     splitch.evaluation-api.assignment -> splitch.kv.assignments "Read holdover when applicable"
+    opt "KV miss on a later or unknown Run" {
+      splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "Replay any winner without minting a Ticket"
+    }
     alt {
       when "If-None-Match matches the computed ETag" {
         customer.browser.browser-sdk <- splitch.evaluation-api.public-door.routes-data-plane "304"
       }
       else "Fresh response" {
-        splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.commit-sink "Seal usage without an Exposure"
-        splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door.routes-evaluation-commits "POST /api/internal/evaluation-commits"
+        splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.usage-counter "Count the Flags in the response"
         customer.browser.browser-sdk <- splitch.evaluation-api.public-door.routes-data-plane "200 Precomputed Evaluations and ETag" {
           navigateTo flow-exposure-ticket
         }
@@ -95,7 +108,7 @@ views "5 Flows / Data plane" {
     title "Exposure Ticket redemption"
     order 4
     description """
-      On the first local read, the browser can redeem an Exposure Ticket in a batch. A durable claim prevents concurrent redemptions from sending the same Exposure twice, and the holdover write can resume after ingest succeeds.
+      On the first local read, the browser can redeem an Exposure Ticket in a batch. The Entity writer reserves one winning Exposure across Run boundaries. Replays of the winning Ticket use its fingerprint and return accepted.
     """
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/exposures-endpoint.md "Exposure Tickets"
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/holdover-write-contract.md "Holdover writes"
@@ -103,22 +116,17 @@ views "5 Flows / Data plane" {
     customer.browser.browser-sdk -> splitch.evaluation-api.public-door.routes-data-plane "POST /api/sdk/exposures"
     splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.exposure-redemption "sdk_exposures"
     splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.credential-auth "Authorize the key and verify Ticket scope"
-    splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "POST /claim"
-    alt {
-      when "Claim acquired" {
-        splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api.evaluation-door.routes-exposure-intake "POST /api/internal/exposures"
-        splitch.event-ingest-api.evaluation-door.routes-exposure-intake -> splitch.event-ingest-api.exposure-ingest "Validate and assemble the Exposure"
-        splitch.event-ingest-api.exposure-ingest -> splitch.kv.config-store "Load Run scope"
-        splitch.event-ingest-api.exposure-ingest -> splitch.event-ingest-api.ingest-admission-gate "Reserve Exposure capacity"
-        splitch.event-ingest-api.exposure-ingest -> splitch.queues.raw-events "Enqueue Exposure"
-        splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "POST /markSealed, then /acknowledge"
-      }
-      else "Claim already sealed" {
-        splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "POST /acknowledge when needed"
-      }
+    splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.assignment "Submit the signed Exposure candidate"
+    splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory "POST /reserve-assignment"
+    splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "Reserve the winner and delivery"
+    opt "Winner needs delivery" {
+      splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "POST /deliver"
+      splitch.evaluation-api.assignment-store-writer -> splitch.evaluation-api.exposure-queue-producer "Send the reserved Exposure"
+      splitch.evaluation-api.exposure-queue-producer -> splitch.event-ingest-api.evaluation-door.routes-exposure-admission "POST /api/internal/exposure-admission"
+      splitch.evaluation-api.exposure-queue-producer -> splitch.queues.exposure-00 "Send to one of 16 shards"
     }
-    splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.assignment "Ensure holdover" {
-      navigateTo flow-holdover-retry
+    opt "KV publication pending" {
+      splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Alarm writes the confirmed Assignments for this Entity"
     }
     customer.browser.browser-sdk <- splitch.evaluation-api.public-door.routes-data-plane "Per-Ticket outcomes"
   }
@@ -136,7 +144,7 @@ views "5 Flows / Data plane" {
     try {
       splitch.evaluation-api.holdover-write-outbox -> splitch.evaluation-api.holdover-write-app-inventory "Submit the first-touch Assignment"
       splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "POST /put"
-      splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Put Assignment"
+      splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments "Write the Entity projection to KV before acknowledging legacy put"
     } catch "Retryable holdover failure" {
       splitch.evaluation-api.holdover-write-outbox -> splitch.evaluation-api.holdover-write-app-inventory "Retry on alarm()"
       splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer "Retry POST /put"
@@ -144,31 +152,32 @@ views "5 Flows / Data plane" {
     splitch.evaluation-api.assignment <- splitch.evaluation-api.holdover-write-outbox "Completed or queued durably"
   }
 
-  dynamic view flow-evaluation-commit-delivery {
-    title "Evaluation commit delivery"
+  dynamic view flow-evaluation-usage-delivery {
+    title "Evaluation usage delivery"
     order 6
     description """
-      Event Ingest looks up the commit before charging capacity for new rows. The outbox owns delivery after activation, and queue consumers append Evaluation usage and Exposures to separate Tinybird datasources.
+      Active isolates flush packed Flag counts every second. Event Ingest acquires an App
+      generation permit and charges usage capacity before appending the rows to Tinybird.
+      The billing pipe deduplicates redelivery by the flush ID and row position.
     """
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/edge-ingest-contract.md "Edge ingest"
 
-    splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door.routes-evaluation-commits "POST /api/internal/evaluation-commits"
-    splitch.event-ingest-api.evaluation-door.routes-evaluation-commits -> splitch.event-ingest-api.evaluation-commits "handleEvaluationCommit()"
-    splitch.event-ingest-api.evaluation-commits -> splitch.event-ingest-api.evaluation-commit-outbox "lookup()"
-    opt "New commit" {
-      splitch.event-ingest-api.evaluation-commits -> splitch.event-ingest-api.ingest-admission-gate "Reserve usage and Exposure capacity"
-      splitch.event-ingest-api.evaluation-commits -> splitch.event-ingest-api.evaluation-commit-outbox "commit() the payload"
-    }
-    splitch.event-ingest-api.evaluation-commits -> splitch.event-ingest-api.evaluation-commit-outbox "activate() delivery"
-    splitch.evaluation-api.commit-sink <- splitch.event-ingest-api.evaluation-door.routes-evaluation-commits "Durable commit accepted"
-    splitch.event-ingest-api.evaluation-commit-outbox -> splitch.queues.raw-evaluations "Send usage first"
-    opt "Commit contains Exposures" {
-      splitch.event-ingest-api.evaluation-commit-outbox -> splitch.queues.raw-events "Send Exposure rows"
-    }
-    splitch.queues.raw-evaluations -> splitch.event-ingest-api.queue-consumers "Deliver usage batch"
+    splitch.evaluation-api.usage-counter -> splitch.queues.raw-evaluations "Flush packed counts through waitUntil"
+    splitch.queues.raw-evaluations -> splitch.event-ingest-api.queue-consumers "Deliver packed usage"
+    splitch.event-ingest-api.queue-consumers -> splitch.event-ingest-api.entity-metric-privacy "Acquire an App generation permit"
+    splitch.event-ingest-api.queue-consumers -> splitch.event-ingest-api.ingest-admission-gate "Charge the expanded rows"
     splitch.event-ingest-api.queue-consumers -> splitch.tinybird.raw_evaluations "Append gzip NDJSON"
-    splitch.queues.raw-events -> splitch.event-ingest-api.queue-consumers "Deliver Exposure batch"
-    splitch.event-ingest-api.queue-consumers -> splitch.tinybird.raw_events "Append gzip NDJSON"
+  }
+
+  dynamic view flow-legacy-evaluation-commit {
+    title "Legacy Evaluation commit drain"
+    order 11
+    description "Event Ingest continues to deliver sealed commits from older Evaluation Workers."
+
+    splitch.event-ingest-api.evaluation-door.routes-evaluation-commits -> splitch.event-ingest-api.evaluation-commits "Accept an older Worker's combined commit"
+    splitch.event-ingest-api.evaluation-commits -> splitch.event-ingest-api.evaluation-commit-outbox "Look up, seal, and activate the commit"
+    splitch.event-ingest-api.evaluation-commit-outbox -> splitch.queues.raw-evaluations "Send the legacy usage row"
+    splitch.event-ingest-api.evaluation-commit-outbox -> splitch.queues.raw-events "Send any legacy Exposure rows"
   }
 
   dynamic view flow-cached-evaluation-usage {
@@ -181,8 +190,8 @@ views "5 Flows / Data plane" {
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/edge-ingest-contract.md "Edge ingest"
 
     customer.server.server-sdk -> splitch.evaluation-api.public-door.routes-data-plane "POST /api/sdk/evaluation-telemetry"
-    splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.commit-sink "sdk_cached_evaluation_telemetry"
-    splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door.routes-evaluation-usage "POST /api/internal/evaluations"
+    splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.cached-usage-sink "sdk_cached_evaluation_telemetry"
+    splitch.evaluation-api.cached-usage-sink -> splitch.event-ingest-api.evaluation-door.routes-evaluation-usage "POST /api/internal/evaluations"
     splitch.event-ingest-api.evaluation-door.routes-evaluation-usage -> splitch.event-ingest-api.evaluation-usage "Validate Evaluation usage"
     splitch.event-ingest-api.evaluation-usage -> splitch.event-ingest-api.evaluation-usage-replay-window "claim() the event identity"
     splitch.event-ingest-api.evaluation-usage -> splitch.event-ingest-api.ingest-admission-gate "Reserve usage capacity"
@@ -246,7 +255,9 @@ views "5 Flows / Data plane" {
     }
     splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.exposure-redemption "Hand off the verified Exposure"
     splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "Claim the verified Exposure"
-    splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api.evaluation-door.routes-exposure-intake "POST /api/internal/exposures"
+    splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.exposure-queue-producer "Send the verified Exposure"
+    splitch.evaluation-api.exposure-queue-producer -> splitch.event-ingest-api.evaluation-door.routes-exposure-admission "POST /api/internal/exposure-admission"
+    splitch.evaluation-api.exposure-queue-producer -> splitch.queues.exposure-00 "Send to one of 16 shards"
     splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.assignment "Ensure holdover after ingest"
   }
 }

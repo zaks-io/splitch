@@ -76,3 +76,10 @@
   expected_http_status: 200
   expected_result: |
     {"app_id":"app_alias_tie","environment_id":"env_prod","id_type":"user","run_id":"run_tie","targeting_key_hash":"app-v2:tie","variant":"control","first_exposure_ts":"2026-07-02 01:00:00.000","first_ingest_ts":"2026-07-02 01:00:00.000","window_anchor":"2026-07-02 01:00:00.000"}
+- name: sharded_exposure_replay_keeps_one_first_touch_and_preserves_variant_quarantine
+  description: Two physical deliveries with the same Exposure ID yield one logical first touch. A different Entity with conflicting Variants remains quarantined.
+  parameters: "app_id=app_exposure_replay&environment_id=env_exposure_replay&experiment_id=exp_exposure_replay&run_id=run_exposure_replay"
+  expected_http_status: 200
+  expected_result: |
+    {"app_id":"app_exposure_replay","environment_id":"env_exposure_replay","id_type":"user","run_id":"run_exposure_replay","targeting_key_hash":"v1:conflicting-entity","variant":"__multiple__","first_exposure_ts":"2026-07-11 00:00:00.000","first_ingest_ts":"2026-07-11 00:01:00.000","window_anchor":"2026-07-11 00:00:00.000"}
+    {"app_id":"app_exposure_replay","environment_id":"env_exposure_replay","id_type":"user","run_id":"run_exposure_replay","targeting_key_hash":"v1:retry-entity","variant":"control","first_exposure_ts":"2026-07-11 00:00:00.000","first_ingest_ts":"2026-07-11 00:01:00.000","window_anchor":"2026-07-11 00:00:00.000"}

@@ -27,14 +27,15 @@ import {
   targetingRule,
 } from "./evaluate/evaluate-path-test-fixtures";
 import type { AssembledExposure } from "./evaluate/exposure-assembly";
-import type { EvaluationCommitEvent, EvaluationCommitSink } from "./evaluation-commit-sink";
+import { sdkRuntime } from "./evaluate-response";
+import type { RecordEvaluationUsage } from "./evaluation-usage-counter";
 import type { EvaluationUsageEvent, EvaluationUsageSink } from "./evaluation-usage-sink";
 import { type ExposureIngestSink, RecordingExposureIngestSink } from "./exposure-redemption";
 import { MemoryExposureRedemptionClaimStore } from "./exposure-redemption-claim";
 import type { ExposureRedemptionClaimStore } from "./exposure-redemption-claim-core";
 import { FakeKv } from "./provider/fake-kv";
 import { experimentConfigKV, flagConfigKV, runConfigKV } from "./provider/fixtures";
-import { KvProvider } from "./provider/kv-provider";
+import { KvProvider, type KvProviderOptions } from "./provider/kv-provider";
 import { stubHoldoverWriteOutboxCleanup } from "./sdk-route-binding-cleanup-fixture";
 import { stubEntityAssignmentPrivacy } from "./sdk-route-entity-privacy-fixture";
 
@@ -56,10 +57,11 @@ interface SdkRouteHarnessOptions {
   readonly authResolver?: AuthResolver;
   readonly liveRun?: boolean;
   readonly experimentOverrides?: Partial<ExperimentConfigKV>;
-  readonly evaluationCommitSink?: EvaluationCommitSink;
+  readonly recordUsage?: RecordEvaluationUsage;
   readonly evaluationUsageSink?: RecordingEvaluationUsageSink;
   readonly exposureIngestSink?: ExposureIngestSink;
   readonly exposureRedemptionClaims?: ExposureRedemptionClaimStore;
+  readonly firstExposure?: Parameters<typeof createApp>[0]["firstExposure"];
   readonly holdoverWrite?: NonNullable<Parameters<typeof createApp>[0]["holdoverWrite"]>;
   readonly flagOverrides?: Partial<FlagConfigKV>;
   readonly holdovers?: Map<string, { runId: string; variant: string }>;
@@ -67,6 +69,7 @@ interface SdkRouteHarnessOptions {
   readonly legacyClientKey?: boolean;
   /** Override Exposure Ticket issued_at for ETag-stability tests. */
   readonly ticketNow?: () => Date;
+  readonly exposureNow?: () => Date;
   readonly previousTicketKey?: string;
   readonly delegationBindings?: Parameters<typeof createApp>[0]["delegationBindings"];
   readonly rateLimiter?: RateLimiter;
@@ -76,6 +79,7 @@ interface SdkRouteHarnessOptions {
   readonly exposureSourceId?: () => string;
   readonly spans?: PerformanceSpanRecorder;
   readonly observability?: Parameters<typeof createApp>[0]["observability"];
+  readonly providerOptions?: KvProviderOptions;
 }
 
 function routeExposureSourceId(options: SdkRouteHarnessOptions): () => string {
@@ -206,9 +210,7 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
   const assignmentStore = routeAssignmentStore(options);
   const exposureSink = new RecordingExposureSink();
   const evaluationUsageSink = options.evaluationUsageSink ?? new RecordingEvaluationUsageSink();
-  const evaluationCommitSink =
-    options.evaluationCommitSink ??
-    new RecordingEvaluationCommitSink(exposureSink, evaluationUsageSink);
+  const servedUsage: ServedUsage[] = [];
   const exposureIngestSink =
     options.exposureIngestSink ?? new RecordingExposureIngestSink(exposureSink);
   const exposureRedemptionClaims =
@@ -222,8 +224,9 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
     dataPlaneAuthResolver: makeDataPlaneAuthResolver(credentialKv),
     rateLimiter: options.rateLimiter ?? allowLimiter,
     delegationBindings: options.delegationBindings,
-    provider: new KvProvider(configKv),
+    provider: new KvProvider(configKv, options.providerOptions),
     assignmentStore,
+    firstExposure: options.firstExposure,
     holdoverWrite: options.holdoverWrite,
     holdoverWriteOutboxCleanup:
       options.door === "binding" ? stubHoldoverWriteOutboxCleanup() : undefined,
@@ -232,7 +235,7 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
       saltStore,
       sourceId: routeExposureSourceId(options),
       newEventId: () => "evt-route-1",
-      now: () => new Date("2026-07-03T00:00:00.000Z"),
+      now: routeExposureTime(options),
     },
     exposureTicket: {
       saltStore,
@@ -242,7 +245,15 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
     },
     exposureIngestSink,
     exposureRedemptionClaims,
-    evaluationCommitSink,
+    recordUsage(scope, admission, request, usage) {
+      servedUsage.push({
+        ...scope,
+        ...usage,
+        identityVersion: admission.identityVersion,
+        sdkRuntime: sdkRuntime(request),
+      });
+      options.recordUsage?.(scope, admission, request, usage);
+    },
     evaluationUsageSink,
     spans: options.spans,
     observability: options.observability,
@@ -256,12 +267,17 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
     exposureIngestSink,
     exposureRedemptionClaims,
     evaluationUsageSink,
+    servedUsage,
     logger,
   };
 }
 
 function routeAssignmentStore(options: SdkRouteHarnessOptions): RecordingAssignmentStore {
   return options.assignmentStore ?? new RecordingAssignmentStore({ holdovers: options.holdovers });
+}
+
+function routeExposureTime(options: SdkRouteHarnessOptions): () => Date {
+  return options.exposureNow ?? (() => new Date("2026-07-03T00:00:00.000Z"));
 }
 
 function routeSaltStore(options: SdkRouteHarnessOptions): SaltStore {
@@ -287,17 +303,6 @@ export class RecordingEvaluationUsageSink implements EvaluationUsageSink {
   }
 }
 
-export class RecordingEvaluationCommitSink implements EvaluationCommitSink {
-  readonly writes: EvaluationCommitEvent[] = [];
-
-  constructor(
-    private readonly exposureSink: RecordingExposureSink,
-    private readonly evaluationUsageSink: RecordingEvaluationUsageSink,
-  ) {}
-
-  async write(event: EvaluationCommitEvent): Promise<void> {
-    this.writes.push(event);
-    for (const exposure of event.exposures) await this.exposureSink.write(exposure);
-    await this.evaluationUsageSink.write(event.usage);
-  }
-}
+type ServedUsage = Parameters<RecordEvaluationUsage>[0] &
+  Parameters<RecordEvaluationUsage>[1] &
+  Parameters<RecordEvaluationUsage>[3] & { sdkRuntime: string };

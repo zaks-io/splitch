@@ -34,5 +34,8 @@ export default defineConfig({
     url: `http://127.0.0.1:18799/health?run=${runId}`,
     reuseExistingServer: false,
     timeout: 120_000,
+    // The fleet's Workers run in their own process groups, so the default
+    // SIGKILL would orphan them; SIGTERM lets the fleet stop each group.
+    gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
   },
 });

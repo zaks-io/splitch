@@ -1,13 +1,8 @@
 import type { AssembledExposure } from "./evaluate/exposure-assembly";
 
-/**
- * Appends a sealed Exposure via Event Ingest's Exposure-only route
- * (`POST /api/internal/exposures`). Distinct from evaluate's combined commit path
- * (`/api/internal/evaluation-commits`); both land in the same Tinybird raw_events
- * pipeline. No Evaluation usage billing (ADR-0048).
- */
+/** Sends the stored Exposure through Event Ingest. Evaluation records its own usage. */
 export interface ExposureIngestSink {
-  write(exposure: AssembledExposure): Promise<void>;
+  write(exposure: AssembledExposure, privacyCutoffAt?: string): Promise<void>;
 }
 
 export class ExposureIngestSinkError extends Error {
@@ -26,43 +21,79 @@ type FetcherLike =
       fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
     };
 
-export function makeHttpExposureIngestSink(options: {
+interface ExposureIngestOptions {
   endpoint?: string;
   fetcher?: FetcherLike;
   token?: string;
-}): ExposureIngestSink {
+  reservedExposure?: boolean;
+}
+
+export function makeHttpExposureIngestSink(options: ExposureIngestOptions): ExposureIngestSink {
   return {
     async write(exposure) {
-      if (!options.token) {
-        throw new ExposureIngestSinkError("internal ingest token is unavailable");
-      }
-      if (options.fetcher === undefined && options.endpoint === undefined) {
-        throw new ExposureIngestSinkError("Exposure ingest binding is unavailable");
-      }
-
-      let response: Response;
-      try {
-        response = await callFetcher(fetcherFor(options), requestUrl(options), {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${options.token}`,
-            "content-type": "application/json",
-            "x-splitch-app-id": exposure.appId,
-            "x-splitch-environment-id": exposure.environmentId,
-          },
-          body: JSON.stringify(exposure),
-        });
-      } catch (cause) {
-        throw new ExposureIngestSinkError("Exposure ingest transport failed", { cause });
-      }
-
-      if (!response.ok) {
-        throw new ExposureIngestSinkError(`Exposure ingest returned HTTP ${response.status}`, {
-          status: response.status,
-        });
-      }
+      const response = await requestExposureIngest(exposure, options);
+      await verifyReservedExposure(options.reservedExposure, response, exposure);
     },
   };
+}
+
+export async function requestExposureIngest(
+  exposure: AssembledExposure,
+  options: ExposureIngestOptions & { path?: string },
+): Promise<Response> {
+  if (!options.token) {
+    throw new ExposureIngestSinkError("internal ingest token is unavailable");
+  }
+  if (options.fetcher === undefined && options.endpoint === undefined) {
+    throw new ExposureIngestSinkError("Exposure ingest binding is unavailable");
+  }
+
+  let response: Response;
+  try {
+    response = await callFetcher(options.fetcher ?? fetch, requestUrl(options), {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${options.token}`,
+        "content-type": "application/json",
+        "x-splitch-app-id": exposure.appId,
+        "x-splitch-environment-id": exposure.environmentId,
+      },
+      body: JSON.stringify(exposurePayload(exposure, options.reservedExposure)),
+    });
+  } catch (cause) {
+    throw new ExposureIngestSinkError("Exposure ingest transport failed", { cause });
+  }
+
+  if (!response.ok) {
+    throw new ExposureIngestSinkError(`Exposure ingest returned HTTP ${response.status}`, {
+      status: response.status,
+    });
+  }
+  return response;
+}
+
+function exposurePayload(exposure: AssembledExposure, reserved: boolean | undefined) {
+  return reserved ? { ...exposure, reservedExposureAt: exposure.exposureAt } : exposure;
+}
+
+async function verifyReservedExposure(
+  reserved: boolean | undefined,
+  response: Response,
+  exposure: AssembledExposure,
+) {
+  if (!reserved) return;
+  const acknowledged = (await response.json()) as {
+    eventId?: string;
+    runId?: string;
+    exposureAt?: string;
+  } | null;
+  if (
+    acknowledged?.eventId !== exposure.eventId ||
+    acknowledged.runId !== exposure.runId ||
+    acknowledged.exposureAt !== exposure.exposureAt
+  ) {
+    throw new ExposureIngestSinkError("Event Ingest did not confirm the reserved Exposure");
+  }
 }
 
 /** Test seam: records sealed Exposures for in-process harness assertions. */
@@ -84,13 +115,12 @@ export async function ticketFingerprint(ticket: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function requestUrl(options: { endpoint?: string; fetcher?: FetcherLike }): string {
+function requestUrl(options: ExposureIngestOptions & { path?: string }): string {
   const endpoint = options.endpoint ?? "https://splitch-event-ingest.internal";
-  return new URL("/api/internal/exposures", endpoint).toString();
-}
-
-function fetcherFor(options: { endpoint?: string; fetcher?: FetcherLike }): FetcherLike {
-  return options.fetcher ?? fetch;
+  const path =
+    options.path ??
+    (options.reservedExposure ? "/api/internal/reserved-exposures" : "/api/internal/exposures");
+  return new URL(path, endpoint).toString();
 }
 
 function callFetcher(

@@ -4,11 +4,19 @@ import { proveAnalysisScopePredicates } from "./lib/tinybird-analysis-scope-proo
 import { proveAppAuditBoundary } from "./lib/tinybird-app-audit-proof.mjs";
 import { proveSnapshotCopyToken } from "./lib/tinybird-copy-token-proof.mjs";
 import { proveEntityDeletePredicates } from "./lib/tinybird-entity-delete-proof.mjs";
+import { proveEvaluationUsageFlush } from "./lib/tinybird-evaluation-usage-proof.mjs";
 import { assertEnvironmentExposureStatusContract } from "./lib/tinybird-exposure-status-contract.mjs";
 import { stageTinybirdProject } from "./lib/tinybird-fixture-clock.mjs";
 import { assertPromotedForwardQueriesRemoved } from "./lib/tinybird-forward-query-cleanup-contract.mjs";
 import { proveNumericFieldsEventsIngest } from "./lib/tinybird-numeric-fields-proof.mjs";
-import { output, quietExitCode, quietExitCodeWithInput, run } from "./lib/tinybird-process.mjs";
+import {
+  output,
+  quietExitCode,
+  quietExitCodeWithInput,
+  redactTinybirdOutput,
+  registerRedactedSecrets,
+  run,
+} from "./lib/tinybird-process.mjs";
 import { proveRunAttentionEvidence } from "./lib/tinybird-run-attention-proof.mjs";
 import { proveStickyCopyClocksAfterExpiry } from "./lib/tinybird-sticky-copy-clocks-proof.mjs";
 import { acquireMachineLock } from "./machine-lock.mjs";
@@ -61,6 +69,7 @@ try {
   await resetTinybirdLocal(projectDir, tokens);
   await run("tb", ["--no-version-warning", "build"], projectDir);
   await proveExposureAtCompatibility(projectDir, staged.shiftMs);
+  await proveEvaluationUsageFlush(projectDir, staged.shiftMs);
   await proveAnalysisScopePredicates(
     tinybirdRoot,
     (sql) => output("tb", ["--no-version-warning", "--output", "json", "sql", sql], projectDir),
@@ -251,10 +260,7 @@ function readDatasource(root, name) {
 }
 
 function hasTinybirdTests(path) {
-  if (!existsSync(path)) {
-    return false;
-  }
-  return readdirSync(path).some((file) => file.endsWith(".yaml") || file.endsWith(".yml"));
+  return existsSync(path) && readdirSync(path).some((file) => /\.ya?ml$/.test(file));
 }
 
 function requireColumns(contents, columns) {
@@ -272,7 +278,7 @@ function requireInstruction(contents, pattern, message) {
 }
 
 function fail(message) {
-  console.error(`tinybird:local: ${message}`);
+  console.error(`tinybird:local: ${redactTinybirdOutput(String(message))}`);
   process.exit(1);
 }
 
@@ -294,6 +300,7 @@ async function generateTinybirdLocalTokens(cwd) {
     if (!parsed.user_token || !parsed.workspace_token) {
       fail("Tinybird Local token generation did not return both required tokens.");
     }
+    registerRedactedSecrets(parsed.user_token, parsed.workspace_token);
     return {
       userToken: parsed.user_token,
       workspaceToken: parsed.workspace_token,
@@ -304,8 +311,7 @@ async function generateTinybirdLocalTokens(cwd) {
 }
 
 async function resetTinybirdLocal(cwd, tokens) {
-  await quietExitCode("tb", ["--no-version-warning", "local", "stop"], cwd);
-  await quietExitCodeWithInput("tb", ["--no-version-warning", "local", "remove"], cwd, "y\n");
+  await removeTinybirdLocal(cwd);
   await run(
     "tb",
     ["--no-version-warning", "local", "start", "--daemon", "--skip-new-version"],

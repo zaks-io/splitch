@@ -191,6 +191,7 @@ describe("Exposure ingest", () => {
     "/api/internal/exposures",
     "/api/internal/evaluations",
     "/api/internal/evaluation-commits",
+    "/api/internal/reserved-exposures",
   ])("does not mount internal ingest %s on the public Worker", async (path) => {
     const fetch = mockTinybirdFetch();
     const ctx = new TestExecutionContext();
@@ -199,10 +200,11 @@ describe("Exposure ingest", () => {
       workerRequest(`https://event-ingest.test${path}`, {
         method: "POST",
         headers: {
-          authorization: "Bearer wrong",
+          authorization: "Bearer internal_ingest_secret",
           "content-type": "application/json",
           "x-splitch-app-id": appId,
           "x-splitch-environment-id": environmentId,
+          "x-splitch-organization-id": organizationId,
         },
         body: "{",
       }),

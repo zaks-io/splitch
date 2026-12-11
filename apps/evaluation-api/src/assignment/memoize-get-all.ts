@@ -5,12 +5,29 @@ import type { AssignmentStore } from "./assignment-store";
  * getAll once per experiment-backed Flag; memoizing by identity collapses that
  * to the single read the evaluate-all spec requires.
  */
-export function memoizeGetAll(store: AssignmentStore): AssignmentStore {
+export function memoizeGetAll(
+  store: AssignmentStore,
+  experimentIds: readonly string[],
+): AssignmentStore {
   let cached: {
     key: string;
     value: ReturnType<AssignmentStore["getAll"]>;
   } | null = null;
+  // Bulk resolves one Entity. Reuse the authoritative read across its Flags as well.
+  const readWinners = store.getWinners?.bind(store);
+  const winners = new Map<boolean, ReturnType<NonNullable<AssignmentStore["getWinners"]>>>();
   return {
+    getWinners:
+      readWinners &&
+      ((input) => {
+        const retainedOnly = input.retainedEpochsOnly === true;
+        let pending = winners.get(retainedOnly);
+        if (!pending) {
+          pending = readWinners({ ...input, experimentIds });
+          winners.set(retainedOnly, pending);
+        }
+        return pending;
+      }),
     getAll(input) {
       const key = `${input.appId}\0${input.idType}\0${input.targetingKey}\0${input.identityVersion ?? ""}`;
       if (cached?.key === key) return cached.value;

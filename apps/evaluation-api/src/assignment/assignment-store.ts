@@ -6,7 +6,7 @@ import {
   CURRENT_KV_SCHEMA_VERSION,
   kvEnvelope,
 } from "@splitch/contracts";
-import { AssignmentStoreError } from "@splitch/evaluation-core";
+import { AssignmentStoreError, type AssignmentStoreReader } from "@splitch/evaluation-core";
 import {
   computeRetainedTargetingKeyHashes,
   computeTargetingKeyHash,
@@ -40,7 +40,7 @@ export interface HashedAssignmentPutInput {
   variant: string;
 }
 
-export interface AssignmentStore {
+export interface AssignmentStore extends AssignmentStoreReader {
   getAll(input: AssignmentIdentity): Promise<Map<string, AssignmentStoreEntry>>;
   put(input: AssignmentPutInput): Promise<AssignmentStorePutResult>;
   /**
@@ -157,7 +157,7 @@ export function serializeAssignmentValue(value: AssignmentStoreValue): string {
   return JSON.stringify({ schemaVersion: CURRENT_KV_SCHEMA_VERSION, data: value });
 }
 
-function parseAssignmentValue(raw: string, key: string): AssignmentStoreValue {
+export function parseAssignmentValue(raw: string, key: string): AssignmentStoreValue {
   let json: unknown;
   try {
     json = JSON.parse(raw);

@@ -1,5 +1,8 @@
 import ts from "typescript";
 import {
+  assignmentDoSource,
+  assignmentProjectionSource,
+  assignmentTestClock,
   readSource,
   stripExport,
   stripImports,
@@ -53,20 +56,17 @@ function readWorkerSources() {
       "./holdover-write-outbox-fetch",
     ]),
     writer: stripImports(readSource("assignment-store-writer.ts"), [
+      "./first-exposure",
       "@splitch/contracts",
       "@splitch/privacy",
       "./app-identity-reset-fence",
       "./assignment-store",
+      "./assignment-legacy-import",
+      "./assignment-legacy-snapshot",
+      "./assignment-winner-storage",
+      "./assignment-projection",
     ]),
-    assignmentDo: stripIsRecordHelpers(
-      stripImports(readSource("assignment-store-do.ts"), [
-        "cloudflare:workers",
-        "./app-identity-reset-fence",
-        "./assignment-store",
-        "./assignment-store-input",
-        "./assignment-store-writer",
-      ]),
-    ),
+    assignmentDo: assignmentDoSource(),
     assignmentInput: stripIsRecordHelpers(
       stripImports(readSource("assignment-store-input.ts"), ["./assignment-store"]),
     ),
@@ -79,6 +79,7 @@ function renderWorker(
 ): string {
   return `
 import { DurableObject } from "cloudflare:workers";
+${assignmentTestClock()}
 globalThis.__holdoverKvFailsRemaining = ${failFirstKvPut ? "1" : "0"};
 const CURRENT_KV_SCHEMA_VERSION = 1;
 function assignmentWriterName(input) {
@@ -148,6 +149,7 @@ ${stripExport(sources.ensure)}
 ${stripExport(sources.fetchHandler)}
 ${stripExport(sources.outbox)}
 ${sources.outboxDo}
+${assignmentProjectionSource()}
 ${stripExport(sources.writer)}
 ${sources.assignmentDo}
 export class TestAppInventoryDurableObject extends DurableObject {
@@ -168,14 +170,9 @@ HoldoverWriteOutboxDurableObject.prototype.fetch = async function (request) {
   }
   if (url.pathname === "/__test/alarm" && request.method === "POST") {
     const scheduledAt = await this.ctx.storage.getAlarm();
-    const originalDateNow = Date.now;
-    if (scheduledAt !== null) Date.now = () => scheduledAt;
-    try {
-      await this.alarm();
-      return Response.json({ ok: true });
-    } finally {
-      Date.now = originalDateNow;
-    }
+    advanceToAlarm(scheduledAt);
+    await this.alarm();
+    return Response.json({ ok: true });
   }
   return __prodOutboxFetch.call(this, request);
 };

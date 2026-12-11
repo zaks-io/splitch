@@ -147,20 +147,27 @@ function migrate(seed, firstMigration = FIRST_REBUILD_MIGRATION) {
   const baseArgs = [D1_BINDING, "--local", "--config", sandboxConfig, "--persist-to", persistDir];
   let batchSeq = 0;
 
-  const wrangler = (args) =>
-    spawnSync("pnpm", ["exec", "wrangler", "d1", ...args, ...baseArgs], {
+  // A killed wrangler is never an outcome a caller can assert on, so every call
+  // fails here with what it printed before the kill; without that a hang is
+  // undiagnosable.
+  function wrangler(args, label = `wrangler d1 ${args[0]}`) {
+    const result = spawnSync("pnpm", ["exec", "wrangler", "d1", ...args, ...baseArgs], {
       cwd: dbDir,
       encoding: "utf8",
       timeout: WRANGLER_TIMEOUT_MS,
     });
-
-  function runChecked(args, label) {
-    const result = wrangler(args);
     if (result.signal) {
+      const partial = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim().slice(-4000);
       fail(
-        `${label}: wrangler was killed with ${result.signal} (timed out after ${WRANGLER_TIMEOUT_MS / 60000}m?).`,
+        `${label}: wrangler was killed with ${result.signal} (timed out after ${WRANGLER_TIMEOUT_MS / 60000}m?).\n` +
+          `wrangler d1 ${args.join(" ")}\n${partial || "(no output before the kill)"}`,
       );
     }
+    return result;
+  }
+
+  function runChecked(args, label) {
+    const result = wrangler(args, label);
     if (result.status !== 0) fail(`${label} failed:\n${result.stderr || result.stdout}`);
     return result.stdout;
   }
@@ -197,7 +204,7 @@ function migrate(seed, firstMigration = FIRST_REBUILD_MIGRATION) {
     rmSync(join(sandboxMigrations, file));
   }
 
-  const preRebuild = wrangler(["migrations", "apply"]);
+  const preRebuild = wrangler(["migrations", "apply"], "applying the pre-rebuild prefix");
   if (preRebuild.status !== 0) {
     fail(`could not apply the pre-rebuild prefix:\n${preRebuild.stderr || preRebuild.stdout}`);
   }
@@ -210,7 +217,7 @@ function migrate(seed, firstMigration = FIRST_REBUILD_MIGRATION) {
     writeFileSync(join(sandboxMigrations, file), sql);
   }
 
-  const apply = wrangler(["migrations", "apply"]);
+  const apply = wrangler(["migrations", "apply"], "applying the withheld migrations");
   return {
     apply,
     execSql,

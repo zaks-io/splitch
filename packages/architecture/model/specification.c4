@@ -290,6 +290,7 @@ specification {
   tag hot-path {
     color cobalt
   }
+  tag exposure-shard
   tag dead-letter {
     color red
   }
@@ -300,6 +301,11 @@ specification {
   // limits throughput. Growing past it takes sharding, batching, caching, or a new partition key.
   tag bottleneck {
     color red
+  }
+  // An authentication gate, replay guard, isolation seam, rate/admission limit, outbound egress
+  // validator, or privacy reset control tracked in the 9 Security and threat model views.
+  tag trust-boundary {
+    color amber
   }
 
   deploymentNode wranglerTarget {
