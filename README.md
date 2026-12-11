@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="apps/marketing/public/brand/splitch-mark.png" alt="splitch" height="48" />
+
 # splitch
 
 **Control what ships. Learn what works.**
@@ -7,42 +9,48 @@
 Turn features on or off without redeploying your app. Run A/B experiments to measure how
 changes affect your users, like comparing feedback on a cheaper model against the one you
 use today. Built for agents: once authenticated and set up, your coding agent can manage
-Flags and Experiments through the CLI.
+Flags and Experiments through MCP or the CLI.
 
-[splitch.dev](https://splitch.dev) · [Quickstart](https://splitch.dev/quickstart) · [Docs](https://splitch.dev/docs) · [Control panel](https://app.splitch.dev) · [Architecture](https://specs.splitch.dev) · [llms.txt](https://splitch.dev/llms.txt)
+[splitch.dev](https://splitch.dev) · [Quickstart](https://splitch.dev/quickstart) · [Docs](https://splitch.dev/docs) · [Control Panel](https://app.splitch.dev) · [Architecture](https://specs.splitch.dev) · [llms.txt](https://splitch.dev/llms.txt)
 
 [![CI](https://github.com/zaks-io/splitch/actions/workflows/ci.yml/badge.svg)](https://github.com/zaks-io/splitch/actions/workflows/ci.yml)
 [![npm @splitch/sdk](https://img.shields.io/npm/v/@splitch/sdk.svg?label=%40splitch%2Fsdk)](https://www.npmjs.com/package/@splitch/sdk)
+[![npm @splitch/cli](https://img.shields.io/npm/v/@splitch/cli.svg?label=%40splitch%2Fcli)](https://www.npmjs.com/package/@splitch/cli)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/zaks-io/splitch/badge)](https://scorecard.dev/viewer/?uri=github.com/zaks-io/splitch)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE.md)
 
 </div>
 
-> **Alpha.** The hosted platform, CLI, and SDK are live and published to npm. APIs may
-> still change before 1.0.
+> **Alpha.** The hosted platform, CLI, SDK, and first-party Convex and Cloudflare packages
+> are live and published to npm. APIs may still change before 1.0.
+
+[What it is](#what-it-is) · [Quickstart](#quickstart) · [Packages](#packages) · [Using it from an agent](#using-it-from-an-agent) · [Examples](#examples) · [Documentation](#documentation) · [Repository layout](#repository-layout) · [Local development](#local-development) · [Security](#security) · [Contributing](#contributing) · [License](#license)
 
 ## What it is
 
-splitch is a feature-flag and experimentation platform where an AI agent has the same
-capability a person does. The control panel, the CLI, and the MCP server are thin skins
-over one Zod-first route contract. A CI parity check fails the build if a control-plane
-operation exists as a CLI command but not as an MCP tool, or the other way round, unless the
-gap is recorded as a reviewed exception.
+splitch is an open-source feature-flag and A/B experimentation platform built on Cloudflare
+Workers where an AI agent has the same capability a person does. The Control Panel, the CLI,
+and the remote MCP server are thin skins over one Zod-first route contract. A CI parity
+check fails the build if a control-plane operation exists as a CLI command but not as an MCP
+tool, or the other way round, unless the gap is recorded as a reviewed exception.
 
-- **One evaluation call.** `evaluate()` resolves a Variant at the edge and fires the
-  Exposure that experiment analysis counts. No local config file to sync.
+- **One evaluation call.** `evaluate()` resolves a Variant at the edge and, while an
+  Experiment Run is live, fires the Exposure that experiment analysis counts. No local
+  config file to sync; first-party local evaluation packages are available for Convex and
+  Cloudflare Workers when you want zero-network reads.
 - **Fail-loud, always.** A failure is never disguised as a plausible default. Every error
   carries a stable code with a page at `https://splitch.dev/docs/error/{code}`.
 - **Flags and experiments in one model.** A Flag resolves through its Targeting Rules, then
-  a baseline rollout, then its Default Variant. Attach an Experiment when you want to
-  _measure_ the change rather than just serve it: while a Run is live, it assigns users
-  randomly and sticks each one to their Variant.
+  a baseline Percentage Rollout, then its Default Variant. Attach an Experiment when you
+  want to _measure_ the change rather than just serve it: while a Run is live, it assigns
+  Entities randomly and sticks each one to their Variant.
 - **Statistics you can act on.** Runs default to always-valid sequential intervals, so
   checking results early does not inflate false positives; a fixed horizon is opt-in. CUPED
   variance reduction, SRM checks, false-discovery-rate control across a Run's decision
   Metrics, and Guardrail checks are built in. Each Run freezes its analysis version at Start,
   so a later engine change never re-decides it.
 - **Built for scale.** KV serves reads, per-Entity Durable Objects serialize first-touch
-  writes, and events reach Tinybird through queue-backed microbatches.
+  writes, and Exposures and Metric Events reach Tinybird through queue-backed microbatches.
 
 ### Why "splitch"
 
@@ -55,9 +63,9 @@ the series colors on the results plot. The mark is the product, not decoration.
 ## Quickstart
 
 The full path from zero to a resolving Flag lives at
-**[splitch.dev/quickstart](https://splitch.dev/quickstart)**. The short version:
+**[splitch.dev/quickstart](https://splitch.dev/quickstart)**. Prerequisites: **Node.js 24+**.
 
-**1. Install the CLI** (Node.js 24+):
+**1. Install the CLI and authenticate** (or run one-off with `npx @splitch/cli`):
 
 ```bash
 npm install --global @splitch/cli
@@ -66,15 +74,16 @@ splitch login
 
 **2. Create an App and a Flag.** Creating an App auto-provisions `dev` and `prod`
 Environments plus a Client Key for each. `dev` allows every change; `prod` has a Policy that
-makes gated writes such as `flag-config update` require `--confirm`.
+makes gated writes such as `flag-config update` require `--confirm`. Flag lifecycle defaults
+to `release` owned by you and expiring in 90 days (override with `--lifecycle-class`,
+`--owner`, and `--expires-at`).
 
 ```bash
 splitch orgs create --name "My Org" --json
 splitch apps create --org <orgId> --name "My App" --json
 splitch use --app my-app --env dev
 
-splitch flags create --key new-checkout --variants on,off \
-  --lifecycle-class release --owner checkout-team --expires-at 2027-01-01T00:00:00Z --json
+splitch flags create --key new-checkout --variants on,off --json
 splitch flag-config update new-checkout --enabled true --rollout 100 --json
 ```
 
@@ -89,8 +98,12 @@ splitch flags verify new-checkout --targeting-key test-user-1 --json
 A `reason` of `DISABLED` means the Flag Configuration is still off; `DEFAULT` means it is
 enabled with no rollout and no live Run. Neither is a wiring problem.
 
-**4. Wire the SDK.** Grab the public Client Key with `splitch client-key get` and paste its
-`keyMaterial` (`pk_…`) value:
+**4. Install and wire the SDK.** Grab the public Client Key with `splitch client-key get`
+and paste its `keyMaterial` (`pk_...`) value:
+
+```bash
+npm install @splitch/sdk
+```
 
 ```ts
 import { createSplitchClient } from "@splitch/sdk";
@@ -103,37 +116,38 @@ const enabled = await splitch.evaluate("new-checkout", {
 });
 ```
 
-Verify proves the wiring. The first real `evaluate()` from your deployed product proves the
-integration: that is when the dashboard flips to "first Exposure received."
+Verify proves the wiring. Once you attach and Start an Experiment Run on the Flag, the first
+real `evaluate()` from your deployed app records an Exposure and flips the Environment's
+status to "first Exposure received."
 
 ## Packages
 
-| Package                                      | npm                                                                                                               | What it's for                                                                                    |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| [`@splitch/sdk`](packages/sdk)               | [![npm](https://img.shields.io/npm/v/@splitch/sdk.svg)](https://www.npmjs.com/package/@splitch/sdk)               | Evaluate Flags and send Metric Events from servers, browsers, and edge runtimes.                 |
-| [`@splitch/cli`](apps/cli)                   | [![npm](https://img.shields.io/npm/v/@splitch/cli.svg)](https://www.npmjs.com/package/@splitch/cli)               | The `splitch` command: manage the whole control plane with stable JSON output.                   |
-| [`@splitch/convex`](packages/convex)         | [![npm](https://img.shields.io/npm/v/@splitch/convex.svg)](https://www.npmjs.com/package/@splitch/convex)         | Pre-1.0 Convex Component for synced local evaluation inside queries and mutations.               |
-| [`@splitch/cloudflare`](packages/cloudflare) | [![npm](https://img.shields.io/npm/v/@splitch/cloudflare.svg)](https://www.npmjs.com/package/@splitch/cloudflare) | Pre-1.0 customer-owned Worker for durable local evaluation through a Cloudflare service binding. |
+| Package                                      | npm                                                                                                               | What it's for                                                                            |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [`@splitch/sdk`](packages/sdk)               | [![npm](https://img.shields.io/npm/v/@splitch/sdk.svg)](https://www.npmjs.com/package/@splitch/sdk)               | Evaluate Flags and send Metric Events from servers, browsers, and edge runtimes.         |
+| [`@splitch/cli`](apps/cli)                   | [![npm](https://img.shields.io/npm/v/@splitch/cli.svg)](https://www.npmjs.com/package/@splitch/cli)               | The `splitch` command: manage the whole control plane with stable JSON output.           |
+| [`@splitch/convex`](packages/convex)         | [![npm](https://img.shields.io/npm/v/@splitch/convex.svg)](https://www.npmjs.com/package/@splitch/convex)         | First-party Convex Component for synced local evaluation inside queries and mutations.   |
+| [`@splitch/cloudflare`](packages/cloudflare) | [![npm](https://img.shields.io/npm/v/@splitch/cloudflare.svg)](https://www.npmjs.com/package/@splitch/cloudflare) | Customer-owned Worker for durable local evaluation through a Cloudflare service binding. |
 
 Other packages and apps in the workspace are internal to the platform and not published on
 their own. The typed control-plane client ships inside `@splitch/sdk/control-plane`.
 
 `@splitch/sdk` entry points:
 
-| Import                          | What it's for                                                                      |
-| ------------------------------- | ---------------------------------------------------------------------------------- |
-| `@splitch/sdk`                  | Server client: evaluate, peek, verify, precompute, and send Metric Events          |
-| `@splitch/sdk/browser`          | Browser client hydrated once, then synchronous reads with a batched Exposure queue |
-| `@splitch/sdk/react`            | `SplitchProvider`, `useFlag`, `useFlagDetails`, `useSplitchClient`                 |
-| `@splitch/sdk/sentry`           | Resolution reporter that feeds Flag values into Sentry's feature-flag context      |
-| `@splitch/sdk/openfeature`      | `SplitchOfrepProvider`, an OpenFeature server Provider over OFREP                  |
-| `@splitch/sdk/control-plane`    | Typed control-plane client and Zod contracts, the same ones the CLI and MCP use    |
-| `@splitch/sdk/local-evaluation` | Snapshot schemas and the pure evaluator behind `@splitch/convex`                   |
+| Import                          | What it's for                                                                                   | Optional peer             |
+| ------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------- |
+| `@splitch/sdk`                  | Server client: evaluate, peek, verify, precompute, and send Metric Events (`track`, `activate`) | none                      |
+| `@splitch/sdk/browser`          | Browser client hydrated once, then synchronous reads with a batched Exposure queue              | none                      |
+| `@splitch/sdk/react`            | `SplitchProvider`, `useFlag`, `useFlagDetails`, `useSplitchClient`                              | `react` 18 or 19          |
+| `@splitch/sdk/sentry`           | `sentryResolutionReporter` feeding Flag values into Sentry's feature-flag context               | `@sentry/core` 10 or 11   |
+| `@splitch/sdk/openfeature`      | `SplitchOfrepProvider`, an OpenFeature server Provider over OFREP                               | `@openfeature/server-sdk` |
+| `@splitch/sdk/control-plane`    | Typed control-plane client and Zod contracts, the same ones the CLI and MCP server use          | none                      |
+| `@splitch/sdk/local-evaluation` | Snapshot schemas and the pure evaluator behind `@splitch/convex`                                | none                      |
 
 ### Using the SDK
 
 ```ts
-// Server: one call per evaluation, fires an Exposure.
+// Server: one call per evaluation; fires an Exposure when an Experiment Run is live.
 const enabled = await splitch.evaluate("new-checkout", {
   targetingKey: user.id,
   defaultValue: false,
@@ -171,31 +185,46 @@ function Checkout() {
 }
 ```
 
-Which methods fire an Exposure and which credential each one needs is the thing to get
-right up front:
+Construct a client with **exactly one** credential (`clientKey` or `apiKey`; zero or both
+throws `SDK_CREDENTIAL_CONFIGURATION_INVALID`). Which methods fire an Exposure and which
+credential each requires:
 
 | Server method     | Fires an Exposure | Credential                                           |
 | ----------------- | ----------------- | ---------------------------------------------------- |
-| `evaluate`        | yes               | Client Key                                           |
-| `evaluateDetails` | yes               | Client Key                                           |
+| `evaluate`        | yes               | Client Key only                                      |
+| `evaluateDetails` | yes               | Client Key only                                      |
 | `peekVariant`     | no                | API Key with `data-plane:evaluate`                   |
 | `verify`          | no                | Client Key, or an API Key with `data-plane:evaluate` |
 | `evaluateAll`     | no                | Client Key, or an API Key with `data-plane:evaluate` |
 | `track`           | no                | Client Key, or an API Key with `data-plane:write`    |
+| `activate`        | no                | Client Key, or an API Key with `data-plane:write`    |
 
-`activate` records a Metric Event like `track` and also creates an Activation for every
+`activate` records a Metric Event like `track` and also materializes an Activation for every
 matching live Run. See [methods](https://splitch.dev/docs/sdk/methods) and
 [credentials](https://splitch.dev/docs/sdk/credentials). The short rule: the public Client
-Key (`pk_…`) evaluates and may ship to clients; the secret API Key (`sk_…`) peeks and stays
-on a server.
+Key (`pk_...`) evaluates from browsers, mobile apps, and servers alike; the secret API Key
+(`sk_...`) stays on servers for diagnostics (`peekVariant`) and scoped writes, and cannot
+call `evaluate` or `evaluateDetails`.
 
-### Using it from an agent
+For local evaluation inside a host runtime, see the
+[`@splitch/convex`](packages/convex/README.md) and
+[`@splitch/cloudflare`](packages/cloudflare/README.md) package guides.
+
+## Using it from an agent
 
 **MCP.** Point an MCP client at **`https://mcp.splitch.dev`** and authenticate in-band over
-the OAuth handshake. Nothing to install. The server exposes one typed tool per control-plane
-route, plus `context_use` to select an App and Environment. The exceptions are
-`flags verify` and the `cloudflare setup`, `status`, and `remove` commands, which exist only
-in the CLI. It also ships:
+the OAuth handshake (or pass a Personal Access Token via `Authorization: Bearer` in headless
+environments). Nothing to install:
+
+```bash
+claude mcp add --transport http splitch https://mcp.splitch.dev
+```
+
+The server exposes one typed tool per control-plane route, plus `context_use` to select an
+App and Environment. The reviewed CLI-only exceptions are `flags verify` (MCP agents use
+`flags_test_eval`), `tokens` (Personal Access Token management is restricted to the human
+CLI by design), and `cloudflare` (`setup`, `status`, and `remove`, which drive local
+Wrangler configuration with an Environment API Key). The server also ships:
 
 - Guided prompts: `onboard_new_app`, `ship_a_flag`, `run_an_experiment`, `end_a_run`,
   `recover_from_error`, `diagnose_setup`.
@@ -229,40 +258,43 @@ exact flags it accepts. Unknown flags are rejected. The command groups:
 
 Full reference: [splitch.dev/docs/cli](https://splitch.dev/docs/cli).
 
-### Examples
+## Examples
 
-- [`examples/convex`](examples/convex) — a Convex app mounting `@splitch/convex` end to end:
-  install, config sync, query peeks, transactional mutation Exposures, uninstall.
-- [`examples/sentry`](examples/sentry) — both halves of the Sentry integration: Flag change
-  tracking webhooks and the `@splitch/sdk/sentry` resolution reporter.
-- [`fixtures/ssr-sdk-consumer`](fixtures/ssr-sdk-consumer) — framework-neutral Node SSR plus
+- [`examples/convex`](examples/convex): a Convex app mounting `@splitch/convex` end to end
+  (install, config sync, query peeks, transactional mutation Exposures, uninstall).
+- [`examples/sentry`](examples/sentry): both halves of the Sentry integration (Flag change
+  tracking webhooks and the `@splitch/sdk/sentry` resolution reporter).
+- [`fixtures/ssr-sdk-consumer`](fixtures/ssr-sdk-consumer): framework-neutral Node SSR plus
   browser hydration from an `evaluateAll` bootstrap.
-- [`fixtures/convex-sdk-consumer`](fixtures/convex-sdk-consumer) — calling `@splitch/sdk`
+- [`fixtures/convex-sdk-consumer`](fixtures/convex-sdk-consumer): calling `@splitch/sdk`
   from Convex actions and HTTP actions.
 
 ## Documentation
 
-**Public docs** (for people using the hosted platform):
+**Public docs** (for using the hosted platform; append `.md` to any page for plain Markdown):
 
-- [Quickstart](https://splitch.dev/quickstart) — zero to a resolving Flag
-- [Flags](https://splitch.dev/docs/flags) — Configuration, rollouts, Targeting Rules
-- [CLI](https://splitch.dev/docs/cli) — every command and its flags
-- [Code agents](https://splitch.dev/docs/code-agents) — implement panel changes in a consumer repo
-- [SDK guide](https://splitch.dev/docs/sdk/install) — install, credentials, methods, browser, React, Convex
-- [Error catalog](https://splitch.dev/docs/errors) — every code, its cause, and its fix. Append `.md` to any page for plain markdown.
+- [Quickstart](https://splitch.dev/quickstart): zero to a resolving Flag
+- [Flags](https://splitch.dev/docs/flags): Flag Configuration, Percentage Rollouts, Targeting Rules
+- [CLI](https://splitch.dev/docs/cli): every command, exit codes, and flags
+- [Code agents](https://splitch.dev/docs/code-agents): implement Control Panel changes in a consumer repo
+- [SDK guide](https://splitch.dev/docs/sdk/install): install, credentials, methods, Node, browser, React, Convex, Cloudflare Workers, Sentry, OpenFeature
+- [Error catalog](https://splitch.dev/docs/errors): every error code, its cause, and its fix
+- [Architecture](https://specs.splitch.dev): interactive LikeC4 diagrams of Workers, journeys, data flows, and schemas
+- [llms.txt](https://splitch.dev/llms.txt): machine-readable docs index for agents
 
-**Repo docs** (for people working on splitch):
+**Repository docs** (for working on splitch):
 
-- [`docs/vision.md`](docs/vision.md) — the north star: who it's for and what "good" means
-- [`CONTEXT.md`](CONTEXT.md) — the glossary and ubiquitous language. Start here.
-- [Interactive architecture model](packages/architecture/README.md) for Workers, user journeys, data flows, and storage schemas
-- [`docs/spec/`](docs/spec/) — the implementation source of truth
-- [`docs/adr/`](docs/adr/) — why each decision was made
-- [`AGENTS.md`](AGENTS.md) — how coding agents work in this repo
+- [`docs/vision.md`](docs/vision.md): the north star, audience, and tie-breakers
+- [`CONTEXT.md`](CONTEXT.md): the glossary and ubiquitous language (start here)
+- [`packages/architecture/README.md`](packages/architecture/README.md): the LikeC4 architecture model and node test-health CLI (`pnpm arch`)
+- [`docs/spec/`](docs/spec/): the implementation source of truth
+- [`docs/adr/`](docs/adr/): Architecture Decision Records explaining why each decision was made
+- [`docs/architecture/`](docs/architecture/): seam-by-seam architecture narratives
+- [`AGENTS.md`](AGENTS.md): how coding agents work in this repo
 
 ## Repository layout
 
-```
+```text
 apps/
   auth-api/            OAuth device flow, ID-JAG, anonymous bootstrap and claim, JWKS
   control-plane-api/   Authenticated management API: Flags, Experiments, approvals,
@@ -278,6 +310,7 @@ packages/
   sdk/                 @splitch/sdk
   convex/              @splitch/convex
   cloudflare/          @splitch/cloudflare
+  architecture/        LikeC4 interactive architecture model (specs.splitch.dev)
   contracts/           Zod schemas and the route registry: the source of truth for every surface
   control-plane-sdk/   Typed control-plane client shared by the panel, CLI, and MCP server
   evaluation-core/     Pure assignment and resolution logic
@@ -302,47 +335,43 @@ from `package.json`).
 
 ```bash
 pnpm install
-pnpm dev:panel      # seeded, sign-in-ready Control Panel plus every API Worker at http://127.0.0.1:18800 (no WorkOS)
-pnpm dev:panel --share # the same, plus an HTTPS sandbox preview
+pnpm dev:panel      # seeded, sign-in-ready Control Panel + all 6 API Workers at http://127.0.0.1:18800 (no WorkOS)
 pnpm dev            # every Worker (wrangler) and frontend (vite) as separate processes, in parallel
 pnpm dev:api        # just the API Workers and the MCP server
+pnpm --filter @splitch/architecture dev  # live LikeC4 architecture diagram preview
 pnpm test           # the full test suite
 pnpm verify:push    # the push gate (lint, typecheck, knip, format, secrets, D1 migrations, Tinybird)
 ```
 
 Lefthook runs `verify:commit` on commit and `verify:push` on push; see
-[`docs/spec/platform/local-quality-gates.md`](docs/spec/platform/local-quality-gates.md). The
-hooks need [`gitleaks`](https://github.com/gitleaks/gitleaks) on your `PATH`, and
+[`docs/spec/platform/local-quality-gates.md`](docs/spec/platform/local-quality-gates.md).
+The hooks need [`gitleaks`](https://github.com/gitleaks/gitleaks) on your `PATH`, and
 `verify:push` also needs the Tinybird CLI (`tb`) with Docker for its Tinybird Local tests.
 CI runs the larger `verify:ci` gate.
 
-`dev:panel` hosts the Control Panel and all six API Workers in one local
-Cloudflare runtime. They share D1, KV, Durable Objects and Queues without separate
-processes competing for the same SQLite files. Sign in at `/__dev/login` as an
-Owner, Member or Newcomer. For API requests, use
-`http://127.0.0.1:18800/__dev/services/<service>` where `<service>` is
-`control-plane`, `analysis`, `evaluation`, `event-ingest`, `auth` or `mcp`.
-It also exposes the usual loopback API ports through lightweight proxies.
-`--share` uses the sandbox's `sbx-preview` helper and prints its HTTPS URL.
+`dev:panel` hosts the Control Panel and all six API Workers in one local Cloudflare runtime.
+They share D1, KV, Durable Objects, and Queues without separate processes competing for the
+same SQLite files. Sign in at `/__dev/login` as an Owner, Member, or Newcomer. For API
+requests, use `http://127.0.0.1:18800/__dev/services/<service>` where `<service>` is
+`control-plane`, `analysis`, `evaluation`, `event-ingest`, `auth`, or `mcp`. It also exposes
+the usual loopback API ports through lightweight proxies.
 
-Prefer `dev:panel` when you need more than one Worker. It holds the whole stack in
-about 2.5 GiB, while `pnpm dev` starts a Wrangler, esbuild and two workerd processes
-per Worker and needs roughly 8 GiB. Vite dev servers run through
-[`scripts/vite-dev.mjs`](scripts/vite-dev.mjs), which caps Rolldown's native thread
-pools and asks workerd's V8 to favor memory. Set `ROLLDOWN_WORKER_THREADS`,
-`RAYON_NUM_THREADS`, `MIMALLOC_PURGE_DELAY` or `MINIFLARE_WORKERD_V8_FLAGS` yourself
-to override them.
+Prefer `dev:panel` when you need more than one Worker. It holds the whole stack in about
+2.5 GiB, while `pnpm dev` starts a Wrangler, esbuild, and two workerd processes per Worker
+and needs roughly 8 GiB. Vite dev servers run through
+[`scripts/vite-dev.mjs`](scripts/vite-dev.mjs), which caps Rolldown's native thread pools
+and asks workerd's V8 to favor memory. Set `ROLLDOWN_WORKER_THREADS`, `RAYON_NUM_THREADS`,
+`MIMALLOC_PURGE_DELAY`, or `MINIFLARE_WORKERD_V8_FLAGS` yourself to override them.
 
-This mode uses fixture identity sessions and a local analytics HTTP fixture;
-it does not call WorkOS or hosted Tinybird. Analytics fixtures are deterministic,
-so newly ingested events do not change the displayed Experiment Results. Run
-`pnpm tinybird:local` to validate the real Tinybird datasources and Pipes using
-Docker. That validator owns a machine-wide, temporary Tinybird Local container;
-it stops and removes the container after validation.
+This mode uses fixture identity sessions and a local analytics HTTP fixture; it does not
+call WorkOS or hosted Tinybird. Analytics fixtures are deterministic, so newly ingested
+events do not change the displayed Experiment Results. Run `pnpm tinybird:local` to validate
+the real Tinybird datasources and Pipes using Docker. That validator owns a machine-wide,
+temporary Tinybird Local container; it stops and removes the container after validation.
 
-Panel state resets on startup. The fleet still uses fixed internal ports and
-shares its state directory with the panel E2E suite, so run one fleet or panel
-E2E suite at a time per sandbox. `--port` changes only the sign-in gateway port.
+Panel state resets on startup. The fleet uses fixed internal ports and shares its state
+directory with the panel E2E suite, so run one fleet or panel E2E suite at a time on one
+machine. `--port` changes only the sign-in gateway port.
 
 To point the CLI at a local stack instead of hosted splitch:
 
@@ -350,29 +379,45 @@ To point the CLI at a local stack instead of hosted splitch:
 export SPLITCH_PLATFORM_TARGET=local
 ```
 
+The entire platform source is Apache 2.0 and targets Cloudflare Workers (D1, KV, Durable
+Objects, Queues), Tinybird, and WorkOS. See
+[`docs/spec/platform/deployment-pipeline.md`](docs/spec/platform/deployment-pipeline.md)
+for how the hosted deployment pipeline is wired.
+
 ## Security
 
 Security is an enforced product contract, not an afterthought. See
 [`docs/spec/platform/security-model.md`](docs/spec/platform/security-model.md) for the trust
-boundaries and threat model, and [`SECURITY.md`](SECURITY.md) to report a vulnerability.
-Please do not open a public issue for a security report.
+boundaries and threat model, and [`SECURITY.md`](SECURITY.md) for the full disclosure policy
+and CI control list.
 
-Enforced on every pull request and push to `main`: gitleaks secret scanning,
-`pnpm audit` at high severity, the full contract and correctness gate, and Harden-Runner
-egress auditing on the CI gate. Every GitHub Action is pinned to a commit SHA. Semgrep,
-OSV-Scanner, Trivy, and Scorecard run daily and report into the Security tab. CodeQL is
-parked and runs only on manual dispatch. Scheduled operational scanner failures fail their jobs and open a tracking
-issue. Manually dispatched runs fail their jobs on operational errors but skip alerting and create no
-issue. The security workflow has no pull-request or push trigger, so it does not gate merges. Making
-it gate pull requests waits on a one-time audit of the final dependency set.
-`SECURITY.md` lists exactly what runs and what does not.
+**Reporting a vulnerability:** please do not open a public issue. Report privately through
+GitHub's [Private Vulnerability Reporting](https://github.com/zaks-io/splitch/security/advisories/new)
+or email `security@zaks.io`.
+
+Enforced on every pull request and push to `main`: gitleaks secret scanning, `pnpm audit` at
+high severity, `pnpm` install-time supply-chain quarantine (`minimumReleaseAge: 4320`,
+`blockExoticSubdeps`), full commit-SHA pinning on every third-party GitHub Action,
+Harden-Runner egress auditing, and the full contract and correctness gate. Semgrep,
+OSV-Scanner, Trivy, and OpenSSF Scorecard run daily and upload SARIF results to the Security
+tab. CodeQL is parked and runs only on manual dispatch. Scheduled operational scanner
+failures fail their jobs and open a deduped tracking issue; manually dispatched runs fail on
+operational errors without opening an issue. The security workflow has no pull-request or
+push trigger, so it does not gate merges yet; making those scanners gate pull requests waits
+on a one-time audit of the final dependency set. [`SECURITY.md`](SECURITY.md) lists exactly
+what runs and what does not.
 
 ## Contributing
 
-Bug reports and feature requests are welcome in
-[GitHub Issues](https://github.com/zaks-io/splitch/issues). See
-[`CONTRIBUTING.md`](CONTRIBUTING.md) for how to report a good bug, set up the repo, and get
-a pull request merged.
+Bug reports, feature requests, and questions are welcome in
+[GitHub Issues](https://github.com/zaks-io/splitch/issues). Before opening a pull request
+beyond a small fix, open an issue first and read [`CONTRIBUTING.md`](CONTRIBUTING.md),
+[`CONTEXT.md`](CONTEXT.md), and [`docs/vision.md`](docs/vision.md).
+
+Pull requests from forks run the same required `Verify` check without repository secrets.
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/). If you
+are working with a coding agent in this repository, start at [`AGENTS.md`](AGENTS.md).
+Participation is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/zaks-io/splitch/security/advisories/new
+    about: Do not open a public issue for security reports. Use GitHub Private Vulnerability Reporting instead.
+  - name: Error catalog and documentation
+    url: https://splitch.dev/docs/errors
+    about: Look up any splitch error code, its cause, and its fix before opening an issue.

@@ -1,0 +1,68 @@
+name: Bug report
+description: Report something broken in splitch.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Never include Client Keys (`pk_...`), API Keys (`sk_...`), Personal Access Tokens, or session tokens in an issue.
+
+        If you are reporting a security vulnerability, do not open a public issue; use [Private Vulnerability Reporting](https://github.com/zaks-io/splitch/security/advisories/new) instead.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      description: Which part of splitch is affected?
+      options:
+        - "@splitch/sdk"
+        - "@splitch/cli"
+        - "@splitch/convex"
+        - "@splitch/cloudflare"
+        - MCP server
+        - Control Panel
+        - API / Edge
+        - Docs
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit SHA
+      description: Package version (e.g. `@splitch/sdk@0.12.0`, `splitch --version`) or commit SHA.
+      placeholder: "e.g. @splitch/cli@0.10.0"
+    validations:
+      required: true
+
+  - type: input
+    id: error-code
+    attributes:
+      label: Error code (if any)
+      description: Every splitch failure carries a stable code documented at https://splitch.dev/docs/errors.
+      placeholder: "e.g. APPROVAL_REVIEW_REQUIRED"
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected vs. actual behavior
+      description: What did you expect to happen, and what happened instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Smallest set of commands, code, or steps needed to reproduce the issue (include Node.js version or runtime if relevant).
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: redaction
+    attributes:
+      label: Credentials check
+      options:
+        - label: I have removed all Client Keys, API Keys, Personal Access Tokens, and session tokens from this report.
+          required: true
