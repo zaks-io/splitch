@@ -23,7 +23,7 @@ jobs:
     # repository secrets and fall back to uncached verification.
     runs-on: ubuntu-24.04
     # Allow a cold full verification followed by the serial D1 and Tinybird validators.
-    timeout-minutes: 75
+    timeout-minutes: 95
     env:
       # Fit the 4-vCPU standard runner without oversubscribing parallel Vitest
       # pools (2 Turbo tasks x 2 Vitest workers = 4); local sandboxes keep the

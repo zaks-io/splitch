@@ -30,12 +30,8 @@ export async function applyExperimentStart(
   if (!environmentId) return malformedProposal("policyContexts");
   const scope = envScope(request.appId, environmentId);
   const experiment = await deps.repo.experiments.getExperiment(scope, request.target.id);
-  if (!experiment) {
-    return {
-      ok: false as const,
-      targetState: "rolled_back" as const,
-      error: { code: "EXPERIMENT_NOT_FOUND" as const, details: {} },
-    };
+  if (!experiment || experiment.draftAllocation === null) {
+    return { ok: false as const, notApplied: true as const };
   }
   const prepared = await prepareStart(deps.repo, scope, experiment, commit.reviewId);
   if (!prepared.ok) return await responseError(prepared.response);
@@ -97,7 +93,7 @@ export async function applyExperimentStart(
     updatedBy: commit.reviewedBy,
     approval: commit,
   });
-  if (!committed.ok) return startRunFailure(committed.reason, experiment);
+  if (!committed.ok) return { ok: false as const, notApplied: true as const };
   await syncExperimentConfigFromD1(deps.configStore, scope, experiment.id);
   await shipCommittedRunSnapshot(
     deps.runSnapshotDelivery,
@@ -116,31 +112,6 @@ async function responseError(response: Response) {
     ok: false as const,
     targetState: "rolled_back" as const,
     error: { code: body.code, details: body.details },
-  };
-}
-
-function startRunFailure(
-  reason: "experiment_not_found" | "stale_draft",
-  experiment: { id: string; liveRunId: string | null },
-) {
-  if (reason === "experiment_not_found") {
-    return {
-      ok: false as const,
-      targetState: "rolled_back" as const,
-      error: { code: "EXPERIMENT_NOT_FOUND" as const, details: {} },
-    };
-  }
-  return {
-    ok: false as const,
-    targetState: "rolled_back" as const,
-    error: {
-      code: "EXPERIMENT_NO_DRAFT" as const,
-      details: {
-        experimentId: experiment.id,
-        currentRunId: experiment.liveRunId,
-        recommendedAction: "EDIT_DRAFT_THEN_START",
-      },
-    },
   };
 }
 

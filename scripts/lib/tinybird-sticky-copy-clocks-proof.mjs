@@ -1,3 +1,4 @@
+import { resolveLocalBuildWorkspace } from "./tinybird-local-workspace.mjs";
 import { output, run } from "./tinybird-process.mjs";
 
 /**
@@ -11,6 +12,8 @@ import { output, run } from "./tinybird-process.mjs";
  * (tk_conflict) both remain __multiple__ after replace.
  */
 export async function proveStickyCopyClocksAfterExpiry(cwd, shiftMs, fail) {
+  const workspace = await resolveLocalBuildWorkspace(cwd, "snapshot tail");
+  await assertReentryTail(workspace, 1, fail);
   const before = await queryDedupedTtlEntity(cwd, fail);
   const earlyIngestMs = shiftMs(Date.parse("2026-07-01T00:00:00Z"));
   const earlyExposureMs = shiftMs(Date.parse("2026-07-01T00:00:00Z"));
@@ -53,6 +56,7 @@ export async function proveStickyCopyClocksAfterExpiry(cwd, shiftMs, fail) {
     cwd,
   );
 
+  await assertReentryTail(workspace, 0, fail);
   const after = await queryDedupedTtlEntity(cwd, fail);
   if (
     after?.targeting_key_hash !== "tk_ttl_repeat" ||
@@ -261,4 +265,26 @@ function formatCopyWatermark(ms) {
   const iso = new Date(ms).toISOString();
   // Tinybird DateTime64 params use "YYYY-MM-DD HH:mm:ss.SSS".
   return `${iso.slice(0, 10)} ${iso.slice(11, 23)}`;
+}
+
+// The serving UNION removes duplicates, so inspect the tail itself to prove
+// the post-cutoff receipt stops being read once its replacement snapshot exists.
+async function assertReentryTail({ origin, workspaceToken }, expectedCount, fail) {
+  const url = new URL("/v0/sql", origin);
+  url.search = new URLSearchParams({
+    pipeline: "serve_deduped_exposures",
+    q: "SELECT count() AS rows FROM tail_layer FORMAT JSON",
+    app_id: "app_epoch_deleted_activation",
+    environment_id: "env_prod",
+    experiment_id: "exp_epoch_del",
+    run_id: "run_epoch_del",
+  }).toString();
+  const response = await fetch(url, {
+    headers: { authorization: `Bearer ${workspaceToken}` },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) fail(`snapshot tail lookup failed with HTTP ${response.status}`);
+  const count = (await response.json()).data?.[0]?.rows;
+  if (count !== expectedCount)
+    fail(`expected ${expectedCount} families in the reentry tail, got ${count}`);
 }

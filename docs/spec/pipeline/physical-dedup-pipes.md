@@ -42,8 +42,9 @@ Previous-only membership, earliest Exposure time, and `__multiple__` quarantine 
 The Copy filters raw rows by their server receipt against the Entity deletion cutoff and records
 that cutoff in `applied_delete_before_ts`. A newer cutoff invalidates the whole previous row,
 including its Variant and Activation clocks. Serving and Entity export immediately exclude it.
-The serving tail reads retained post-cutoff receipts for the family even behind the prior watermark.
-The next Copy rebuilds its snapshot from those receipts. Physical purge removes snapshots whose
+While the family lacks a valid snapshot for the requested Run and watermark, the serving tail reads
+its retained post-cutoff receipts even behind the prior watermark. Once the next Copy rebuilds the
+snapshot from those receipts, the normal tail boundary applies again. Physical purge removes snapshots whose
 applied cutoff predates the job's cutoff. Legacy rows default to epoch and remain usable until
 their family has a cutoff. If all post-cutoff raw receipts have already expired, a legacy
 snapshot cannot establish that its Variant, clocks and first touch came from surviving receipts.

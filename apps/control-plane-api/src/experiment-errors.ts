@@ -265,7 +265,10 @@ export function configStoreUnavailable(requestId: string): Response {
   );
 }
 
-export function experimentWriteConflict(action: "update" | "archive", requestId: string): Response {
+export function experimentWriteConflict(
+  action: "update" | "archive" | "start",
+  requestId: string,
+): Response {
   return renderError(
     {
       code: "SERVICE_UNAVAILABLE",

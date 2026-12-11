@@ -229,7 +229,8 @@ it.each(["edit Metric source", "delete Metric", "edit confidence"] as const)(
       return commit(...args);
     });
     const start = await startExperiment(ctx, fx, experiment.id);
-    expect(start.status).toBe(409);
+    expect(start.status).toBe(503);
+    expect(await start.json()).toMatchObject({ code: "SERVICE_UNAVAILABLE" });
     const scope = envScope(fx.appId, fx.environmentId);
     expect(await ctx.repo.experiments.getExperiment(scope, experiment.id)).toMatchObject({
       liveRunId: null,

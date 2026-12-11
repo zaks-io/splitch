@@ -43,7 +43,8 @@ SQL >
         exposures.first_ingest_ts AS first_ingest_ts,
         -- Sticky activated-SRM eligibility clock persisted at Copy time. Epoch
         -- means unset; analysis_activation_rows falls back to live pairwise.
-        exposures.activation_ingest_ts AS activation_ingest_ts
+        exposures.activation_ingest_ts AS activation_ingest_ts,
+        exposures.applied_delete_before_ts AS applied_delete_before_ts
     FROM deduped_exposures AS exposures
     LEFT JOIN entity_deletion_cutoffs AS deletions
         ON deletions.app_id = exposures.app_id
@@ -65,6 +66,16 @@ SQL >
             OR deletions.delete_before_ts IS NULL
             OR exposures.applied_delete_before_ts >= deletions.delete_before_ts
         )
+
+NODE families_pending_rebuild
+SQL >
+    SELECT id_type, entity_family_hash
+    FROM entity_deletion_cutoffs
+    WHERE (id_type, entity_family_hash) NOT IN (
+        SELECT id_type, entity_family_hash
+        FROM snapshot_layer
+        WHERE applied_delete_before_ts > toDateTime64('1970-01-01 00:00:00', 3, 'UTC')
+    )
 
 NODE tail_layer
 SQL >
@@ -109,7 +120,9 @@ SQL >
         -- An invalidated or purged snapshot can contain post-cutoff receipts already
         -- behind the watermark. Rebuild these families from their surviving raw rows.
         AND (
-            deletions.app_id != ''
+            (events.id_type, events.entity_family_hash) IN (
+                SELECT id_type, entity_family_hash FROM families_pending_rebuild
+            )
             OR events.ingest_ts >= (
                 SELECT coalesce(
                     max(watermark_ts),
@@ -159,7 +172,7 @@ SQL >
             toDateTime64('1970-01-01 00:00:00', 3, 'UTC')
         ) AS activation_ingest_ts
     FROM (
-        SELECT * FROM snapshot_layer
+        SELECT * EXCEPT applied_delete_before_ts FROM snapshot_layer
         UNION ALL
         SELECT * FROM tail_layer
     )
