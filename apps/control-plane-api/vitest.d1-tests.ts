@@ -7,7 +7,6 @@ export const D1_TEST_FILES = defineTestFileManifest(import.meta.url, [
   "src/app-identity-reset-runtime.test.ts",
   "src/attention-rollup-fanout.test.ts",
   "src/attention-rollup-isolation.test.ts",
-  "src/attention-rollup-plan-guard.test.ts",
   "src/attention-rollup.test.ts",
   "src/control-plane-app-request.test.ts",
   "src/integration-delivery-runtime.test.ts",

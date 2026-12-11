@@ -44,8 +44,7 @@ export const ANALYSIS_READ_LIMIT = 200;
  */
 export const ENVIRONMENT_FANOUT_LIMIT = 200;
 
-/** Exported for attention-rollup-plan-guard.test.ts, which calls planEnvironment directly. */
-export interface AttentionRollupDeps {
+interface AttentionRollupDeps {
   repo: Repository;
   analysisResults: AnalysisResultsReader;
 }
@@ -125,8 +124,7 @@ async function rollupResponse(
   return Response.json(AppAttentionRollupResponseSchema.parse({ appId, items }));
 }
 
-/** Exported for `attention-rollup-plan-guard.test.ts`, which unit tests `assertPlansComplete` directly. */
-export interface EnvironmentPlan {
+interface EnvironmentPlan {
   environmentId: string;
   /** The true running-Experiment count for this Environment, from `COUNT`. */
   runningTotal: number;
@@ -141,7 +139,7 @@ export interface EnvironmentPlan {
  * ALWAYS true regardless of how those change. Exported so this can be proven
  * directly, independent of whether today's callers can produce a mismatch.
  */
-export function assertPlansComplete(plans: readonly EnvironmentPlan[]): void {
+function assertPlansComplete(plans: readonly EnvironmentPlan[]): void {
   for (const plan of plans) {
     if (plan.reads.length !== plan.runningTotal) {
       throw truncatedRunningExperimentRead(
@@ -199,7 +197,7 @@ async function planRollup(
  * common case at one D1 read per Environment while still never reporting a
  * bounded page size as if it were a total (ADR-0036).
  */
-export async function planEnvironment(
+async function planEnvironment(
   deps: AttentionRollupDeps,
   appId: string,
   environmentId: string,

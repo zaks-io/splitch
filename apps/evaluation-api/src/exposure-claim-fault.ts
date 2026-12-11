@@ -34,7 +34,7 @@ function isDeterministicClaimHttpStatus(status: number): boolean {
  *
  * docs/spec/sdk/exposures-endpoint.md
  */
-export function exposureClaimFaultCode(cause: unknown): ErrorCode {
+function exposureClaimFaultCode(cause: unknown): ErrorCode {
   if (cause instanceof ExposureRedemptionClaimTransportError) {
     return RETRYABLE_EXPOSURE_REJECTION_CODE;
   }

@@ -13,7 +13,7 @@ interface PackageManifest {
 
 const scope = "@splitch/";
 
-export function packageEdges(
+function packageEdges(
   apps: ReadonlyMap<string, PackageManifest>,
   elements: readonly ModelElement[],
 ): string[] {

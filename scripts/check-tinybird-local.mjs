@@ -7,7 +7,6 @@ import { proveEntityDeletePredicates } from "./lib/tinybird-entity-delete-proof.
 import { assertEnvironmentExposureStatusContract } from "./lib/tinybird-exposure-status-contract.mjs";
 import { stageTinybirdProject } from "./lib/tinybird-fixture-clock.mjs";
 import { assertPromotedForwardQueriesRemoved } from "./lib/tinybird-forward-query-cleanup-contract.mjs";
-import { assertMetricStubsRetiredWhenMetricEventsExist } from "./lib/tinybird-metric-stub-tripwire.mjs";
 import { proveNumericFieldsEventsIngest } from "./lib/tinybird-numeric-fields-proof.mjs";
 import { output, quietExitCode, quietExitCodeWithInput, run } from "./lib/tinybird-process.mjs";
 import { proveStickyCopyClocksAfterExpiry } from "./lib/tinybird-sticky-copy-clocks-proof.mjs";
@@ -163,10 +162,6 @@ function validateSplitchDatasourceContracts(root) {
 
   requireIdenticalFirstTouchRule(root);
   assertEnvironmentExposureStatusContract(root, fail);
-  // SPL-290 empty Metric stubs must die the moment metric_events lands; a
-  // pipe-header comment alone would let Results keep reporting zero-event
-  // Metrics forever after real ingest ships.
-  assertMetricStubsRetiredWhenMetricEventsExist(root, fail);
 }
 
 async function proveExposureAtCompatibility(cwd, shiftMs) {

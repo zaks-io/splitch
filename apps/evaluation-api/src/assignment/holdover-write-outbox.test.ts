@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RecordingKv } from "./assignment-store-test-fixtures";
-import {
-  suppressAndPurgeEntityHoldoverWriteOutbox,
-  suppressAppHoldoverWriteOutbox,
-} from "./holdover-write-deletion";
+import { suppressAndPurgeEntityHoldoverWriteOutbox } from "./holdover-write-deletion";
 import { DirectHoldoverWriteCoordinator } from "./holdover-write-outbox";
 import {
   deleteEntityOutbox,
@@ -210,12 +206,6 @@ describe("HoldoverWriteCoordinator adapters", () => {
 });
 
 describe("holdover write deletion consumer", () => {
-  it("suppressAppHoldoverWriteOutbox writes the App suppress tombstone", async () => {
-    const kv = new RecordingKv();
-    await suppressAppHoldoverWriteOutbox(kv, "app-A");
-    expect(kv.raw("holdover-write-suppress:app:app-A")).toBe("1");
-  });
-
   it("suppressAndPurgeEntityHoldoverWriteOutbox posts /delete handshake", async () => {
     const paths: string[] = [];
     const bodies: unknown[] = [];

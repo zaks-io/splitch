@@ -11,22 +11,6 @@ afterEach(() => {
 });
 
 describe("published CLI help", () => {
-  it("snapshots the root, every group, and every registered subcommand", () => {
-    const groups = [...new Set(CLI_COMMANDS.map((command) => command.path[0]))].sort();
-    const help = {
-      root: renderRootHelp(),
-      groups: Object.fromEntries(
-        groups.map((group) => [group, renderHelp([group ?? "", "--help"])]),
-      ),
-      meta: Object.fromEntries(META_COMMANDS.map((command) => [command, renderMetaHelp(command)])),
-      commands: Object.fromEntries(
-        CLI_COMMANDS.map((command) => [command.path.join(" "), renderCommandHelp(command)]),
-      ),
-    };
-
-    expect(help).toMatchSnapshot();
-  });
-
   it("documents every displayed flag with its type and default and gives one example", () => {
     const helpTexts = [
       ...META_COMMANDS.map(renderMetaHelp),

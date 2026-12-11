@@ -1,10 +1,6 @@
 import { cliEmitter } from "./cli.js";
 import { sdkHarnessEmitter } from "./sdk-harness.js";
-import {
-  OBSERVABILITY_SURFACES,
-  type ObservabilitySurfaceId,
-  type ObservabilitySurfaceKind,
-} from "./surfaces.js";
+import type { ObservabilitySurfaceId } from "./surfaces.js";
 import { workerEmitter } from "./worker.js";
 
 const TEST_ENV = {
@@ -49,12 +45,4 @@ const SURFACE_EMITTERS: Record<ObservabilitySurfaceId, SurfaceEmitterFactory> = 
 
 export function createSurfaceEmitter(surface: ObservabilitySurfaceId): SurfaceEmitterFactory {
   return SURFACE_EMITTERS[surface];
-}
-
-export function surfaceKindFor(id: ObservabilitySurfaceId): ObservabilitySurfaceKind {
-  const match = OBSERVABILITY_SURFACES.find((entry) => entry.id === id);
-  if (!match) {
-    throw new Error(`unknown surface ${id}`);
-  }
-  return match.kind;
 }
