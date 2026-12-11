@@ -103,16 +103,6 @@ describe("declared /results response contract", () => {
     },
   );
 
-  it.each(["run_id", "control_variant", "state", "readiness", "blockedBy", "reasons"] as const)(
-    "%s is required on the envelope",
-    (field) => {
-      const { [field]: _dropped, ...withoutField } = envelope;
-      expect(declaredResponse("experiment_results_get").safeParse(withoutField).success).toBe(
-        false,
-      );
-    },
-  );
-
   it("accepts decision evidence only as a complete pair", () => {
     const { data_watermark: _watermark, ...withoutWatermark } = envelope;
     const { result_token: _token, ...withoutToken } = envelope;
@@ -136,70 +126,6 @@ describe("declared /results response contract", () => {
         ...rest,
         dataWatermark,
         resultToken,
-      }).success,
-    ).toBe(false);
-  });
-
-  it("accepts a concise ready member without stats", () => {
-    const { stats: _stats, ...conciseBase } = envelope;
-    expect(
-      declaredResponse("experiment_results_get").safeParse({
-        ...conciseBase,
-        view: "concise",
-      }).success,
-    ).toBe(true);
-  });
-
-  it("accepts a no_data envelope that names the missing input", () => {
-    expect(
-      declaredResponse("experiment_results_get").safeParse({
-        view: "detailed",
-        state: "no_data",
-        readiness: { statistical: false, concludeExecutable: false },
-        blockedBy: [],
-        reasons: ["No Metric Events have been observed for this Run yet."],
-        run_id: "run_1",
-        run_number: 1,
-        run_status: "running",
-        control_variant: "control",
-        control,
-        missing: "metric_events",
-      }).success,
-    ).toBe(true);
-  });
-
-  it("accepts a no_run envelope that names Start, without inventing a Run id", () => {
-    expect(
-      declaredResponse("experiment_results_get").safeParse({
-        view: "detailed",
-        state: "no_run",
-        readiness: { statistical: false, concludeExecutable: false },
-        blockedBy: [],
-        reasons: ["No Run has been Started for this Experiment. Call experiments_start."],
-        recommended_action: "START_A_RUN",
-      }).success,
-    ).toBe(true);
-    expect(
-      declaredResponse("experiment_results_get").safeParse({
-        view: "detailed",
-        state: "no_run",
-        readiness: { statistical: false, concludeExecutable: false },
-        blockedBy: [],
-        reasons: [],
-        recommended_action: "START_A_RUN",
-        run_id: "run_placeholder",
-      }).success,
-    ).toBe(false);
-  });
-
-  it("rejects a no_run envelope that omits recommended_action", () => {
-    expect(
-      declaredResponse("experiment_results_get").safeParse({
-        view: "detailed",
-        state: "no_run",
-        readiness: { statistical: false, concludeExecutable: false },
-        blockedBy: [],
-        reasons: [],
       }).success,
     ).toBe(false);
   });

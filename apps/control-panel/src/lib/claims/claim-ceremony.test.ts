@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   assertClaimInitiator,
   claimCompletionKind,
   ClaimCeremonyError,
   postClaimCeremony,
 } from "#lib/claims/claim-ceremony";
+
+vi.mock("cloudflare:workers", () => ({ env: {} }));
+const { claimSessionAfterRefresh } = await import("#lib/claims/claim-ceremony-functions");
 
 const request = {
   email: "claim@example.com",
@@ -121,5 +124,40 @@ describe("claim ceremony Auth API bridge", () => {
         { orgId: "org_1", userId: "user_provisional" },
       ),
     ).toBe("transferred");
+  });
+
+  it("preserves every server-only WorkOS field when claimSessionAfterRefresh replaces memberships", () => {
+    const refreshed = claimSessionAfterRefresh(
+      {
+        tokenHash: "token_hash",
+        userId: "user_1",
+        orgId: "org_1",
+        expiresAt: 2_000_000_000,
+        workosSessionId: "workos_session_1",
+        workosAccessToken: "access_token_1",
+        workosRefreshToken: "refresh_token_1",
+        workosAccessTokenExpiresAt: 1_999_999_000,
+      },
+      {
+        userId: "user_1",
+        workosSessionId: "workos_session_1",
+        orgs: [
+          {
+            orgId: "org_1",
+            orgSlug: "acme",
+            orgRole: "owner",
+            isProvisional: false,
+            demoExpiresAt: null,
+            apps: [],
+          },
+        ],
+      },
+    );
+    expect(refreshed).toMatchObject({
+      workosSessionId: "workos_session_1",
+      workosAccessToken: "access_token_1",
+      workosRefreshToken: "refresh_token_1",
+      workosAccessTokenExpiresAt: 1_999_999_000,
+    });
   });
 });

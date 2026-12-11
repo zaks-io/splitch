@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { createdAt, updatedAt, userRef } from "./columns";
 import { apps } from "./identity";
 
@@ -64,5 +64,6 @@ export const eventDefinitionVersions = sqliteTable(
       table.eventDefinitionId,
       table.version,
     ),
+    index("event_definition_versions_app_idx").on(table.appId),
   ],
 );

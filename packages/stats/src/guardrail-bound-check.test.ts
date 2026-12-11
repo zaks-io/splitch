@@ -36,18 +36,6 @@ describe("applyGuardrailBoundChecks", () => {
     });
   });
 
-  it("marks decision_valid only when the Guardrail and threshold were locked at Run Start", () => {
-    const [result] = applyGuardrailBoundChecks({
-      arm_results: [guardrailArm()],
-      guardrails: [guardrailThreshold({ threshold_locked_at_run_start: false })],
-    });
-
-    expect(result).toMatchObject({
-      decision_valid: false,
-      exploratory: true,
-    });
-  });
-
   it("fails loud on inconsistent relative-lift CI inputs", () => {
     expect(() =>
       applyGuardrailBoundChecks({

@@ -33,6 +33,10 @@ const ALLOWED_PATHS = [
     `${app}/public/icon-512.png`,
     `${app}/public/icon-maskable-512.png`,
   ]),
+  // The architecture site links no manifest, so it carries only the browser icons and the mark.
+  "packages/architecture/public/favicon.ico",
+  "packages/architecture/public/apple-touch-icon.png",
+  "packages/architecture/public/brand/splitch-mark.png",
   // Only the public site is ever unfurled, so only it carries a social card.
   "apps/marketing/public/og-card.png",
 ];

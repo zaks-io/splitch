@@ -41,3 +41,9 @@
   parameters: "app_id=app_status"
   expected_http_status: 400
   expected_result: "environment_id is required"
+- name: app_identity_reset_tombstone_excludes_materialized_exposure_status_at_read_time
+  description: Exposure status rows materialized before an App identity reset remain excluded at read time without an MV-side tombstone join, so the replacement generation timestamp wins.
+  parameters: "app_id=app_reset_generation&environment_id=env_reset_mv_status"
+  expected_http_status: 200
+  expected_result: |
+    {"app_id":"app_reset_generation","environment_id":"env_reset_mv_status","first_exposure_at":"2026-07-12 00:00:00.000"}

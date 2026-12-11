@@ -13,7 +13,7 @@ model {
       technology "Marketing pages"
       description "Renders the product homepage and explains how to get started with splitch."
       metadata {
-        routes ["__root", "index"]
+        explicitRouteIds ["__root", "index"]
       }
       link ../../../../apps/marketing/src/routes/index.tsx "Source"
     }
@@ -22,11 +22,9 @@ model {
       technology "Marketing pages"
       description "Renders the quickstart and guides for Flags, the CLI, SDKs, and errors."
       metadata {
-        routes [
-          "quickstart", "docs.index", "docs.cli", "docs.code-agents", "docs.errors", "docs.flags",
-          "docs.error.$code", "docs.sdk.$topic"
-        ]
+        routeIdPrefixes ["docs", "quickstart"]
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/quickstart.md "Quickstart"
       link ../../../../apps/marketing/src/routes/docs.index.tsx "Source"
       link ../../../../apps/marketing/src/docs "Documentation source"
     }
@@ -35,7 +33,8 @@ model {
       technology "Marketing pages"
       description "Serves the API catalog, llms.txt, robots.txt, and sitemap, and adds discovery links to the homepage."
       metadata {
-        routes ["llms[.]txt", "robots[.]txt", "sitemap[.]xml", "[.]well-known.api-catalog"]
+        routeIdPrefixes ["[.]well-known"]
+        explicitRouteIds ["llms[.]txt", "robots[.]txt", "sitemap[.]xml"]
       }
       link ../../../../apps/marketing/src/agent-discovery.ts "Source"
       link ../../../../apps/marketing/src/routes "Routes"

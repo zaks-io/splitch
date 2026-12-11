@@ -25,7 +25,10 @@ or Cloudflare account is unavailable. It then:
    SQLite migration;
 2. generates an installation UUID and 32-byte integration secret using Web Crypto;
    the mode-`0600` local state file is excluded through `.gitignore`;
-3. deploys `@splitch/cloudflare/worker` as `splitch-config-production` through Wrangler;
+3. deploys `@splitch/cloudflare/worker` as `splitch-config-<app>-production` (derived from the
+   application `wrangler.jsonc` `name`, or an explicit `--worker-name` starting with
+   `splitch-config-`) through Wrangler, first refusing if a Worker with that name already exists
+   for a different installation;
 4. writes `SPLITCH_API_KEY` and `SPLITCH_PUSH_SECRET` as Wrangler secrets through stdin;
 5. waits, for up to 60 seconds, until an unsigned POST to the configuration path earns the integration
    Worker's own `401`, because a just-created `workers.dev` hostname answers Cloudflare's `404` until
@@ -36,8 +39,8 @@ or Cloudflare account is unavailable. It then:
    no delivery is left pending, and naming it if the wait runs out. The 12 minutes cover the
    control plane's 10-minute `404` window plus its last dispatcher tick, because the push can run
    from a colo that sees the route minutes later than setup's own check did;
-8. adds `{ binding: "SPLITCH", service: "splitch-config-production" }` to the application's selected
-   Wrangler environment and runs `wrangler types`.
+8. adds `{ binding: "SPLITCH", service: "splitch-config-<app>-production" }` to the application's
+   selected Wrangler environment and runs `wrangler types`.
 
 Setup regenerates your App's types without `--env`, passing the application config and every
 integration config it binds, relative to the App:
@@ -56,15 +59,25 @@ block. When the names differ, pass `--wrangler-env`:
 npx splitch cloudflare setup --env dev --wrangler-env preview
 ```
 
-That deploys `splitch-config-dev` and binds it in `env.preview`. A named Wrangler environment must
-exist; setup never falls back to top-level `services`. The state file records the binding, so
-`status`, `remove`, and reruns use it, and a rerun with a different `--wrangler-env` fails instead of
-moving the binding.
+That deploys `splitch-config-<app>-dev` and binds it in `env.preview`. A named Wrangler environment
+must exist; setup never falls back to top-level `services`. When an application keeps its default
+environment at the top level of `wrangler.jsonc` alongside named `env` blocks (for example,
+production at top-level `services` plus `env.preview`), pass `--top-level`:
+
+```bash
+npx splitch cloudflare setup --env production --top-level
+```
+
+`--top-level` cannot be combined with `--wrangler-env`. Pass `--worker-name <name>` (starting with
+`splitch-config-`, at most 63 characters) to choose an explicit integration Worker name. The state
+file records the binding and Worker name, so `status`, `remove`, and reruns use them, and a rerun
+with a different `--wrangler-env`, `--top-level`, or `--worker-name` fails instead of moving the
+binding or switching Workers.
 
 `remove` still works after that Wrangler environment is deleted or the config gains an `env` block.
 It refuses, naming each location, while any other binding still points at the integration Worker.
-When the recorded binding no longer matches the config, `setup` and `status` fail and tell you to
-run `remove` first.
+When a recorded named Wrangler environment no longer exists in the config, `setup` and `status` fail
+and tell you to run `remove` first.
 
 An exact rerun discovers and repairs the existing installation, including retrying a terminal
 delivery of the current Environment version. Reusing the Environment name for a

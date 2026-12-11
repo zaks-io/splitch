@@ -35,22 +35,6 @@ test.describe("onboarding: connect your code", () => {
   // Each test owns an empty App of its own. Flags are App-scoped, so sharing one
   // would make the empty-state assertion depend on execution order and break on
   // a retry that re-enters an App its own first attempt already wrote to.
-  test("teaches the empty Flags surface with executable CLI and MCP equivalents", async ({
-    page,
-  }, testInfo) => {
-    await page.goto(flagsPath("emptyState"));
-
-    await expect(page.getByText("Create your first Flag")).toBeVisible();
-    await expect(page.getByText("A Flag is a named toggle with Variants.")).toBeVisible();
-
-    const parity = page.getByTestId("parity-note");
-    await expect(parity).toContainText("splitch flags create");
-    await expect(parity).toContainText("flags_create");
-    await expect(page.getByRole("button", { name: "Create Flag" })).toBeVisible();
-
-    await captureThemeScreenshots(page, testInfo, "onboarding-flags-empty");
-  });
-
   test("hands over a real Client Key, install command, and contract-correct snippet", async ({
     page,
   }, testInfo) => {

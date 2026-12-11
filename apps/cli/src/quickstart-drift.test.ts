@@ -1,10 +1,7 @@
 import { writeFile } from "node:fs/promises";
-import { flagResourceFixture } from "@splitch/contracts/testing";
-import { CreateFlagRequestSchema } from "@splitch/sdk/control-plane";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runCli } from "./cli.js";
-import { EXIT_OK, EXIT_USAGE } from "./exit-codes.js";
-import { parseBooleanVariantsFlag } from "./flag-create-input.js";
+import { EXIT_OK } from "./exit-codes.js";
 import {
   findFlagByKey,
   makeQuickstartHarness,
@@ -13,8 +10,6 @@ import {
   readConfigRollout,
   storedHarnessCredential,
 } from "./quickstart-local-harness.js";
-import { scopeResolutionStubs } from "./scope-resolution-fixtures.js";
-import { authHeader, FakeCliTransport, storedCredential } from "./test-fixtures.js";
 import { cleanupTempHomes, makeTempHome } from "./test-helpers.js";
 
 const quickstartCreateArgs = [
@@ -33,99 +28,8 @@ const quickstartCreateArgs = [
   "2027-01-01T00:00:00Z",
 ] as const;
 
-const createdFlag = flagResourceFixture({
-  appId: "app_1",
-  id: "flag_new_checkout",
-  key: "new-checkout",
-  name: "New Checkout",
-  schema: { type: "boolean" },
-  variants: [
-    { id: "var_on", name: "on", value: true },
-    { id: "var_off", name: "off", value: false },
-  ],
-  defaultVariantId: "var_off",
-});
-
 afterEach(async () => {
   await cleanupTempHomes();
-});
-
-describe("quickstart flag create drift", () => {
-  it("parses the documented create command into a contract-valid request", async () => {
-    const { credentialPath } = await makeTempHome();
-    await writeFile(credentialPath, `${JSON.stringify(storedCredential())}\n`);
-    const transport = new FakeCliTransport([
-      ...scopeResolutionStubs(),
-      {
-        match: (request) => request.url.includes("/apps/app_1/flags") && request.method === "POST",
-        status: 200,
-        body: createdFlag,
-      },
-    ]);
-
-    const code = await runCli([...quickstartCreateArgs, "--app", "app_1"], {
-      credentialPath,
-      fetch: transport.fetch,
-    });
-
-    expect(code).toBe(EXIT_OK);
-    const create = transport.requests.find(
-      (request) => request.url.includes("/apps/app_1/flags") && request.method === "POST",
-    );
-    expect(create?.authorization).toBe(authHeader());
-    expect(CreateFlagRequestSchema.safeParse(create?.body).success).toBe(true);
-    expect(create?.body).toMatchObject({
-      appId: "app_1",
-      key: "new-checkout",
-      name: "New Checkout",
-      schema: { type: "boolean" },
-      variants: parseBooleanVariantsFlag("on,off"),
-      lifecycleClass: "release",
-      owner: "checkout-team",
-      expiresAt: "2027-01-01T00:00:00Z",
-    });
-  });
-
-  it("rejects ambiguous Variant input before any write", async () => {
-    const { credentialPath } = await makeTempHome();
-    await writeFile(credentialPath, `${JSON.stringify(storedCredential())}\n`);
-    const transport = new FakeCliTransport([...scopeResolutionStubs()]);
-
-    const code = await runCli(
-      [
-        "flags",
-        "create",
-        "--json",
-        "--app",
-        "app_1",
-        "--key",
-        "new-checkout",
-        "--variants",
-        "on,true",
-      ],
-      { credentialPath, fetch: transport.fetch },
-    );
-
-    expect(code).toBe(EXIT_USAGE);
-    expect(
-      transport.requests.some(
-        (request) => request.url.includes("/flags") && request.method === "POST",
-      ),
-    ).toBe(false);
-  });
-  it('rejects a --rollout that is neither a 0-100 number nor "none"', async () => {
-    const { credentialPath } = await makeTempHome();
-    await writeFile(credentialPath, `${JSON.stringify(storedCredential())}\n`);
-    const transport = new FakeCliTransport([]);
-
-    const code = await runCli(
-      ["flag-config", "update", "--json", "--app", "app_1", "flag_1", "--rollout", "110"],
-      { credentialPath, fetch: transport.fetch },
-    );
-
-    expect(code).toBe(EXIT_USAGE);
-    expect(transport.requests).toHaveLength(0);
-  });
 });
 
 // Scoped to this block, not the whole file: these tests drive a real

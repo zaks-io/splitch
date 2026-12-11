@@ -1,0 +1,32 @@
+model {
+  splitch.event-ingest-api.delivery-permits -[rpc]-> splitch.event-ingest-api.entity-metric-privacy "checks App identity delivery permits" {
+    metadata { binding "ENTITY_METRIC_PRIVACY" }
+  }
+  splitch.event-ingest-api.entity-metric-privacy -[rpc]-> splitch.event-ingest-api.evaluation-commit-outbox "exports or deletes Exposure rows in Evaluation commits" {
+    metadata { binding "EVALUATION_COMMIT_OUTBOX" }
+  }
+  splitch.event-ingest-api.entity-metric-privacy -[rpc]-> splitch.event-ingest-api.metric-event-outbox "exports or suppresses queued Metric Events" {
+    metadata { binding "METRIC_EVENT_OUTBOX" }
+  }
+  splitch.event-ingest-api.evaluation-commits -[rpc]-> splitch.event-ingest-api.entity-metric-privacy "registers Evaluation commits and checks suppression" {
+    metadata { binding "ENTITY_METRIC_PRIVACY" }
+  }
+  splitch.event-ingest-api.evaluation-commits -[reads]-> splitch.kv.config-store "validates the Experiment and Run on Exposure rows" {
+    metadata { binding "CONFIG_STORE" }
+  }
+  splitch.event-ingest-api.evaluation-commits -[rpc]-> splitch.control-plane-api.config-store-writer "checks the Targeting Key type frozen for a retained Run" {
+    metadata { binding "CONFIG_STORE_WRITER" }
+  }
+  splitch.event-ingest-api.metric-identity -[rpc]-> splitch.control-plane-api.config-store-writer "resolves App identity for Metric Events" {
+    metadata { binding "CONFIG_STORE_WRITER" }
+  }
+  splitch.event-ingest-api.privacy -[rpc]-> splitch.event-ingest-api.evaluation-commit-outbox "purges Evaluation commits during App identity reset" {
+    metadata { binding "EVALUATION_COMMIT_OUTBOX" }
+  }
+  splitch.event-ingest-api.metric-identity -[writes]-> splitch.kv.config-store "reads and provisions App identity on local targets" {
+    metadata { binding "CONFIG_STORE" }
+  }
+  splitch.event-ingest-api.queue-consumers -[references]-> splitch.queues.metric-events-reconciliation-dlq "Cloudflare reconciliation dead-letter destination" {
+    metadata { binding "METRIC_EVENTS_RECONCILIATION_DLQ" }
+  }
+}

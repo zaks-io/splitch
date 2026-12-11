@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { verifyAssignmentSnapshotProof } from "./lib/assignment-legacy-readiness.mjs";
 import {
   assertHostedAuthOrigins,
   assertHostedAuthVerifierBindings,
@@ -34,6 +35,7 @@ const wranglerArgs = [
   `SENTRY_RELEASE:${release}`,
   ...(deployedCommitSha ? ["--var", `SPLITCH_DEPLOYED_COMMIT_SHA:${deployedCommitSha}`] : []),
   ...args,
+  ...assignmentSnapshotArgs(cloudflareEnv),
 ];
 
 if (!isDryRun && REQUIRE_SENTRY_ENV && missingSentryEnv.length > 0) {
@@ -68,6 +70,27 @@ uploadSentrySourceMaps({
 
 function missingSentryUploadEnv() {
   return ["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT"].filter((name) => !process.env[name]);
+}
+
+function assignmentSnapshotArgs(envName) {
+  if (
+    isDryRun ||
+    !isHostedWranglerEnv(envName) ||
+    wranglerConfig.name !== "splitch-evaluation-api"
+  ) {
+    return [];
+  }
+  const state = process.env.ASSIGNMENT_LEGACY_STATE;
+  const namespace = wranglerConfig.env[envName].kv_namespaces?.find(
+    ({ binding }) => binding === "ASSIGNMENTS_KV",
+  );
+  if (!namespace?.id) fail("ASSIGNMENTS_KV is not configured for the hosted target");
+  try {
+    verifyAssignmentSnapshotProof(namespace.id, state);
+  } catch (error) {
+    fail(error.message);
+  }
+  return ["--var", `ASSIGNMENT_LEGACY_STATE:${state}`];
 }
 
 function resolveRelease() {

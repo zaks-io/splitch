@@ -1,0 +1,165 @@
+/*
+ * The splitch brand on LikeC4's site chrome. Values come from docs/branding/design-tokens.md;
+ * diagram colors live in likec4.config.json. LikeC4's stylesheet loads after this one and declares
+ * its tokens on :root and [data-mantine-color-scheme], so every rule here carries that attribute
+ * and wins without !important.
+ */
+
+:root[data-mantine-color-scheme] {
+  --likec4-app-font: "Inter Variable", "Inter", system-ui, -apple-system, sans-serif;
+  --fonts-body: var(--likec4-app-font);
+  --fonts-display: var(--likec4-app-font);
+  --fonts-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  /* The canvas keeps LikeC4's own font: its layout sizes nodes from IBM Plex Sans metrics, and
+     Inter's wider glyphs clip labels that fit. */
+  --likec4-element-font: var(--splitch-canvas-font);
+  --likec4-compound-font: var(--splitch-canvas-font);
+  --likec4-relation-font: var(--splitch-canvas-font);
+  --splitch-canvas-font: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+
+  /* LikeC4 derives its accent and Mantine's primary color from this ramp: cobalt, with 5 as fill. */
+  --colors-likec4-accent-0: #eef3fd;
+  --colors-likec4-accent-1: #d6e2fa;
+  --colors-likec4-accent-2: #7da0ee;
+  --colors-likec4-accent-3: #4f86e8;
+  --colors-likec4-accent-4: #4f86e8;
+  --colors-likec4-accent-5: #2563d9;
+  --colors-likec4-accent-6: #1e4fb8;
+  --colors-likec4-accent-7: #193f94;
+  --colors-likec4-accent-8: #193f94;
+  --colors-likec4-accent-9: #11265a;
+  --colors-likec4-accent: #1e4fb8;
+}
+
+:root[data-mantine-color-scheme="light"] {
+  --colors-text: #111419;
+  --colors-text-bright: #111419;
+  --colors-text-dimmed: #6b7280;
+  --colors-text-non-essential: #9ba3b0;
+  --colors-border-subtle: #e1e4ea;
+  --colors-border-default: #cbd0d9;
+  --colors-border-strong: #9ba3b0;
+  --colors-surface-sunken: #f8f9fb;
+  --colors-surface-hover: #eef0f4;
+  --colors-likec4-panel-border: #e1e4ea;
+  --colors-likec4-panel-action-bg: #f8f9fb;
+  --colors-likec4-panel-action-bg-hover: #eef0f4;
+  --colors-diagram-background-pattern: #cbd0d9;
+}
+
+/* Dark surfaces are layered on the near-black base, never flat gray. */
+:root[data-mantine-color-scheme="dark"] {
+  --colors-surface-canvas: #0a0c10;
+  --colors-surface-default: #13161c;
+  --colors-surface-sunken: #0d1015;
+  --colors-surface-sunken-hover: #13161c;
+  --colors-surface-code: #0d1015;
+  --colors-surface-hover: #20242d;
+  --colors-text: #f8f9fb;
+  --colors-text-bright: #ffffff;
+  --colors-text-dimmed: #7c8492;
+  --colors-text-non-essential: #6b7280;
+  --colors-text-link: #4f86e8;
+  --colors-border-subtle: #272b34;
+  --colors-border-default: #353b46;
+  --colors-border-strong: #4b5563;
+  --colors-likec4-panel-bg: #13161c;
+  --colors-likec4-panel-border: #272b34;
+  --colors-likec4-panel-action-bg: #1b1f27;
+  --colors-likec4-panel-action-bg-hover: #20242d;
+  --colors-likec4-dropdown-bg: #1b1f27;
+  --colors-likec4-overlay-body: #13161c;
+  --colors-likec4-overlay-backdrop: #0a0c10;
+  --colors-diagram-background-pattern: #272b34;
+}
+
+/* LikeC4 draws edge labels translucent and blends them into the canvas, which drops their text
+   below 4.5:1 contrast, so labels draw the colors likec4.config.json sets, as palette.test.ts checks. */
+:root[data-mantine-color-scheme]
+  .likec4-root
+  :where(.react-flow__edge, .likec4-edge-container, .likec4-edge-label-container) {
+  --xy-edge-label-color: var(--likec4-palette-relation-label);
+  --xy-edge-label-background-color: var(--likec4-palette-relation-label-bg);
+}
+
+:root[data-mantine-color-scheme] .likec4-root .react-flow__edgelabel-renderer > * {
+  mix-blend-mode: normal;
+}
+
+/* The wordmark from @splitch/ui's BrandMark: the mark, then split, a cobalt-over-chartreuse
+   divider, and ch. */
+.splitch-logo {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--fonts-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--colors-text);
+  white-space: nowrap;
+}
+
+.splitch-logo__mark {
+  height: 1.1em;
+  width: auto;
+}
+
+.splitch-logo__mark:not(:last-child) {
+  margin-right: 0.5rem;
+}
+
+.splitch-logo__divider {
+  display: inline-block;
+  height: 0.72em;
+  width: 0.375rem;
+  margin: 0 0.125rem;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #2563d9 0 50%, #b4f000 50% 100%);
+}
+
+/* LikeC4 sizes the logo button for its own 64px wordmark. */
+.likec4-navigation-panel__root .likec4-navigation-panel__logo {
+  width: auto;
+}
+
+/* Live test-status pills rendered when ./test-status.json is present. Every pair holds >= 4.5:1 WCAG AA contrast. */
+.splitch-test-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  font-family: var(--fonts-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  box-shadow: 0 1px 2px rgba(10, 12, 16, 0.28);
+  pointer-events: auto;
+  user-select: none;
+}
+
+.splitch-test-badge--passing {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.splitch-test-badge--failing {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+.splitch-test-badge--stale {
+  background: #b45309;
+  color: #ffffff;
+}
+
+.splitch-test-badge--untested {
+  background: #374151;
+  color: #f8f9fb;
+}

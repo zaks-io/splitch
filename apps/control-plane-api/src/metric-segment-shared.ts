@@ -95,50 +95,74 @@ export async function runningMetricReference(
 ): Promise<RunningBlocker | null> {
   // Metric delete/patch only blocks on a *running* Run (route contract + SPL-289).
   // Draft or ended Experiments may still name the Metric; that is not
-  // EXPERIMENT_RUNNING. Start re-checks Metric refs via validateMetricRefs so a
-  // dangling draft reference fails loud with VALIDATION_ERROR rather than
-  // freezing a nonexistent Metric into the Run's decision family.
-  return anyRunningReference(deps, appId, (experiment) =>
-    experimentReferencesMetric(experiment, metricId),
+  // EXPERIMENT_RUNNING. Protect both direct references and Ratio operands so a
+  // live Run's locked Ratio goal cannot drift when a mid-Run measurement edit
+  // recomputes the Run Snapshot, and check locked Run decision/guardrail sets
+  // even if a Metric was later removed from the Experiment draft.
+  const protectedIds = await protectedMetricIds(deps, appId, metricId);
+  return anyRunningReference(deps, appId, (experiment, run) =>
+    experimentOrRunReferencesMetric(experiment, run, protectedIds),
   );
+}
+
+type RunningRunRef = {
+  id: string;
+  activationMetricId: string | null;
+  decisionFamily: string;
+  guardrailDecisions: string;
+};
+
+async function protectedMetricIds(
+  deps: MetricSegmentDeps,
+  appId: string,
+  metricId: string,
+): Promise<Set<string>> {
+  const ids = new Set<string>([metricId]);
+  const appMetrics = await deps.repo.experiments.listMetrics(appScope(appId));
+  for (const metric of appMetrics) {
+    if (
+      metric.kind === "ratio" &&
+      (metric.numeratorMetricId === metricId || metric.denominatorMetricId === metricId)
+    ) {
+      ids.add(metric.id);
+    }
+  }
+  return ids;
 }
 
 async function anyRunningReference(
   deps: MetricSegmentDeps,
   appId: string,
-  references: (experiment: ExperimentRow) => boolean,
+  references: (experiment: ExperimentRow | null, run: RunningRunRef) => boolean,
 ): Promise<RunningBlocker | null> {
   const envs = await deps.repo.identity.listEnvironments(appScope(appId));
   for (const env of envs) {
     const scope = envScope(appId, env.id);
-    for (const experiment of await deps.repo.experiments.listExperiments(scope)) {
-      if (!references(experiment)) continue;
-      const run = await resolveRunningRun(deps, scope, experiment);
-      if (!run) continue;
-      return { experimentId: experiment.id, runId: run.id };
+    const runningRuns = await deps.repo.experiments.listRunningRuns(scope);
+    if (runningRuns.length === 0) continue;
+    for (const run of runningRuns) {
+      const experiment = await deps.repo.experiments.getExperiment(scope, run.experimentId);
+      if (!references(experiment, run)) continue;
+      return { experimentId: run.experimentId, runId: run.id };
     }
   }
   return null;
 }
 
-async function resolveRunningRun(
-  deps: MetricSegmentDeps,
-  scope: ReturnType<typeof envScope>,
-  experiment: ExperimentRow,
-): Promise<{ id: string } | null> {
-  const live = experiment.liveRunId
-    ? await deps.repo.experiments.getRun(scope, experiment.liveRunId)
-    : null;
-  if (live?.status === "running") return live;
-  return deps.repo.experiments.findRunningRunForExperiment(scope, experiment.id);
-}
-
-function experimentReferencesMetric(experiment: ExperimentRow, metricId: string): boolean {
-  return (
-    experiment.activationMetricId === metricId ||
-    metricRefs(experiment.metrics).includes(metricId) ||
-    metricRefs(experiment.guardrailMetrics).includes(metricId)
-  );
+function experimentOrRunReferencesMetric(
+  experiment: ExperimentRow | null,
+  run: RunningRunRef,
+  metricIds: Set<string>,
+): boolean {
+  const referenced = [
+    experiment?.activationMetricId ?? null,
+    run.activationMetricId,
+    ...(experiment ? metricRefs(experiment.metrics) : []),
+    ...(experiment ? metricRefs(experiment.guardrailMetrics) : []),
+    ...metricRefs(run.decisionFamily),
+    ...metricRefs(run.guardrailDecisions),
+  ];
+  return referenced.some((id) => id !== null && metricIds.has(id));
 }
 
 function metricRefs(raw: string): string[] {
@@ -180,6 +204,18 @@ export function decisionLockedError(
 export function metricNotFound(requestId: string): Response {
   return renderError(
     { code: "METRIC_NOT_FOUND", message: "metric not found", details: {} },
+    { requestId },
+  );
+}
+
+/** Guarded Metric UPDATE/DELETE lost a concurrent Start/End race; ask caller to retry. */
+export function metricWriteConflict(action: "update" | "delete", requestId: string): Response {
+  return renderError(
+    {
+      code: "SERVICE_UNAVAILABLE",
+      message: `metric ${action} lost a race with a Run transition; retry`,
+      details: { retryAfterMs: 0 },
+    },
     { requestId },
   );
 }

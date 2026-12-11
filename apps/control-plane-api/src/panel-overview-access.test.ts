@@ -1,4 +1,5 @@
 import { appScope, envScope } from "@splitch/db";
+import { flagRow } from "@splitch/db/testing";
 import { describe, expect, it } from "vitest";
 import type { AnalysisResultsReader } from "./attention-analysis-reader";
 import {
@@ -37,13 +38,27 @@ describe("panelOverviewRead refusals", () => {
     async () => {
       const repo = repository();
       const scope = envScope(ids.appId, ids.environmentId);
+      const flagScope = appScope(ids.appId);
       for (let index = 0; index <= OVERVIEW_ANALYSIS_READ_LIMIT; index += 1) {
+        const flagId = `flag_budget_${index}`;
+        await repo.flags.flags.insert(
+          flagScope,
+          flagRow({
+            lifecycleClass: "ops",
+            id: flagId,
+            appId: ids.appId,
+            key: `budget-flag-${index}`,
+            name: `Budget Flag ${index}`,
+            createdAt: NOW,
+            updatedAt: NOW,
+          }),
+        );
         await repo.experiments.experiments.insert(scope, {
           id: `exp_budget_${index}`,
           appId: ids.appId,
           environmentId: ids.environmentId,
           key: `budget-${index}`,
-          flagId: ids.flagId,
+          flagId,
           name: `Budget ${index}`,
           status: "running",
           targetingKeyField: "userId",

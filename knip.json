@@ -1,7 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreBinaries": ["gitleaks", "tb", "sbx-preview", "sbx-runtime"],
-  "ignoreDependencies": ["cloudflare"],
   "lefthook": {
     "config": ["lefthook.yml"]
   },
@@ -36,6 +35,11 @@
         "config": ["vitest.config.ts", "vitest.*.config.ts"]
       }
     },
+    "packages/ui": {
+      "ignoreIssues": {
+        "package.json": ["subpaths"]
+      }
+    },
     "packages/contracts": {
       "entry": ["src/sdk-data-plane-surface.ts", "src/leaves/**/*.ts"]
     },
@@ -47,6 +51,7 @@
       "ignoreDependencies": ["@splitch/control-plane-sdk", "@splitch/evaluation-core"]
     },
     "packages/architecture": {
+      "entry": ["src/site/customization.tsx"],
       "ignoreDependencies": ["@splitch/cloudflare"]
     },
     "packages/convex": {
@@ -56,7 +61,7 @@
       "entry": ["convex/*.ts", "convex/_generated/*.{js,ts}"]
     },
     "apps/cli": {
-      "ignoreDependencies": ["@sentry/node", "tsx"]
+      "ignoreDependencies": ["@sentry/node", "tsx", "@splitch/cloudflare"]
     }
   }
 }

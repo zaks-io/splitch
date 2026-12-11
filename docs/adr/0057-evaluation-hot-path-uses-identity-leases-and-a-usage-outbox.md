@@ -4,6 +4,8 @@
 decisions below describe the legacy path. [ADR-0033](./0033-v1-billing-is-an-organization-scoped-evaluation-quota.md#ledger-and-counters)
 now governs remote usage metering.
 
+**Amended by:** [ADR-0068](./0068-app-identity-leases-refresh-ahead-of-expiry.md) (decision 1), [ADR-0069](./0069-evaluation-usage-is-metered-in-aggregate.md) (decisions 2 and 3), [ADR-0070](./0070-exposures-take-one-queue-send-and-dedup-downstream.md) (decision 3).
+
 ## Context
 
 Hosted Evaluation reads the authoritative App identity from the App-scoped Config Store Durable

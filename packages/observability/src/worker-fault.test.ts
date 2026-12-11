@@ -113,3 +113,60 @@ describe("Worker fault reports", () => {
     },
   );
 });
+
+describe("Worker fault size bounding", () => {
+  afterEach(() => {
+    __setSentryModuleForTests(undefined);
+    vi.restoreAllMocks();
+  });
+
+  it("bounds a 100 KB query failure and withholds a native SyntaxError excerpt across sinks", async () => {
+    const captureMessage = vi.fn();
+    const addBreadcrumb = vi.fn();
+    __setSentryModuleForTests({ captureMessage, addBreadcrumb } as unknown as Parameters<
+      typeof __setSentryModuleForTests
+    >[0]);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const prefix = "dbcanary";
+    const canary = prefix + "x".repeat(100_000);
+    let parserFailure: Error | undefined;
+    try {
+      JSON.parse(canary);
+    } catch (error) {
+      parserFailure = error instanceof Error ? error : undefined;
+    }
+    const query = 'update "apps" set "create_response" = ? where "id" = ?';
+    const failure = new DrizzleQueryError(query, ["large-query-id-canary", canary], parserFailure);
+    const fault = serializeFault(failure);
+    expect(fault).toContain(query);
+    expect(fault).toContain("SyntaxError: [message withheld]");
+    expect(new TextEncoder().encode(fault).byteLength).toBeLessThanOrEqual(8192);
+
+    const pending: Promise<unknown>[] = [];
+    const observability = createWorkerObservability(
+      { SENTRY_DSN: "https://example@sentry.io/1" },
+      { surface: "control-plane-api", waitUntil: (promise) => pending.push(promise) },
+    );
+    observability.onError?.({
+      requestId: "req-large-query",
+      code: "INTERNAL_SERVER_ERROR",
+      status: 500,
+      cause: failure,
+    });
+    observability.onError?.({
+      requestId: "req-large-query-breadcrumb",
+      code: "BAD_REQUEST",
+      status: 400,
+      cause: failure,
+    });
+    await Promise.all(pending);
+    expect(captureMessage).toHaveBeenCalledTimes(1);
+    expect(addBreadcrumb).toHaveBeenCalledTimes(1);
+    const serialized = inspect(
+      [captureMessage.mock.calls, addBreadcrumb.mock.calls, consoleError.mock.calls],
+      { showHidden: true, depth: null, maxStringLength: null, maxArrayLength: null },
+    );
+    expect(serialized).not.toContain(prefix);
+    expect(serialized).not.toContain("large-query-id-canary");
+  });
+});

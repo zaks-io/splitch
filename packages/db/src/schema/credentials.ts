@@ -38,6 +38,7 @@ export const clientKeys = sqliteTable(
     uniqueIndex("client_keys_active_env_unique")
       .on(t.appId, t.environmentId)
       .where(isNull(t.revokedAt)),
+    index("client_keys_app_env_idx").on(t.appId, t.environmentId),
   ],
 );
 
@@ -61,5 +62,8 @@ export const apiKeys = sqliteTable(
     createdAt: createdAt(),
     createdBy: userRef("created_by"),
   },
-  (t) => [index("api_keys_key_hash_idx").on(t.keyHash)],
+  (t) => [
+    index("api_keys_app_env_idx").on(t.appId, t.environmentId),
+    uniqueIndex("api_keys_key_hash_unique").on(t.keyHash),
+  ],
 );

@@ -1,0 +1,6 @@
+# The site has no Worker script to wrap, so Cloudflare applies HOSTED_PRODUCTION_SECURITY_HEADERS
+# from packages/worker-runtime/src/security-headers.ts through this file instead.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000

@@ -50,12 +50,13 @@ The DO executes `get → decide → put` atomically (no intervening non-storage 
 SDK and OFREP single Evaluation and Exposure Ticket redemption use the same Assignment writer.
 A positive KV lookup replays the winner. An Exposure candidate follows this order:
 
-1. The App inventory admits the captured identity generation and indexes the writer.
+1. The App inventory admits the captured identity generation and indexes the writer under a shared
+   section. App reset and deletion wait for admitted reservations and then freeze admission.
 2. The writer reserves the Entity and Experiment slot under its storage gate. The alarm is
    armed before the reservation commits. The record includes the original Exposure payload.
 3. The caller asks the writer to deliver. A competing call drives delivery of the existing
    reservation. Only the stored payload goes to Event Ingest. The writer awaits confirmation,
-   then checkpoints it and publishes the winner to KV.
+   then checkpoints the confirmation and schedules KV publication from the durable winner.
 4. Inline Evaluation records usage after resolving the winner and checking identity admission.
    Alarm delivery retries only the Exposure. A competing Evaluation records its own usage.
    Ticket redemption acknowledges its own confirmed reservation or suppresses a different one.
@@ -69,7 +70,7 @@ This protocol covers the first Run as well as later Runs.
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Caller stops after reservation                  | The writer alarm delivers the stored payload. Another request can also finish it.                                                                                   |
 | Event Ingest unavailable or acknowledgment lost | The reservation keeps the Exposure and its original identity and fire time. Every retry sends the same Exposure dedup key.                                          |
-| KV write-through fails after the seal           | The writer retries KV projection from the checkpointed seal.                                                                                                        |
+| KV publication fails after the seal             | The Entity alarm retries from the checkpointed seal without sending the Exposure again.                                                                             |
 | App/Entity deletion or identity reset           | App admission or the writer's source cutoff fences stale work. Cleanup removes pending records with the Assignment, and Event Ingest retains its own privacy gates. |
 | Tinybird permanent failure                      | The raw delivery pipeline retains its reconciliation and DLQ behavior.                                                                                              |
 
@@ -85,8 +86,9 @@ for deployment order.
 The DO retains the first stored `(run_id, variant)` per logical Experiment/Entity slot until
 explicit cleanup. Starting a new Run never overwrites an existing Assignment.
 
-The KV write-through publishes that retained first Assignment, including when a later put carries
-a different Run or Variant.
+The Entity writer coalesces confirmed winners into a single KV value and retries at no more
+than one write per second for the key. A later put that carries a different Run or Variant
+keeps the earlier Assignment.
 
 There is no multi-Run holdover history in the DO. The pipeline's `raw_events` log is the history; the DO is the live pointer. When an Experiment is archived or deleted, cleanup of DO/KV entries is an operational task (the control plane issues a DO delete when the Experiment is deleted). This is bounded by one writer DO per active App/Entity identity.
 
@@ -99,13 +101,12 @@ There is no multi-Run holdover history in the DO. The pipeline's `raw_events` lo
 - The Evaluation Worker resolves the candidate and passes it to the first-touch protocol when
   remote resolution may expose. Legacy callers can still submit an Assignment through `put`.
 - The writer reserves one winning payload per Entity and Experiment, owns delivery retry, and
-  writes through to KV after ingest confirmation.
+  publishes confirmed winners to KV. Legacy `put` waits for KV completion.
 
-**Failure contract:** On `evaluate`, DO/KV failure fails the request before a Variant response. On
-exposures redemption, ownership seal failure rejects the item (SDK retains the queue); after ownership is
-sealed, an inline writer failure may still return `owned` so the item can be acknowledged while DO
-alarm retry continues without re-evaluation until KV-complete or poison. Not a distributed
-transaction.
+**Failure contract.** Remote Evaluation waits for the writer to checkpoint Event Ingest confirmation.
+A later KV publication failure leaves durable work for the writer alarm. In legacy Exposure Ticket
+redemption, an ownership seal failure rejects the item so the SDK retains it. After that outbox
+seals ownership, an inline failure can return `owned` while its alarm retries KV completion.
 
 **Deletion test:** Two real adapters exist — (1) the DO-backed Assignment Store (production), (2) an in-memory map (testing/local dev). The seam passes the deletion test.
 

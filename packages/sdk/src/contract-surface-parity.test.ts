@@ -258,5 +258,23 @@ describe("contract-surface schema fixtures", () => {
     if (entryWithExtra.success) {
       expect(entryWithExtra.data.evaluations.flag).toEqual(wellFormedEvaluateAllEntry("DEFAULT"));
     }
+
+    expectParity(
+      EvaluateAllResponseSchema,
+      ZodEvaluateAllResponseSchema,
+      {
+        evaluations: {
+          flag: {
+            variant: false,
+            variantName: null,
+            reason: "DEFAULT",
+            errorCode: null,
+            exposureIdentity: "identity",
+            exposureTicket: "ticket",
+          },
+        },
+      },
+      true,
+    );
   });
 });

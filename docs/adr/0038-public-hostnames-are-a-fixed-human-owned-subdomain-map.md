@@ -28,6 +28,7 @@ keeps per-Worker routing, WAF rules, CORS, and the Client-Key origin allow-list 
 | Event Ingest Worker      | `@splitch/event-ingest-api`  | `ingest.splitch.dev` | yes     |
 | MCP Worker               | `@splitch/mcp-server`        | `mcp.splitch.dev`    | yes     |
 | Analysis Worker          | `@splitch/analysis-api`      | _none — internal_    | no      |
+| Architecture site        | `@splitch/architecture`      | `specs.splitch.dev`  | yes     |
 
 - `www.splitch.dev` redirects to the apex.
 - The Analysis Worker has **no public hostname**. It is reached by service binding only, matching
@@ -52,6 +53,9 @@ URLs are derivable, not improvised:
 | Evaluation    | `edge.preview.splitch.dev`   |
 | Event Ingest  | `ingest.preview.splitch.dev` |
 | MCP           | `mcp.preview.splitch.dev`    |
+
+The architecture site has no shared-preview host: it is a static build of the checked-in model,
+published from `main` only.
 
 Local and `pr-ci` targets stay on `127.0.0.1` ports per
 [agent-verification.md](../spec/platform/agent-verification.md); they have no hostnames.

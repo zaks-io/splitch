@@ -35,7 +35,7 @@ export function evaluationRateLimitIncrement(rps: number): number {
   return clientKeyRateLimitTokensPerRequest(rps);
 }
 
-export function evaluationRateLimitKey(
+function evaluationRateLimitKey(
   principal: Principal,
   rateLimitClass: Exclude<RateLimitClass, "none">,
 ): string {

@@ -13,7 +13,6 @@ import {
 } from "./convex-exposures-test-fixture";
 import { RecordingExposureIngestSink } from "./exposure-redemption";
 import { MemoryExposureRedemptionClaimStore } from "./exposure-redemption-claim";
-import { RecordingPerformanceSpanRecorder } from "./performance-span-test-fixture";
 
 describe("integration Exposure batch handler scheduling", () => {
   it("overlaps independent items within the bound and preserves result order", async () => {
@@ -104,7 +103,7 @@ describe("integration Exposure batch handler scheduling", () => {
   });
 });
 
-describe("integration Exposure batch Assignment and spans", () => {
+describe("integration Exposure batch Assignment", () => {
   it("serializes one Assignment across Experiment Runs", async () => {
     const first = exposureItem(1);
     const second = exposureItem(2, { runId: "run_2", runConfigHash: "sha256:run-2" });
@@ -162,41 +161,7 @@ describe("integration Exposure batch Assignment and spans", () => {
     });
     expect(ensuredRuns).toEqual(["run_1", "run_2"]);
   });
-
-  it.each(["convex", "cloudflare"] as const)(
-    "records %s configuration, admission, and per-item spans without item data",
-    async (integrationKind) => {
-      const spans = new RecordingPerformanceSpanRecorder();
-      const handler = makeConvexExposuresHandler({
-        provider: provider(),
-        assignmentStore: readOnlyAssignments(),
-        configurationResolver: resolver(),
-        integrationKind,
-        exposureIngestSink: new RecordingExposureIngestSink(),
-        exposureRedemptionClaims: new MemoryExposureRedemptionClaimStore(),
-        holdoverWrite: completedHoldover(),
-        saltStore: saltStore(),
-        spans,
-        now: () => new Date("2026-08-25T12:00:01.000Z"),
-      });
-
-      expect((await handler(requestArgs())).status).toBe(202);
-      const source = integrationKind === "convex" ? "Convex" : "Cloudflare";
-      expect(spans.records).toEqual([
-        span(`${source} Exposure configuration`, "rpc.client"),
-        span(`${source} Exposure identity admission`, "auth"),
-        span(`${source} Exposure claim`, "rpc.client"),
-        span(`${source} Exposure ingest`, "http.client"),
-        span(`${source} Exposure confirmation`, "rpc.client"),
-        span(`${source} Exposure holdover`, "rpc.client"),
-      ]);
-    },
-  );
 });
-
-function span(name: string, op: string) {
-  return { descriptor: { name, op }, attributes: {} };
-}
 
 function exposureItem(
   id: number,

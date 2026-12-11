@@ -24,6 +24,9 @@ const ofrepBulk = "/ofrep/v1/evaluate/flags";
 const ofrepSingle = `${ofrepBulk}/${FLAG_KEY}`;
 const scope = { organizationId: "org_verify", appId: APP_ID, environmentId: ENVIRONMENT_ID };
 const row = { flagKey: FLAG_KEY, isBatch: false, hasExposure: false, evaluationCount: 1 };
+const queueAcknowledgment: QueueSendResponse = {
+  metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -208,8 +211,8 @@ it("reports all affected counts before waitUntil expires when a Queue send never
   const request = new Request("https://worker.test");
   let acknowledge!: () => void;
   meter.send.mockReturnValueOnce(
-    new Promise<void>((resolve) => {
-      acknowledge = resolve;
+    new Promise<QueueSendResponse>((resolve) => {
+      acknowledge = () => resolve(queueAcknowledgment);
     }),
   );
   for (let i = 0; i < 130; i++) {
@@ -243,7 +246,7 @@ it("reports all affected counts before waitUntil expires when a Queue send never
 
 function usageCounter() {
   const counter = new EvaluationUsageCounter();
-  const send = vi.fn(async (_message: EvaluationUsageFlush) => {});
+  const send = vi.fn(async (_message: EvaluationUsageFlush) => queueAcknowledgment);
   const pending: Promise<void>[] = [];
   const reportFault = vi.fn();
   const record: RecordEvaluationUsage = (...args) =>

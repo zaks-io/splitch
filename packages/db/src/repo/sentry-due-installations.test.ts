@@ -35,8 +35,8 @@ it("does not let 25 temporary-only Organizations starve a permanent change", asy
     .run();
   await local.d1
     .prepare(`INSERT INTO flag_change_events(app_id, environment_id, flag_id,
-    flag_key, action, target_type, changed_at)
-    SELECT app_id, id, 'temporary-flag', 'temporary-flag', 'updated', 'flag_config', ?
+    flag_key, action, target_type, changed_at, temporary_environment)
+    SELECT app_id, id, 'temporary-flag', 'temporary-flag', 'updated', 'flag_config', ?, 1
     FROM environments WHERE app_id LIKE 'app_org_temp_%'`)
     .bind(NOW)
     .run();

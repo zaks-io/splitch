@@ -56,14 +56,19 @@ export function experimentResponse(row: ExperimentRow): Experiment {
  * Experiment PATCH response. When the write staged assignment fields under a
  * live Run, `liveRunUnaffected` names that Run and its frozen Targeting Rules
  * so the operator can tell the draft edit did not change evaluation (SPL-307).
+ * When a mid-Run measurement edit appended a recomputed Run Snapshot,
+ * `runSnapshotShipped` reports whether Tinybird accepted it.
  */
 export function experimentUpdateResponse(
   row: ExperimentRow,
-  liveRunUnaffected?: LiveRunUnaffected,
+  options?: { liveRunUnaffected?: LiveRunUnaffected; runSnapshotShipped?: boolean },
 ) {
   return ExperimentUpdateResponseSchema.parse({
     ...experimentResponse(row),
-    ...(liveRunUnaffected ? { liveRunUnaffected } : {}),
+    ...(options?.liveRunUnaffected ? { liveRunUnaffected: options.liveRunUnaffected } : {}),
+    ...(options?.runSnapshotShipped !== undefined
+      ? { runSnapshotShipped: options.runSnapshotShipped }
+      : {}),
   });
 }
 

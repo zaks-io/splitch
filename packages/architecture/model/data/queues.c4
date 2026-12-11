@@ -6,6 +6,7 @@ model {
   extend splitch.queues {
 
     raw-events = queue "Raw events" {
+      #bottleneck
       description "Exposure rows bound for the raw_events datasource."
       metadata {
         queue "splitch-raw-events"
@@ -20,6 +21,7 @@ model {
     }
 
     raw-evaluations = queue "Raw evaluations" {
+      #bottleneck
       description "Packed counts and legacy rows bound for the raw_evaluations datasource."
       metadata {
         queue "splitch-raw-evaluations"
@@ -34,6 +36,7 @@ model {
     }
 
     metric-events = queue "Metric events" {
+      #bottleneck
       description "Metric Event rows bound for the metric_events datasource."
       metadata {
         queue "splitch-metric-events"
@@ -48,6 +51,7 @@ model {
     }
 
     metric-events-reconciliation = queue "Metric event reconciliation" {
+      #bottleneck
       description "Rows whose Tinybird delivery outcome is unknown, checked against delivery state."
       metadata {
         queue "splitch-metric-events-reconciliation"

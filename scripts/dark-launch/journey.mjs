@@ -3,14 +3,7 @@
  * Uses only normal Control Plane operations (no direct D1/KV/Tinybird writes).
  */
 
-export {
-  assertVariant,
-  DEFAULT_VARIANT,
-  LAUNCH_VARIANT,
-  PROPAGATION_WINDOW_MS,
-  syntheticKeys,
-  variantName,
-} from "./constants.mjs";
+export { PROPAGATION_WINDOW_MS } from "./constants.mjs";
 
 import { cleanupDarkLaunch, runNegativeProofs } from "./cleanup.mjs";
 import { throwPrimaryWithCleanup } from "./cleanup-failures.mjs";

@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { isNotNull, sql } from "drizzle-orm";
 import { index, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { personalAccessTokens } from "./personal-access-tokens";
 
@@ -44,5 +44,9 @@ export const personalAccessTokenRotations = sqliteTable(
       .on(t.tokenId)
       .where(sql`${t.phase} NOT IN ('completed', 'retired')`),
     index("personal_access_token_rotations_pending_idx").on(t.phase, t.updatedAt),
+    index("personal_access_token_rotations_active_updated_idx")
+      .on(t.updatedAt)
+      .where(sql`${t.phase} NOT IN ('completed', 'retired')`),
+    index("pat_rotations_step_up_jti_idx").on(t.stepUpJti).where(isNotNull(t.stepUpJti)),
   ],
 );

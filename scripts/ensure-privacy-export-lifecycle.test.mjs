@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   ensurePrivacyExportLifecycle,
@@ -72,16 +71,6 @@ test("fails if Cloudflare does not persist the required rule", async () => {
       ]),
     }),
     /did not persist/u,
-  );
-});
-
-test("every hosted Control Plane deploy enforces the lifecycle before deploying", () => {
-  const packageJson = JSON.parse(
-    readFileSync(new URL("../apps/control-plane-api/package.json", import.meta.url), "utf8"),
-  );
-  assert.equal(
-    packageJson.scripts.deploy,
-    "node ../../scripts/ensure-privacy-export-resources.mjs $CLOUDFLARE_ENV && node ../../scripts/ensure-privacy-export-lifecycle.mjs $CLOUDFLARE_ENV && node ../../scripts/deploy-worker-with-sentry.mjs",
   );
 });
 

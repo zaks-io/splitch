@@ -10,7 +10,7 @@ export const deployedCommitSha = "a".repeat(40);
 export function createFixture({
   requiredSecrets = [],
   bindings = {},
-  workerName = "splitch-evaluation-api",
+  workerName = "splitch-test-api",
   vars = {},
   targetVars = {},
 } = {}) {
@@ -48,6 +48,10 @@ appendFileSync(process.env.SPLITCH_FAKE_WRANGLER_CALLS, JSON.stringify({
   secretsFile,
   secrets: secretsFile ? JSON.parse(readFileSync(secretsFile, "utf8")) : undefined
 }) + "\\n");
+if (args[2] === "kv" && args[4] === "get") {
+  process.stdout.write(process.env.SPLITCH_FAKE_ASSIGNMENT_PROOF || "");
+  process.exit(0);
+}
 if (args[1] === "sentry-cli" && args[2] === "sourcemaps" && args[3] === "upload") {
   const exitCode = Number(process.env.SPLITCH_FAKE_SENTRY_UPLOAD_EXIT || 0);
   if (exitCode !== 0) {
@@ -68,6 +72,7 @@ export function runDeploy(fixture, args, extraEnv = {}, fakeWranglerExit = "0") 
     ...process.env,
   };
   for (const name of [
+    "ASSIGNMENT_LEGACY_STATE",
     "SENTRY_AUTH_TOKEN",
     "SENTRY_DSN",
     "SENTRY_ORG",

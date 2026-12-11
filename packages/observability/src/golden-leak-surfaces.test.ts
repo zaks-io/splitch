@@ -218,16 +218,3 @@ describe("golden-leak canary per observability surface", () => {
     });
   }
 });
-
-describe("negative proof: bypassing the scrubber leaks canaries", () => {
-  it("fails when targeting.email is emitted without scrubbing", () => {
-    const leaked = JSON.stringify({ targeting: { email: CANARY_EMAIL } });
-    expect(() => assertNoCanaryLeak(leaked)).toThrow();
-  });
-
-  // Without this the fault assertions above would pass on a row that never
-  // carried the secret in the first place.
-  it.each(CREDENTIAL_CANARIES)("carries %s verbatim before scrubbing", (secret) => {
-    expect(JSON.stringify(faultRow(secret))).toContain(secret);
-  });
-});

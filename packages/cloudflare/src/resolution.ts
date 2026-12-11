@@ -1,12 +1,12 @@
-import type { CloudflareConfigSnapshot, VariantValue } from "@splitch/contracts";
+import type { CloudflareConfigSnapshot } from "@splitch/contracts";
 import { type EvaluateResult, resolutionReasonFor } from "@splitch/evaluation-core";
-import type { CloudflareResolutionDetails } from "./public-types";
+import type { CloudflareResolutionDetails, CloudflareVariantValue } from "./public-types";
 
 export function detailsFor(
   snapshot: CloudflareConfigSnapshot,
   flagKey: string,
   result: EvaluateResult,
-  defaultValue: VariantValue,
+  defaultValue: CloudflareVariantValue,
 ): CloudflareResolutionDetails {
   if (result.kind === "error")
     return {
@@ -26,7 +26,7 @@ export function detailsFor(
     );
   const reason = resolutionReasonFor(result.kind);
   return {
-    value: variant.value,
+    value: variant.value as CloudflareVariantValue,
     variantName: variant.name,
     reason,
     ...(reason === "TARGETING_MATCH" &&
@@ -38,7 +38,7 @@ export function detailsFor(
 }
 
 export function failureDetails(
-  defaultValue: VariantValue,
+  defaultValue: CloudflareVariantValue,
   reason: "ERROR" | "STALE",
   errorCode: "PROVIDER_NOT_READY" | "INTERNAL_SERVER_ERROR",
   errorMessage: string,
@@ -47,7 +47,7 @@ export function failureDetails(
 }
 
 function internalError(
-  defaultValue: VariantValue,
+  defaultValue: CloudflareVariantValue,
   errorMessage: string,
 ): CloudflareResolutionDetails {
   return failureDetails(defaultValue, "ERROR", "INTERNAL_SERVER_ERROR", errorMessage);

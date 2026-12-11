@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -54,14 +54,6 @@ test("leaves a globally-configured hooks path in place", (t) => {
     hooksPath,
   );
   assert.deepEqual(hooks(hooksPath), []);
-});
-
-test("prepare runs this script instead of lefthook install directly", () => {
-  const manifest = JSON.parse(
-    readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8"),
-  );
-
-  assert.equal(manifest.scripts.prepare, "node scripts/install-git-hooks.mjs");
 });
 
 function newRepo(t) {

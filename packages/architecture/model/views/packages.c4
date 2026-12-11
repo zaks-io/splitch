@@ -1,7 +1,11 @@
 views {
-  view packages of splitch {
+  view packages of splitch.shared-packages {
     title "2 Containers / Shared packages"
     description "Direct workspace dependencies shared by the Workers and CLI."
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/local-quality-gates.md "Local quality gates"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/sdk-release.md "SDK release"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/agent-verification.md "Agent verification"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0031-mutation-testing-is-advisory-before-it-is-a-gate.md "ADR-0031 · Mutation testing"
     include splitch.shared-packages.*
     include splitch.analysis-api, splitch.auth-api, splitch.cli, splitch.control-panel
     include splitch.control-plane-api, splitch.evaluation-api, splitch.event-ingest-api

@@ -1,5 +1,15 @@
 DESCRIPTION Refreshes the deduped first-touch exposure snapshot from the raw append-only log.
 
+NODE entity_deletion_cutoffs
+SQL >
+    SELECT
+        app_id,
+        id_type,
+        entity_family_hash,
+        max(delete_before_ts) AS delete_before_ts
+    FROM entity_deletions
+    GROUP BY app_id, id_type, entity_family_hash
+
 NODE exposure_dedup
 SQL >
     %
@@ -9,36 +19,54 @@ SQL >
     {{max_threads(1)}}
     WITH toDateTime64({{DateTime64(copy_watermark_ts)}}, 3) AS copy_watermark
     SELECT
-        app_id,
-        environment_id,
-        experiment_id,
-        run_id,
-        id_type,
-        argMin(targeting_key_hash, exposure_at) AS targeting_key_hash,
-        entity_family_hash,
+        raw_events.app_id AS app_id,
+        raw_events.environment_id AS environment_id,
+        raw_events.experiment_id AS experiment_id,
+        raw_events.run_id AS run_id,
+        raw_events.id_type AS id_type,
+        tupleElement(
+            argMin((raw_events.targeting_key_hash, raw_events.targeting_key_version), (raw_events.exposure_at, raw_events.targeting_key_hash)),
+            1
+        ) AS targeting_key_hash,
+        raw_events.entity_family_hash AS entity_family_hash,
+        tupleElement(
+            argMin((raw_events.targeting_key_hash, raw_events.targeting_key_version), (raw_events.exposure_at, raw_events.targeting_key_hash)),
+            2
+        ) AS targeting_key_version,
         if(
             countIf(isNull(variant)) > 0 OR countDistinct(variant) > 1,
             '__multiple__',
             max(assumeNotNull(variant))
         ) AS variant,
         min(exposure_at) AS first_exposure_ts,
-        min(ingest_ts) AS first_ingest_ts,
+        min(raw_events.server_received_at) AS first_server_received_at,
+        min(raw_events.ingest_ts) AS first_ingest_ts,
+        coalesce(max(deletions.delete_before_ts), toDateTime64('1970-01-01 00:00:00', 3, 'UTC')) AS applied_delete_before_ts,
         now64(3) AS snapshot_ts,
         copy_watermark AS watermark_ts
     FROM raw_events
+    LEFT JOIN entity_deletion_cutoffs AS deletions
+        ON deletions.app_id = raw_events.app_id
+        AND deletions.id_type = raw_events.id_type
+        AND deletions.entity_family_hash = raw_events.entity_family_hash
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = raw_events.app_id
-        AND generation_tombstones.targeting_key_version = splitByChar(':', raw_events.targeting_key_hash)[1]
-    WHERE type = 'exposure'
-        AND ingest_ts <= copy_watermark
+        AND generation_tombstones.targeting_key_version = raw_events.targeting_key_version
+    WHERE raw_events.type = 'exposure'
+        AND raw_events.ingest_ts <= copy_watermark
         AND generation_tombstones.app_id = ''
+        AND (
+            deletions.app_id = ''
+            OR deletions.delete_before_ts IS NULL
+            OR raw_events.server_received_at > deletions.delete_before_ts
+        )
     GROUP BY
-        app_id,
-        environment_id,
-        experiment_id,
-        run_id,
-        id_type,
-        entity_family_hash
+        raw_events.app_id,
+        raw_events.environment_id,
+        raw_events.experiment_id,
+        raw_events.run_id,
+        raw_events.id_type,
+        raw_events.entity_family_hash
 
 NODE activation_candidates
 SQL >
@@ -49,33 +77,40 @@ SQL >
     {{max_threads(1)}}
     WITH toDateTime64({{DateTime64(copy_watermark_ts)}}, 3) AS copy_watermark
     SELECT
-        app_id,
-        environment_id,
-        experiment_id,
-        run_id,
-        id_type,
-        targeting_key_hash,
-        entity_family_hash,
-        assumeNotNull(activation_ts) AS activation_ts,
-        min(ingest_ts) AS activation_ingest_ts
+        raw_events.app_id AS app_id,
+        raw_events.environment_id AS environment_id,
+        raw_events.experiment_id AS experiment_id,
+        raw_events.run_id AS run_id,
+        raw_events.id_type AS id_type,
+        raw_events.entity_family_hash AS entity_family_hash,
+        assumeNotNull(raw_events.activation_ts) AS activation_ts,
+        min(raw_events.ingest_ts) AS activation_ingest_ts
     FROM raw_events
+    LEFT JOIN entity_deletion_cutoffs AS deletions
+        ON deletions.app_id = raw_events.app_id
+        AND deletions.id_type = raw_events.id_type
+        AND deletions.entity_family_hash = raw_events.entity_family_hash
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = raw_events.app_id
-        AND generation_tombstones.targeting_key_version = splitByChar(':', raw_events.targeting_key_hash)[1]
-    WHERE type = 'activation'
-        AND activation_ts IS NOT NULL
-        AND ingest_ts <= copy_watermark
+        AND generation_tombstones.targeting_key_version = raw_events.targeting_key_version
+    WHERE raw_events.type = 'activation'
+        AND raw_events.activation_ts IS NOT NULL
+        AND raw_events.ingest_ts <= copy_watermark
         AND generation_tombstones.app_id = ''
-        AND counterfactual = 0
+        AND (
+            deletions.app_id = ''
+            OR deletions.delete_before_ts IS NULL
+            OR raw_events.server_received_at > deletions.delete_before_ts
+        )
+        AND raw_events.counterfactual = 0
     GROUP BY
-        app_id,
-        environment_id,
-        experiment_id,
-        run_id,
-        id_type,
-        targeting_key_hash,
-        entity_family_hash,
-        activation_ts
+        raw_events.app_id,
+        raw_events.environment_id,
+        raw_events.experiment_id,
+        raw_events.run_id,
+        raw_events.id_type,
+        raw_events.entity_family_hash,
+        raw_events.activation_ts
 
 NODE raw_exposure_facts
 SQL >
@@ -86,22 +121,30 @@ SQL >
     {{max_threads(1)}}
     WITH toDateTime64({{DateTime64(copy_watermark_ts)}}, 3) AS copy_watermark
     SELECT
-        app_id,
-        environment_id,
-        experiment_id,
-        run_id,
-        id_type,
-        targeting_key_hash,
-        entity_family_hash,
-        exposure_at,
-        ingest_ts
+        raw_events.app_id AS app_id,
+        raw_events.environment_id AS environment_id,
+        raw_events.experiment_id AS experiment_id,
+        raw_events.run_id AS run_id,
+        raw_events.id_type AS id_type,
+        raw_events.entity_family_hash AS entity_family_hash,
+        raw_events.exposure_at AS exposure_at,
+        raw_events.ingest_ts AS ingest_ts
     FROM raw_events
+    LEFT JOIN entity_deletion_cutoffs AS deletions
+        ON deletions.app_id = raw_events.app_id
+        AND deletions.id_type = raw_events.id_type
+        AND deletions.entity_family_hash = raw_events.entity_family_hash
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = raw_events.app_id
-        AND generation_tombstones.targeting_key_version = splitByChar(':', raw_events.targeting_key_hash)[1]
-    WHERE type = 'exposure'
-        AND ingest_ts <= copy_watermark
+        AND generation_tombstones.targeting_key_version = raw_events.targeting_key_version
+    WHERE raw_events.type = 'exposure'
+        AND raw_events.ingest_ts <= copy_watermark
         AND generation_tombstones.app_id = ''
+        AND (
+            deletions.app_id = ''
+            OR deletions.delete_before_ts IS NULL
+            OR raw_events.server_received_at > deletions.delete_before_ts
+        )
 
 NODE live_eligibility
 SQL >
@@ -126,7 +169,7 @@ SQL >
         AND facts.experiment_id = candidates.experiment_id
         AND facts.run_id = candidates.run_id
         AND facts.id_type = candidates.id_type
-        AND facts.targeting_key_hash = candidates.targeting_key_hash
+        AND facts.entity_family_hash = candidates.entity_family_hash
     WHERE facts.exposure_at < candidates.activation_ts
     GROUP BY
         facts.app_id,
@@ -146,15 +189,32 @@ SQL >
         exposures.id_type AS id_type,
         exposures.targeting_key_hash AS targeting_key_hash,
         exposures.entity_family_hash AS entity_family_hash,
+        exposures.targeting_key_version AS targeting_key_version,
         exposures.variant AS variant,
         exposures.first_exposure_ts AS first_exposure_ts,
+        exposures.first_server_received_at AS first_server_received_at,
         exposures.first_ingest_ts AS first_ingest_ts,
-        exposures.activation_ingest_ts AS activation_ingest_ts
+        if(
+            exposures.applied_delete_before_ts < deletions.delete_before_ts
+            AND exposures.first_exposure_ts < deletions.delete_before_ts,
+            toDateTime64('1970-01-01 00:00:00', 3, 'UTC'),
+            exposures.activation_ingest_ts
+        ) AS activation_ingest_ts,
+        greatest(exposures.applied_delete_before_ts, coalesce(deletions.delete_before_ts, toDateTime64('1970-01-01 00:00:00', 3, 'UTC'))) AS applied_delete_before_ts
     FROM deduped_exposures AS exposures
+    LEFT JOIN entity_deletion_cutoffs AS deletions
+        ON deletions.app_id = exposures.app_id
+        AND deletions.id_type = exposures.id_type
+        AND deletions.entity_family_hash = exposures.entity_family_hash
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = exposures.app_id
-        AND generation_tombstones.targeting_key_version = splitByChar(':', exposures.targeting_key_hash)[1]
+        AND generation_tombstones.targeting_key_version = exposures.targeting_key_version
     WHERE generation_tombstones.app_id = ''
+        AND (
+            deletions.app_id = ''
+            OR deletions.delete_before_ts IS NULL
+            OR exposures.first_server_received_at > deletions.delete_before_ts
+        )
 
 NODE deduped_from_raw
 SQL >
@@ -165,15 +225,20 @@ SQL >
     {{max_threads(1)}}
     WITH
         toDateTime64({{DateTime64(copy_watermark_ts)}}, 3) AS copy_watermark,
-        toDateTime64('1970-01-01 00:00:00', 3, 'UTC') AS epoch
+        toDateTime64('1970-01-01 00:00:00', 3, 'UTC') AS epoch,
+        (exposures.first_exposure_ts, exposures.targeting_key_hash, exposures.targeting_key_version) AS raw_first_touch,
+        (previous.first_exposure_ts, previous.targeting_key_hash, previous.targeting_key_version) AS previous_first_touch,
+        if(previous.app_id = '', raw_first_touch, least(previous_first_touch, raw_first_touch)) AS first_touch
     SELECT
         exposures.app_id AS app_id,
         exposures.environment_id AS environment_id,
         exposures.experiment_id AS experiment_id,
         exposures.run_id AS run_id,
         exposures.id_type AS id_type,
-        exposures.targeting_key_hash AS targeting_key_hash,
+        first_touch.2 AS targeting_key_hash,
         exposures.entity_family_hash AS entity_family_hash,
+        first_touch.3 AS targeting_key_version,
+        exposures.applied_delete_before_ts AS applied_delete_before_ts,
         -- Merge previous-snapshot and raw Variant evidence: once __multiple__,
         -- always __multiple__; any disagreement becomes __multiple__. Otherwise
         -- a quarantined Entity whose older conflicting Exposure expired would
@@ -188,12 +253,21 @@ SQL >
             '__multiple__',
             exposures.variant
         ) AS variant,
-        -- Sticky earliest first-exposure membership clock across raw TTL.
+        first_touch.1 AS first_exposure_ts,
+        -- Sticky earliest Exposure receipt clock (min server_received_at) for
+        -- receipt-time deletion cutoffs across raw TTL. Legacy migrated rows
+        -- carry the epoch sentinel and MUST keep it across Copy refreshes so a
+        -- later repeat after raw TTL expiry cannot overwrite an unknown
+        -- pre-cutoff receipt time.
         if(
-            previous.first_exposure_ts > epoch,
-            least(previous.first_exposure_ts, exposures.first_exposure_ts),
-            exposures.first_exposure_ts
-        ) AS first_exposure_ts,
+            previous.app_id = '',
+            exposures.first_server_received_at,
+            if(
+                previous.first_server_received_at > epoch,
+                least(previous.first_server_received_at, exposures.first_server_received_at),
+                epoch
+            )
+        ) AS first_server_received_at,
         -- Sticky earliest ingestion clock: min(previous snapshot, raw).
         if(
             previous.first_ingest_ts > epoch,
@@ -246,8 +320,11 @@ SQL >
         previous.id_type AS id_type,
         previous.targeting_key_hash AS targeting_key_hash,
         previous.entity_family_hash AS entity_family_hash,
+        previous.targeting_key_version AS targeting_key_version,
         previous.variant AS variant,
         previous.first_exposure_ts AS first_exposure_ts,
+        previous.first_server_received_at AS first_server_received_at,
+        previous.applied_delete_before_ts AS applied_delete_before_ts,
         previous.first_ingest_ts AS first_ingest_ts,
         -- Keep a previously persisted eligibility clock; otherwise take live
         -- pairwise if a surviving Activation still qualifies against retained facts.
@@ -289,12 +366,15 @@ SQL >
         id_type,
         targeting_key_hash,
         entity_family_hash,
+        targeting_key_version,
         variant,
         first_exposure_ts,
+        first_server_received_at,
         first_ingest_ts,
         activation_ingest_ts,
         snapshot_ts,
-        watermark_ts
+        watermark_ts,
+        applied_delete_before_ts
     FROM deduped_from_raw
     UNION ALL
     SELECT
@@ -305,15 +385,19 @@ SQL >
         id_type,
         targeting_key_hash,
         entity_family_hash,
+        targeting_key_version,
         variant,
         first_exposure_ts,
+        first_server_received_at,
         first_ingest_ts,
         activation_ingest_ts,
         snapshot_ts,
-        watermark_ts
+        watermark_ts,
+        applied_delete_before_ts
     FROM previous_only_membership
 
 TYPE COPY
 TARGET_DATASOURCE deduped_exposures
 COPY_SCHEDULE @on-demand
 COPY_MODE replace
+TOKEN deduped_exposures_copy READ

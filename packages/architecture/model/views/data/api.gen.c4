@@ -4,10 +4,10 @@
 views "3 Components / API surfaces" {
   view control-plane-api-api-surface of splitch.control-plane-api.public-door {
     title "Control plane API routes"
-    include splitch.control-plane-api.public-door.*
+    include *
   }
   view evaluation-api-api-surface of splitch.evaluation-api.public-door {
     title "Evaluation API routes"
-    include splitch.evaluation-api.public-door.*
+    include *
   }
 }

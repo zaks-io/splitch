@@ -14,6 +14,9 @@ export class MemoryApprovalArchiveStore implements ApprovalArchiveStore {
   listError: Error | null = null;
   acknowledgeAppend: (event: ApprovalArchiveEvent) => Promise<void> = () => Promise.resolve();
   mutateRead: ((event: ApprovalArchiveEvent) => ApprovalArchiveEvent) | null = null;
+  /** How long an acknowledged append stays unreadable, as Tinybird's replicas do. */
+  readLagMs = 0;
+  private readonly readableAt = new Map<string, number>();
 
   async append(event: ApprovalArchiveEvent): Promise<void> {
     this.appendCalls += 1;
@@ -27,6 +30,7 @@ export class MemoryApprovalArchiveStore implements ApprovalArchiveStore {
     try {
       await this.acknowledgeAppend(structuredClone(event));
       this.events.set(event.dedup_key, pending);
+      this.readableAt.set(event.dedup_key, Date.now() + this.readLagMs);
     } finally {
       this.pendingEvents.delete(event.dedup_key);
     }
@@ -38,10 +42,17 @@ export class MemoryApprovalArchiveStore implements ApprovalArchiveStore {
     archiveVersion: number,
   ): Promise<ApprovalArchiveEvent | null> {
     this.getCalls += 1;
-    const event = this.events.get(`${requestId}:${archiveVersion}`);
+    const key = `${requestId}:${archiveVersion}`;
+    if (Date.now() < (this.readableAt.get(key) ?? 0)) return null;
+    const event = this.events.get(key);
     if (!event || event.app_id !== appId) return null;
     const clone = structuredClone(event);
     return this.mutateRead ? this.mutateRead(clone) : clone;
+  }
+
+  /** Every acknowledged append becomes readable now, as it is by the next daily run. */
+  endReadLag(): void {
+    this.readableAt.clear();
   }
 
   async list(query: ApprovalArchiveQuery): Promise<ApprovalArchiveEvent[]> {

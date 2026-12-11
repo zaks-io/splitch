@@ -205,28 +205,24 @@ describe("path-param double supply", () => {
     );
   });
 
-  it("rejects a positional that collides with --body-json flagId", () => {
-    const command = requireCommand(["flags", "update"]);
-    expect(() =>
-      buildOperationInput(
-        command,
-        parseInvocation([
-          "flags",
-          "update",
-          "--app",
-          "app_flag",
-          "flag_pos",
-          "--body-json",
-          JSON.stringify({ flagId: "flag_body", name: "Renamed" }),
-        ]),
-        { appId: "app_flag" },
-      ),
-    ).toThrowError(
-      expect.objectContaining({
-        code: "CLI_USAGE_INVALID",
-        causeSummary: expect.stringContaining("<flag-id-or-key> was supplied more than once"),
-      }),
-    );
+  it("places --idempotency-key on camelCase idempotencyKey for runs conclude", () => {
+    const argv = [
+      ..."runs conclude exp_1 run_1 --app app_1 --env env_1 --confirm".split(" "),
+      "--idempotency-key",
+      "conclude-run-1",
+      "--body-json",
+      JSON.stringify({ selectedVariant: "treatment" }),
+    ];
+    const input = buildOperationInput(requireCommand(["runs", "conclude"]), parseInvocation(argv), {
+      appId: "app_1",
+      environmentId: "env_1",
+      environmentSource: "flag",
+    });
+    expect(input).toMatchObject({
+      idempotencyKey: "conclude-run-1",
+      review: { action: "approve_and_apply" },
+    });
+    expect(input).not.toHaveProperty("idempotency_key");
   });
 });
 

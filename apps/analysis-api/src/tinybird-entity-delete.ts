@@ -11,7 +11,7 @@ const ENTITY_DELETION_DATASOURCE = "entity_deletions";
 const ENTITY_STORES = [
   ["raw_events", "server_received_at"],
   ["metric_events", "server_received_at"],
-  ["deduped_exposures", "first_exposure_ts"],
+  ["deduped_exposures", "first_server_received_at"],
   ["deduped_metric_events_state", "server_received_at"],
 ] as const;
 

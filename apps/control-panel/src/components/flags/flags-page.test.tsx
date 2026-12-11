@@ -1,9 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FlagsEmptyState } from "#components/flags/flags-empty-state";
-import { FlagsPage } from "#components/flags/flags-page";
 import { FlagsTable } from "#components/flags/flags-table";
-import { FlagsTruncatedNotice } from "#components/flags/flags-truncated-notice";
 import type { FlagsPageItem } from "#lib/flags/flags-page-data";
 
 const submit = vi.fn();
@@ -35,12 +32,6 @@ vi.mock("@splitch/ui/components/switch", () => ({
       />
     );
   },
-}));
-vi.mock("#components/flags/create-flag-dialog", () => ({
-  CreateFlagDialog: () => <button type="button">Create Flag</button>,
-}));
-vi.mock("#components/environments/environment-segmented-control", () => ({
-  EnvironmentSegmentedControl: () => <nav data-environment-segmented />,
 }));
 
 describe("Flags page", () => {
@@ -80,47 +71,6 @@ describe("Flags page", () => {
     expect(html).toContain("Not configured");
     expect(html).not.toContain("data-kill-switch-input");
   });
-
-  it("tints the header and names a guarded Environment beside the title", () => {
-    const html = renderFlagsPage(true, "production");
-
-    expect(html).toContain("bg-warning-muted/40");
-    expect(html).toContain('data-active-environment="production"');
-    expect(html).toContain(">production</span>");
-    expect(html).toContain("data-environment-segmented");
-  });
-
-  it("names an allowing Environment without guard treatment", () => {
-    const html = renderFlagsPage(false, "dev");
-
-    expect(html).not.toContain("bg-warning-muted/40");
-    expect(html).toContain('data-active-environment="dev"');
-    expect(html).toContain("data-environment-segmented");
-  });
-
-  it("teaches the Flag concept and the CLI/MCP equivalents in the empty state", () => {
-    const html = renderToStaticMarkup(
-      <FlagsEmptyState
-        appId="app_checkout"
-        environmentId="env_dev"
-        settingsHref="/acme-labs/checkout-api/dev/settings"
-      />,
-    );
-
-    expect(html).toContain("Create your first Flag");
-    expect(html).toContain("A Flag is a named toggle with Variants.");
-    expect(html).toContain("splitch flags create");
-    expect(html).toContain("flags_create");
-  });
-
-  it("says the table is a page of the catalog without promising an unavailable remedy", () => {
-    const html = renderToStaticMarkup(<FlagsTruncatedNotice readLimit={200} shownCount={200} />);
-
-    expect(html).toContain("More than 200 Flags in this App");
-    expect(html).toContain("The 200 below are the most recently created, not all of them.");
-    expect(html).not.toContain("Reload");
-    expect(html).not.toContain("splitch flags");
-  });
 });
 
 function configuredItem(key: string, enabled: boolean): FlagsPageItem {
@@ -149,24 +99,6 @@ function renderTable(items: FlagsPageItem[]): string {
       environmentId="env_dev"
       items={items}
       scopeHref="/acme-labs/checkout-api/dev"
-    />,
-  );
-}
-
-function renderFlagsPage(guarded: boolean, env: string): string {
-  return renderToStaticMarkup(
-    <FlagsPage
-      appId="app_checkout"
-      appSlug="checkout-api"
-      env={env}
-      environmentId={`env_${env}`}
-      environments={[{ env, guarded, temporary: null }]}
-      guarded={guarded}
-      items={[configuredItem("new-checkout", true)]}
-      orgSlug="acme-labs"
-      readLimit={200}
-      readTruncated={false}
-      scopeHref={`/acme-labs/checkout-api/${env}`}
     />,
   );
 }

@@ -17,23 +17,38 @@ const ZERO_SHA = "0".repeat(40);
 // forced verify is the sole staleness backstop.
 const GLOBAL_VALIDATION_INPUTS = new Set([
   ".github/workflows/ci.yml",
-  "package.json",
   "scripts/plan-ci-verification.mjs",
 ]);
 // The D1 validators shell out to `pnpm exec wrangler`, so a resolved-dependency
-// change can alter what they prove. The Tinybird validator cannot: `tb` is
-// curl-installed rather than a workspace dependency, and check-tinybird-local.mjs
-// and its helpers import node builtins only. Triggering a ~95s Tinybird spin-up
-// on every lockfile bump bought nothing.
-const DEPENDENCY_GRAPH_INPUTS = new Set(["pnpm-lock.yaml", "pnpm-workspace.yaml"]);
+// or root script change can alter what they prove. The Tinybird validator uses
+// the pinned setup-tinybird-cli action and only triggers on root package.json
+// edits when `scripts["tinybird:local"]` itself changes (compared below), so
+// unrelated root manifest or lockfile bumps skip the ~140s Tinybird spin-up.
+const DEPENDENCY_GRAPH_INPUTS = new Set(["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]);
 const TINYBIRD_INPUTS = new Set([
+  ".github/actions/setup-tinybird-cli/action.yml",
+  "apps/control-plane-api/test/app-audit-conclusion-fixture.ts",
+  "apps/control-plane-api/test/app-audit-mutation-fixture.ts",
+  "apps/control-plane-api/vitest.config.audit-integration.ts",
+  "apps/control-plane-api/vitest.config.unit.ts",
+  "apps/control-plane-api/vitest.d1-tests.ts",
   "scripts/check-tinybird-local.mjs",
+  "scripts/lib/tinybird-analysis-activation-scope-proof.mjs",
   "scripts/lib/tinybird-analysis-scope-proof.mjs",
+  "scripts/lib/tinybird-app-audit-proof.mjs",
+  "scripts/lib/tinybird-copy-token-proof.mjs",
+  "scripts/lib/tinybird-entity-delete-proof.mjs",
+  "scripts/lib/tinybird-evaluation-usage-proof.mjs",
   "scripts/lib/tinybird-exposure-status-contract.mjs",
+  "scripts/lib/tinybird-fixture-clock.mjs",
   "scripts/lib/tinybird-forward-query-cleanup-contract.mjs",
-  "scripts/lib/tinybird-metric-stub-tripwire.mjs",
+  "scripts/lib/tinybird-local-workspace.mjs",
+  "scripts/lib/tinybird-numeric-fields-proof.mjs",
   "scripts/lib/tinybird-process.mjs",
+  "scripts/lib/tinybird-sticky-copy-clocks-proof.mjs",
+  "scripts/load/evaluation-usage-report.mjs",
   "scripts/machine-lock.mjs",
+  "scripts/vitest-test-manifest.ts",
   "tinybird.config.json",
 ]);
 
@@ -52,6 +67,7 @@ export function classifyCiChanges(paths) {
           path.startsWith("packages/db/") ||
           path === "scripts/check-d1-local.mjs" ||
           path === "scripts/check-d1-populated.mjs" ||
+          path === "scripts/check-d1-populated-0048.mjs" ||
           path === "scripts/check-d1-populated-pat.mjs",
       ),
     productionVite: productionPlan.workerPackages.some(
@@ -59,7 +75,12 @@ export function classifyCiChanges(paths) {
     ),
     tinybird:
       globalValidationChanged ||
-      changedPaths.some((path) => path.startsWith("infra/tinybird/") || TINYBIRD_INPUTS.has(path)),
+      changedPaths.some(
+        (path) =>
+          path.startsWith("infra/tinybird/") ||
+          path.startsWith("apps/control-plane-api/test/audit-tinybird") ||
+          TINYBIRD_INPUTS.has(path),
+      ),
   };
 }
 
@@ -89,14 +110,39 @@ export function createCiVerificationPlan({
   }
 
   const changedPaths = diff.stdout.split(/\r?\n/u).map(normalizePath).filter(Boolean);
+  const classified = classifyCiChanges(changedPaths);
+  const tinybird =
+    classified.tinybird ||
+    (changedPaths.includes("package.json") &&
+      didTinybirdScriptChange({ baseSha: range.baseSha, headSha: range.headSha, runGit }));
   return {
-    ...classifyCiChanges(changedPaths),
+    ...classified,
+    tinybird,
     baseSha: range.baseSha,
     changedPaths,
     headSha: range.headSha,
     reason: `resolved ${eventName} comparison`,
     useAffected: true,
   };
+}
+
+function didTinybirdScriptChange({ baseSha, headSha, runGit }) {
+  const baseScript = readTinybirdScript(baseSha, runGit);
+  const headScript = readTinybirdScript(headSha, runGit);
+  if (!baseScript.ok || !headScript.ok) return true;
+  return baseScript.value !== headScript.value;
+}
+
+function readTinybirdScript(sha, runGit) {
+  const show = runGit(["show", `${sha}:package.json`]);
+  if (!show.ok) return { ok: false, value: undefined };
+  try {
+    const manifest = JSON.parse(show.stdout);
+    const value = manifest?.scripts?.["tinybird:local"];
+    return { ok: true, value: typeof value === "string" ? value : undefined };
+  } catch {
+    return { ok: false, value: undefined };
+  }
 }
 
 function resolveRange({ afterSha, baseSha, beforeSha, eventName, headSha, runGit }) {

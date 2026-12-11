@@ -61,7 +61,7 @@ env:
 jobs:
   validate:
     name: Validate Production Deploy
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
       base_sha: ${{ steps.plan.outputs.base_sha }}
@@ -72,6 +72,11 @@ jobs:
       worker_packages: ${{ steps.plan.outputs.worker_packages }}
       workers: ${{ steps.plan.outputs.workers }}
     steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
       - name: Validate deploy source
         env:
           GITHUB_REF: ${{ github.ref }}
@@ -213,7 +218,7 @@ jobs:
 
   deploy:
     name: Deploy Production
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     needs: validate
     if: needs.validate.outputs.should_deploy == 'true'
@@ -222,6 +227,7 @@ jobs:
       superseded: ${{ steps.revalidate.outputs.superseded }}
     env:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      ASSIGNMENT_LEGACY_STATE: ${{ vars.ASSIGNMENT_LEGACY_STATE }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -244,6 +250,7 @@ jobs:
       MCP_CONTROL_PLANE_DELEGATION_SECRET: ${{ secrets.MCP_CONTROL_PLANE_DELEGATION_SECRET }}
       SPLITCH_EVENT_INGEST_TOKEN: ${{ secrets.SPLITCH_EVENT_INGEST_TOKEN }}
       TINYBIRD_COPY_TOKEN: ${{ secrets.TINYBIRD_COPY_TOKEN }}
+      TINYBIRD_SNAPSHOT_COPY_TOKEN: ${{ secrets.TINYBIRD_SNAPSHOT_COPY_TOKEN }}
       TINYBIRD_DELETE_TOKEN: ${{ secrets.TINYBIRD_DELETE_TOKEN }}
       TINYBIRD_INGEST_TOKEN: ${{ secrets.TINYBIRD_INGEST_TOKEN }}
       TINYBIRD_RUN_SNAPSHOT_TOKEN: ${{ secrets.TINYBIRD_RUN_SNAPSHOT_TOKEN }}
@@ -256,6 +263,11 @@ jobs:
       WORKOS_ISSUER: ${{ vars.WORKOS_ISSUER }}
       WORKOS_JWKS_URI: ${{ vars.WORKOS_JWKS_URI }}
     steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -281,7 +293,7 @@ jobs:
 
       - name: Setup Node
         if: needs.validate.outputs.tinybird == 'true' || needs.validate.outputs.d1 == 'true' || needs.validate.outputs.workers == 'true'
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.17.0
           cache: pnpm
@@ -305,7 +317,7 @@ jobs:
             required+=(CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID)
           fi
           if [ "$DEPLOY_WORKERS" = "true" ]; then
-            required+=(ACCESS_TOKEN_SECRET ASSERTION_SIGNING_SECRET CLOUDFLARE_WEB_ANALYTICS_TOKEN CONTROL_PANEL_DELEGATION_SECRET CONVEX_WEBHOOK_KEK INTEGRATION_SECRET_KEK PRIVACY_EXPORT_URL_SECRET SENTRY_DSN SENTRY_AUTH_TOKEN SENTRY_ORG SENTRY_PROJECT EVALUATION_PRIVACY_SALT EXPOSURE_TICKET_KEY SPLITCH_EVENT_INGEST_TOKEN TINYBIRD_COPY_TOKEN TINYBIRD_DELETE_TOKEN TINYBIRD_INGEST_TOKEN TINYBIRD_RUN_SNAPSHOT_TOKEN TINYBIRD_APPROVAL_ARCHIVE_WRITE_TOKEN TINYBIRD_APPROVAL_ARCHIVE_READ_TOKEN TINYBIRD_READ_TOKEN TURNSTILE_SECRET WORKOS_CLIENT_ID WORKOS_API_KEY WORKOS_ISSUER WORKOS_JWKS_URI)
+            required+=(ACCESS_TOKEN_SECRET ASSERTION_SIGNING_SECRET CLOUDFLARE_WEB_ANALYTICS_TOKEN CONTROL_PANEL_DELEGATION_SECRET CONVEX_WEBHOOK_KEK INTEGRATION_SECRET_KEK PRIVACY_EXPORT_URL_SECRET SENTRY_DSN SENTRY_AUTH_TOKEN SENTRY_ORG SENTRY_PROJECT EVALUATION_PRIVACY_SALT EXPOSURE_TICKET_KEY SPLITCH_EVENT_INGEST_TOKEN TINYBIRD_COPY_TOKEN TINYBIRD_SNAPSHOT_COPY_TOKEN TINYBIRD_DELETE_TOKEN TINYBIRD_INGEST_TOKEN TINYBIRD_RUN_SNAPSHOT_TOKEN TINYBIRD_APPROVAL_ARCHIVE_WRITE_TOKEN TINYBIRD_APPROVAL_ARCHIVE_READ_TOKEN TINYBIRD_READ_TOKEN TURNSTILE_SECRET WORKOS_CLIENT_ID WORKOS_API_KEY WORKOS_ISSUER WORKOS_JWKS_URI)
           fi
           for name in "${required[@]}"; do
             if [ -z "${!name}" ]; then
@@ -361,6 +373,10 @@ jobs:
           fi
           echo "::warning::Production gate approved explicit stale release recovery for $RELEASE_SHA while current main is $current_main_sha."
 
+      - name: Verify Assignment snapshot readiness
+        if: steps.revalidate.outputs.superseded != 'true' && contains(format(',{0},', needs.validate.outputs.worker_packages), ',@splitch/evaluation-api,')
+        run: node scripts/verify-assignment-legacy-readiness.mjs production
+
       - name: Deploy Tinybird
         if: needs.validate.outputs.tinybird == 'true' && steps.revalidate.outputs.superseded != 'true'
         id: tinybird
@@ -402,12 +418,17 @@ jobs:
 
   release:
     name: Track Linear Release
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: deploy
     if: needs.deploy.outputs.superseded != 'true'
     environment: production
     steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -426,7 +447,7 @@ jobs:
 
       - name: Sync Linear release
         id: linear-release
-        uses: linear/linear-release-action@d4af10092984f9bc6d5efa075b242bdf01333463 # v0.18.0
+        uses: linear/linear-release-action@dd4fc407f860b9460d2cf0b3fb1edd8985cf443f # v0.18.2
         with:
           access_key: ${{ secrets.LINEAR_ACCESS_KEY }}
           version: ${{ env.SENTRY_RELEASE }}

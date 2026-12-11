@@ -262,7 +262,10 @@ function ConcludeAction({
 
 /**
  * Guardrails deliberately do not gate, so a breach can sit beside a clean gate.
- * Naming it here is the difference between a decision and an accident.
+ * Naming it here is the difference between a decision and an accident. Only
+ * Start-locked Guardrails (`decision_valid: true`) qualify as a known regression
+ * on the locked decision; post-start exploratory Guardrails render separately so
+ * they never contradict a clean Ship Recommendation (ADR-0003).
  */
 function GuardrailAdvisory({
   guardrails,
@@ -271,18 +274,44 @@ function GuardrailAdvisory({
   guardrails: readonly GuardrailResult[];
   metricNames: MetricNames;
 }) {
-  const breached = guardrails.filter((guardrail) => guardrail.is_breached === true);
-  if (breached.length === 0) return null;
+  const lockedBreached = guardrails.filter(
+    (guardrail) => guardrail.is_breached === true && guardrail.decision_valid,
+  );
+  const exploratoryBreached = guardrails.filter(
+    (guardrail) => guardrail.is_breached === true && !guardrail.decision_valid,
+  );
+  if (lockedBreached.length === 0 && exploratoryBreached.length === 0) return null;
   return (
-    <p
-      className="mt-4 rounded-md border border-warning/40 bg-warning-muted p-3 text-sm text-warning-foreground"
-      data-testid="ship-guardrail-advisory"
-    >
-      {breached.length} Guardrail {breached.length === 1 ? "Metric is" : "Metrics are"} breached on
-      this Run:{" "}
-      {breached.map((guardrail) => metricDisplayName(guardrail.metric_id, metricNames)).join(", ")}.
-      A Guardrail breach does not block the gate, so this decision would ship a known regression.
-    </p>
+    <div className="mt-4 grid gap-2">
+      {lockedBreached.length > 0 ? (
+        <p
+          className="rounded-md border border-warning/40 bg-warning-muted p-3 text-sm text-warning-foreground"
+          data-testid="ship-guardrail-advisory"
+        >
+          {lockedBreached.length} Guardrail{" "}
+          {lockedBreached.length === 1 ? "Metric is" : "Metrics are"} breached on this Run:{" "}
+          {lockedBreached
+            .map((guardrail) => metricDisplayName(guardrail.metric_id, metricNames))
+            .join(", ")}
+          . A Guardrail breach does not block the gate, so this decision would ship a known
+          regression.
+        </p>
+      ) : null}
+      {exploratoryBreached.length > 0 ? (
+        <p
+          className="rounded-md border border-border bg-muted/50 p-3 text-sm text-muted-foreground"
+          data-testid="exploratory-guardrail-advisory"
+        >
+          {exploratoryBreached.length} exploratory Guardrail{" "}
+          {exploratoryBreached.length === 1 ? "Metric" : "Metrics"} added after Run Start crossed{" "}
+          {exploratoryBreached.length === 1 ? "its" : "their"} threshold:{" "}
+          {exploratoryBreached
+            .map((guardrail) => metricDisplayName(guardrail.metric_id, metricNames))
+            .join(", ")}
+          . Exploratory Guardrails do not alter the locked Ship Recommendation.
+        </p>
+      ) : null}
+    </div>
   );
 }
 

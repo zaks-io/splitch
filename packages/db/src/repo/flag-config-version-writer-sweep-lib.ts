@@ -22,7 +22,7 @@ export type UpdateSite = {
  * the row's `.version` column (or the sql`version + 1` form), not a detached
  * numeric binding a caller could pin.
  */
-export function isBumpExpr(expr: string, spreadSources: ReadonlySet<string> = new Set()): boolean {
+function isBumpExpr(expr: string, spreadSources: ReadonlySet<string> = new Set()): boolean {
   const t = expr.trim().replace(/\s+/g, " ");
   if (/^sql`\$\{\w+\.version\} \+ 1`$/.test(t) || /^sql`version \+ 1`$/.test(t)) return true;
   const local = t.match(/^(\w+)\.version \+ 1$/);

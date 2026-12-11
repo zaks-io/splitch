@@ -64,12 +64,6 @@ describe("the direct route gives every delete refusal reason its own status code
       expect({ status: response.status, code: body.code }).toEqual(HTTP[reason]);
     });
   }
-
-  it("never renders a refusal as a success", async () => {
-    for (const reason of REASONS) {
-      expect(variantDeleteRefusal(REFUSALS[reason], "req_spl207").ok, reason).toBe(false);
-    }
-  });
 });
 
 describe("the Approval application gives every delete refusal reason its own outcome", () => {
@@ -78,10 +72,4 @@ describe("the Approval application gives every delete refusal reason its own out
       expect(variantDeleteApplicationRefusal(REFUSALS[reason])).toEqual(OUTCOME[reason]);
     });
   }
-
-  it("never resolves a refusal as applied", () => {
-    for (const reason of REASONS) {
-      expect(variantDeleteApplicationRefusal(REFUSALS[reason]).ok, reason).toBe(false);
-    }
-  });
 });

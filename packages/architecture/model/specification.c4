@@ -3,13 +3,24 @@
 
 specification {
 
+  // Brand colors from docs/branding/design-tokens.md. likec4.config.json sets each one's text and
+  // relationship values, and restyles the built-in amber and red with the brand's warning and
+  // destructive hues.
+
+  color cobalt #2563D9
+  color cobalt-deep #193F94
+  color chartreuse #B4F000
+  color violet #7C3AED
+  color ink #374151
+  color neutral #4B5563
+
   // People and systems
 
   element person {
     notation "Person"
     style {
       shape person
-      color green
+      color ink
     }
   }
 
@@ -17,21 +28,21 @@ specification {
     notation "AI agent"
     style {
       shape person
-      color secondary
+      color chartreuse
     }
   }
 
   element system {
     notation "Software system"
     style {
-      color primary
+      color cobalt
     }
   }
 
   element externalService {
     notation "External service"
     style {
-      color muted
+      color neutral
     }
   }
 
@@ -41,7 +52,7 @@ specification {
     notation "Cloudflare Worker"
     technology "Cloudflare Workers"
     style {
-      color blue
+      color cobalt
     }
   }
 
@@ -50,7 +61,7 @@ specification {
     technology "Cloudflare Workers, TanStack Start"
     style {
       shape browser
-      color blue
+      color cobalt
     }
   }
 
@@ -58,7 +69,7 @@ specification {
     notation "Command-line tool"
     technology "Node.js"
     style {
-      color blue
+      color cobalt
     }
   }
 
@@ -67,14 +78,14 @@ specification {
     technology "TypeScript"
     style {
       shape component
-      color slate
+      color neutral
     }
   }
 
   element component {
     notation "Component"
     style {
-      color sky
+      color cobalt-deep
     }
   }
 
@@ -83,7 +94,7 @@ specification {
     technology "WorkerEntrypoint"
     style {
       shape component
-      color sky
+      color cobalt-deep
     }
   }
 
@@ -92,7 +103,7 @@ specification {
     technology "Cloudflare Durable Objects"
     style {
       shape cylinder
-      color indigo
+      color violet
     }
   }
 
@@ -100,7 +111,7 @@ specification {
     notation "Rate limiter binding"
     technology "Workers Rate Limiting"
     style {
-      color gray
+      color neutral
     }
   }
 
@@ -109,7 +120,7 @@ specification {
     technology "Workers Static Assets"
     style {
       shape storage
-      color gray
+      color neutral
     }
   }
 
@@ -118,7 +129,7 @@ specification {
   element platformStore {
     notation "Group of platform stores"
     style {
-      color slate
+      color neutral
       border dashed
     }
   }
@@ -127,14 +138,14 @@ specification {
     notation "Database"
     style {
       shape storage
-      color indigo
+      color violet
     }
   }
 
   element dataDomain {
     notation "Schema module"
     style {
-      color slate
+      color neutral
       border dashed
     }
   }
@@ -143,7 +154,7 @@ specification {
     notation "Table"
     style {
       shape storage
-      color indigo
+      color violet
       size sm
     }
   }
@@ -153,7 +164,7 @@ specification {
     technology "Workers KV"
     style {
       shape storage
-      color indigo
+      color violet
     }
   }
 
@@ -161,7 +172,7 @@ specification {
     notation "KV key family"
     style {
       shape document
-      color indigo
+      color violet
       size sm
     }
   }
@@ -180,7 +191,7 @@ specification {
     technology "Cloudflare R2"
     style {
       shape bucket
-      color indigo
+      color violet
     }
   }
 
@@ -189,7 +200,7 @@ specification {
     technology "Tinybird"
     style {
       shape storage
-      color indigo
+      color violet
       size sm
     }
   }
@@ -199,7 +210,7 @@ specification {
     technology "Tinybird"
     style {
       shape document
-      color indigo
+      color violet
       size sm
     }
   }
@@ -212,7 +223,7 @@ specification {
 
   relationship rpc {
     technology "Service binding"
-    color blue
+    color cobalt
   }
 
   relationship reads {
@@ -220,7 +231,7 @@ specification {
   }
 
   relationship writes {
-    color indigo
+    color violet
   }
 
   relationship enqueues {
@@ -237,50 +248,71 @@ specification {
 
   relationship references {
     technology "Foreign key"
-    color muted
+    color neutral
     line dotted
     head odiamond
   }
 
   relationship feeds {
     technology "Tinybird"
-    color indigo
+    color violet
     line dashed
   }
 
   relationship pushes {
     technology "Signed HTTPS"
-    color secondary
+    color cobalt-deep
     line dashed
   }
 
   relationship uses {
-    color muted
+    color neutral
     line dotted
   }
 
   // Tags
 
-  tag planned
-  tag paused
-  tag retained
-  tag customer-owned
-  tag entity-data
-  tag hot-path
-  tag dead-letter
-  tag generated
+  tag planned {
+    color neutral
+  }
+  tag paused {
+    color amber
+  }
+  tag retained {
+    color violet
+  }
+  tag customer-owned {
+    color ink
+  }
+  tag entity-data {
+    color amber
+  }
+  tag hot-path {
+    color cobalt
+  }
+  tag dead-letter {
+    color red
+  }
+  tag generated {
+    color neutral
+  }
+  // A single Durable Object, single primary database, platform-wide queue, or hard cap that
+  // limits throughput. Growing past it takes sharding, batching, caching, or a new partition key.
+  tag bottleneck {
+    color red
+  }
 
   deploymentNode wranglerTarget {
     notation "Wrangler target"
-    style { color slate }
+    style { color neutral }
   }
 
   deploymentNode cloudflareAccount {
     notation "Cloudflare runtime boundary"
-    style { color blue }
+    style { color cobalt }
   }
 
   deploymentNode deploymentGroup {
-    style { color muted }
+    style { color neutral }
   }
 }

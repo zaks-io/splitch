@@ -8,7 +8,9 @@ views "6 Journeys / Agent" {
     link ../../../../../apps/marketing/src/agent-skills.ts "Agent skill endpoints"
 
     agent -> splitch.marketing.site "opens the public homepage and inspects the discovery Link header"
-    agent -> splitch.marketing.discovery "reads the API catalog and llms.txt for endpoint and documentation links"
+    agent -> splitch.marketing.discovery "reads the API catalog and llms.txt for endpoint and documentation links" {
+      navigateTo flow-marketing-discovery
+    }
     opt "Enumerating publicly indexable pages" {
       agent -> splitch.marketing.discovery "reads the public robots.txt and sitemap.xml"
       agent -> splitch.control-panel.shell "checks whether the Control Panel can be indexed" {
@@ -20,7 +22,7 @@ views "6 Journeys / Agent" {
     agent -> splitch.marketing.docs "opens the code agent guide or a linked error or SDK page"
     agent -> splitch.marketing.markdown "retrieves a supported guide as Markdown"
     agent -> splitch.marketing.agent-skills "reads the agent skill index and fetches the splitch skill"
-    agent -> splitch.control-plane-api.public-door "fetches the OpenAPI document linked from the homepage"
+    agent -> splitch.control-plane-api.public-door.routes-analysis "fetches the OpenAPI document linked from the homepage"
   }
 
   dynamic view journey-mcp-personal-access-token {
@@ -28,7 +30,7 @@ views "6 Journeys / Agent" {
     order 25
     variant sequence
     link ../../../../../apps/mcp-server/src/mcp-authentication.ts "MCP bearer authentication"
-    link ../../../../../docs/spec/quickstart.md#headless-machines-and-many-sandboxes-personal-access-tokens "Headless authentication"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/quickstart.md#headless-machines-and-many-sandboxes-personal-access-tokens "Headless authentication"
 
     agent -> splitch.mcp-server.transport "initializes the MCP session with a Personal Access Token provided by the User"
     alt {
@@ -36,7 +38,11 @@ views "6 Journeys / Agent" {
         agent -> splitch.mcp-server.discovery "reads splitch://capabilities to check the effective grants"
         agent -> splitch.mcp-server.context "selects an App and Environment the grants allow"
         agent -> splitch.mcp-server.flags "calls flags_list in the selected context"
-        splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door "lists Flags using the token's effective authority"
+        splitch.mcp-server.flags -> splitch.control-plane-api.mcp-door.routes-flags "lists Flags using the token's effective authority" {
+          notes """
+            See [[view:mcp-server]].
+          """
+        }
       }
       else "The token is revoked, expired, or rotated out" {
         agent <- splitch.mcp-server.transport "receives a bearer authentication refusal"
@@ -51,10 +57,14 @@ views "6 Journeys / Agent" {
     link ../../../../../apps/auth-api/src/app.ts "Anonymous identity and claim routes"
     link ../../../../../apps/control-panel/src/lib/claims/claim-ceremony-functions.ts "Panel claim ceremony"
 
-    agent -> splitch.auth-api.public-door "requests an anonymous identity with a Turnstile token"
-    agent <- splitch.auth-api.public-door "receives a provisional Organization, starter App, and identity assertion"
-    agent -> splitch.auth-api.public-door "exchanges the identity assertion for a token scoped to MCP"
-    agent -> splitch.mcp-server.context "selects the starter App and its development Environment"
+    agent -> splitch.auth-api.public-door.routes-agent-identity "requests an anonymous identity with a Turnstile token"
+    agent <- splitch.auth-api.public-door.routes-agent-identity "receives a provisional Organization, starter App, and identity assertion"
+    agent -> splitch.auth-api.public-door.routes-token "exchanges the identity assertion for a token scoped to MCP"
+    agent -> splitch.mcp-server.context "selects the starter App and its development Environment" {
+      notes """
+        Only a local MCP Worker accepts this Auth API token. Production and shared preview set `MCP_OAUTH_AUTHORIZATION_SERVER` to WorkOS AuthKit and verify bearers against AuthKit's issuer and JWKS, so they reject it. See [[view:flow-mcp-oauth]].
+      """
+    }
     alt {
       when "The signed-in Panel User is already a member of the provisional Organization" {
         human -> splitch.control-panel.claim "opens the Organization claim form and supplies the identity assertion and email" {
@@ -62,28 +72,32 @@ views "6 Journeys / Agent" {
             The `$orgSlug.claim` route requires a signed-in provisional Organization member. In the email verification path, enter the one-time password in this same form.
           """
         }
-        splitch.control-panel.claim -> splitch.auth-api.public-door "starts the claim and verifies the submitted proof"
+        splitch.control-panel.claim -> splitch.auth-api.public-door.routes-claim "starts the claim and verifies the submitted proof" {
+          notes """
+            See [[view:auth-api]].
+          """
+        }
         human <- splitch.control-panel.claim "returns to the Control Panel or signs in again if the claim transferred membership"
       }
       else "The agent starts the claim directly" {
-        agent -> splitch.auth-api.public-door "initiates the claim with the identity assertion and the User's email"
+        agent -> splitch.auth-api.public-door.routes-claim "initiates the claim with the identity assertion and the User's email"
         alt {
           when "The email is available for verification" {
-            agent <- splitch.auth-api.public-door "receives an OTP challenge while the User gets the code by email"
-            agent -> splitch.auth-api.public-door "verifies the emailed code to claim the Organization"
+            agent <- splitch.auth-api.public-door.routes-claim "receives an OTP challenge while the User gets the code by email"
+            agent -> splitch.auth-api.public-door.routes-claim "verifies the emailed code to claim the Organization"
           }
           else "An existing verified User owns the email" {
-            agent <- splitch.auth-api.public-door "receives interaction_required and a consent link for the User"
+            agent <- splitch.auth-api.public-door.routes-claim "receives interaction_required and a consent link for the User"
             human -> splitch.control-panel.claim "signs in at the consent link and approves the account link" {
               notes """
                 The `claim.consent.$attemptId` route uses the existing User's signed-in WorkOS session and forwards the consent POST.
               """
             }
-            splitch.control-panel.claim -> splitch.auth-api.public-door "records the authenticated User's consent"
-            agent -> splitch.auth-api.public-door "retries the claim using the approved verification identifier"
+            splitch.control-panel.claim -> splitch.auth-api.public-door.routes-claim "records the authenticated User's consent"
+            agent -> splitch.auth-api.public-door.routes-claim "retries the claim using the approved verification identifier"
           }
         }
-        agent <- splitch.auth-api.public-door "receives a token for the claimed Organization at the selected resource"
+        agent <- splitch.auth-api.public-door.routes-claim "receives a token for the claimed Organization at the selected resource"
       }
     }
   }
@@ -94,8 +108,12 @@ views "6 Journeys / Agent" {
     order 40
     link ../../../../../apps/auth-api/src/app.ts "Identity endpoint"
 
-    agent -> splitch.auth-api.public-door "submits the ID-JAG identity request"
-    agent <- splitch.auth-api.public-door "receives invalid_request because ID-JAG authentication is paused"
+    agent -> splitch.auth-api.public-door.routes-agent-identity "submits the ID-JAG identity request" {
+      notes """
+        See [[view:auth-api]].
+      """
+    }
+    agent <- splitch.auth-api.public-door.routes-agent-identity "receives invalid_request because ID-JAG authentication is paused"
     agent -> splitch.mcp-server.transport "starts the remote MCP OAuth handshake instead" {
       navigateTo journey-mcp-oauth
     }

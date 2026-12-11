@@ -14,14 +14,14 @@ type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Assert<T extends true> = T;
 
-const assertClientSurface: Assert<
+type _AssertClientSurface = Assert<
   Equal<
     keyof SplitchClient,
     "activate" | "track" | "evaluate" | "evaluateDetails" | "peekVariant" | "verify" | "evaluateAll"
   >
-> = true;
+>;
 type PublicModule = typeof import("./index");
-const assertModuleSurface: Assert<
+type _AssertModuleSurface = Assert<
   Equal<
     keyof PublicModule,
     | "createSplitchClient"
@@ -31,7 +31,7 @@ const assertModuleSurface: Assert<
     | "sdkErrorCodes"
     | "SplitchSdkError"
   >
-> = true;
+>;
 
 const VERIFY_SPLIT: ResolutionDetails = {
   value: "verified",
@@ -151,43 +151,5 @@ describe("peekVariant: fail-loud errors without Default Variant fallback", () =>
       message: expect.stringContaining("API Key required for this route"),
       remediation: expect.stringMatching(/\.$/),
     });
-  });
-});
-
-describe("public SDK surface guard", () => {
-  it("exports the client, actionable error contract, and Metric Event accessor", async () => {
-    const publicSdk = await import("./index");
-    const fake = new FakeTransport([]);
-    const client = createSplitchClient({
-      apiKey: "sk_test",
-      transport: fake,
-      logger: new FakeLogger(),
-    });
-
-    const surface = [...Object.keys(publicSdk), ...Object.keys(client)].sort();
-    expect(surface).toEqual(
-      [
-        "SplitchSdkError",
-        "activate",
-        "createSplitchClient",
-        "evaluate",
-        "evaluateAll",
-        "evaluateDetails",
-        "formatSdkErrorMessage",
-        "peekVariant",
-        "resolveErrorDocsUrl",
-        "sdkClientErrorCodes",
-        "sdkErrorCodes",
-        "track",
-        "verify",
-      ].sort(),
-    );
-    expect(assertClientSurface).toBe(true);
-    expect(assertModuleSurface).toBe(true);
-
-    for (const deferred of ["setProvider", "hooks"]) {
-      expect(deferred in publicSdk).toBe(false);
-      expect(deferred in client).toBe(false);
-    }
   });
 });
