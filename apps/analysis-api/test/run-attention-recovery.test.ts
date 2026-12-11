@@ -124,6 +124,52 @@ it("retries a transient failure after backoff without waiting for evidence to ch
   expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(1);
 });
 
+it("backs off repeated retryable failures up to the 15-minute recheck cap", async () => {
+  fixture.current.faults.set(RUN_ID, "analysis_unavailable");
+  await read(APP_ID);
+  let now = NOW;
+  const expectedDelays = [30_000, 60_000, 120_000, 240_000, 480_000, RECHECK_MS, RECHECK_MS];
+  for (const expectedDelay of expectedDelays) {
+    await runDurableObjectAlarm(stub());
+    await runInDurableObject(stub(), (_instance, state) => {
+      const row = state.storage.sql
+        .exec<{ next_attempt: number }>("SELECT next_attempt FROM runs")
+        .one();
+      expect(row.next_attempt).toBe(now + expectedDelay);
+    });
+    now += expectedDelay;
+    vi.setSystemTime(now);
+  }
+  fixture.current.faults.delete(RUN_ID);
+  await runDurableObjectAlarm(stub());
+  expect((await read(APP_ID))[0]?.reading.state).toBe("ready");
+  await runInDurableObject(stub(), (_instance, state) => {
+    const row = state.storage.sql
+      .exec<{ retry_count: number }>("SELECT retry_count FROM runs")
+      .one();
+    expect(row.retry_count).toBe(0);
+  });
+});
+
+it("probes more than four unchanged Runs in one evidence batch while capping recomputes at four", async () => {
+  const runs = Array.from({ length: 6 }, (_, index) => ({
+    ...RUN,
+    runId: `run_batch_${index}`,
+  }));
+  await read(APP_ID, runs);
+  fixture.current.calls.length = 0;
+  await runDurableObjectAlarm(stub());
+  expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(4);
+  vi.setSystemTime(NOW + 1_000);
+  await runDurableObjectAlarm(stub());
+  expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(6);
+
+  fixture.current.calls.length = 0;
+  vi.setSystemTime(NOW + 1_000 + RECHECK_MS);
+  await runDurableObjectAlarm(stub());
+  expect(fixture.current.calls).toEqual(["analysis_run_attention_evidence"]);
+});
+
 it("shares an undispatched probe for identical scope", async () => {
   await read(APP_ID);
   await runDurableObjectAlarm(stub());

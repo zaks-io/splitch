@@ -1,34 +1,29 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   type RunAttentionBatchResponse,
-  type RunAttentionReading,
-  RunAttentionReadingSchema,
   type RunAttentionRef,
   runAttentionKey,
 } from "@splitch/contracts";
 import type { AnalysisWorkerEnv } from "./env";
 import { type RunAttentionEvidence, readRunAttentionEvidence } from "./run-attention-evidence";
-import { computeRunAttention, unavailableRunAttention } from "./run-attention-summary";
+import {
+  ALARM_BATCH_SIZE,
+  EVIDENCE_PROBE_BATCH_SIZE,
+  NEXT_BATCH_MS,
+  nextAttemptOnObserve,
+  OBSERVATION_LEASE_MS,
+  PROACTIVE_RECHECK_MS,
+  PROBE_JOIN_MS,
+  RETRY_MS,
+  readSummary,
+  refFromKey,
+  retryableSummary,
+  retryDelayMs,
+  type StoredRun,
+  staleBatch,
+} from "./run-attention-schedule";
+import { computeRunAttention } from "./run-attention-summary";
 import { createTinybirdReadTransport } from "./tinybird";
-
-const ALARM_BATCH_SIZE = 4;
-const NEXT_BATCH_MS = 1_000;
-// Only share requests admitted before Tinybird observes the App. Later requests
-// must see any privacy mutation committed while an earlier probe was in flight.
-const PROBE_JOIN_MS = 5;
-const RETRY_MS = 30_000;
-const PROACTIVE_RECHECK_MS = 15 * 60 * 1_000;
-const OBSERVATION_LEASE_MS = 24 * 60 * 60 * 1_000;
-
-type StoredRun = {
-  run_key: string;
-  ticket: string;
-  observed_until: number;
-  next_attempt: number | null;
-  evidence: string | null;
-  expires_at: number | null;
-  summary: string | null;
-};
 
 /** The App is the scheduling and privacy boundary. Work always names a full Run reference. */
 export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEnv> {
@@ -46,6 +41,7 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
         ticket TEXT NOT NULL,
         observed_until INTEGER NOT NULL,
         next_attempt INTEGER,
+        retry_count INTEGER NOT NULL DEFAULT 0,
         evidence TEXT,
         expires_at INTEGER,
         summary TEXT
@@ -109,23 +105,19 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
     now: number,
   ): void {
     if (!current?.supported) return;
-    let nextAttempt = entry?.next_attempt ?? null;
-    if (entry?.evidence !== current.key) {
-      // A read can discover new evidence before the periodic probe. Bring the
-      // probe forward while honoring the shorter recovery interval for a claimed job.
-      if (nextAttempt === null || nextAttempt > now + RETRY_MS) nextAttempt = now;
-    } else {
-      if (nextAttempt !== null && entry.observed_until > now + OBSERVATION_LEASE_MS / 2) return;
-      nextAttempt ??= now + PROACTIVE_RECHECK_MS;
-    }
+    const changed = entry?.evidence !== current.key;
+    const nextAttempt = nextAttemptOnObserve(entry, changed, now);
+    if (nextAttempt === undefined) return;
     this.sql.exec(
-      `INSERT INTO runs (run_key, ticket, observed_until, next_attempt) VALUES (?, ?, ?, ?)
+      `INSERT INTO runs (run_key, ticket, observed_until, next_attempt, retry_count) VALUES (?, ?, ?, ?, 0)
        ON CONFLICT(run_key) DO UPDATE SET observed_until = excluded.observed_until,
-         next_attempt = excluded.next_attempt`,
+         next_attempt = excluded.next_attempt,
+         retry_count = CASE WHEN ? THEN 0 ELSE runs.retry_count END`,
       key,
       crypto.randomUUID(),
       now + OBSERVATION_LEASE_MS,
       nextAttempt,
+      changed ? 1 : 0,
     );
   }
 
@@ -150,7 +142,7 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
       .exec<StoredRun>(
         "SELECT * FROM runs WHERE next_attempt <= ? ORDER BY next_attempt, run_key LIMIT ?",
         now,
-        ALARM_BATCH_SIZE,
+        EVIDENCE_PROBE_BATCH_SIZE,
       )
       .toArray();
     if (jobs.length > 0) {
@@ -178,35 +170,21 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
     const runs = jobs.map(({ run_key }) => refFromKey(run_key));
     const before = await readRunAttentionEvidence(this.tinybird, appId, runs, readAt);
     if (epoch !== this.evidenceEpoch) return;
-    const computed = await Promise.all(
-      jobs.map(async (job) => {
-        const expected = before.get(job.run_key);
-        if (!expected?.supported) {
-          this.sql.exec("DELETE FROM runs WHERE ticket = ?", job.ticket);
-          return null;
-        }
-        if (job.evidence === expected.key && !retryableSummary(job.summary)) {
-          const nextAttempt = Date.now() + PROACTIVE_RECHECK_MS;
-          this.sql.exec(
-            `UPDATE runs SET next_attempt = CASE WHEN observed_until > ? THEN ? END
-             WHERE ticket = ?`,
-            nextAttempt,
-            nextAttempt,
-            job.ticket,
-          );
-          return null;
-        }
-        const run = refFromKey(job.run_key);
-        return {
-          job,
-          expected,
-          value: await computeRunAttention(this.tinybird, { appId, ...run }, readAt, expected),
-        };
-      }),
-    );
-    const completed = computed.filter((result) => result !== null);
-    if (completed.length === 0) return;
+    const toCompute = this.planRefreshBatch(jobs, before);
+    if (toCompute.length === 0) return;
 
+    const completed = await Promise.all(
+      toCompute.map(async ({ job, expected }) => ({
+        job,
+        expected,
+        value: await computeRunAttention(
+          this.tinybird,
+          { appId, ...refFromKey(job.run_key) },
+          readAt,
+          expected,
+        ),
+      })),
+    );
     const after = await readRunAttentionEvidence(
       this.tinybird,
       appId,
@@ -214,21 +192,65 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
       Date.now(),
     );
     if (epoch !== this.evidenceEpoch) return;
+    this.publishCompleted(completed, after);
+  }
+
+  private planRefreshBatch(jobs: StoredRun[], before: Map<string, RunAttentionEvidence>) {
+    const toCompute: Array<{ job: StoredRun; expected: RunAttentionEvidence }> = [];
+    const deferredTickets: string[] = [];
+    for (const job of jobs) {
+      const expected = before.get(job.run_key);
+      if (!expected?.supported) {
+        this.sql.exec("DELETE FROM runs WHERE ticket = ?", job.ticket);
+      } else if (job.evidence === expected.key && !retryableSummary(job.summary)) {
+        const nextAttempt = Date.now() + PROACTIVE_RECHECK_MS;
+        this.sql.exec(
+          `UPDATE runs SET retry_count = 0,
+           next_attempt = CASE WHEN observed_until > ? THEN ? END
+           WHERE ticket = ?`,
+          nextAttempt,
+          nextAttempt,
+          job.ticket,
+        );
+      } else if (toCompute.length < ALARM_BATCH_SIZE) {
+        toCompute.push({ job, expected });
+      } else {
+        deferredTickets.push(job.ticket);
+      }
+    }
+    if (deferredTickets.length > 0) {
+      this.sql.exec(
+        "UPDATE runs SET next_attempt = ? WHERE ticket IN (SELECT value FROM json_each(?))",
+        Date.now(),
+        JSON.stringify(deferredTickets),
+      );
+    }
+    return toCompute;
+  }
+
+  private publishCompleted(
+    completed: Array<{
+      job: StoredRun;
+      expected: RunAttentionEvidence;
+      value: Awaited<ReturnType<typeof computeRunAttention>>;
+    }>,
+    after: Map<string, RunAttentionEvidence>,
+  ): void {
     for (const { job, expected, value } of completed) {
       if (after.get(job.run_key)?.key !== expected.key) continue;
       const publishedAt = Date.now();
-      const delay =
-        value.summary.state === "unavailable" && value.summary.retryable
-          ? RETRY_MS
-          : PROACTIVE_RECHECK_MS;
-      const nextAttempt = publishedAt + delay;
+      const retryable = value.summary.state === "unavailable" && value.summary.retryable;
+      const retryCount = retryable ? job.retry_count + 1 : 0;
+      const nextAttempt =
+        publishedAt + (retryable ? retryDelayMs(retryCount) : PROACTIVE_RECHECK_MS);
       this.sql.exec(
-        `UPDATE runs SET evidence = ?, expires_at = ?, summary = ?,
+        `UPDATE runs SET evidence = ?, expires_at = ?, summary = ?, retry_count = ?,
          next_attempt = CASE WHEN observed_until > ? THEN ? END
          WHERE ticket = ? AND observed_until > ?`,
         expected.key,
         value.expiresAt,
         JSON.stringify(value.summary),
+        retryCount,
         nextAttempt,
         nextAttempt,
         job.ticket,
@@ -252,33 +274,4 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
     const scheduled = await this.ctx.storage.getAlarm();
     if (scheduled === null || next < scheduled) await this.ctx.storage.setAlarm(next);
   }
-}
-
-function staleBatch(appId: string, runs: RunAttentionRef[]): RunAttentionBatchResponse {
-  return { appId, items: runs.map((run) => ({ run, reading: unavailableRunAttention("stale") })) };
-}
-
-function readSummary(
-  entry: StoredRun | undefined,
-  current: RunAttentionEvidence | undefined,
-  now: number,
-): RunAttentionReading {
-  if (!current) return { state: "no_data" };
-  if (!current.supported) return unavailableRunAttention("unsupported_analysis_version");
-  if (!entry?.summary) return unavailableRunAttention("missing");
-  if (entry.evidence !== current.key) return unavailableRunAttention("stale");
-  if (entry.expires_at !== null && entry.expires_at <= now)
-    return unavailableRunAttention("outcome_history_expired");
-  return RunAttentionReadingSchema.parse(JSON.parse(entry.summary));
-}
-
-function retryableSummary(summary: string | null): boolean {
-  if (!summary) return false;
-  const parsed = RunAttentionReadingSchema.parse(JSON.parse(summary));
-  return parsed.state === "unavailable" && parsed.retryable;
-}
-
-function refFromKey(key: string): RunAttentionRef {
-  const [environmentId, experimentId, runId] = JSON.parse(key) as [string, string, string];
-  return { environmentId, experimentId, runId };
 }

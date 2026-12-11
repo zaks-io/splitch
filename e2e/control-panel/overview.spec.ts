@@ -59,7 +59,9 @@ test.describe("App Overview", () => {
       await page.setViewportSize({ width: 1280, height: 900 });
       await captureThemeScreenshots(page, testInfo, "app-overview-experiments-unavailable");
       await setEvidenceUnavailable(false);
-      await expect(page.getByText("Experiments with no results yet")).toBeVisible();
+      await expect(page.getByText("Experiments with no results yet")).toBeVisible({
+        timeout: 35_000,
+      });
       await expect(page.locator("[data-overview-state='unavailable']")).toHaveCount(0);
     } finally {
       await setEvidenceUnavailable(false);
