@@ -32,8 +32,3 @@ SCHEMA >
 ENGINE "MergeTree"
 ENGINE_SORTING_KEY "app_id, environment_id, experiment_id, run_id, variant, entity_family_hash"
 TOKEN deduped_exposures_copy APPEND
-
-# Backfill targeting_key_version, legacy first_server_received_at sentinel, and any empty legacy entity_family_hash.
-# Remove this one-release migration after production promotion (SPL-857).
-FORWARD_QUERY >
-    SELECT app_id, environment_id, experiment_id, run_id, id_type, targeting_key_hash, if(entity_family_hash != '', entity_family_hash, if(startsWith(targeting_key_hash, 'local-v1:'), concat('v1:', substring(targeting_key_hash, 10)), targeting_key_hash)) AS entity_family_hash, toLowCardinality(splitByChar(':', targeting_key_hash)[1]) AS targeting_key_version, variant, first_exposure_ts, defaultValueOfTypeName('DateTime64(3)') AS first_server_received_at, first_ingest_ts, activation_ingest_ts, snapshot_ts, watermark_ts
