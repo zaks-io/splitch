@@ -149,8 +149,8 @@ splitch envs sync --env pr-123 --from dev --json                 # reset from th
 splitch envs delete --env pr-123 --json                          # clean up when done
 ```
 
-Mint an API Key for the Temporary Environment only if the server calls `peekVariant` or uses a
-scoped API Key for `track` (see **Credentials** below).
+Mint an API Key for the Temporary Environment only if the server needs API Key diagnostics or
+scoped event writes (see **Credentials** below).
 
 - It expires 7 days after creation; `--expires-at 3d` or an ISO 8601 instant with an offset sets an
   earlier one. Expiry cannot be extended: create a new one from the same source instead.
@@ -184,11 +184,11 @@ Construct an SDK client with **exactly one** credential (zero or both throws
 `SDK_CREDENTIAL_CONFIGURATION_INVALID`):
 
 - **Client Key (`pk_...`)** is public and safe for browsers, mobile apps, and servers. It unlocks
-  `evaluate`, `evaluateDetails`, `verify`, `evaluateAll`, and `track`. Read it with
+  `evaluate`, `evaluateDetails`, `verify`, `evaluateAll`, `track`, and `activate`. Read it with
   `splitch client-key get --json` (use `keyMaterial`, not `keyId`).
 - **API Key (`sk_...`)** is secret, server-side only, and **cannot call `evaluate` or
-  `evaluateDetails`**. It unlocks `peekVariant` (with `data-plane:evaluate`), plus `verify`,
-  `evaluateAll`, and `track` (with `data-plane:write`). Its value is shown once at creation; never
+  `evaluateDetails`**. Grant `data-plane:evaluate` for `peekVariant`, `verify`, and `evaluateAll`.
+  Grant `data-plane:write` for `track` and `activate`. Its value is shown once at creation. Never
   print it, paste it into chat, commit it, or put it in client code.
 
 Write a new API Key directly to a non-existent mode-`0600` file so the secret never enters terminal

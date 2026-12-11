@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -16,6 +16,7 @@ function writeRepoFile(root: string, relPath: string, content: string): string {
   const full = join(root, relPath);
   mkdirSync(join(full, ".."), { recursive: true });
   writeFileSync(full, content);
+  utimesSync(full, 1, 1);
   return full;
 }
 
@@ -78,12 +79,68 @@ function setupFixture(roots: string[]) {
   return { root, evalFile, evalTest, model, testMap };
 }
 
-describe("test-status", () => {
-  const roots: string[] = [];
-  afterEach(() => {
-    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+describe("imported Vitest reports", () => {
+  it("marks an imported run stale when a watched file changed since the run started", () => {
+    const { root, evalFile, evalTest, model, testMap } = setupFixture(roots);
+    utimesSync(evalFile, 5, 5);
+    const store = mergeRecordedResults(
+      emptyRecordedStore(),
+      parseVitestReport(
+        {
+          startTime: 2000,
+          testResults: [
+            {
+              name: evalTest,
+              status: "passed",
+              startTime: 6000,
+              assertionResults: [{ status: "passed" }],
+            },
+          ],
+        },
+        testMap,
+        root,
+      ),
+    );
+    const node = evaluateTestStatus(model, testMap, store, root).nodes["splitch.evaluation-api"];
+    expect(node?.status).toBe("stale");
+    expect(node?.staleReasons).toEqual([
+      "apps/evaluation-api/src/evaluate.ts modified since last test run",
+    ]);
   });
 
+  it("keeps all-skipped files stale and ignores older reports imported later", () => {
+    const { root, evalTest, model, testMap } = setupFixture(roots);
+    const run = (startTime: number, status: string) =>
+      parseVitestReport(
+        {
+          startTime,
+          testResults: [{ name: evalTest, status: "passed", assertionResults: [{ status }] }],
+        },
+        testMap,
+        root,
+      );
+    const skipped = mergeRecordedResults(emptyRecordedStore(), run(3000, "skipped"));
+    const merged = mergeRecordedResults(skipped, run(2000, "passed"));
+    const node = evaluateTestStatus(model, testMap, merged, root).nodes["splitch.evaluation-api"];
+    expect(node?.status).toBe("stale");
+    expect(node?.counts.testsSkipped).toBe(1);
+    expect(node?.lastRunAt).toBe(new Date(3000).toISOString());
+    const legacy = mergeRecordedResults(
+      emptyRecordedStore(),
+      run(3000, "skipped").map((file) => ({ ...file, status: "passed" })),
+    );
+    expect(
+      evaluateTestStatus(model, testMap, legacy, root).nodes["splitch.evaluation-api"]?.status,
+    ).toBe("stale");
+  });
+});
+
+describe("test-status", () => {
   it("tracks passing, failing, stale on source edits, and untested states honestly", () => {
     const { root, evalFile, evalTest, model, testMap } = setupFixture(roots);
 
@@ -112,8 +169,8 @@ describe("test-status", () => {
           {
             name: evalTest,
             status: "passed",
-            startTime: 100,
-            endTime: 145,
+            startTime: 1100,
+            endTime: 1145,
             assertionResults: [
               { fullName: "evaluate resolves variant", status: "passed", failureMessages: [] },
               { fullName: "evaluate emits exposure", status: "passed", failureMessages: [] },
@@ -123,7 +180,6 @@ describe("test-status", () => {
       },
       testMap,
       root,
-      "2026-12-10T00:01:00Z",
     );
     const store = mergeRecordedResults(emptyRecordedStore(), passing);
     const green = evaluateTestStatus(model, testMap, store, root, "2026-12-10T00:02:00Z");
@@ -131,11 +187,12 @@ describe("test-status", () => {
     expect(green.nodes["splitch.evaluation-api.evaluate"]?.counts.testsPassed).toBe(2);
     expect(green.nodes["splitch.evaluation-api"]?.status).toBe("passing");
     expect(green.nodes["splitch.evaluation-api.evaluate"]?.verifyCommands).toEqual([
-      "pnpm --filter @splitch/evaluation-api exec vitest run src/evaluate.test.ts",
+      "pnpm --filter @splitch/evaluation-api exec vitest run --maxWorkers=2 'src/evaluate.test.ts'",
     ]);
 
     // 3. Modifying the owned production file flips status from passing -> stale immediately.
     writeFileSync(evalFile, "export const evalFlag = () => false;");
+    utimesSync(evalFile, 2, 2);
     const stale = evaluateTestStatus(model, testMap, store, root, "2026-12-10T00:03:00Z");
     expect(stale.nodes["splitch.evaluation-api.evaluate"]?.status).toBe("stale");
     expect(stale.nodes["splitch.evaluation-api.evaluate"]?.staleReasons).toEqual([
@@ -147,6 +204,7 @@ describe("test-status", () => {
     const failing = parseVitestReport(
       {
         success: false,
+        startTime: 2100,
         testResults: [
           {
             name: evalTest,
@@ -163,7 +221,6 @@ describe("test-status", () => {
       },
       testMap,
       root,
-      "2026-12-10T00:04:00Z",
     );
     const failedStore = mergeRecordedResults(store, failing);
     const red = evaluateTestStatus(model, testMap, failedStore, root, "2026-12-10T00:05:00Z");

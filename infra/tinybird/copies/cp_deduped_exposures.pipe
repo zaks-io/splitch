@@ -25,12 +25,12 @@ SQL >
         raw_events.run_id AS run_id,
         raw_events.id_type AS id_type,
         tupleElement(
-            argMin(tuple(raw_events.targeting_key_hash, raw_events.targeting_key_version), raw_events.exposure_at),
+            argMin((raw_events.targeting_key_hash, raw_events.targeting_key_version), (raw_events.exposure_at, raw_events.targeting_key_hash)),
             1
         ) AS targeting_key_hash,
         raw_events.entity_family_hash AS entity_family_hash,
         tupleElement(
-            argMin(tuple(raw_events.targeting_key_hash, raw_events.targeting_key_version), raw_events.exposure_at),
+            argMin((raw_events.targeting_key_hash, raw_events.targeting_key_version), (raw_events.exposure_at, raw_events.targeting_key_hash)),
             2
         ) AS targeting_key_version,
         if(
@@ -41,6 +41,7 @@ SQL >
         min(exposure_at) AS first_exposure_ts,
         min(raw_events.server_received_at) AS first_server_received_at,
         min(raw_events.ingest_ts) AS first_ingest_ts,
+        coalesce(max(deletions.delete_before_ts), toDateTime64('1970-01-01 00:00:00', 3, 'UTC')) AS applied_delete_before_ts,
         now64(3) AS snapshot_ts,
         copy_watermark AS watermark_ts
     FROM raw_events
@@ -193,7 +194,13 @@ SQL >
         exposures.first_exposure_ts AS first_exposure_ts,
         exposures.first_server_received_at AS first_server_received_at,
         exposures.first_ingest_ts AS first_ingest_ts,
-        exposures.activation_ingest_ts AS activation_ingest_ts
+        if(
+            exposures.applied_delete_before_ts < deletions.delete_before_ts
+            AND exposures.first_exposure_ts < deletions.delete_before_ts,
+            toDateTime64('1970-01-01 00:00:00', 3, 'UTC'),
+            exposures.activation_ingest_ts
+        ) AS activation_ingest_ts,
+        greatest(exposures.applied_delete_before_ts, coalesce(deletions.delete_before_ts, toDateTime64('1970-01-01 00:00:00', 3, 'UTC'))) AS applied_delete_before_ts
     FROM deduped_exposures AS exposures
     LEFT JOIN entity_deletion_cutoffs AS deletions
         ON deletions.app_id = exposures.app_id
@@ -206,12 +213,7 @@ SQL >
         AND (
             deletions.app_id = ''
             OR deletions.delete_before_ts IS NULL
-            OR if(
-                exposures.first_server_received_at > toDateTime64('1970-01-01 00:00:00', 3, 'UTC'),
-                exposures.first_server_received_at > deletions.delete_before_ts,
-                exposures.first_exposure_ts > deletions.delete_before_ts
-                    AND exposures.first_ingest_ts > deletions.delete_before_ts
-            )
+            OR exposures.first_server_received_at > deletions.delete_before_ts
         )
 
 NODE deduped_from_raw
@@ -223,16 +225,20 @@ SQL >
     {{max_threads(1)}}
     WITH
         toDateTime64({{DateTime64(copy_watermark_ts)}}, 3) AS copy_watermark,
-        toDateTime64('1970-01-01 00:00:00', 3, 'UTC') AS epoch
+        toDateTime64('1970-01-01 00:00:00', 3, 'UTC') AS epoch,
+        (exposures.first_exposure_ts, exposures.targeting_key_hash, exposures.targeting_key_version) AS raw_first_touch,
+        (previous.first_exposure_ts, previous.targeting_key_hash, previous.targeting_key_version) AS previous_first_touch,
+        if(previous.app_id = '', raw_first_touch, least(previous_first_touch, raw_first_touch)) AS first_touch
     SELECT
         exposures.app_id AS app_id,
         exposures.environment_id AS environment_id,
         exposures.experiment_id AS experiment_id,
         exposures.run_id AS run_id,
         exposures.id_type AS id_type,
-        exposures.targeting_key_hash AS targeting_key_hash,
+        first_touch.2 AS targeting_key_hash,
         exposures.entity_family_hash AS entity_family_hash,
-        exposures.targeting_key_version AS targeting_key_version,
+        first_touch.3 AS targeting_key_version,
+        exposures.applied_delete_before_ts AS applied_delete_before_ts,
         -- Merge previous-snapshot and raw Variant evidence: once __multiple__,
         -- always __multiple__; any disagreement becomes __multiple__. Otherwise
         -- a quarantined Entity whose older conflicting Exposure expired would
@@ -247,12 +253,7 @@ SQL >
             '__multiple__',
             exposures.variant
         ) AS variant,
-        -- Sticky earliest first-exposure membership clock across raw TTL.
-        if(
-            previous.first_exposure_ts > epoch,
-            least(previous.first_exposure_ts, exposures.first_exposure_ts),
-            exposures.first_exposure_ts
-        ) AS first_exposure_ts,
+        first_touch.1 AS first_exposure_ts,
         -- Sticky earliest Exposure receipt clock (min server_received_at) for
         -- receipt-time deletion cutoffs across raw TTL. Legacy migrated rows
         -- carry the epoch sentinel and MUST keep it across Copy refreshes so a
@@ -323,6 +324,7 @@ SQL >
         previous.variant AS variant,
         previous.first_exposure_ts AS first_exposure_ts,
         previous.first_server_received_at AS first_server_received_at,
+        previous.applied_delete_before_ts AS applied_delete_before_ts,
         previous.first_ingest_ts AS first_ingest_ts,
         -- Keep a previously persisted eligibility clock; otherwise take live
         -- pairwise if a surviving Activation still qualifies against retained facts.
@@ -371,7 +373,8 @@ SQL >
         first_ingest_ts,
         activation_ingest_ts,
         snapshot_ts,
-        watermark_ts
+        watermark_ts,
+        applied_delete_before_ts
     FROM deduped_from_raw
     UNION ALL
     SELECT
@@ -389,7 +392,8 @@ SQL >
         first_ingest_ts,
         activation_ingest_ts,
         snapshot_ts,
-        watermark_ts
+        watermark_ts,
+        applied_delete_before_ts
     FROM previous_only_membership
 
 TYPE COPY

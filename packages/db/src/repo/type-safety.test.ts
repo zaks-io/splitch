@@ -142,6 +142,7 @@ describe("scope is required by type (compile-time proof)", () => {
           experimentId: a.experimentId,
           flagId: a.flagId,
           expectedDraft: {
+            metricSnapshots: [],
             draftAllocation: '{"control":100}',
             draftSalt: "salt_forged_control",
             draftTargetingRules: "[]",

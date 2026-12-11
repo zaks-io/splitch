@@ -276,7 +276,13 @@ export const experimentRoutes = [
     rateLimit: RATE,
     idempotency: "none",
     effects: updateClosed,
-    errors: ["METRIC_NOT_FOUND", "FORBIDDEN", "DECISION_LOCKED", "VALIDATION_ERROR"],
+    errors: [
+      "METRIC_NOT_FOUND",
+      "FORBIDDEN",
+      "DECISION_LOCKED",
+      "VALIDATION_ERROR",
+      "SERVICE_UNAVAILABLE",
+    ],
   }),
   defineApiRoute({
     operationId: "metrics_delete",
@@ -291,6 +297,6 @@ export const experimentRoutes = [
     rateLimit: RATE,
     idempotency: "none",
     effects: deleteClosed,
-    errors: ["METRIC_NOT_FOUND", "FORBIDDEN", "EXPERIMENT_RUNNING"],
+    errors: ["METRIC_NOT_FOUND", "FORBIDDEN", "EXPERIMENT_RUNNING", "SERVICE_UNAVAILABLE"],
   }),
 ] as const satisfies readonly ApiRouteContract[];

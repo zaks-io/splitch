@@ -64,6 +64,16 @@
       "outputs": ["dist/**"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/release/**"]
     },
+    "@splitch/architecture#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.architecture/test-status.json",
+        "public/test-status.json",
+        "model/*.local.c4"
+      ]
+    },
     "@splitch/cli#test": {
       "dependsOn": ["^build"],
       "inputs": [
@@ -324,6 +334,7 @@
         "MCP_CONTROL_PLANE_DELEGATION_SECRET",
         "PRIVACY_EXPORT_URL_SECRET",
         "TINYBIRD_COPY_TOKEN",
+        "TINYBIRD_SNAPSHOT_COPY_TOKEN",
         "TINYBIRD_DELETE_TOKEN",
         "TINYBIRD_INGEST_TOKEN",
         "TINYBIRD_RUN_SNAPSHOT_TOKEN",
@@ -366,6 +377,7 @@
         "MCP_CONTROL_PLANE_DELEGATION_SECRET",
         "PRIVACY_EXPORT_URL_SECRET",
         "TINYBIRD_COPY_TOKEN",
+        "TINYBIRD_SNAPSHOT_COPY_TOKEN",
         "TINYBIRD_DELETE_TOKEN",
         "TINYBIRD_INGEST_TOKEN",
         "TINYBIRD_RUN_SNAPSHOT_TOKEN",
@@ -408,6 +420,7 @@
         "MCP_CONTROL_PLANE_DELEGATION_SECRET",
         "PRIVACY_EXPORT_URL_SECRET",
         "TINYBIRD_COPY_TOKEN",
+        "TINYBIRD_SNAPSHOT_COPY_TOKEN",
         "TINYBIRD_DELETE_TOKEN",
         "TINYBIRD_INGEST_TOKEN",
         "TINYBIRD_RUN_SNAPSHOT_TOKEN",
@@ -450,6 +463,7 @@
         "MCP_CONTROL_PLANE_DELEGATION_SECRET",
         "PRIVACY_EXPORT_URL_SECRET",
         "TINYBIRD_COPY_TOKEN",
+        "TINYBIRD_SNAPSHOT_COPY_TOKEN",
         "TINYBIRD_DELETE_TOKEN",
         "TINYBIRD_INGEST_TOKEN",
         "TINYBIRD_RUN_SNAPSHOT_TOKEN",

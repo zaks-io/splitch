@@ -156,12 +156,16 @@ describe("Cross-worker Wrangler security and secret invariants", () => {
       expect(target.vars?.AUTH_API_ORIGIN).toBeUndefined();
       expect(target.vars?.AUTH_JWKS_URI).toBeUndefined();
       expect(target.vars?.CONTROL_PLANE_ORIGIN).toBeUndefined();
+      expect(target.vars?.TINYBIRD_COPY_TOKEN).toBeUndefined();
+      expect(target.secrets?.required ?? []).not.toContain("TINYBIRD_COPY_TOKEN");
       expectRequiredSecrets("analysis-api", targetName, target, [
         "TINYBIRD_READ_TOKEN",
         "TINYBIRD_DELETE_TOKEN",
       ]);
-      if (targetName !== "shared-preview") {
-        expectRequiredSecrets("analysis-api", targetName, target, ["TINYBIRD_COPY_TOKEN"]);
+      if (targetName === "shared-preview") {
+        expect(target.secrets?.required ?? []).not.toContain("TINYBIRD_SNAPSHOT_COPY_TOKEN");
+      } else {
+        expectRequiredSecrets("analysis-api", targetName, target, ["TINYBIRD_SNAPSHOT_COPY_TOKEN"]);
       }
     }
 

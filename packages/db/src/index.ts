@@ -23,7 +23,12 @@ export type {
   CloudflareInstallationRow,
   CloudflareInstallationWrite,
 } from "./repo/cloudflare-integrations";
-export type { ConvexInstallationRow, ConvexInstallationWrite } from "./repo/convex-integrations";
+export {
+  type ConvexInstallationRow,
+  type ConvexInstallationWrite,
+  convexInstallationEnvironmentVersion,
+  wasConvexInstallationCreated,
+} from "./repo/convex-integrations";
 export type { FlagChangeEventRow } from "./repo/flag-change-events";
 export type { FlagChangeLogFilter, FlagChangeLogRow } from "./repo/flag-change-log-reads";
 export type { ReplaceTargetingRulesResult } from "./repo/flag-config-direct-write";

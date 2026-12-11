@@ -1,4 +1,4 @@
-import { isNull, sql } from "drizzle-orm";
+import { isNotNull, isNull, sql } from "drizzle-orm";
 import {
   index,
   integer,
@@ -60,7 +60,12 @@ export const organizations = sqliteTable(
   // exactly one Organization. This index IS the collision check the create path
   // relies on — a losing INSERT fails here rather than being pre-checked in a
   // read that another request could race.
-  (t) => [uniqueIndex("organizations_slug_unique").on(t.slug)],
+  (t) => [
+    uniqueIndex("organizations_slug_unique").on(t.slug),
+    index("organizations_provisional_expiry_idx")
+      .on(t.demoExpiresAt)
+      .where(sql`${t.isProvisional} = 1 AND ${t.demoExpiresAt} IS NOT NULL`),
+  ],
 );
 
 export const orgMemberships = sqliteTable(
@@ -136,7 +141,10 @@ export const appMemberships = sqliteTable(
     role: text("role").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.appId, t.userId] })],
+  (t) => [
+    primaryKey({ columns: [t.appId, t.userId] }),
+    index("app_memberships_user_id_idx").on(t.userId),
+  ],
 );
 
 export const environments = sqliteTable(
@@ -159,7 +167,7 @@ export const environments = sqliteTable(
   },
   (t) => [
     uniqueIndex("environments_app_key_unique").on(t.appId, t.key),
-    index("environments_expires_at_idx").on(t.expiresAt),
+    index("environments_expires_at_idx").on(t.expiresAt).where(isNotNull(t.expiresAt)),
   ],
 );
 
@@ -189,7 +197,10 @@ export const claimVerifications = sqliteTable(
     consumedAt: text("consumed_at"),
     createdAt: createdAt(),
   },
-  (t) => [index("claim_verifications_subject_email_idx").on(t.provisionalUserHash, t.emailHash)],
+  (t) => [
+    index("claim_verifications_subject_email_idx").on(t.provisionalUserHash, t.emailHash),
+    index("claim_verifications_expires_at_idx").on(t.expiresAt),
+  ],
 );
 
 export const claimConsentAttempts = sqliteTable(
@@ -240,6 +251,7 @@ export const claimIdempotency = sqliteTable(
       ],
     }),
     index("claim_idempotency_expires_at_idx").on(t.expiresAt),
+    index("claim_idempotency_verification_id_idx").on(t.verificationId),
   ],
 );
 

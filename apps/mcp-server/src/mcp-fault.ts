@@ -10,7 +10,12 @@ import type { Observability } from "@splitch/worker-runtime";
  * the raw throw, so the reference identified a log line that had bypassed the
  * scrubber and reached no Sentry event at all.
  */
-export type McpFaultReporter = (error: unknown) => string;
+interface McpFaultOptions {
+  readonly code?: string;
+  readonly status?: number;
+}
+
+export type McpFaultReporter = (error: unknown, options?: McpFaultOptions) => string;
 
 /**
  * `traceId` is the reference when tracing is on, because it RESOLVES: it opens the
@@ -22,12 +27,12 @@ export function mcpFaultReporter(
   observability: Observability,
   traceId: string | undefined,
 ): McpFaultReporter {
-  return (error) => {
+  return (error, options) => {
     const reference = traceId ?? crypto.randomUUID();
     observability.onError?.({
       requestId: reference,
-      code: "INTERNAL_SERVER_ERROR",
-      status: 500,
+      code: options?.code ?? "INTERNAL_SERVER_ERROR",
+      status: options?.status ?? 500,
       cause: error,
     });
     return reference;

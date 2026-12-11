@@ -1,9 +1,6 @@
 import type {
   Condition,
-  GuardrailDecision,
-  MetricQueryConfig,
   MetricRef,
-  MetricVarianceConfig,
   ResolvedTargetingRule,
   TargetingRule,
   Variant,
@@ -23,7 +20,7 @@ import {
   jsonObject,
   runConfigHash,
 } from "./experiment-model";
-import { frozenAnalysisConfig } from "./experiment-start-analysis";
+import { type FrozenAnalysisConfig, frozenAnalysisConfig } from "./experiment-start-analysis";
 import { flagNotFound } from "./flag-definition-errors";
 import { resolveTargetingRules } from "./targeting-rule-resolution";
 
@@ -35,18 +32,17 @@ export async function prepareStart(
   experiment: ExperimentRow,
   requestId: string,
 ): Promise<
-  Result<{
-    allocation: Record<string, number>;
-    salt: string;
-    variantSet: Variant[];
-    controlVariantId: string;
-    targetingRules: ResolvedTargetingRule[];
-    configHash: string;
-    decisionFamily: MetricRef[];
-    guardrailDecisions: GuardrailDecision[];
-    metricQueryConfig: MetricQueryConfig[];
-    metricVarianceConfig: MetricVarianceConfig[];
-  }>
+  Result<
+    FrozenAnalysisConfig & {
+      allocation: Record<string, number>;
+      salt: string;
+      variantSet: Variant[];
+      controlVariantId: string;
+      targetingRules: ResolvedTargetingRule[];
+      configHash: string;
+      decisionFamily: MetricRef[];
+    }
+  >
 > {
   const allocation = jsonObject<Record<string, number>>(experiment.draftAllocation);
   if (!allocation) {
@@ -100,9 +96,7 @@ export async function prepareStart(
       targetingRules,
       configHash,
       decisionFamily: metricsReady.value.metrics,
-      guardrailDecisions: analysis.value.guardrailDecisions,
-      metricQueryConfig: analysis.value.metricQueryConfig,
-      metricVarianceConfig: analysis.value.metricVarianceConfig,
+      ...analysis.value,
     },
   };
 }
