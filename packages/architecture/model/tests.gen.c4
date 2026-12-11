@@ -588,6 +588,7 @@ model {
         "apps/control-plane-api/src/convex-deployments.test.ts",
         "apps/control-plane-api/src/convex-handlers.test.ts",
         "apps/control-plane-api/src/convex-installation-create.test.ts",
+        "apps/control-plane-api/src/convex-installation-round-trips.test.ts",
         "apps/control-plane-api/src/convex-integration-d1.test.ts",
         "apps/control-plane-api/src/convex-preparation-fault-diagnostics.test.ts",
         "apps/control-plane-api/src/convex-webhook-dispatch.test.ts",

@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createRepository, envScope } from "../index";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRepository, envScope, wasConvexInstallationCreated } from "../index";
 import { createLocalD1, type LocalD1 } from "./test-d1-pool";
 import { type SeededTenants, seedSiblingEnvironment, seedTwoTenants } from "./test-seed";
 
@@ -122,5 +122,20 @@ describe("Convex integration repository", () => {
       envScope(seed.a.appId, seed.b.environmentId),
     );
     expect(mismatched).toEqual([]);
+  });
+
+  it("creates and reads an installation in one D1 batch and distinguishes fresh inserts from conflicts", async () => {
+    const batchSpy = vi.spyOn(local.d1, "batch");
+    const created = await install("a", FIRST_INSTALLATION_ID, NOW);
+    expect(batchSpy).toHaveBeenCalledTimes(1);
+    expect(created.deploymentCheckedAt).toBe(NOW);
+    expect(wasConvexInstallationCreated(created)).toBe(true);
+
+    batchSpy.mockClear();
+    const duplicate = await install("a", FIRST_INSTALLATION_ID, LATER);
+    expect(batchSpy).toHaveBeenCalledTimes(1);
+    expect(duplicate.installationId).toBe(FIRST_INSTALLATION_ID);
+    expect(duplicate.deploymentCheckedAt).toBe(NOW);
+    expect(wasConvexInstallationCreated(duplicate)).toBe(false);
   });
 });

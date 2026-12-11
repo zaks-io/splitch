@@ -56,6 +56,16 @@ export interface ConfigWebhookDeliveryRow {
   attemptCount: number;
 }
 
+const freshlyCreatedInstallations = new WeakSet<ConvexInstallationRow>();
+
+/**
+ * True only for a row returned from `createInstallation` whose `INSERT OR IGNORE`
+ * actually inserted the row (never for a concurrent conflict that read an existing row).
+ */
+export function wasConvexInstallationCreated(row: ConvexInstallationRow): boolean {
+  return freshlyCreatedInstallations.has(row);
+}
+
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: This cohesive D1 adapter keeps all Convex integration SQL behind one scoped repository seam.
 export function makeConvexIntegrationRepo(d1: D1Database) {
   return {
@@ -112,25 +122,35 @@ export function makeConvexIntegrationRepo(d1: D1Database) {
       input: ConvexInstallationWrite,
     ): Promise<ConvexInstallationRow> {
       assertMintedScope(scope);
-      await d1
-        .prepare(`INSERT OR IGNORE INTO convex_installations (
+      const [insertResult, selectResult] = await d1.batch([
+        d1
+          .prepare(`INSERT OR IGNORE INTO convex_installations (
           installation_id, app_id, environment_id, callback_url, secret_ciphertext,
-          secret_key_version, secret_fingerprint, status, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`)
-        .bind(
-          input.installationId,
-          scope.appId,
-          scope.environmentId,
-          input.callbackUrl,
-          input.secretCiphertext,
-          input.secretKeyVersion,
-          input.secretFingerprint,
-          input.now,
-          input.now,
-        )
-        .run();
-      const row = await this.getInstallation(scope, input.installationId);
+          secret_key_version, secret_fingerprint, status, deployment_checked_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`)
+          .bind(
+            input.installationId,
+            scope.appId,
+            scope.environmentId,
+            input.callbackUrl,
+            input.secretCiphertext,
+            input.secretKeyVersion,
+            input.secretFingerprint,
+            input.now,
+            input.now,
+            input.now,
+          ),
+        d1
+          .prepare(
+            `${INSTALLATION_SELECT} WHERE app_id = ? AND environment_id = ? AND installation_id = ?`,
+          )
+          .bind(scope.appId, scope.environmentId, input.installationId),
+      ]);
+      const row = (selectResult?.results?.[0] as ConvexInstallationRow | undefined) ?? null;
       if (!row) throw new Error("convex integrations: installation insert did not produce a row");
+      if ((insertResult?.meta?.changes ?? 0) > 0) {
+        freshlyCreatedInstallations.add(row);
+      }
       return row;
     },
 

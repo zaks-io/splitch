@@ -1,11 +1,18 @@
-import { appScope, type ConvexInstallationRow, type EnvScope } from "@splitch/db";
+import {
+  appScope,
+  type ConvexInstallationRow,
+  type EnvScope,
+  wasConvexInstallationCreated,
+} from "@splitch/db";
 import type { HandlerArgs, RouteHandler } from "@splitch/worker-runtime";
 import { renderError } from "@splitch/worker-runtime";
+import type { EnvironmentRow } from "./app-environment-model";
 import { configurationCallbackDestinationError } from "./configuration-callback-transport";
 import { verifyConfigurationCallback } from "./configuration-callback-verification";
 import type { ConvexHandlerDeps } from "./convex-handlers";
 import { convexPrincipalScope } from "./convex-installation-response";
 import { encryptConvexSecret } from "./convex-secret";
+import { resolvedEnvironment } from "./resolved-environment";
 import { environmentKindUnsupported } from "./temporary-environment-errors";
 
 export interface ConvexInstallationCreateInput {
@@ -21,8 +28,9 @@ export function makeConvexInstallationCreateHandler(
   now: () => Date,
 ): RouteHandler<ConvexInstallationCreateInput> {
   return (async ({ input, principal, requestId }: HandlerArgs<ConvexInstallationCreateInput>) => {
-    const scope = await installationCreateScope(deps, principal, requestId);
-    if (scope instanceof Response) return scope;
+    const resolved = await installationCreateScope(deps, input, principal, requestId);
+    if (resolved instanceof Response) return resolved;
+    const { scope, environment } = resolved;
     const callbackError = validateCallbackUrl(input.body, requestId);
     if (callbackError) return callbackError;
     const encrypted = await encryptConvexSecret(
@@ -48,6 +56,7 @@ export function makeConvexInstallationCreateHandler(
     return registrationResponse(
       deps,
       scope,
+      environment,
       row,
       input.body,
       encrypted.fingerprint,
@@ -59,18 +68,20 @@ export function makeConvexInstallationCreateHandler(
 
 async function installationCreateScope(
   deps: ConvexHandlerDeps,
+  input: unknown,
   principal: HandlerArgs<unknown>["principal"],
   requestId: string,
-) {
+): Promise<Response | { scope: EnvScope; environment: EnvironmentRow | null }> {
   const scope = convexPrincipalScope(principal, requestId);
   if (scope instanceof Response) return scope;
-  const environment = await deps.repo.identity.getEnvironment(
-    appScope(scope.appId),
-    scope.environmentId,
-  );
+  const cached = resolvedEnvironment(input, scope.appId, scope.environmentId);
+  const environment =
+    cached !== undefined
+      ? cached
+      : await deps.repo.identity.getEnvironment(appScope(scope.appId), scope.environmentId);
   if (environment && environment.expiresAt !== null)
     return environmentKindUnsupported(environment, "convex_installations_create", requestId);
-  return scope;
+  return { scope, environment };
 }
 
 function validateCallbackUrl(
@@ -137,6 +148,7 @@ async function validateReceiver(
 async function registrationResponse(
   deps: ConvexHandlerDeps,
   scope: EnvScope,
+  environment: EnvironmentRow | null,
   row: ConvexInstallationRow,
   input: ConvexInstallationCreateInput["body"],
   fingerprint: string,
@@ -145,6 +157,31 @@ async function registrationResponse(
 ): Promise<Response> {
   const conflict = installationConflict(row, input, fingerprint, requestId);
   if (conflict) return conflict;
+  const resolved = wasConvexInstallationCreated(row)
+    ? row.status
+    : await verifyExistingInstallation(deps, scope, row, input, fingerprint, now, requestId);
+  if (resolved instanceof Response) return resolved;
+  const environmentVersion = await resolveEnvironmentVersion(deps, scope, environment);
+  deps.wakeDelivery?.(scope);
+  // @splitch/convex 0.2.0 and earlier parse this body strictly, so any added key breaks install.
+  return Response.json({
+    installationId: row.installationId,
+    appId: scope.appId,
+    environmentId: scope.environmentId,
+    environmentVersion,
+    status: resolved,
+  });
+}
+
+async function verifyExistingInstallation(
+  deps: ConvexHandlerDeps,
+  scope: EnvScope,
+  row: ConvexInstallationRow,
+  input: ConvexInstallationCreateInput["body"],
+  fingerprint: string,
+  now: Date,
+  requestId: string,
+): Promise<Response | ConvexInstallationRow["status"]> {
   const current = await deps.repo.convex.recordDeploymentCheck(
     scope,
     row.installationId,
@@ -155,23 +192,23 @@ async function registrationResponse(
   if (currentConflict) return currentConflict;
   const verificationError = await validateReceiver(current, input, deps, now, requestId);
   if (verificationError) return verificationError;
-  if (current.deploymentMissingAt && input.callbackVerification)
-    await deps.repo.convex.reactivateDeployment(
-      scope,
-      row.installationId,
-      current.probeToken,
-      now.toISOString(),
-    );
-  const result = await deps.repo.convex.getInstallation(scope, row.installationId);
-  if (!result) throw new Error("Convex registration: installation disappeared");
-  const environmentVersion = await deps.repo.convex.environmentVersion(scope);
-  deps.wakeDelivery?.(scope);
-  // @splitch/convex 0.2.0 and earlier parse this body strictly, so any added key breaks install.
-  return Response.json({
-    installationId: row.installationId,
-    appId: scope.appId,
-    environmentId: scope.environmentId,
-    environmentVersion,
-    status: result.status,
-  });
+  if (!current.deploymentMissingAt || !input.callbackVerification) return current.status;
+  await deps.repo.convex.reactivateDeployment(
+    scope,
+    row.installationId,
+    current.probeToken,
+    now.toISOString(),
+  );
+  const refreshed = await deps.repo.convex.getInstallation(scope, row.installationId);
+  if (!refreshed) throw new Error("Convex registration: installation disappeared");
+  return refreshed.status;
+}
+
+async function resolveEnvironmentVersion(
+  deps: ConvexHandlerDeps,
+  scope: EnvScope,
+  environment: EnvironmentRow | null,
+): Promise<number> {
+  if (typeof environment?.configVersion === "number") return environment.configVersion;
+  return deps.repo.convex.environmentVersion(scope);
 }
