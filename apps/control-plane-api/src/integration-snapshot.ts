@@ -91,7 +91,10 @@ export async function loadEnvironmentSnapshotInputs(
     repo.experiments.listRunningExperiments(scope),
   ]);
   if (appInputs.appId !== scope.appId) throw new Error("integration-snapshot: App scope mismatch");
-  const runs = experiments.length > 0 ? await repo.experiments.listRunningRuns(scope) : [];
+  const liveRunIds = experiments.flatMap((experiment) =>
+    experiment.liveRunId ? [experiment.liveRunId] : [],
+  );
+  const runs = liveRunIds.length > 0 ? await repo.experiments.listRunsByIds(scope, liveRunIds) : [];
   return { ...appInputs, configs, targetingRows, experiments, runs };
 }
 

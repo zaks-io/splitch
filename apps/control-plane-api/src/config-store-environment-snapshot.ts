@@ -128,8 +128,9 @@ export class EnvironmentSnapshots {
     try {
       await this.publish(scope, nudge);
     } catch (cause) {
-      // A committed reduction can still be over the limit. Keep recovery armed for the next edit.
       if (!(cause instanceof EnvironmentSnapshotPublicationTooLargeError)) throw cause;
+      // A committed reduction can still be over the limit; keep recovery armed and emit a trace.
+      console.warn("environment_snapshot_publication_too_large", scope, serializeFault(cause));
     }
   }
 
