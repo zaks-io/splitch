@@ -240,14 +240,5 @@ export const PROBE_CASES: ProbeCase[] = [
         forwarded_at: due ? null : NOW,
       }),
   },
-  ...(["convex", "cloudflare"] as const).flatMap((provider) =>
-    [false, true].map(
-      (leased): ProbeCase => ({
-        name: `${provider} ${leased ? "lease" : "retry"}`,
-        job: provider === "convex" ? "convexWebhookDispatch" : "cloudflarePushDispatch",
-        seed: (d1, due) => delivery(d1, provider, due, leased),
-      }),
-    ),
-  ),
   { name: "Sentry retry", job: "sentryWebhookDispatch", seed: sentry },
 ];

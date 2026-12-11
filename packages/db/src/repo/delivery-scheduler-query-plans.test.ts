@@ -86,7 +86,9 @@ describe("delivery scheduler index plans", () => {
       const prefix =
         provider === "convex" ? "config_webhook_delivery" : "cloudflare_config_delivery";
       if (provider === "convex") {
-        expect(plan).toContain("convex_installations_preparation_due_idx (status=?)");
+        expect(plan).toContain(
+          "convex_installations_scope_status_idx (app_id=? AND environment_id=? AND status=?)",
+        );
         expect(plan).toContain("config_webhook_delivery_outstanding_idx (installation_id=?)");
         expect(plan).toContain(
           "config_webhook_delivery_installation_version_unique (installation_id=? AND environment_version=?)",
@@ -98,8 +100,12 @@ describe("delivery scheduler index plans", () => {
           "config_webhook_delivery_lease_idx (state=? AND next_attempt_at<?)",
         );
       } else {
-        expect(plan).toContain(`USING INDEX ${prefix}_pending_idx (next_attempt_at<?)`);
-        expect(plan).toContain(`USING INDEX ${prefix}_expiry_idx (state=? AND lease_expires_at<?)`);
+        expect(plan).toContain(
+          `USING INDEX ${prefix}_env_due_idx (app_id=? AND environment_id=? AND state=? AND next_attempt_at<?)`,
+        );
+        expect(plan).toContain(
+          `USING INDEX ${prefix}_env_expiry_idx (app_id=? AND environment_id=? AND state=? AND lease_expires_at<?)`,
+        );
         expect(plan).toContain(
           `USING INDEX ${prefix}_outstanding_idx (installation_id=? AND environment_version>?)`,
         );
@@ -137,7 +143,7 @@ describe("delivery scheduler index plans", () => {
     expect(observed.batchRowsRead.at(-1)).toEqual(before);
   });
 
-  it("uses the App index for scoped Cloudflare dispatch", async () => {
+  it("uses a scope index for Cloudflare claims", async () => {
     await insertDeliveries(local.d1, seed, "cloudflare", 1);
     const observed = observeD1(local.d1);
     await createRepository(observed.database).cloudflare.claimDueDeliveries(
@@ -145,11 +151,11 @@ describe("delivery scheduler index plans", () => {
       "scoped",
       LATER,
       25,
-      appScope(seed.a.appId),
+      envScope(seed.a.appId, seed.a.environmentId),
     );
     const query = observed.queries[0];
     if (!query) throw new Error("Claim did not prepare an update");
-    expect(await explain(query)).toContain("cloudflare_config_delivery_app_due_idx");
+    expect(await explain(query)).toMatch(/cloudflare_config_delivery_(?:env|app)_due_idx/);
   });
 
   it.each(DELIVERY_PROVIDERS)("uses indexed Environment-scoped %s claims", async (provider) => {

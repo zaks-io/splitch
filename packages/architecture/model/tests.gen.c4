@@ -648,7 +648,8 @@ model {
         "apps/control-plane-api/test/integration-delivery-budget.test.ts",
         "apps/control-plane-api/test/integration-delivery-contention.test.ts",
         "apps/control-plane-api/test/integration-delivery-do.test.ts",
-        "apps/control-plane-api/test/integration-delivery-mode.test.ts",
+        "apps/control-plane-api/test/integration-delivery-entrypoints.test.ts",
+        "apps/control-plane-api/test/integration-delivery-persisted-alarm.test.ts",
         "apps/control-plane-api/test/integration-delivery-preparation-contention.test.ts",
         "apps/control-plane-api/test/integration-delivery-subrequests.test.ts",
         "apps/control-plane-api/test/live-update-do-broadcast.test.ts",
@@ -863,7 +864,6 @@ model {
         "apps/control-plane-api/test/approval-archive-reads.test.ts",
         "apps/control-plane-api/test/approval-archive-worker.test.ts",
         "apps/control-plane-api/test/flag-create-snapshot-publication.test.ts",
-        "apps/control-plane-api/test/integration-delivery-cron-policy.test.ts",
         "apps/control-plane-api/test/personal-access-token-retention.test.ts",
         "apps/control-plane-api/test/run-snapshot-recovery.test.ts",
         "apps/control-plane-api/test/worker-fault-real-d1.test.ts"

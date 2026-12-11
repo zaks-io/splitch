@@ -49,77 +49,6 @@ views "5 Flows / Scheduled maintenance" {
     splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.cloudflare_installations "Join active, healthy Cloudflare installations"
   }
 
-  dynamic view flow-cron-convex-webhook-dispatch {
-    title "Convex webhook dispatch in cron mode"
-    order 4
-    description """
-      In cron mode the minute cron leases due Convex deliveries across Environments. A signed webhook nudges the customer's Convex deployment to pull its snapshot. A confirmed missing deployment suspends further delivery.
-    """
-    link ../../../../../apps/control-plane-api/src/convex-webhook-dispatch.ts "Convex dispatcher source"
-
-    splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.config_webhook_deliveries "runConvexWebhookDispatch(): lease due deliveries"
-    splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.convex_installations "Load callback URLs and signing credentials for leased rows"
-    loop "For each claimed delivery" {
-      alt {
-        when "Webhook preparation fails" {
-          splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.convex_installations "Defer the installation after a preparation failure"
-        }
-        else "Webhook is ready" {
-          opt "The job retains the lease and the destination is valid" {
-            splitch.control-plane-api.scheduled-jobs -> customer.convex.convex-component "POST the signed configuration nudge"
-            splitch.control-plane-api.scheduled-jobs <- customer.convex.convex-component "Webhook response"
-          }
-          opt "The job can record an outcome under its lease" {
-            splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.config_webhook_deliveries "Record success, retry, or terminal failure" {
-              notes "A 404 with a recorded probe token triggers a deployment liveness check."
-              navigateTo flow-convex-webhook-liveness
-            }
-          }
-        }
-      }
-    }
-  }
-
-  dynamic view flow-convex-webhook-liveness {
-    title "Convex webhook liveness probe"
-    order 5
-    description "The cron checks deployment liveness after a webhook returns 404 and the job records a probe token."
-    link ../../../../../apps/control-plane-api/src/convex-webhook-dispatch.ts "Convex dispatcher source"
-
-    splitch.control-plane-api.scheduled-jobs -[calls]-> customer.convex "GET /version on the Convex deployment"
-    opt "Convex confirms the deployment is missing" {
-      splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.convex_installations "Mark the deployment missing if its probe token still matches"
-      splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.config_webhook_deliveries "Suppress outstanding deliveries for the missing deployment"
-    }
-  }
-
-  dynamic view flow-cron-cloudflare-push-dispatch {
-    title "Cloudflare push dispatch in cron mode"
-    order 6
-    description """
-      In cron mode the minute cron leases due Cloudflare deliveries across Environments and builds a stable, versioned snapshot from D1. The customer Worker applies the signed snapshot in SQLite. The dispatcher records success when the reply confirms a version at least as recent as the delivery requires.
-    """
-    link ../../../../../apps/control-plane-api/src/cloudflare-push-dispatch.ts "Cloudflare dispatcher source"
-
-    splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.cloudflare_config_deliveries "runCloudflarePushDispatch(): lease due deliveries"
-    splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.cloudflare_installations "Load endpoints and signing credentials for leased rows"
-    loop "For each claimed delivery" {
-      splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.identity.environments "Read the Environment version"
-      splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.flags.flag_configs "Read Flag Configuration for the snapshot" {
-        notes "The snapshot also reads related Variants, Targeting Rules, Experiments, and live Runs."
-      }
-      splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.identity.environments "Verify the Environment version before using the snapshot"
-      opt "Preparation succeeds and the job retains the lease" {
-        splitch.control-plane-api.scheduled-jobs -> customer.cloudflare.splitch-state "POST the signed snapshot through the customer Worker"
-        splitch.control-plane-api.scheduled-jobs <- customer.cloudflare.splitch-state "Delivery response with applied version on success"
-      }
-      opt "The job can record an outcome under its lease" {
-        splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.cloudflare_installations "Update installation health in the outcome batch"
-        splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.cloudflare_config_deliveries "Record success, retry, or terminal failure in the same batch"
-      }
-    }
-  }
-
   dynamic view flow-convex-deployment-reprobes {
     title "Dormant Convex deployment reprobes"
     order 7
@@ -137,6 +66,7 @@ views "5 Flows / Scheduled maintenance" {
         opt "The response confirms a live deployment and the probe token still matches" {
           splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.config_webhook_deliveries "Insert or rearm a nudge for the current Environment version"
           splitch.control-plane-api.scheduled-jobs -> splitch.d1.integrations.convex_installations "Clear dormancy and preparation backoff in the same batch"
+          splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.integration-delivery "Wake the recovered installation’s Environment"
         }
       }
     }

@@ -1,4 +1,4 @@
-import type { Repository } from "@splitch/db";
+import { envScope, type Repository } from "@splitch/db";
 import { describe, expect, it, vi } from "vitest";
 import {
   detectMissingConvexDeployment,
@@ -6,17 +6,13 @@ import {
 } from "./convex-deployments";
 import { encryptConvexSecret } from "./convex-secret";
 import { dispatchConvexWebhooks } from "./convex-webhook-dispatch";
-import { coordinatorDeliveryPolicy, cronDeliveryPolicy } from "./integration-delivery-limits";
+import { coordinatorDeliveryPolicy } from "./integration-delivery-limits";
 
 const KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 const NOW = new Date("2026-10-25T08:00:00.000Z");
 const CALLBACK = "https://example.convex.site/configuration";
 
-async function dispatchFixture(
-  status: number | Error,
-  usher: boolean,
-  mode: "cron" | "coordinator",
-) {
+async function dispatchFixture(status: number | Error, usher: boolean) {
   const encrypted = await encryptConvexSecret("secret", KEY, "v1");
   const finishDelivery = vi.fn(async () => "probe-token");
   const markDeploymentMissing = vi.fn();
@@ -44,22 +40,16 @@ async function dispatchFixture(
     },
   } as unknown as Repository;
   await dispatchConvexWebhooks({
+    scope: envScope("app", "env"),
     repo,
     webhookKek: KEY,
     fetcher,
-    policy:
-      mode === "cron"
-        ? cronDeliveryPolicy(
-            "convex",
-            () => NOW,
-            () => NOW,
-          )
-        : coordinatorDeliveryPolicy(() => NOW),
+    policy: coordinatorDeliveryPolicy(() => NOW),
   });
   return { finishDelivery, markDeploymentMissing, fetcher };
 }
 
-describe.each(["cron", "coordinator"] as const)("dormant Convex deployments under %s", (mode) => {
+describe("dormant Convex deployments", () => {
   it.each([
     [404, true, true],
     [404, false, false],
@@ -68,7 +58,7 @@ describe.each(["cron", "coordinator"] as const)("dormant Convex deployments unde
   ])(
     "probes a terminal callback 404 and uses probe status %s with usher=%s",
     async (status, usher, missing) => {
-      const fixture = await dispatchFixture(status as number, usher as boolean, mode);
+      const fixture = await dispatchFixture(status as number, usher as boolean);
       expect(fixture.finishDelivery).toHaveBeenCalledWith(
         "delivery",
         expect.any(String),
@@ -86,7 +76,7 @@ describe.each(["cron", "coordinator"] as const)("dormant Convex deployments unde
   );
 
   it("does not fail dispatch or mark dormancy on a probe timeout", async () => {
-    const fixture = await dispatchFixture(new DOMException("timeout", "TimeoutError"), false, mode);
+    const fixture = await dispatchFixture(new DOMException("timeout", "TimeoutError"), false);
     expect(fixture.markDeploymentMissing).not.toHaveBeenCalled();
     expect(fixture.finishDelivery).toHaveBeenCalledOnce();
   });

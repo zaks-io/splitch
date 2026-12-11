@@ -1,4 +1,5 @@
 import type { Repository } from "../index";
+import { envScope } from "./scope";
 import type { SeededTenants } from "./test-seed";
 
 export const NOW = "2026-08-25T00:00:00.000Z";
@@ -22,7 +23,7 @@ export function claim(
   now = NOW,
   expires = LATER,
 ) {
-  return repo[provider].claimDueDeliveries(now, owner, expires, limit);
+  return repo[provider].claimDueDeliveries(now, owner, expires, limit, envScope("app_a", "env_a"));
 }
 
 export async function insertInstallation(

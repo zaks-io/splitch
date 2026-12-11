@@ -464,11 +464,11 @@ views "9 Security and threat model" {
         }
       include
         splitch.control-plane-api.integration-delivery with {
-          summary "Per-Environment alarm coordinator delivering signed Convex nudges and Cloudflare pushes with redirect: manual and 5 s timeout"
+          summary "Per-Environment alarm coordinator delivering signed Convex nudges and Cloudflare pushes with redirect: manual and 5 s timeout, and probing Convex deployment liveness after a 404"
         }
       include
         splitch.control-plane-api.scheduled-jobs with {
-          summary "Dispatches Sentry webhooks (dispatch-time *.sentry.io recheck), Convex 404 probes (*.convex.site -> .convex.cloud/version), and cron-mode pushes (gap: no cron-mode timeout or global_fetch_strictly_public)"
+          summary "Sweeps due Environment deliveries, reprobes dormant Convex deployments, and dispatches Sentry webhooks with a dispatch-time *.sentry.io recheck (gap: Control Plane lacks global_fetch_strictly_public)"
           color red
         }
       include

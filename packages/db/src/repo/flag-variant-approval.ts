@@ -15,7 +15,7 @@ import {
   type VariantFrozenChange,
   type VariantRunFreeze,
 } from "./flag-variant-run-freeze";
-import { assertMintedScope, type TenantScope } from "./scope";
+import { appScope, assertMintedScope, type TenantScope } from "./scope";
 
 /**
  * Carry a Variant rename into every Environment's available set for the Flag,
@@ -301,7 +301,7 @@ export function makeUpdateVariant(
           }),
         ]
       : [];
-    await db.batch([
+    await db.batchConfigWrites(appScope(scope.appId), [
       variantUpdate,
       flagUpdate,
       ...reviewInsert,

@@ -14,8 +14,6 @@ const mocks = vi.hoisted(() => ({
     environmentSnapshotPublication: vi.fn(),
     auditEventForwarding: vi.fn(),
     runSnapshotDelivery: vi.fn(),
-    convexWebhookDispatch: vi.fn(),
-    cloudflarePushDispatch: vi.fn(),
     sentryWebhookDispatch: vi.fn(),
     deploymentReprobes: vi.fn(),
     demo: vi.fn(),
@@ -32,6 +30,7 @@ vi.mock("@splitch/db", () => ({
     convex: { deliveryLag: async () => [] },
     cloudflare: { deliveryLag: async () => [] },
     identity: { reapExpiredProvisionalOrganizations: mocks.jobs.demo },
+    integrationDeliverySchedule: { environmentsWithDueDeliveries: async () => [] },
     claim: { purgeExpiredClaimArtifacts: async () => 0 },
     sentry: { minUndeliveredSeq: async () => null },
     flagChangeEvents: { pruneBefore: mocks.jobs.flagRetention },
@@ -63,12 +62,6 @@ vi.mock("./run-snapshot-delivery", () => ({
 vi.mock("./convex-deployments-scheduled", () => ({
   runConvexDeploymentReprobes: mocks.jobs.deploymentReprobes,
 }));
-vi.mock("./convex-webhook-dispatch", () => ({
-  dispatchConvexWebhooks: mocks.jobs.convexWebhookDispatch,
-}));
-vi.mock("./cloudflare-push-dispatch", () => ({
-  dispatchCloudflarePushes: mocks.jobs.cloudflarePushDispatch,
-}));
 vi.mock("./sentry-webhook-dispatch", () => ({
   dispatchSentryWebhooks: mocks.jobs.sentryWebhookDispatch,
 }));
@@ -86,8 +79,6 @@ const keys: Array<keyof ScheduledDueWork> = [
   "environmentSnapshotPublication",
   "auditEventForwarding",
   "runSnapshotDelivery",
-  "convexWebhookDispatch",
-  "cloudflarePushDispatch",
   "sentryWebhookDispatch",
 ];
 const daily = [
@@ -112,7 +103,6 @@ async function tick(cron = "* * * * *") {
   runControlPlaneScheduled(
     { cron, scheduledTime: Date.parse("2026-10-22T08:00:00.000Z") } as ScheduledController,
     {
-      INTEGRATION_DELIVERY_MODE: "cron",
       DB: {},
       EVENT_INGEST_API: { adoptMetricEventClaimRetention: mocks.jobs.adoption },
     } as unknown as ControlPlaneApiEnv,

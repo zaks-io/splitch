@@ -1,4 +1,4 @@
-import { cronDeliveryPolicy } from "../src/integration-delivery-limits";
+import { coordinatorDeliveryPolicy } from "../src/integration-delivery-limits";
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { envScope } from "@splitch/db";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -25,16 +25,17 @@ afterEach(() => {
 });
 
 it.each(["convex", "cloudflare"] as const)(
-  "switching from cron with %s rows leased does not double send",
+  "honors a persisted %s lease from the previous version",
   async (provider) => {
     await install(provider, "leased", environmentB);
     if (provider === "convex") await bump(environmentB);
     const scope = envScope(appId, environmentB);
     const rows = await repo()[provider].claimDueDeliveries(
       new Date().toISOString(),
-      "cron",
+      "previous-version",
       new Date(Date.now() + 30_000).toISOString(),
       25,
+      scope,
     );
     expect(rows).toHaveLength(1);
     const fetcher = vi
@@ -44,16 +45,16 @@ it.each(["convex", "cloudflare"] as const)(
     await stub.wake(appId, environmentB);
     await runDurableObjectAlarm(stub);
     expect(fetcher).not.toHaveBeenCalled();
-    // The old cron claimant still owns the row until acknowledgment or lease expiry.
+    // The previous version still owns the row until acknowledgment or lease expiry.
     const row = rows[0];
     if (!row) throw new Error("Expected a leased delivery");
-    await repo()[provider].finishDelivery(row.deliveryId, "cron", {
+    await repo()[provider].finishDelivery(row.deliveryId, "previous-version", {
       state: "delivered",
       now: new Date().toISOString(),
       appliedVersion: 1,
     });
     const deps = {
-      policy: cronDeliveryPolicy(provider),
+      policy: coordinatorDeliveryPolicy(),
       repo: repo(),
       scope,
       webhookKek: env.CONVEX_WEBHOOK_KEK,
@@ -65,21 +66,3 @@ it.each(["convex", "cloudflare"] as const)(
     expect(fetcher).not.toHaveBeenCalled();
   },
 );
-
-it("a stale coordinator alarm sends nothing after switching to cron", async () => {
-  await install("cloudflare", "mode", environmentB);
-  const stub = coordinator(environmentB);
-  const fetcher = vi.spyOn(globalThis, "fetch");
-  await stub.wake(appId, environmentB);
-  await runInDurableObject(stub, async (instance) => {
-    const bindings = Reflect.get(instance, "env");
-    const mode = bindings.INTEGRATION_DELIVERY_MODE;
-    bindings.INTEGRATION_DELIVERY_MODE = "cron";
-    try {
-      await instance.alarm();
-    } finally {
-      bindings.INTEGRATION_DELIVERY_MODE = mode;
-    }
-  });
-  expect(fetcher).not.toHaveBeenCalled();
-});

@@ -2,7 +2,7 @@ import { envScope } from "@splitch/db";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { dispatchCloudflarePushes } from "../src/cloudflare-push-dispatch";
 import { dispatchConvexWebhooks } from "../src/convex-webhook-dispatch";
-import { coordinatorDeliveryPolicy, cronDeliveryPolicy } from "../src/integration-delivery-limits";
+import { coordinatorDeliveryPolicy } from "../src/integration-delivery-limits";
 import {
   appId,
   bump,
@@ -22,14 +22,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const cases = [
-  ["convex", "coordinator"],
-  ["cloudflare", "coordinator"],
-  ["convex", "cron"],
-  ["cloudflare", "cron"],
-] as const;
+const cases = ["convex", "cloudflare"] as const;
 
-async function prepare(provider: "convex" | "cloudflare", mode: "coordinator" | "cron") {
+async function prepare(provider: "convex" | "cloudflare") {
   await install(provider, "delayed", environmentB);
   if (provider === "convex") await bump(environmentB);
   const repository = repo();
@@ -53,10 +48,7 @@ async function prepare(provider: "convex" | "cloudflare", mode: "coordinator" | 
     fetcher,
     onDispatch,
     leaseOwner: () => "first",
-    policy:
-      mode === "cron"
-        ? cronDeliveryPolicy(provider, () => new Date(claimedAt))
-        : coordinatorDeliveryPolicy(),
+    policy: coordinatorDeliveryPolicy(),
     webhookKek: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     secretKek: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
   };
@@ -73,8 +65,8 @@ async function prepare(provider: "convex" | "cloudflare", mode: "coordinator" | 
   return { repository, claimedAt, ready, response, fetcher, onDispatch, run, compete };
 }
 
-it.each(cases)("renews %s %s leases after 27 seconds of preparation", async (provider, mode) => {
-  const test = await prepare(provider, mode);
+it.each(cases)("renews %s leases after 27 seconds of preparation", async (provider) => {
+  const test = await prepare(provider);
   vi.setSystemTime(test.claimedAt + 27_000);
   test.ready.resolve();
   await vi.waitFor(() => expect(test.fetcher).toHaveBeenCalledTimes(1));
@@ -87,8 +79,8 @@ it.each(cases)("renews %s %s leases after 27 seconds of preparation", async (pro
   expect(competing).toEqual([]);
 });
 
-it.each(cases)("skips %s %s sends after a slow renewal", async (provider, mode) => {
-  const test = await prepare(provider, mode);
+it.each(cases)("skips %s sends after a slow renewal", async (provider) => {
+  const test = await prepare(provider);
   const renewed = Promise.withResolvers<void>();
   const renewalResponse = Promise.withResolvers<void>();
   const renew = test.repository[provider].renewDeliveryLease;
@@ -115,8 +107,8 @@ it.each(cases)("skips %s %s sends after a slow renewal", async (provider, mode) 
   expect(competing).toMatchObject({ attemptCount: 0 });
 });
 
-it.each(cases)("skips %s %s sends after the owned lease expires", async (provider, mode) => {
-  const test = await prepare(provider, mode);
+it.each(cases)("skips %s sends after the owned lease expires", async (provider) => {
+  const test = await prepare(provider);
   vi.setSystemTime(test.claimedAt + 31_000);
   test.ready.resolve();
   test.response.resolve();
@@ -126,8 +118,8 @@ it.each(cases)("skips %s %s sends after the owned lease expires", async (provide
   expect(await test.compete()).toHaveLength(1);
 });
 
-it.each(cases)("leaves reclaimed %s %s rows with their new owner", async (provider, mode) => {
-  const test = await prepare(provider, mode);
+it.each(cases)("leaves reclaimed %s rows with their new owner", async (provider) => {
+  const test = await prepare(provider);
   vi.setSystemTime(test.claimedAt + 31_000);
   const [competing] = await test.compete();
   if (!competing) throw new Error("Competitor did not reclaim the expired lease");

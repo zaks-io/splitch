@@ -3,15 +3,11 @@ import { type createWorkerFaultReporter, serializeFault } from "@splitch/observa
 import { type RouteHandler, renderError } from "@splitch/worker-runtime";
 import { requireAppAdmin } from "./app-authz";
 import { appNotFound } from "./app-environment-model";
-import { integrationDeliveryMode } from "./control-plane-runtime-config";
 import type { ControlPlaneApiEnv } from "./env";
 import { environmentExists } from "./experiment-handler-shared";
 import { wakeIntegrationDelivery } from "./integration-delivery-access";
 
-export type IntegrationDeliveryAccess = Pick<
-  ControlPlaneApiEnv,
-  "INTEGRATION_DELIVERY" | "INTEGRATION_DELIVERY_MODE"
->;
+export type IntegrationDeliveryAccess = Pick<ControlPlaneApiEnv, "INTEGRATION_DELIVERY">;
 
 export function makeIntegrationDeliveryHandler(deps: {
   repo: Repository;
@@ -43,9 +39,8 @@ async function requestWake(
   scope: ReturnType<typeof envScope>,
   requestId: string,
   onFault: ReturnType<typeof createWorkerFaultReporter> | undefined,
-): Promise<"scheduled" | "cron_noop" | Response> {
+): Promise<"scheduled" | Response> {
   if (!delivery) return unavailable(requestId);
-  if (integrationDeliveryMode(delivery) === "cron") return "cron_noop";
   try {
     await wakeIntegrationDelivery(delivery, [scope]);
     return "scheduled";

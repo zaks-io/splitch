@@ -127,20 +127,23 @@ function scopedIndexChecks() {
   ] as const;
 }
 
-it("runs probeScheduledDueWork with zero full-table scans in coordinator and cron modes", async () => {
+it("runs minute and daily scheduled probes with zero full-table scans", async () => {
   await seedScheduledProbeTables();
-  for (const minuteDeliveryMode of ["coordinator", "cron"] as const) {
+  for (const includeMinuteReads of [true, false]) {
     const observed = observeD1(local.d1);
     await createRepository(observed.database).scheduledDueWork({
       now: NOW,
       privacyUpdatedBefore: NOW,
       rotationUpdatedBefore: NOW,
-      minuteDeliveryMode,
+      includeMinuteReads,
     });
     const plans = await Promise.all(
       observed.queries.map(async (query, index) => {
         const plan = await explain(query);
-        assertNoFullTableScan(plan, `${minuteDeliveryMode} statement #${index}`);
+        assertNoFullTableScan(
+          plan,
+          `${includeMinuteReads ? "minute" : "daily"} statement #${index}`,
+        );
         return plan;
       }),
     );
@@ -164,7 +167,7 @@ it("keeps probeScheduledDueWork reads flat as completed and non-partial history 
       now: NOW,
       privacyUpdatedBefore: NOW,
       rotationUpdatedBefore: NOW,
-      minuteDeliveryMode: "coordinator",
+      includeMinuteReads: true,
     });
     return observed.batchRowsRead[0];
   };
