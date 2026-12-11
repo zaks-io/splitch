@@ -398,11 +398,15 @@ views "9 Security and threat model" {
         }
       include
         splitch.evaluation-api.exposure-redemption with {
-          summary "Validates Exposure Ticket MAC, TTL, (app_id, environment_id), and identity_version before single-use claim and Event Ingest submission"
+          summary "Validates Exposure Ticket MAC, TTL, (app_id, environment_id), and identity_version before passing the candidate to the Entity writer"
         }
       include
         splitch.evaluation-api.exposure-redemption-claims with {
-          summary "Per-(App, Environment) SQLite DO preventing duplicate Exposure Ticket and integration Exposure redemption (30 s pending lease, 24 h claim TTL)"
+          summary "Per-(App, Environment) SQLite DO coordinating integration Exposure retries and legacy Ticket claims (30 s pending lease, 24 h claim TTL)"
+        }
+      include
+        splitch.evaluation-api.exposure-queue-producer with {
+          summary "Sends the sealed Exposure to one of 16 queue shards after Event Ingest validates the Run and charges admission"
         }
       include
         splitch.evaluation-api.integration-exposures with {
@@ -418,7 +422,7 @@ views "9 Security and threat model" {
         }
     }
 
-    include splitch.queues.raw-evaluations
+    include splitch.queues.raw-evaluations, splitch.queues.exposure-00
 
     group "Event Ingest Worker (ingest.splitch.dev = health only)" {
       include
@@ -444,7 +448,7 @@ views "9 Security and threat model" {
       include splitch.event-ingest-api.queue-consumers
       include
         splitch.event-ingest-api.entity-metric-privacy with {
-          summary "ADR-0056 writer-preferred delivery-reset lock. Checks Entity suppression for Metric Events and App identity generation for packed Evaluation usage."
+          summary "ADR-0056 writer-preferred delivery-reset lock. Checks App identity generation for packed Evaluation usage and sharded Exposures, Entity suppression for Metric Events, and Entity deletion cutoffs for Exposures."
         }
     }
 
@@ -540,11 +544,15 @@ views "9 Security and threat model" {
       }
     include
       splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims with {
-        title "single-use ticket + fingerprint claim"
+        title "integration retries and legacy Ticket claims"
       }
     include
       splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.exposure-redemption with {
         title "claims deterministically verified Exposures"
+      }
+    include
+      splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.exposure-queue-producer with {
+        title "sends verified integration Exposures"
       }
     include
       splitch.evaluation-api.integration-exposures -> splitch.control-plane-api.evaluation-door with {
@@ -581,15 +589,25 @@ views "9 Security and threat model" {
       }
     include
       splitch.event-ingest-api.queue-consumers -> splitch.event-ingest-api.entity-metric-privacy with {
-        title "checks App identity generation before delivery"
+        title "fences App identity and checks Entity deletion cutoffs before Exposure delivery"
       }
     include
       splitch.event-ingest-api.queue-consumers -> splitch.event-ingest-api.ingest-admission-gate with {
         title "charges packed usage row and byte capacity"
       }
     include
-      splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api.evaluation-door with {
-        title "Bearer SPLITCH_EVENT_INGEST_TOKEN"
+      splitch.evaluation-api.exposure-queue-producer -> splitch.event-ingest-api.evaluation-door with {
+        title "Exposure admission with Bearer SPLITCH_EVENT_INGEST_TOKEN"
+        color cobalt
+      }
+    include
+      splitch.evaluation-api.exposure-queue-producer -> splitch.queues.exposure-00 with {
+        title "sends the Exposure to one of 16 shards"
+        color cobalt
+      }
+    include
+      splitch.queues.exposure-00 -> splitch.event-ingest-api.queue-consumers with {
+        title "delivers sharded Exposures"
         color cobalt
       }
     include

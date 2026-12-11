@@ -127,23 +127,16 @@ design. This is a hard endpoint-design constraint, not a later policy bolt-on.
 
 ## Exposure side effect
 
-For a fresh live-Run resolution the Assignment writer stores the winner and its Exposure before
-calling Event Ingest. Event Ingest acknowledges the Exposure after Cloudflare Queue accepts it.
-The writer checkpoints that acknowledgment and publishes the winner to KV. The request then
-records usage and returns the winning Variant. A competing request serves the same winner.
+An exposing Evaluation reserves the Entity's first Exposure for its Experiment. Event Ingest
+validates the stored Run, Entity type, and Variant, then charges admission. The Assignment writer
+awaits a single send to the shard selected by the Exposure ID. It confirms and projects the
+Assignment after the queue accepts it. Single-Flag OFREP uses the same path.
 
-If delivery or KV publication fails, the request returns `503 SERVICE_UNAVAILABLE`. The writer
-keeps the payload and its alarm retries the pending work. The caller can retry with its original
-idempotency key. Alarm retries carry only the Exposure. Disabled Flags, Flags without a
-controlling Experiment, Experiments without a live Run, and holdover replays create no new
-Exposure.
-See [exposure-accessor.md](./exposure-accessor.md) for the full accessor contract.
-
-The `peekVariant` accessor calls a **separate** peek endpoint that does NOT fire the Exposure.
-Peek is a **server-side (API Key) path, not this public Client Key path** (ADR-0034): a silent,
-SRM-invisible read under a public key is an allocation oracle. This public endpoint is
-`evaluate`-only: callers cannot suppress the Exposure on a successful live-Run resolution. See
-[exposure-accessor.md](./exposure-accessor.md).
+The SDK sends an `Idempotency-Key`. Reusing it for the same request preserves the Exposure ID.
+A failed admission or send returns `503 SERVICE_UNAVAILABLE`. The pending reservation retains the
+original payload for an application retry or the writer's alarm. A confirmed holdover response
+replays its Assignment without another Exposure. Successful responses count toward Evaluation
+usage. Recovered deliveries run outside the metering path.
 
 ## Init and lazy-fetch
 

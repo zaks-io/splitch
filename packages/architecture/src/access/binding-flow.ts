@@ -1,5 +1,13 @@
 import ts from "typescript";
-import { bodyOf, type expressionIndex, member, returns, strings, unwrap } from "./expressions";
+import {
+  bodyOf,
+  type expressionIndex,
+  member,
+  proxyTarget,
+  returns,
+  strings,
+  unwrap,
+} from "./expressions";
 import { enclosingFunction, sourceError } from "./ownership";
 import { type SourceProgram, visit } from "./program";
 
@@ -48,17 +56,6 @@ function propertyFunction(field: ts.Declaration | undefined): ts.SignatureDeclar
   return value && ts.isArrowFunction(value) ? value : undefined;
 }
 
-function proxyTarget(node: ts.Node): ts.Expression | undefined {
-  if (
-    !ts.isNewExpression(node) ||
-    !ts.isIdentifier(node.expression) ||
-    node.expression.text !== "Proxy"
-  ) {
-    return undefined;
-  }
-  return node.arguments?.[0];
-}
-
 const logicalOperators = new Set([
   ts.SyntaxKind.QuestionQuestionToken,
   ts.SyntaxKind.BarBarToken,
@@ -74,7 +71,7 @@ export class BindingFlow {
     private readonly source: (
       expression: ts.Expression,
       path: readonly string[],
-    ) => string | undefined,
+    ) => string | readonly string[] | undefined,
   ) {}
 
   resolve(site: ts.Node, receiver: ts.Expression, method?: string): Origin[] {
@@ -140,7 +137,9 @@ export class BindingFlow {
 
   private project(expression: ts.Expression, trace: Trace): Origin[] {
     const binding = this.source(expression, trace.path);
-    if (binding !== undefined) return [{ binding, site: trace.site }];
+    if (typeof binding === "string") return [{ binding, site: trace.site }];
+    if (binding)
+      return binding.map((key) => ({ binding: key, site: trace.site, discriminator: key }));
     const [name, ...path] = trace.path;
     if (name === undefined) return [];
     if (!ts.isObjectLiteralExpression(expression)) return [];

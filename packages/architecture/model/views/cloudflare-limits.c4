@@ -62,13 +62,14 @@ views "8 Cloudflare limits" {
           }
         include
           splitch.event-ingest-api with {
-            summary "Ingest admission caps each (App, Environment, stream) at 100-300 rows/s. Privacy inventory is shared per App. Metric Events use a per-credential rate-limit DO only for explicit overrides. Each of the four queues allows one concurrent consumer."
+            summary "Ingest admission caps each (App, Environment, stream) at 100-300 rows/s. Privacy inventory is shared per App. Metric Events use a per-credential rate-limit DO only for explicit overrides. Each queue, including each of the 16 Exposure shards, allows one concurrent consumer."
             color red
             navigateTo event-ingest-limits
           }
+        include element.tag = #exposure-shard
         include
           splitch.queues.raw-events with {
-            summary "Single platform-wide Exposure queue: 5,000 messages/s send cap, 128 KB max message, 25 GB backlog. Consumer pinned to max_concurrency 1 of 250"
+            summary "Legacy Exposure and Activation queue: 5,000 messages/s send cap, 128 KB max message, 25 GB backlog. Consumer pinned to max_concurrency 1 of 250"
           }
         include
           splitch.queues.raw-events-dlq with {
@@ -218,11 +219,13 @@ views "8 Cloudflare limits" {
         title "10 s App identity leases on Metric Events"
         color red
       }
+    include splitch.evaluation-api -> element.tag = #exposure-shard
     include
       splitch.event-ingest-api -> splitch.queues.raw-events with {
-        title "one message per Exposure or Activation row (5,000 msg/s queue cap)"
+        title "one message per legacy Exposure or Activation row (5,000 msg/s queue cap)"
         color red
       }
+    include element.tag = #exposure-shard -> splitch.event-ingest-api
     include
       splitch.queues.raw-events -> splitch.event-ingest-api with {
         title "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
@@ -396,11 +399,11 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.evaluation-api.integration-exposures with {
-          summary "Verifies batched Exposures from Convex and customer Cloudflare Workers and sends each through exposure-redemption"
+          summary "Verifies batched Exposures from Convex and customer Cloudflare Workers, claims them and sends each to its shard"
         }
       include
         splitch.evaluation-api.exposure-redemption with {
-          summary "Makes up to 3 RPCs (/claim, /markSealed, /acknowledge) to one per-Environment claims DO. First-touch Tickets use the Entity writer for Exposure delivery"
+          summary "Uses the Entity writer to reserve and deliver the winning Exposure for a signed Ticket"
         }
       include
         splitch.evaluation-api.credential-auth with {
@@ -440,7 +443,7 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.evaluation-api.exposure-redemption-claims with {
-          summary "One DO per (App, Environment). Up to 3 RPCs per Exposure Ticket or integration Exposure (~330 redemptions/s soft ceiling per Environment; ADR-0070 plans retirement)"
+          summary "One DO per (App, Environment). Up to 3 RPCs per integration Exposure (~330 redemptions/s soft ceiling per Environment; ADR-0070 plans retirement)"
         }
     }
 
@@ -593,12 +596,12 @@ views "8 Cloudflare limits" {
       }
     include
       splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims with {
-        title "up to 3 RPCs per redemption in one Environment DO"
+        title "up to 3 RPCs per integration Exposure in one Environment DO"
         color red
       }
     include
-      splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api with {
-        title "synchronous Exposure intake for the legacy path"
+      splitch.evaluation-api.exposure-queue-producer -> splitch.event-ingest-api with {
+        title "synchronous admission for integration Exposures"
         color red
       }
     include
@@ -643,7 +646,7 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.event-ingest-api.exposure-ingest with {
-          summary "Validates Run scope in CONFIG_STORE KV, charges IngestAdmissionGate DO, and enqueues 1 message per Exposure to splitch-raw-events"
+          summary "Validates Run scope in CONFIG_STORE KV, charges IngestAdmissionGate DO, and enqueues legacy Exposures to splitch-raw-events"
         }
       include
         splitch.event-ingest-api.evaluation-usage with {
@@ -697,9 +700,10 @@ views "8 Cloudflare limits" {
     }
 
     group "Queues and DLQs" {
+      include element.tag = #exposure-shard
       include
         splitch.queues.raw-events with {
-          summary "Platform-wide Exposure queue: 5,000 msg/s send cap, 128 KB max message, 25 GB backlog (ADR-0070 plans 16 sharded queues)"
+          summary "Legacy Exposure and Activation queue: 5,000 msg/s send cap, 128 KB max message, 25 GB backlog"
         }
       include
         splitch.queues.raw-events-dlq with {
@@ -843,6 +847,7 @@ views "8 Cloudflare limits" {
       splitch.event-ingest-api.metric-event-outbox -> splitch.queues.raw-events with {
         title "Activation Exposures"
       }
+    include element.tag = #exposure-shard -> splitch.event-ingest-api.queue-consumers
     include
       splitch.queues.raw-events -> splitch.event-ingest-api.queue-consumers with {
         title "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"

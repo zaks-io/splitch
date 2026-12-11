@@ -103,3 +103,14 @@ export function expressionIndex({ files, checker, symbolOf, calls }: SourceProgr
   }
   return { assignments, callsByDeclaration, constructors, declarations };
 }
+
+export function proxyTarget(node: ts.Node): ts.Expression | undefined {
+  if (
+    !ts.isNewExpression(node) ||
+    !ts.isIdentifier(node.expression) ||
+    node.expression.text !== "Proxy"
+  ) {
+    return undefined;
+  }
+  return node.arguments?.[0];
+}

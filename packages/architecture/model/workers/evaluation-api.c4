@@ -62,8 +62,8 @@ model {
 
     exposure-redemption = component "Exposure Ticket redemption" {
       description """
-        Redeems an Exposure Ticket on first local read. Each ticket is claimed once; the
-        resulting Exposure goes to Event Ingest.
+        Verifies an Exposure Ticket on first local read. The Entity writer reserves and sends
+        the winning Exposure with the Ticket fingerprint as its ID.
       """
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/exposure-firing-and-accessor.md "Exposure firing and accessor"
       link ../../../../apps/evaluation-api/src/exposures.ts "exposures"
@@ -76,6 +76,12 @@ model {
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/openfeature-deferred.md "Deferred OpenFeature provider capabilities"
       link ../../../../apps/evaluation-api/src/ofrep "Source"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0062-ofrep-core-is-a-data-plane-projection-of-evaluate.md "ADR-0062"
+    }
+
+    exposure-queue-producer = component "Exposure Queue producer" {
+      description "Awaits one send to a shard selected by the Exposure ID."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/exposure-queue-rollout.md "Shard rollout"
+      link ../../../../apps/evaluation-api/src/exposure-queue.ts "Source"
     }
 
     integration-exposures = component "Integration Exposure intake" {
@@ -217,7 +223,7 @@ model {
 
     exposure-redemption-claims = durableObject "Exposure redemption claims" {
       #bottleneck, #trust-boundary
-      description "Strongly consistent single-use claim for each Exposure Ticket."
+      description "Strongly consistent retry claims for server integration Exposures and retained Ticket claims."
       metadata {
         class "ExposureRedemptionClaimDurableObject"
         binding "EXPOSURE_REDEMPTION_CLAIMS"
@@ -277,7 +283,7 @@ model {
   splitch.evaluation-api.ofrep -> splitch.evaluation-api.evaluate "projects"
   splitch.evaluation-api.ofrep -> splitch.evaluation-api.evaluate-all "bulk prefetch"
   splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.credential-auth "authorizes the key"
-  splitch.evaluation-api.exposure-redemption -[rpc]-> splitch.evaluation-api.exposure-redemption-claims "claims the ticket once" {
+  splitch.evaluation-api.exposure-redemption -[rpc]-> splitch.evaluation-api.exposure-redemption-claims "claims the verified Exposure" {
     metadata { binding "EXPOSURE_REDEMPTION_CLAIMS" }
   }
   splitch.evaluation-api.event-delegation -> splitch.evaluation-api.credential-auth "authorizes the key"
@@ -339,8 +345,13 @@ model {
       binding "CONFIG_STORE_WRITER"
     }
   }
-  splitch.evaluation-api.assignment-store-writer -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-reserved-exposures "delivers the winning first Exposure" {
+  splitch.evaluation-api.assignment-store-writer -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-reserved-exposures "delivers retained legacy first Exposures" {
     metadata { binding "EVENT_INGEST" }
+  }
+  splitch.evaluation-api.assignment-store-writer -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-exposure-admission "validates the frozen Run and charges Exposure admission" {
+    metadata {
+      binding "EVENT_INGEST"
+    }
   }
   splitch.evaluation-api.usage-counter -[enqueues]-> splitch.queues.raw-evaluations "packed Evaluation counts" {
     metadata {
@@ -352,8 +363,58 @@ model {
       binding "EVENT_INGEST"
     }
   }
-  splitch.evaluation-api.exposure-redemption -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-exposure-intake "Submits redeemed Exposures" {
+  splitch.evaluation-api.assignment-store-writer -> splitch.evaluation-api.exposure-queue-producer "sends the winning Exposure"
+  splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.exposure-queue-producer "sends verified integration Exposures"
+  splitch.evaluation-api.exposure-queue-producer -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-exposure-admission "validates and admits verified integration Exposures" {
     metadata { binding "EVENT_INGEST" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-00 "sends when the Exposure ID selects shard 00" {
+    metadata { binding "RAW_EVENTS_QUEUE_0" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-01 "sends when the Exposure ID selects shard 01" {
+    metadata { binding "RAW_EVENTS_QUEUE_1" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-02 "sends when the Exposure ID selects shard 02" {
+    metadata { binding "RAW_EVENTS_QUEUE_2" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-03 "sends when the Exposure ID selects shard 03" {
+    metadata { binding "RAW_EVENTS_QUEUE_3" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-04 "sends when the Exposure ID selects shard 04" {
+    metadata { binding "RAW_EVENTS_QUEUE_4" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-05 "sends when the Exposure ID selects shard 05" {
+    metadata { binding "RAW_EVENTS_QUEUE_5" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-06 "sends when the Exposure ID selects shard 06" {
+    metadata { binding "RAW_EVENTS_QUEUE_6" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-07 "sends when the Exposure ID selects shard 07" {
+    metadata { binding "RAW_EVENTS_QUEUE_7" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-08 "sends when the Exposure ID selects shard 08" {
+    metadata { binding "RAW_EVENTS_QUEUE_8" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-09 "sends when the Exposure ID selects shard 09" {
+    metadata { binding "RAW_EVENTS_QUEUE_9" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-10 "sends when the Exposure ID selects shard 10" {
+    metadata { binding "RAW_EVENTS_QUEUE_10" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-11 "sends when the Exposure ID selects shard 11" {
+    metadata { binding "RAW_EVENTS_QUEUE_11" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-12 "sends when the Exposure ID selects shard 12" {
+    metadata { binding "RAW_EVENTS_QUEUE_12" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-13 "sends when the Exposure ID selects shard 13" {
+    metadata { binding "RAW_EVENTS_QUEUE_13" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-14 "sends when the Exposure ID selects shard 14" {
+    metadata { binding "RAW_EVENTS_QUEUE_14" }
+  }
+  splitch.evaluation-api.exposure-queue-producer -[enqueues]-> splitch.queues.exposure-15 "sends when the Exposure ID selects shard 15" {
+    metadata { binding "RAW_EVENTS_QUEUE_15" }
   }
   splitch.evaluation-api.integration-exposures -[rpc]-> splitch.control-plane-api.evaluation-door.loadCloudflareExposureVerificationConfigs "Loads Cloudflare batch Exposure verification configuration" {
     metadata { binding "CONTROL_PLANE_API" }

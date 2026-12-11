@@ -21,6 +21,7 @@ import {
   type AssignmentWriterExport,
   type AssignmentWriterStorage,
   assignmentEntry,
+  readAssignmentRows,
   type StoredAssignment,
 } from "./assignment-winner-storage";
 import type { FirstExposureDelivery, FirstExposureReservation } from "./first-exposure";
@@ -45,10 +46,7 @@ export class AssignmentStoreWriter {
     this.projection = new AssignmentProjection(storage, kv);
   }
 
-  async getWinners(
-    experimentIds: readonly string[],
-    identityVersion: string,
-  ): Promise<AssignmentStoreValue> {
+  async getWinners(experimentIds: readonly string[], identityVersion: string) {
     await this.assertIdentityVersion(identityVersion);
     await this.requireSnapshot();
     return this.readWinners(experimentIds, false);
@@ -59,24 +57,21 @@ export class AssignmentStoreWriter {
       return { assignments: {}, tombstoned: true };
     }
     await this.requireSnapshot();
-    const assignments = await this.readWinners(experimentIds, true);
+    const { winners: assignments } = await this.readWinners(experimentIds, true);
     return { assignments, tombstoned: await this.hasPrivacyFence() };
   }
 
   private async readWinners(experimentIds: readonly string[], confirmedOnly: boolean) {
-    const keys = experimentIds.map((id) => `${ASSIGNMENT_WINNER_PREFIX}${id}`);
     const winners: AssignmentStoreValue = {};
-    // Durable Object Storage accepts at most 128 keys per get.
-    for (let offset = 0; offset < keys.length; offset += 128) {
-      const rows = await this.storage.get<StoredAssignment>(keys.slice(offset, offset + 128));
-      for (const [key, row] of rows) {
-        if (key !== `${ASSIGNMENT_WINNER_PREFIX}${row.experimentId}`)
-          throw new Error("Invalid stored Assignment identity");
-        if (confirmedOnly && row.firstExposure?.delivery) continue;
-        winners[row.experimentId] = assignmentEntry(row);
+    const pendingExperimentIds: string[] = [];
+    for await (const row of readAssignmentRows(this.storage, experimentIds)) {
+      if (row.firstExposure?.delivery) {
+        if (confirmedOnly) continue;
+        pendingExperimentIds.push(row.experimentId);
       }
+      winners[row.experimentId] = assignmentEntry(row);
     }
-    return winners;
+    return { winners, pendingExperimentIds };
   }
 
   async put(input: HashedAssignmentPutInput): Promise<AssignmentStorePutResult> {

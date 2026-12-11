@@ -6,6 +6,7 @@ import type { AssignmentStoreEntry, HashedAssignmentPutInput } from "./assignmen
 export interface FirstExposureDelivery {
   readonly exposure: AssembledExposure;
   readonly evaluationId?: string;
+  readonly queueSourceAt?: string;
 }
 
 export interface FirstExposureInput {
@@ -77,6 +78,9 @@ export function parseFirstExposureInput(value: unknown): FirstExposureInput {
     sourceCreatedAtMs: value.sourceCreatedAtMs,
     delivery: {
       exposure: { ...exposure, isHoldover: false },
+      ...(value.delivery.queueSourceAt === undefined
+        ? {}
+        : { queueSourceAt: new Date(value.sourceCreatedAtMs).toISOString() }),
       evaluationId:
         value.delivery.evaluationId === undefined
           ? undefined

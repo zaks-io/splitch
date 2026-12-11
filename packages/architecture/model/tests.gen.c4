@@ -887,6 +887,7 @@ model {
         "apps/evaluation-api/src/evaluation-rate-limit-exact.test.ts",
         "apps/evaluation-api/src/evaluation-rate-limit.test.ts",
         "apps/evaluation-api/src/evaluation-usage.test.ts",
+        "apps/evaluation-api/src/exposure-queue-consumer-workerd.test.ts",
         "apps/evaluation-api/src/exposure-redemption-do-sweep.test.ts",
         "apps/evaluation-api/src/exposures-claim-fault-taxonomy.test.ts",
         "apps/evaluation-api/src/exposures-source-identity.test.ts",
@@ -973,6 +974,11 @@ model {
       ]
     }
   }
+  extend splitch.evaluation-api.exposure-queue-producer {
+    metadata {
+      unitTests ["apps/evaluation-api/src/convex-exposures.test.ts"]
+    }
+  }
   extend splitch.evaluation-api.exposure-redemption {
     metadata {
       unitTests [
@@ -1007,6 +1013,7 @@ model {
     metadata {
       unitTests [
         "apps/evaluation-api/src/assignment/assignment-store-identity.test.ts",
+        "apps/evaluation-api/src/exposure-queue-workerd.test.ts",
         "apps/evaluation-api/src/local-salt-store-lease.test.ts",
         "apps/evaluation-api/src/local-salt-store.test.ts"
       ]
@@ -1033,6 +1040,7 @@ model {
         "apps/evaluation-api/src/evaluate-winner-recovery.test.ts",
         "apps/evaluation-api/src/evaluation-usage-counter.test.ts",
         "apps/evaluation-api/src/evaluation-usage-workerd.test.ts",
+        "apps/evaluation-api/src/exposure-queue-workerd.test.ts",
         "apps/evaluation-api/src/ofrep/billing.test.ts",
         "apps/evaluation-api/src/ofrep/conformance.test.ts"
       ]
@@ -1082,6 +1090,7 @@ model {
         "apps/event-ingest-api/src/queue-routing.test.ts",
         "apps/event-ingest-api/src/raw-event-queue-envelope.test.ts",
         "apps/event-ingest-api/src/raw-event-terminal-delivery.test.ts",
+        "apps/event-ingest-api/src/sharded-exposure-queue-permits.test.ts",
         "apps/event-ingest-api/src/tinybird-microbatch.test.ts",
         "apps/event-ingest-api/src/tinybird.test.ts"
       ]

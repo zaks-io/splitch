@@ -48,7 +48,7 @@ import type { ConvexControlPlaneBinding, EvaluationApiEnv } from "./env";
 import { makeEvaluationRateLimiter } from "./evaluation-rate-limit";
 import { EvaluationUsageCounter } from "./evaluation-usage-counter";
 import { makeHttpEvaluationUsageSink } from "./evaluation-usage-sink";
-import { makeHttpExposureIngestSink } from "./exposure-redemption";
+import { makeShardedExposureSink } from "./exposure-queue";
 import { DurableExposureRedemptionClaimStore } from "./exposure-redemption-claim";
 import { requiredExposureRedemptionClaimsBinding } from "./exposure-redemption-claims-binding";
 import { ExposureRedemptionClaimDurableObject } from "./exposure-redemption-do";
@@ -211,11 +211,7 @@ async function handleRequest(
       ticketKey: exposureTicketKeyFromEnv(env),
       previousTicketKey: env.EXPOSURE_TICKET_KEY_PREVIOUS,
     },
-    exposureIngestSink: makeHttpExposureIngestSink({
-      endpoint: env.EVENT_INGEST_URL,
-      fetcher: env.EVENT_INGEST,
-      token: env.SPLITCH_EVENT_INGEST_TOKEN,
-    }),
+    exposureIngestSink: makeShardedExposureSink(env),
     exposureRedemptionClaims: new DurableExposureRedemptionClaimStore(exposureRedemptionClaims),
     recordUsage: (scope, admission, usageRequest, usage) =>
       usageCounter.record(
