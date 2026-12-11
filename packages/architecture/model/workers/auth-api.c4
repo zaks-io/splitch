@@ -42,6 +42,7 @@ model {
     }
 
     token-issuance = component "Token issuance" {
+      #trust-boundary
       description """
         Mints and verifies identity assertions, exchanges them for resource-bound access tokens, and
         signs access tokens with the key that the JWKS route serves.
@@ -63,6 +64,7 @@ model {
     }
 
     revocation = component "Session revocation" {
+      #trust-boundary
       description "Revokes access tokens and device refresh sessions, and records verified WorkOS security events once. Invalidating credentials from those events is paused."
       link ../../../../apps/auth-api/src/security-event-route.ts "Source"
       link ../../../../apps/auth-api/src/revocation.ts "Revocation store"
@@ -70,6 +72,7 @@ model {
     }
 
     abuse-rate-limit = durableObject "Auth abuse rate limit" {
+      #trust-boundary
       description "Sliding windows for device authorization and anonymous identity creation, in SQLite."
       metadata {
         class "AuthAbuseRateLimitDurableObject"
