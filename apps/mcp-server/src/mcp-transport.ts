@@ -8,12 +8,14 @@ const protectedResourcePath = "/.well-known/oauth-protected-resource";
 /**
  * Resolves a bearer to its subject. `null` is an ordinary failed credential; a
  * `refused` description is surfaced to the client so an agent holding a
- * Personal Access Token learns WHY (revoked, expired, unknown) and what to do.
+ * Personal Access Token learns WHY (revoked, expired, unknown) and what to do;
+ * `unavailable` carries a fault reference when upstream token verification
+ * (such as remote JWKS retrieval) timed out or failed transiently.
  */
 export type BearerAuthenticator = (
   authorization: string,
   audience: string,
-) => Promise<string | null | { refused: string }>;
+) => Promise<string | null | { refused: string } | { unavailable: string }>;
 const defaultAuthBaseUrl = "http://localhost:8791";
 
 export async function routeTransportRequest(options: {
@@ -63,6 +65,9 @@ async function authenticateRequest(
   if (!authorization) return { ok: false, response: unauthorizedResponse(url) };
   const subject = await options.authenticateBearer(authorization, protectedResource(url));
   if (subject !== null && typeof subject === "object") {
+    if ("unavailable" in subject) {
+      return { ok: false, response: serviceUnavailableResponse(subject.unavailable) };
+    }
     return { ok: false, response: unauthorizedResponse(url, subject.refused) };
   }
   if (!subject) return { ok: false, response: unauthorizedResponse(url) };
@@ -127,6 +132,16 @@ function unauthorizedResponse(url: URL, refused?: string): Response {
     status: 401,
     headers,
   });
+}
+
+function serviceUnavailableResponse(reference: string): Response {
+  const headers = corsHeaders();
+  headers.set("access-control-expose-headers", "retry-after");
+  headers.set("retry-after", "5");
+  return new Response(
+    `Service Unavailable: authentication verification is temporarily unavailable (reference ${reference}). Retry shortly.`,
+    { status: 503, headers },
+  );
 }
 
 function protectedResource(url: URL): string {
