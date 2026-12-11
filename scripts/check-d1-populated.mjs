@@ -157,8 +157,11 @@ function migrate(seed, firstMigration = FIRST_REBUILD_MIGRATION) {
   function runChecked(args, label) {
     const result = wrangler(args);
     if (result.signal) {
+      // Keep what wrangler printed before the kill; without it a hang is undiagnosable.
+      const partial = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim().slice(-4000);
       fail(
-        `${label}: wrangler was killed with ${result.signal} (timed out after ${WRANGLER_TIMEOUT_MS / 60000}m?).`,
+        `${label}: wrangler was killed with ${result.signal} (timed out after ${WRANGLER_TIMEOUT_MS / 60000}m?).\n` +
+          `wrangler d1 ${args.join(" ")}\n${partial || "(no output before the kill)"}`,
       );
     }
     if (result.status !== 0) fail(`${label} failed:\n${result.stderr || result.stdout}`);
