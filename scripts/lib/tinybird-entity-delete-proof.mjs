@@ -41,16 +41,20 @@ async function proveSnapshotMigration(projectDir, shiftMs, fail) {
       projectDir,
       `SELECT
         toUnixTimestamp64Milli(first_server_received_at) AS receipt,
-        toUnixTimestamp64Milli(applied_delete_before_ts) AS cutoff
+        toUnixTimestamp64Milli(applied_delete_before_ts) AS cutoff,
+        toTypeName(first_server_received_at) AS receipt_type,
+        toTypeName(applied_delete_before_ts) AS cutoff_type
       FROM (${migration} FROM (${prior}))`,
       fail,
     );
     if (
       rows.length !== 1 ||
       rows[0].receipt !== expectedReceipt ||
-      rows[0].cutoff !== expectedCutoff
+      rows[0].cutoff !== expectedCutoff ||
+      rows[0].receipt_type !== "DateTime64(3)" ||
+      rows[0].cutoff_type !== "DateTime64(3)"
     ) {
-      fail("Exposure snapshot migration must preserve known receipt and deletion clocks");
+      fail("Exposure snapshot migration must preserve receipt and deletion clock types and values");
     }
   }
 }
