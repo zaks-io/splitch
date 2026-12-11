@@ -16,8 +16,11 @@ export const wranglerBin = resolve(
 // Wrangler 4.171 registers `wrangler dev` Workers under its legacy registry,
 // while @cloudflare/vite-plugin 1.72 looks them up under Miniflare's v5 default,
 // so the Panel could not reach control-plane-api. Both resolve this variable
-// first; a per-checkout path also keeps parallel worktrees' fleets apart.
-export const localDevRegistryPath = resolve(repoRoot, "test-results/local-dev-registry");
+// first. One directory per run keeps other fleets, and a killed run's entries
+// that Miniflare honors until they go stale, out of this run's bindings.
+export function localDevRegistryPath(runId) {
+  return resolve(repoRoot, "test-results/local-dev-registry", runId);
+}
 
 export const localBindings = {
   CONTROL_PANEL_DELEGATION_SECRET: "local-control-panel-delegation-secret",
