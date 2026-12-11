@@ -50,7 +50,7 @@ must break Evaluation usage down by:
 
 - App
 - Environment
-- Flag
+- Flag Key (`*` for bulk Evaluations)
 - SDK/runtime
 - batch vs single-Flag Evaluation
 - remote data-plane Evaluation vs cached/local SDK result
@@ -162,8 +162,8 @@ The V1 billing contract is implemented when:
 - Manual top-up purchases credit the Splitch ledger only after verified, idempotent Stripe webhook or
   reconciliation evidence.
 - Purchased top-ups expire one year after crediting and are non-refundable.
-- Usage views break Evaluations down by App, Environment, Flag, SDK/runtime, and relevant reporting
-  dimensions without introducing new meters.
+- Usage views break Evaluations down by App, Environment, Flag Key (`*` for bulk Evaluations),
+  SDK/runtime, and relevant reporting dimensions without introducing new meters.
 - Tests cover counter idempotency, batch counting, failure non-counting, grace transition, debt
   clearance, top-up expiry, webhook retry, dispute/refund reversal, and quota enforcement.
 

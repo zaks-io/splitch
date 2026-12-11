@@ -283,7 +283,10 @@ async function main() {
   if (!runId) throw new Error("missing local E2E run ID");
   const { readiness, running } = await bootFleet(runId);
 
+  // Abort supervision first so a Worker stopped for shutdown is never relaunched.
+  const supervision = new AbortController();
   const stop = () => {
+    supervision.abort();
     for (const worker of running) void stopChild(worker);
   };
   process.once("SIGINT", stop);
@@ -304,7 +307,7 @@ async function main() {
     await waitForFleetReady(running, { runId });
     readiness.markReady();
     console.log(`local-e2e-fleet: healthy (${running.map((worker) => worker.name).join(", ")})`);
-    await supervisor.supervise(running);
+    await supervisor.supervise(running, { signal: supervision.signal });
   } finally {
     readiness.server.close();
     stop();
