@@ -149,6 +149,7 @@ model {
     }
 
     metric-event-rate-limit = durableObject "Metric Event rate limit" {
+      #bottleneck
       description "Per-scope Metric Event rate limiting."
       metadata {
         class "MetricEventRateLimitDurableObject"
@@ -158,6 +159,7 @@ model {
     }
 
     ingest-admission-gate = durableObject "Ingest admission gate" {
+      #bottleneck
       description "One per App, Environment, and ingest stream. Atomically charges row and byte capacity, in SQLite."
       metadata {
         class "IngestAdmissionGateDurableObject"
@@ -167,7 +169,7 @@ model {
     }
 
     entity-metric-privacy = durableObject "Entity Metric privacy" {
-      #entity-data
+      #entity-data, #bottleneck
       description "Exports, suppresses, and deletes one Entity's Metric Events and evaluation commits."
       metadata {
         class "EntityMetricPrivacyDurableObject"

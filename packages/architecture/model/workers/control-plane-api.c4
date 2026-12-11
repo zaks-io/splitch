@@ -224,14 +224,17 @@ model {
     }
 
     actor-rate-limiter = rateLimiter "Actor rate limiter" {
-      description "Bound in production only."
+      description "600 requests per 60 seconds per actor in each location (bound in production only). Unverified Personal Access Token attempts spend a per-IP counter on this binding before token verification."
       metadata {
         binding "CONTROL_PLANE_ACTOR_RATE_LIMITER"
+        limit "600"
+        period "60"
       }
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0034-edge-abuse-controls-are-a-cloudflare-enforced-product-contract.md "ADR-0034 · Edge abuse controls"
     }
 
     config-store-writer = durableObject "Config Store writer" {
+      #bottleneck
       description """
         One per App and Environment. Serializes configuration writes, projects them to KV, and
         fans out live-update nudges over hibernating WebSockets.
