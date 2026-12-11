@@ -434,9 +434,9 @@ The outbox retries Cloudflare Queue handoff until it succeeds, so a committed cl
 its row between claim and queue handoff.
 
 For an Exposure, the resolved Queue send is the acceptance boundary. The public Evaluation
-response follows the required Assignment projection. Ticket replay can acknowledge an already
-confirmed winner without another Queue send. Reads and alarm recovery produce no additional
-Exposure usage.
+response follows durable winner confirmation; KV projection runs asynchronously on the writer
+alarm. Ticket replay can acknowledge an already confirmed winner without another Queue send. Reads
+and alarm recovery produce no additional Exposure usage.
 
 The Event Ingest consumer takes one App delivery permit for the batch's eligible messages. It
 drops destroyed-generation rows and checks each Entity's deletion cutoff before sending.
