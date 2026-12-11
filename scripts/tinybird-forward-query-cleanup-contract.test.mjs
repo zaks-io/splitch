@@ -31,9 +31,28 @@ test("a stale promoted FORWARD_QUERY on any datasource fails the contract", (t) 
       );
       assert.throws(
         () => assertPromotedForwardQueriesRemoved(root, fail),
-        new RegExp(`${name} must not retain a completed one-release migration query`, "u"),
+        new RegExp(
+          `datasources/${name} must not retain a completed one-release migration query`,
+          "u",
+        ),
       );
     }
+  }
+});
+
+test("a stale FORWARD_QUERY on a root-level or custom-subdirectory datasource fails the contract", (t) => {
+  for (const relPath of ["events.datasource", "custom/events.datasource"]) {
+    const root = copyDatasources(t);
+    const fullPath = join(root, relPath);
+    if (relPath.includes("/")) {
+      mkdirSync(join(root, "custom"), { recursive: true });
+    }
+    writeFileSync(fullPath, "SCHEMA >\n    `id` String\n\nFORWARD_QUERY >\n    SELECT id\n");
+    const expectedLabel = relPath.replace(/\.datasource$/u, "");
+    assert.throws(
+      () => assertPromotedForwardQueriesRemoved(root, fail),
+      new RegExp(`${expectedLabel} must not retain a completed one-release migration query`, "u"),
+    );
   }
 });
 
