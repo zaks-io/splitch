@@ -1071,12 +1071,8 @@ views "8 Cloudflare limits" {
         title "refresh session cache"
       }
     include
-      splitch.control-plane-api.public-door -> splitch.control-plane-api.actor-rate-limiter with {
-        title "Personal Access Token attempts: 600/60 s per IP before verification"
-      }
-    include
       splitch.control-plane-api.public-door -> splitch.control-plane-api.authorization with {
-        title "authorizes public API and CLI requests"
+        title "public API and CLI: PAT attempts spend 600/60 s per IP before verification"
       }
     include
       splitch.control-plane-api.panel-door -> splitch.control-plane-api.authorization with {
@@ -1088,7 +1084,7 @@ views "8 Cloudflare limits" {
       }
     include
       splitch.control-plane-api.authorization -> splitch.control-plane-api.actor-rate-limiter with {
-        title "600/60 s per verified actor"
+        title "600/60 s per actor; distinct IP counter for public PAT attempts"
       }
     include
       splitch.control-plane-api.authorization -> splitch.control-plane-api.panel-delegation-replay with {

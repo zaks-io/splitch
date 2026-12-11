@@ -290,9 +290,6 @@ model {
     }
   }
 
-  splitch.control-plane-api.public-door -[rpc]-> splitch.control-plane-api.actor-rate-limiter "limits Personal Access Token attempts per IP before verification" {
-    metadata { binding "CONTROL_PLANE_ACTOR_RATE_LIMITER" }
-  }
   splitch.control-plane-api.authorization -[rpc]-> splitch.control-plane-api.actor-rate-limiter "limits Personal Access Token traffic" {
     metadata { binding "CONTROL_PLANE_ACTOR_RATE_LIMITER" }
   }
