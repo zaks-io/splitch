@@ -1,0 +1,44 @@
+name: Feature request
+description: Propose a change or new capability before opening a pull request.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Open an issue before writing code for anything beyond a typo or small fix. See [CONTRIBUTING.md](https://github.com/zaks-io/splitch/blob/main/CONTRIBUTING.md) and [docs/vision.md](https://github.com/zaks-io/splitch/blob/main/docs/vision.md) for scope and design principles.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to accomplish, and what blocks you today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the behavior or API change you want.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: surfaces
+    attributes:
+      label: Affected surface(s)
+      options:
+        - label: "@splitch/sdk"
+        - label: "@splitch/cli"
+        - label: MCP server
+        - label: Control Panel
+        - label: "@splitch/convex"
+        - label: "@splitch/cloudflare"
+        - label: Stats / Analysis
+        - label: Docs
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Why does existing behavior not cover this, and what workarounds have you considered?
