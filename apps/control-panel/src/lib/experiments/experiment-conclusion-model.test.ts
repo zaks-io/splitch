@@ -1,9 +1,11 @@
+import type { TargetingRuleInput } from "@splitch/contracts";
 import { describe, expect, it } from "vitest";
 import {
   type ConclusionTarget,
   conclusionDraft,
   conclusionRequest,
 } from "./experiment-conclusion-model";
+import { parseConclusionTargetingRules } from "./experiment-conclusion-targeting";
 
 const target: ConclusionTarget = {
   environmentId: "env_prod",
@@ -87,5 +89,17 @@ describe("Conclusion authoring", () => {
       const draft = { ...conclusionDraft(target), selectedVariant: "control", targetingRulesJson };
       expect(conclusionRequest({ draft, target, ...evidence })).toMatchObject({ ok: false });
     }
+  });
+
+  it("parses conclusion targeting rules and preserves existing salts", () => {
+    const existing: TargetingRuleInput = {
+      id: "rule_existing",
+      flagId: "flag_1",
+      priority: 4,
+      conditions: [{ attribute: "country", operator: "eq", value: "US" }],
+      variantId: "variant_control",
+      percentageRollout: { percentage: 20, salt: "persisted-salt" },
+    };
+    expect(parseConclusionTargetingRules(JSON.stringify([existing]))).toEqual([existing]);
   });
 });

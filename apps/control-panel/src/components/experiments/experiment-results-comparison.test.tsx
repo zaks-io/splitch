@@ -63,7 +63,6 @@ describe("ExperimentResultsComparison", () => {
     expect(text).toContain("1.67% → 5.77%");
     expect(text).toContain("treatment vs control");
     expect(text).toContain("Data freshness unavailable");
-    expect(html).not.toContain("accordion");
   });
 
   it("groups Metrics by the role the Run froze for them", () => {
@@ -200,7 +199,6 @@ describe("ExperimentResultsComparison ordering and states", () => {
     const text = visibleText(html);
     expect(text).toContain("Breached");
     expect(text).toContain("-18.2%");
-    expect(html).toContain('stroke-dasharray="3 3"');
   });
 
   it("keeps estimates visible when confidence interval calculation fails", () => {

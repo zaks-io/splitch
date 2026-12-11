@@ -2,6 +2,8 @@
 
 **Status:** accepted
 
+**Amended by:** [ADR-0070](./0070-exposures-take-one-queue-send-and-dedup-downstream.md) (one delivery permit per App per batch).
+
 ## Queue-backed amendment
 
 ADR-0043 moved Tinybird appends into queue consumers. The direct

@@ -100,21 +100,27 @@ describe("a live Run freezes both frozen properties of a Variant", () => {
     });
   });
 
-  it("allows the value swap once the Run has ended", async () => {
+  it("allows the value swap and rename once the Run has ended", async () => {
     await goLive(seed.a);
     await local.d1
       .prepare("UPDATE experiments SET status = 'completed' WHERE id = ?")
       .bind(seed.a.experimentId)
       .run();
 
-    expect(await patch(seed.a, { value: '"NEW_PAYLOAD"' })).toMatchObject({ ok: true });
+    expect(await patch(seed.a, { name: "control_renamed", value: '"NEW_PAYLOAD"' })).toMatchObject({
+      ok: true,
+      variant: { name: "control_renamed" },
+    });
     expect(await storedValue(seed.a)).toBe('"NEW_PAYLOAD"');
   });
 
-  it("does not let one App's live Run freeze another App's Variant value", async () => {
+  it("does not let one App's live Run freeze another App's Variant name or value", async () => {
     await goLive(seed.a);
 
-    expect(await patch(seed.b, { value: '"B_ONLY"' })).toMatchObject({ ok: true });
+    expect(await patch(seed.b, { name: "control_b_renamed", value: '"B_ONLY"' })).toMatchObject({
+      ok: true,
+      variant: { name: "control_b_renamed" },
+    });
     expect(await storedValue(seed.b)).toBe('"B_ONLY"');
     expect(await storedValue(seed.a)).toBe('"control"');
   });

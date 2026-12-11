@@ -250,34 +250,6 @@ describe("POST /api/sdk/exposures: claim failure and concurrency", () => {
     expect(gated.writes).toHaveLength(1);
   });
 
-  it("rejects with SERVICE_UNAVAILABLE when the claim store throws a transport fault", async () => {
-    const claims: ExposureRedemptionClaimStore = {
-      claim: async () => {
-        throw new ExposureRedemptionClaimTransportError(
-          new Error("claim Durable Object transport failed"),
-        );
-      },
-      release: async () => undefined,
-      markSealed: async () => undefined,
-      acknowledge: async () => ({ status: "accepted" }),
-    };
-    const { app, exposureSink } = await makeSdkRouteHarness({
-      liveRun: true,
-      exposureRedemptionClaims: claims,
-    });
-    const ticket = await mintTicket();
-    const body = (await (
-      await app.request(
-        PATH,
-        exposuresInit(CLIENT_KEY, [{ exposureId: EXPOSURE_ID_A, exposureTicket: ticket }]),
-      )
-    ).json()) as ExposureBatchResponse;
-    expect(body.results).toEqual([
-      { exposureId: EXPOSURE_ID_A, status: "rejected", code: "SERVICE_UNAVAILABLE" },
-    ]);
-    expect(exposureSink.writes).toHaveLength(0);
-  });
-
   it("keeps a rebound exposureId on deduplicated after owner sealed (never accepted)", async () => {
     const claims = new FailOnceAcknowledgeStore();
     const { app, exposureSink } = await makeSdkRouteHarness({

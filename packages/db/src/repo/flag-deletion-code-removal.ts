@@ -39,7 +39,7 @@ export type FlagDeletionCodeRemovalRecord =
 export function codeRemovalClaimBatchStatements(
   db: Db,
   scope: TenantScope,
-  flag: { id: string; key: string; updatedBy: string | null },
+  flag: { id: string; key: string },
   codeRemoval: FlagDeletionCodeRemovalRecord,
   options?: { approval?: ApprovalCommit },
 ) {
@@ -103,7 +103,7 @@ export function codeRemovalClaimBatchStatements(
         flagKey: sql<string>`${flag.key}`.as("flag_key"),
         action: sql<string>`'deleted'`.as("action"),
         targetType: sql<string>`'flag'`.as("target_type"),
-        actorRef: sql<string | null>`${flag.updatedBy}`.as("actor_ref"),
+        actorRef: sql<string | null>`NULL`.as("actor_ref"),
         actorVia: sql<string | null>`NULL`.as("actor_via"),
         changedAt: sql<string>`strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`.as("changed_at"),
         diffJson: sql<string>`${diffJson}`.as("diff_json"),

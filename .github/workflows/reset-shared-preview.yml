@@ -17,7 +17,7 @@ env:
 jobs:
   reset:
     name: Reset Shared Preview
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: preview
     env:

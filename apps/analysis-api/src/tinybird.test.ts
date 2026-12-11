@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
 import type {
   PerformanceSpanAttribute,
   PerformanceSpanDescriptor,
   PerformanceSpanRecorder,
 } from "@splitch/observability/performance-spans";
+import { describe, expect, it } from "vitest";
 import {
   createTinybirdCopyTransport,
   createTinybirdReadTransport,
@@ -230,7 +230,7 @@ describe("Tinybird Copy Pipe transport", () => {
     const transport = createTinybirdCopyTransport(
       {
         TINYBIRD_API_URL: "https://tinybird.test",
-        TINYBIRD_COPY_TOKEN: "copy-token",
+        TINYBIRD_SNAPSHOT_COPY_TOKEN: "copy-token",
       },
       {
         fetchFn: async (input, init) => {
@@ -257,7 +257,22 @@ describe("Tinybird Copy Pipe transport", () => {
     expect(calledAuth).toBe("Bearer copy-token");
   });
 
-  it("requires a dedicated copy token", async () => {
+  it("carries Tinybird's HTTP status on a refused Copy Pipe run", async () => {
+    const transport = createTinybirdCopyTransport(
+      {
+        TINYBIRD_API_URL: "https://tinybird.test",
+        TINYBIRD_SNAPSHOT_COPY_TOKEN: "copy-token",
+      },
+      { fetchFn: async () => new Response("forbidden", { status: 403 }) },
+    );
+
+    const failure = await transport.runCopyPipe("cp_deduped_exposures", {}).catch((cause) => cause);
+
+    expect(failure).toBeInstanceOf(TinybirdCopyError);
+    expect((failure as TinybirdCopyError).httpStatus).toBe(403);
+  });
+
+  it("requires a dedicated snapshot copy token", async () => {
     const transport = createTinybirdCopyTransport({
       TINYBIRD_API_URL: "https://tinybird.test",
       TINYBIRD_READ_TOKEN: "read-token",

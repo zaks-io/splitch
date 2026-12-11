@@ -70,9 +70,24 @@ views "6 Journeys / Experimenter" {
     splitch.control-panel.experiments -> splitch.control-plane-api.analysis-requests "requests Experiment Run results" {
       navigateTo flow-experiment-results
     }
-    human <- splitch.control-panel.experiments "sees Exposure counts, Metric results, guardrails, and decision readiness"
+    human <- splitch.control-panel.experiments "sees Exposure counts, Metric results, Guardrails, Run commitments, and decision readiness" {
+      notes """
+        Displays the Run's frozen analysis_version, target_n source, and planned duration, or explicitly labels pre-versioning Runs as legacy-unversioned.
+      """
+    }
     human -> splitch.control-panel.experiments "opens Sample Ratio Mismatch diagnostics"
     human <- splitch.control-panel.experiments "sees planned versus observed allocation and the severity of any imbalance"
+    opt "Needs to adjust measurement while the Run is live" {
+      human -> splitch.control-panel.experiments "updates measurement inputs on Setup"
+      splitch.control-panel.experiments -> splitch.control-plane-api.experiments "saves the measurement edit without resetting the live Run" {
+        navigateTo flow-experiment-edit
+      }
+      human <- splitch.control-panel.experiments "sees the measurement recompute status" {
+        notes """
+          Surfaces a loud alert when runSnapshotShipped is false so the Experimenter knows the measurement Run Snapshot did not reach Tinybird.
+        """
+      }
+    }
     human -> splitch.control-panel.experiments "returns to the Run as more Exposures arrive"
   }
 

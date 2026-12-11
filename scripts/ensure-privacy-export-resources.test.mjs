@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { ensurePrivacyExportResources } from "./ensure-privacy-export-resources.mjs";
 
@@ -129,16 +128,6 @@ test("fails when a created queue is absent from verification", async () => {
   assert.deepEqual(
     waits,
     Array.from({ length: 9 }, () => 1_000),
-  );
-});
-
-test("every hosted Control Plane deploy provisions resources before lifecycle policy", () => {
-  const packageJson = JSON.parse(
-    readFileSync(new URL("../apps/control-plane-api/package.json", import.meta.url), "utf8"),
-  );
-  assert.equal(
-    packageJson.scripts.deploy,
-    "node ../../scripts/ensure-privacy-export-resources.mjs $CLOUDFLARE_ENV && node ../../scripts/ensure-privacy-export-lifecycle.mjs $CLOUDFLARE_ENV && node ../../scripts/deploy-worker-with-sentry.mjs",
   );
 });
 

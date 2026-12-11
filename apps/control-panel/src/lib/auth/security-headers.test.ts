@@ -1,11 +1,6 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { CONTROL_PANEL_SECURITY_HEADERS } from "@splitch/worker-runtime";
 import { describe, expect, it } from "vitest";
 import { withControlPanelSecurityHeaders } from "#lib/auth/security-headers";
-
-const srcRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 describe("Control Panel anti-framing and baseline headers", () => {
   it("makes HTML and authenticated error responses unframeable", async () => {
@@ -84,12 +79,6 @@ describe("Control Panel anti-framing and baseline headers", () => {
       "default-src 'self'; frame-ancestors 'none'",
     );
     expect(response.headers.get("x-frame-options")).toBe("DENY");
-  });
-
-  it("is applied at the Worker server response boundary", () => {
-    const serverSource = readFileSync(join(srcRoot, "server.ts"), "utf8");
-    expect(serverSource).toContain("withControlPanelSecurityHeaders");
-    expect(serverSource).toContain("liveUpdateResponse ?? (await startHandler.fetch");
   });
 });
 

@@ -115,8 +115,8 @@ trivy-action compromises were tag-repointing attacks defeated by SHA pinning.
   `minimumReleaseAgeIgnoreMissingTime`, `blockExoticSubdeps`) are enforced (see
   [`monorepo-and-toolchain`](./monorepo-and-toolchain.md)).
 - Every GitHub Action is pinned to a full commit SHA with a version comment.
-  Harden-Runner audits egress in every job that checks out code except the production deploy,
-  whose runner path does not support the per-job agent. Semgrep and OSV-Scanner run in step-scoped containers pinned
+  Harden-Runner audits egress in every job that checks out code, including production deploy jobs.
+  Semgrep and OSV-Scanner run in step-scoped containers pinned
   by digest. Repo tests reject
   action refs that are not full SHAs, and GitHub's repository policy rejects unpinned actions at run
   time.

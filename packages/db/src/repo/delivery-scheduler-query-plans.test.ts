@@ -98,7 +98,7 @@ describe("delivery scheduler index plans", () => {
           "config_webhook_delivery_lease_idx (state=? AND next_attempt_at<?)",
         );
       } else {
-        expect(plan).toContain(`USING INDEX ${prefix}_lease_idx (state=? AND next_attempt_at<?)`);
+        expect(plan).toContain(`USING INDEX ${prefix}_pending_idx (next_attempt_at<?)`);
         expect(plan).toContain(`USING INDEX ${prefix}_expiry_idx (state=? AND lease_expires_at<?)`);
         expect(plan).toContain(
           `USING INDEX ${prefix}_outstanding_idx (installation_id=? AND environment_version>?)`,

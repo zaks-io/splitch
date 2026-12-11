@@ -33,6 +33,8 @@ Edge labels draw their configured colors as-is rather than LikeC4's translucent 
 Start in **System context**. Open **Management clients** for the Control Panel, CLI, and MCP, or
 **Customer runtimes and SDKs** for hosted and local evaluation. **Application Workers** shows the
 Worker boundaries. **Stores by Worker** links to the D1, KV, Tinybird, Convex, and SQLite schemas.
+**Cloudflare limits** highlights current throughput bottlenecks across Workers, Durable Objects,
+D1, Queues, KV, customer Cloudflare Workers, and Tinybird.
 Open a Worker's entrypoint under **Components** to see what it serves. API and binding views
 show route modules and RPC methods with their callers and handlers. The Control Panel, Marketing,
 and MCP server public entrypoints open the views of their request dispatch.
@@ -55,6 +57,33 @@ The `dev` script removes AI provider keys from the LikeC4 server's environment. 
 LikeC4 installs an AI SDK into this package and enables a chat that spends tokens. If a layout looks
 stale after an edit, restart the server.
 
+## Test health by node
+
+`model/tests.gen.c4` attaches each component, Worker, shared package, and Tinybird pipe's mapped
+`unitTests`, `integrationTests`, and `pipeTests` in element metadata, derived statically from test
+imports and model source links.
+
+Live pass/fail/stale results stay ephemeral under `.architecture/` (gitignored) and hash each test
+file together with its direct imports and owned production files so any unverified edit flips a
+node to `stale` rather than reporting a cached pass:
+
+```sh
+pnpm arch status                                       # summary across all testable nodes
+pnpm arch status splitch.evaluation-api.evaluate --json
+pnpm arch verify splitch.evaluation-api.evaluate --json
+pnpm arch verify splitch.evaluation-api.evaluate --with-dependents
+pnpm arch record path/to/vitest-report.json            # ingest Vitest JSON output from this checkout
+pnpm arch mcp-overlay                                  # write gitignored model/test-status.local.c4 for `likec4 mcp`
+pnpm arch mcp-overlay --clear                          # remove the local MCP overlay
+```
+
+Recording keeps the newest run for each file and checks its inputs against the run start time.
+Rerun the tests if a watched file changed before import. A suite that ran no assertions stays stale.
+
+When `.architecture/test-status.json` is present during `dev` or `build`, the custom `LikeC4Diagram`
+wrapper in `src/site/test-status-overlay.tsx` renders passing, failing, stale, and untested pills on
+diagram nodes.
+
 ## Layout
 
 Every `*.gen.c4` file is generated; never edit one by hand. The rest are hand-written.
@@ -67,6 +96,7 @@ Every `*.gen.c4` file is generated; never edit one by hand. The rest are hand-wr
 | `model/clients.c4`                         | How people, the CLI, and customer software reach splitch.                                |
 | `model/client-areas.gen.c4`                | Each client area's commands, tools, or routes, from the registries and the area's rule.  |
 | `model/packages.c4`                        | Shared workspace libraries. `packages.gen.c4` adds each app's runtime dependencies.      |
+| `model/tests.gen.c4`                       | Mapped `unitTests`, `integrationTests`, and `pipeTests` per node from test imports.      |
 | `model/workers/<worker>.c4`                | One Worker's entrypoints, components, Durable Objects, and bindings.                     |
 | `model/workers/<worker>/`                  | A large Worker's further files, such as `routes.c4` for its route modules.               |
 | `model/workers/<worker>/binding-access.c4` | Further relationships from the Worker's components to stores and other bindings.         |
@@ -77,6 +107,7 @@ Every `*.gen.c4` file is generated; never edit one by hand. The rest are hand-wr
 | `model/views/flows/`                       | Data flows: how a request or a row moves through Workers and stores.                     |
 | `model/views/journeys/`                    | User journeys by persona, from the person to the first splitch door.                     |
 | `model/views/deployment.c4`                | Local, shared preview, and production deployment diagrams.                               |
+| `model/views/cloudflare-limits.c4`         | Cloudflare and external throughput bottlenecks, rate limits, and queue consumer caps.    |
 | `model/views/`                             | Views only, foldered by number in reading order.                                         |
 | `src/generators/`                          | Generators for `*.gen.c4` files.                                                         |
 | `src/access/`                              | Worker source programs, source ownership, binding resolution, and the access checks.     |
@@ -147,6 +178,10 @@ its Cloudflare account, and the group labels before `generate` can fill it.
 
 - a Worker's production binding, Durable Object, queue producer or consumer, dead-letter queue, cron,
   custom domain, entrypoint, or RPC method is missing from the model or lands on the wrong element;
+- a production rate-limit binding's `limit` or `period` drifts from its `rateLimiter` metadata or
+  `cloudflare-limits` overview summary, a queue consumer label in the limits views disagrees with
+  production Wrangler settings, a limits view is unreachable from System context, or a `#bottleneck`
+  element appears in no limits view;
 - the model names a binding, queue, KV namespace, or Worker that production no longer has;
 - a Wrangler target has no instance of its Worker in the corresponding deployment environment,
   or a modeled Worker instance has no matching Wrangler target;

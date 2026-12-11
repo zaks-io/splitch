@@ -104,7 +104,7 @@ it("delivers a retained first Exposure after the live Experiment changes Targeti
     await runtime?.dispose();
     await rm(storage, { recursive: true, force: true });
   }
-});
+}, 30_000);
 
 async function startWorkspaceRun(db: D1Database, runtime: Miniflare) {
   const { experiments } = createRepository(db);
@@ -142,7 +142,7 @@ async function startWorkspaceRun(db: D1Database, runtime: Miniflare) {
   const started = await experiments.startRun(scope, {
     experimentId: ids.experimentId,
     flagId: ids.flagId,
-    expectedDraft: draft,
+    expectedDraft: { ...draft, metricSnapshots: [] },
     run: {
       ...end.run,
       id: run42,

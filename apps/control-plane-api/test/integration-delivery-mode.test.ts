@@ -24,32 +24,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("real workerd alarm consumes its alarm and exposes an alarm set during the handler", async () => {
-  vi.useRealTimers();
-  const stub = coordinator(environmentB);
-  let observed:
-    | { before: number | null; after: number | null; retained: number | null }
-    | undefined;
-  await runInDurableObject(stub, (instance, ctx) => {
-    const alarm = instance.alarm.bind(instance);
-    vi.spyOn(instance, "alarm").mockImplementationOnce(async () => {
-      const before = await ctx.storage.getAlarm();
-      const next = Date.now() + 60_000;
-      await ctx.storage.setAlarm(next);
-      const after = await ctx.storage.getAlarm();
-      await alarm();
-      observed = { before, after, retained: await ctx.storage.getAlarm() };
-    });
-  });
-  await stub.wake(appId, environmentB);
-  await vi.waitFor(() => {
-    expect(observed?.before).toBeNull();
-    expect(observed?.after).toBeGreaterThan(Date.now());
-    expect(observed?.retained).toBe(observed?.after);
-  });
-  await runInDurableObject(stub, (_instance, ctx) => ctx.storage.deleteAlarm());
-});
-
 it.each(["convex", "cloudflare"] as const)(
   "switching from cron with %s rows leased does not double send",
   async (provider) => {

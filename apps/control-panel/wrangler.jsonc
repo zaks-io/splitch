@@ -10,7 +10,7 @@
     "redact_query_string": true,
     "traces": {
       "enabled": true,
-      "destinations": ["axiom-traces", "sentry-splitch-traces"],
+      "destinations": ["axiom-traces"],
       "persist": false,
       "head_sampling_rate": 1
     },
@@ -67,7 +67,7 @@
         "redact_query_string": true,
         "traces": {
           "enabled": true,
-          "destinations": ["axiom-traces", "sentry-splitch-traces"],
+          "destinations": ["axiom-traces"],
           "persist": false,
           "head_sampling_rate": 1
         },
@@ -125,7 +125,7 @@
         "redact_query_string": true,
         "traces": {
           "enabled": true,
-          "destinations": ["axiom-traces", "sentry-splitch-traces"],
+          "destinations": ["axiom-traces"],
           "persist": false,
           "head_sampling_rate": 1
         },

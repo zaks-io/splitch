@@ -81,7 +81,7 @@ model {
     }
 
     experiments = component "Experiments and Runs" {
-      description "Creates Experiments, Starts and Ends Runs, and records Conclusions and their decision evidence."
+      description "Creates and updates Experiments, stages assignment edits for the next Run, recomputes live Runs on measurement edits, Starts and Ends Runs, and records Conclusions and their decision evidence."
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/conclusion-and-winner-promotion.md "Conclusion and winner Promotion"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/run-lifecycle.md "Evaluation Run lifecycle"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/experiment-power-planner.md "Experiment power planner"
@@ -96,6 +96,7 @@ model {
       link ../../../../apps/control-plane-api/src/experiment-handlers.ts "Source"
       link ../../../../apps/control-plane-api/src/experiment-start-handler.ts "Start Run"
       link ../../../../apps/control-plane-api/src/experiment-conclusion-handler.ts "Conclude"
+      link ../../../../apps/control-plane-api/src/experiment-measurement-snapshot.ts "Measurement Run Snapshot"
       link ../../../../apps/control-plane-api/src/run-snapshot.ts "Run Snapshot append"
       link ../../../../apps/control-plane-api/src/experiment-conclusion-replacement.ts "Source"
       link ../../../../apps/control-plane-api/src/experiment-conclusion-proposal-validation.ts "Source"
@@ -143,7 +144,7 @@ model {
     }
 
     analysis-requests = component "Analysis requests" {
-      description "Checks scope before forwarding results, usage, Exposure status, and audit queries. Enriches results and records sample ratio mismatch alarms."
+      description "Checks scope before forwarding results, usage, Exposure status, and audit queries. Verifies the Run's frozen analysis version against D1, enriches results, and records sample ratio mismatch alarms."
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-web-analytics.md "Web Analytics reads (planned)"
       link ../../../../apps/control-plane-api/src/experiment-results-delegated.ts "Source"
       link ../../../../apps/control-plane-api/src/analysis-binding.ts "Analysis binding"
@@ -223,14 +224,17 @@ model {
     }
 
     actor-rate-limiter = rateLimiter "Actor rate limiter" {
-      description "Bound in production only."
+      description "600 requests per 60 seconds per actor in each location (bound in production only). Unverified Personal Access Token attempts spend a per-IP counter on this binding before token verification."
       metadata {
         binding "CONTROL_PLANE_ACTOR_RATE_LIMITER"
+        limit "600"
+        period "60"
       }
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0034-edge-abuse-controls-are-a-cloudflare-enforced-product-contract.md "ADR-0034 · Edge abuse controls"
     }
 
     config-store-writer = durableObject "Config Store writer" {
+      #bottleneck
       description """
         One per App and Environment. Serializes configuration writes, projects them to KV, and
         fans out live-update nudges over hibernating WebSockets.

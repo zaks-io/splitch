@@ -132,8 +132,9 @@ describe("UPDATE cannot move a row across tenants", () => {
       repo.flags.flags.update(aScope, { appId: seed.b.appId, name: "moved" } as never),
     ).rejects.toThrow(/cannot set scope column "appId"/);
 
-    // App A's row is untouched, still App A's, still its original name.
+    // App A's row and App B's row are untouched.
     expect(await rawFlagAppId(local, seed.a.flagId)).toBe(seed.a.appId);
+    expect(await rawFlagAppId(local, seed.b.flagId)).toBe(seed.b.appId);
   });
 
   it("setting environment_id in a per-Env UPDATE throws", async () => {
@@ -150,13 +151,6 @@ describe("UPDATE cannot move a row across tenants", () => {
       app_id: seed.a.appId,
       environment_id: seed.a.environmentId,
     });
-  });
-
-  it("App B's data is untouched by App A's forge attempts", async () => {
-    const aScope = appScope(seed.a.appId);
-    await repo.flags.flags.update(aScope, { appId: seed.b.appId } as never).catch(() => undefined);
-    // B's flag still belongs to B.
-    expect(await rawFlagAppId(local, seed.b.flagId)).toBe(seed.b.appId);
   });
 });
 

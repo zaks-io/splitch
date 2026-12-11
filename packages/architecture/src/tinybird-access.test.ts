@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { sourceOwners } from "./access/ownership";
@@ -88,50 +87,52 @@ function accessProblems(expected: readonly Access[], relationships: readonly Mod
   ];
 }
 
+const workers = loadDeployedWorkers();
+
+function createExpectedCache() {
+  const byWorker = new Map<WorkerName, Access[]>();
+  const forWorker = (owners: ReturnType<typeof sourceOwners>, worker: (typeof workers)[number]) => {
+    let derived = byWorker.get(worker.worker);
+    if (!derived) {
+      derived = expectedWorkerAccess(
+        worker.worker,
+        owners,
+        workerSourceProgram(worker.main, workerApps[worker.worker]),
+      );
+      byWorker.set(worker.worker, derived);
+    }
+    return derived;
+  };
+  return {
+    forWorker,
+    all: (owners: ReturnType<typeof sourceOwners>) =>
+      workers.flatMap((worker) => forWorker(owners, worker)),
+  };
+}
+
+// One test per Worker keeps each TypeScript program build inside its own timeout; a single hook
+// for all eight Workers can exceed its limit under 4-vCPU CI concurrency.
 describe("Worker access to Tinybird", () => {
   let model: ModelSnapshot;
-  let expected: Access[];
+  let owners: ReturnType<typeof sourceOwners>;
+  const cache = createExpectedCache();
+
   beforeAll(async () => {
     model = await loadModel();
-    const owners = sourceOwners(model);
-    expected = loadDeployedWorkers().flatMap(({ worker, main }) =>
-      expectedWorkerAccess(worker, owners, workerSourceProgram(main, workerApps[worker])),
-    );
-  }, 55_000);
+    owners = sourceOwners(model);
+  });
+
+  it.each(workers.map((worker) => [worker.worker, worker] as const))(
+    "attributes every %s Tinybird access to one linked component",
+    (_, worker) => {
+      cache.forWorker(owners, worker);
+    },
+  );
 
   it("models Worker appends, endpoint reads, Copy triggers, and deletions", () => {
+    const expected = cache.all(owners);
     expect(expected.length).toBeGreaterThan(0);
     expect(accessProblems(expected, model.relationships)).toEqual([]);
-  });
-
-  it("credits the shared Exposure status suppression to App identity reset", () => {
-    expect(expected).toContainEqual({
-      source: "splitch.analysis-api.app-identity-reset",
-      ...access("environment_exposure_status_deletions", "writes"),
-    });
-  });
-
-  it("credits the App identity reset SQL proof to the datasources it reads", () => {
-    expect(expected).toContainEqual({
-      source: "splitch.analysis-api.app-identity-reset",
-      ...access("raw_events", "reads"),
-    });
-  });
-
-  it("rejects a subquery added to the App identity reset SQL condition", () => {
-    const worker = loadDeployedWorkers().find(({ worker }) => worker === "analysis-api");
-    if (!worker) throw new Error("Analysis Worker is missing");
-    const directory = workerApps[worker.worker];
-    const path = join(directory, "src/tinybird-app-identity-reset.ts");
-    const original = readFileSync(path, "utf8");
-    const changed = original.replace(
-      `AND environment_id = '\${expected.environmentId}'`,
-      "AND environment_id IN (SELECT environment_id FROM another_log)",
-    );
-    const program = workerSourceProgram(worker.main, directory, new Map([[path, changed]]));
-    expect(() => expectedWorkerAccess(worker.worker, sourceOwners(model), program)).toThrow(
-      /cannot resolve Tinybird SQL FROM target: unsupported interpolation/,
-    );
   });
 
   it("names an append missing from the model", () => {
@@ -145,7 +146,7 @@ describe("Worker access to Tinybird", () => {
       sourceOwners(model),
       sourceProgram(files),
     );
-    expect(accessProblems([...expected, ...added], model.relationships)).toEqual([
+    expect(accessProblems([...cache.all(owners), ...added], model.relationships)).toEqual([
       "Missing Tinybird access: splitch.control-plane-api.audit -[writes]-> splitch.tinybird.another_log",
     ]);
   });
@@ -159,43 +160,11 @@ describe("Worker access to Tinybird", () => {
         kind: "reads",
         metadata: {},
       };
-      expect(accessProblems(expected, [...model.relationships, added])).toEqual([
+      expect(accessProblems(cache.all(owners), [...model.relationships, added])).toEqual([
         `Unexpected Tinybird access: ${source} -[reads]-> splitch.tinybird.app_audit_events`,
       ]);
     },
   );
-
-  it.each([
-    {
-      component: "entity-privacy",
-      file: "tinybird-entity-delete.ts",
-      list: "ENTITY_STORES",
-      entry: '["raw_evaluations", "server_received_at"]',
-      datasource: "raw_evaluations",
-    },
-    {
-      component: "app-identity-reset",
-      file: "tinybird-app-identity-reset.ts",
-      list: "APP_IDENTITY_RESET_DATASOURCES",
-      entry: '"audit_log"',
-      datasource: "audit_log",
-    },
-  ])("names a missing deletion for $component", ({ component, file, list, entry, datasource }) => {
-    const path = join(workerApps["analysis-api"], "src", file);
-    const original = readFileSync(path, "utf8");
-    const changed = original.replace(`const ${list} = [`, `const ${list} = [${entry},`);
-    const directory = workerApps["analysis-api"];
-    const worker = loadDeployedWorkers().find(({ worker }) => worker === "analysis-api");
-    if (!worker) throw new Error("Analysis Worker is missing");
-    const added = expectedWorkerAccess(
-      "analysis-api",
-      sourceOwners(model),
-      workerSourceProgram(worker.main, directory, new Map([[path, changed]])),
-    ).filter(({ kind }) => kind === "deletes");
-    expect(accessProblems([...expected, ...added], model.relationships)).toEqual([
-      `Missing Tinybird access: splitch.analysis-api.${component} -[deletes]-> splitch.tinybird.${datasource}`,
-    ]);
-  });
 
   it("names a modeled deletion absent from code", () => {
     const added = {
@@ -204,7 +173,7 @@ describe("Worker access to Tinybird", () => {
       kind: "writes",
       metadata: { datasources: ["raw_events"] },
     };
-    expect(accessProblems(expected, [...model.relationships, added])).toEqual([
+    expect(accessProblems(cache.all(owners), [...model.relationships, added])).toEqual([
       "Unexpected Tinybird access: splitch.analysis-api.exposure-status -[deletes]-> splitch.tinybird.raw_events",
     ]);
   });

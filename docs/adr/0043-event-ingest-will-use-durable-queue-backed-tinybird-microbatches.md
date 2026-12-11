@@ -2,6 +2,8 @@
 
 **Status:** accepted
 
+**Amended by:** [ADR-0070](./0070-exposures-take-one-queue-send-and-dedup-downstream.md) (governor, admission, and raw-row delivery state).
+
 **Implementation status:** partial. `metric_events`, `raw_events`, and `raw_evaluations` now use
 datasource-isolated queues under the fixed drain governor below and send bounded gzip NDJSON
 microbatches with `wait=true`. Evaluation commits enqueue their sealed usage and Exposure rows to

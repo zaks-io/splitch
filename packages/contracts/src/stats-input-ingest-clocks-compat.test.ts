@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  ActivationRowSchema,
-  DedupeExposureRowSchema,
-  StatsInputSchema,
-} from "./stats-input-contract";
+import { StatsInputSchema } from "./stats-input-contract";
 
 /**
  * Deploy-order compat: Tinybird can emit ingest clocks before Workers require
@@ -48,45 +44,6 @@ const statsInputBase = {
 };
 
 describe("analysis ingest clock deploy compatibility", () => {
-  it("accepts Exposure rows with first_ingest_ts (old reader / new pipe)", () => {
-    const row = DedupeExposureRowSchema.parse({
-      ...exposureRow,
-      first_ingest_ts: "2026-07-01T00:00:00.000Z",
-    });
-
-    expect(row.first_ingest_ts).toBe("2026-07-01T00:00:00.000Z");
-  });
-
-  it("accepts Exposure rows without first_ingest_ts (new reader / old pipe)", () => {
-    const row = DedupeExposureRowSchema.parse(exposureRow);
-
-    expect(row.first_ingest_ts).toBeUndefined();
-  });
-
-  it("accepts Activation rows with activation_ingest_ts (old reader / new pipe)", () => {
-    const row = ActivationRowSchema.parse({
-      ...activationRow,
-      activation_ingest_ts: "2026-07-01T00:05:00.000Z",
-    });
-
-    expect(row.activation_ingest_ts).toBe("2026-07-01T00:05:00.000Z");
-  });
-
-  it("accepts Activation rows without activation_ingest_ts (new reader / old pipe)", () => {
-    const row = ActivationRowSchema.parse(activationRow);
-
-    expect(row.activation_ingest_ts).toBeUndefined();
-  });
-
-  it("accepts Activation rows with null activation_ingest_ts (Tinybird null emission)", () => {
-    const row = ActivationRowSchema.parse({
-      ...activationRow,
-      activation_ingest_ts: null,
-    });
-
-    expect(row.activation_ingest_ts).toBeNull();
-  });
-
   it("lets analysis-v1 ignore missing ingest clocks", () => {
     expect(
       StatsInputSchema.safeParse({

@@ -6,6 +6,7 @@ import {
   ExperimentSrmDiagnosticsSchema,
   FrozenControlIdentitySchema,
   RecommendationUnavailableReasonSchema,
+  RunCommitmentsSchema,
   ShipRecommendationSchema,
   StatsOutputSchema,
 } from "@splitch/contracts";
@@ -57,6 +58,8 @@ const readyFields = {
   control: FrozenControlIdentitySchema,
   ...producerReadinessFields,
   ...producerRecommendationFields,
+  /** Run commitments (analysis version, target_n, planned duration) frozen at Start (ADR-0059). */
+  runCommitments: RunCommitmentsSchema.optional(),
   stats: StatsOutputSchema,
   srm: ExperimentSrmDiagnosticsSchema,
   gate: ExperimentDecisionGateSchema,

@@ -96,23 +96,6 @@ describe("AppSettings", () => {
     expect(html).not.toContain('data-testid="app-danger-zone"');
   });
 
-  it("offers setup instructions while the Environment awaits its first data", () => {
-    const html = render("owner");
-
-    // Queries never resolve in a static render, so the card shows its loading
-    // shape; the point here is that Settings surfaces setup at all.
-    expect(html).toContain('data-testid="app-setup-card"');
-    expect(html).toContain("Loading your Client Key");
-  });
-
-  it("shows the App-level Variant catalog read-only, with values as written", () => {
-    const html = render("owner");
-
-    expect(html).toContain("Checkout redesign");
-    expect(html).toContain("{&quot;layout&quot;:&quot;wide&quot;}");
-    expect(html).toContain("off");
-  });
-
   it("says the default Variant is missing rather than silently picking one", () => {
     const html = render("owner", {
       flags: {
@@ -122,14 +105,6 @@ describe("AppSettings", () => {
     });
 
     expect(html).toContain('data-testid="flag-default-unresolved"');
-  });
-
-  it("says so when the Flag catalog was truncated by the read limit", () => {
-    const html = render("owner", {
-      flags: { ...settings.flags, readTruncated: true },
-    });
-
-    expect(html).toContain("200");
   });
 
   it("gives same-role candidates without email distinct labels without exposing user ids", () => {

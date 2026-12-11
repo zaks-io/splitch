@@ -40,6 +40,7 @@ SQL >
         tupleElement(argMinMerge(events.canonical_state), 2) AS event_definition_version_id,
         tupleElement(argMinMerge(events.canonical_state), 3) AS event_name,
         tupleElement(argMinMerge(events.canonical_state), 4) AS fields,
+        argMinMerge(events.numeric_fields_state) AS numeric_fields,
         tupleElement(argMinMerge(events.canonical_state), 5) AS dimensions,
         tupleElement(argMinMerge(events.canonical_state), 6) AS accepted_at,
         tupleElement(argMinMerge(events.canonical_state), 7) AS ingest_ts
@@ -50,7 +51,7 @@ SQL >
         AND deletions.entity_family_hash = events.entity_family_hash
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = events.app_id
-        AND generation_tombstones.targeting_key_version = splitByChar(':', events.targeting_key_hash)[1]
+        AND generation_tombstones.targeting_key_version = events.targeting_key_version
     WHERE events.app_id = {{String(app_id)}}
         AND events.environment_id = {{String(environment_id)}}
         AND events.event_date >= toDate({{DateTime64(from_ts)}})
@@ -76,6 +77,7 @@ SQL >
         event_definition_version_id,
         event_name,
         fields,
+        numeric_fields,
         dimensions,
         accepted_at
     FROM canonical_metric_events

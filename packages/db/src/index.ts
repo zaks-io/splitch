@@ -23,7 +23,12 @@ export type {
   CloudflareInstallationRow,
   CloudflareInstallationWrite,
 } from "./repo/cloudflare-integrations";
-export type { ConvexInstallationRow, ConvexInstallationWrite } from "./repo/convex-integrations";
+export {
+  type ConvexInstallationRow,
+  type ConvexInstallationWrite,
+  convexInstallationEnvironmentVersion,
+  wasConvexInstallationCreated,
+} from "./repo/convex-integrations";
 export type { FlagChangeEventRow } from "./repo/flag-change-events";
 export type { FlagChangeLogFilter, FlagChangeLogRow } from "./repo/flag-change-log-reads";
 export type { ReplaceTargetingRulesResult } from "./repo/flag-config-direct-write";
@@ -44,6 +49,7 @@ export type {
 // constructors come straight from the internal scope module (this root barrel
 // is INSIDE packages/db, so reaching repo/* is allowed; outside code cannot).
 export { createRepository } from "./repo/index";
+export type { ExpectedMetricSnapshot } from "./repo/metric-run-lock";
 export {
   PersonalAccessTokenClaimRefused,
   type PersonalAccessTokenStepUpUse,

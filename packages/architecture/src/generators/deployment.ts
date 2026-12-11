@@ -40,7 +40,7 @@ function productionBinding<B extends StorageBinding | QueueBinding>(
   );
 }
 
-export function storageInstance(
+function storageInstance(
   binding: StorageBinding,
   worker: DeployedWorker,
   production: readonly DeployedWorker[],

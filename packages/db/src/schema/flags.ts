@@ -6,7 +6,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import { isNotNull } from "drizzle-orm";
+import { isNotNull, sql } from "drizzle-orm";
 import { createdAt, updatedAt, userRef } from "./columns";
 import { apps, environments } from "./identity";
 
@@ -60,6 +60,9 @@ export const flags = sqliteTable(
   (t) => [
     uniqueIndex("flags_app_key_unique").on(t.appId, t.key),
     uniqueIndex("flags_create_idempotency_unique").on(t.appId, t.createdBy, t.createIdempotencyKey),
+    uniqueIndex("flags_create_idempotency_system_unique")
+      .on(t.appId, t.createIdempotencyKey)
+      .where(sql`${t.createdBy} IS NULL AND ${t.createIdempotencyKey} IS NOT NULL`),
     index("flags_app_expires_at_idx").on(t.appId, t.expiresAt).where(isNotNull(t.expiresAt)),
   ],
 );
@@ -112,7 +115,10 @@ export const flagConfigs = sqliteTable(
     updatedVia: text("updated_via"),
     version: integer("version").notNull().default(1),
   },
-  (t) => [uniqueIndex("flag_configs_flag_env_unique").on(t.flagId, t.environmentId)],
+  (t) => [
+    uniqueIndex("flag_configs_flag_env_unique").on(t.flagId, t.environmentId),
+    index("flag_configs_app_env_idx").on(t.appId, t.environmentId),
+  ],
 );
 
 export const segments = sqliteTable(
@@ -161,6 +167,7 @@ export const targetingRules = sqliteTable(
   },
   (t) => [
     uniqueIndex("targeting_rules_scope_id_unique").on(t.appId, t.environmentId, t.flagId, t.id),
+    index("targeting_rules_app_segment_idx").on(t.appId, t.segmentId).where(isNotNull(t.segmentId)),
     foreignKey({
       columns: [t.appId, t.segmentId],
       foreignColumns: [segments.appId, segments.id],

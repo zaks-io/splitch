@@ -44,7 +44,7 @@ function matchingAreas(entry: Entry, areas: readonly Area[], modules: ReadonlySe
   return [...new Set(prefixes.filter(({ length }) => length === longest).map(({ area }) => area))];
 }
 
-export function clientAreaMembership(
+function clientAreaMembership(
   surface: Surface,
   elements: readonly ModelElement[],
 ): Map<string, string[]> {

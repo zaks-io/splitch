@@ -37,6 +37,7 @@ model {
       link https://github.com/zaks-io/splitch/blob/main/docs/architecture/exposure-pipeline-seam.md "Exposure pipeline design"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/exposure-pipeline.md "Exposure pipeline"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0010-exposure-pipeline-is-a-raw-append-only-log-deduped-at-query-time.md "ADR-0010 · Raw Exposure log"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0070-exposures-take-one-queue-send-and-dedup-downstream.md "ADR-0070 · One-send sharded Exposures"
       link ../../../../apps/event-ingest-api/src/ingest.ts#handleIngest "Source"
       link ../../../../apps/event-ingest-api/src/ingest.ts#credentialScope "Source"
     }
@@ -148,7 +149,8 @@ model {
     }
 
     metric-event-rate-limit = durableObject "Metric Event rate limit" {
-      description "Per-scope Metric Event rate limiting."
+      #bottleneck
+      description "Enforces explicit per-credential Metric Event rate limits. Credentials without an override skip this object."
       metadata {
         class "MetricEventRateLimitDurableObject"
         binding "METRIC_EVENT_RATE_LIMIT"
@@ -157,6 +159,7 @@ model {
     }
 
     ingest-admission-gate = durableObject "Ingest admission gate" {
+      #bottleneck
       description "One per App, Environment, and ingest stream. Atomically charges row and byte capacity, in SQLite."
       metadata {
         class "IngestAdmissionGateDurableObject"
@@ -166,7 +169,7 @@ model {
     }
 
     entity-metric-privacy = durableObject "Entity Metric privacy" {
-      #entity-data
+      #entity-data, #bottleneck
       description "Exports, suppresses, and deletes one Entity's Metric Events and evaluation commits."
       metadata {
         class "EntityMetricPrivacyDurableObject"

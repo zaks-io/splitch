@@ -265,12 +265,14 @@ export function configStoreUnavailable(requestId: string): Response {
   );
 }
 
-/** Archive UPDATE refused on a still-visible Experiment (e.g. concurrent End). */
-export function experimentDeleteConflict(requestId: string): Response {
+export function experimentWriteConflict(
+  action: "update" | "archive" | "start",
+  requestId: string,
+): Response {
   return renderError(
     {
       code: "SERVICE_UNAVAILABLE",
-      message: "experiment archive lost a race; retry",
+      message: `experiment ${action} lost a race; retry`,
       details: { retryAfterMs: 0 },
     },
     { requestId },

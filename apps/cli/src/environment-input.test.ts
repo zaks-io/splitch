@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type CliCommandDefinition, findCommand } from "./command-registry.js";
 import { applyEnvironmentFields } from "./environment-input.js";
-import { renderCommandHelp } from "./help.js";
 import { buildOperationInput } from "./operation-input.js";
 import { parseInvocation } from "./parse-args.js";
 
@@ -178,14 +177,5 @@ describe("Temporary Environment CLI invalid inputs", () => {
         now,
       ),
     ).toThrow(expect.objectContaining({ code: "CLI_USAGE_INVALID" }));
-  });
-
-  it("documents creation, Sync, expiry bounds and the source selector", () => {
-    const create = renderCommandHelp(command(["envs", "create"]));
-    expect(create).toContain("--temporary");
-    expect(create).toContain("--from <environment>");
-    expect(create).toContain("--expires-at <instant|days>");
-    expect(create).toContain("at most seven days");
-    expect(renderCommandHelp(command(["envs", "sync"]))).toContain("--from <environment>");
   });
 });

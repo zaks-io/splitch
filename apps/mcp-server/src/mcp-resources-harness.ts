@@ -38,7 +38,7 @@ const DEFAULT_ACTOR: McpAccessTokenActor = {
   authDoor: "id_jag",
 };
 
-export const authFixture = `# splitch auth
+const authFixture = `# splitch auth
 
 Use one of the supported auth doors, then exchange the resulting credential at ${authIssuer}/oauth2/token.
 

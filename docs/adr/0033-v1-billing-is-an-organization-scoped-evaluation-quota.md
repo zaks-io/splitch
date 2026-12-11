@@ -2,6 +2,8 @@
 
 **Status:** accepted
 
+**Amended by:** [ADR-0069](./0069-evaluation-usage-is-metered-in-aggregate.md) (usage counting and counters).
+
 Splitch sells flag management first, with experimentation and production launch control built on the
 same flag substrate. Billing has to match that shape. A customer should be able to answer one question:
 "How many Evaluations did my Organization use this month?" If the answer requires service connections,

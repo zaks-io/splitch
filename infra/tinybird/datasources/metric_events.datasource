@@ -12,7 +12,9 @@ SCHEMA >
     `id_type` LowCardinality(String) `json:$.id_type`,
     `targeting_key_hash` String `json:$.targeting_key_hash`,
     `entity_family_hash` String `json:$.entity_family_hash` DEFAULT if(startsWith(targeting_key_hash, 'local-v1:'), concat('v1:', substring(targeting_key_hash, 10)), targeting_key_hash),
+    `targeting_key_version` LowCardinality(String) `json:$.targeting_key_version` DEFAULT splitByChar(':', targeting_key_hash)[1],
     `fields` String `json:$.fields`,
+    `numeric_fields` Map(String, Float64) `json:$.numeric_fields` DEFAULT mapFromArrays(arrayFilter(k -> JSONType(fields, k) IN ('Int64', 'UInt64', 'Double'), JSONExtractKeys(fields)), arrayMap(k -> JSONExtractFloat(fields, k), arrayFilter(k -> JSONType(fields, k) IN ('Int64', 'UInt64', 'Double'), JSONExtractKeys(fields)))),
     `dimensions` String `json:$.dimensions`,
     `server_received_at` DateTime64(3) `json:$.server_received_at`,
     `ingest_ts` DateTime64(6) `json:$.ingest_ts` DEFAULT now64(6)

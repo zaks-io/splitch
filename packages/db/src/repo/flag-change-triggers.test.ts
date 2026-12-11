@@ -92,6 +92,8 @@ describe("flag_change_events triggers: Flag definition and configuration", () =>
       (row) => row.flagKey === "doomed",
     );
     expect(doomed.map((row) => row.action)).toEqual(["created", "deleted"]);
+    expect(doomed[0]?.actorRef).toBe("user_alice");
+    expect(doomed[1]?.actorRef).toBeNull();
   });
 
   it("records a config toggle as an update attributed to updated_by", async () => {
@@ -126,6 +128,8 @@ describe("flag_change_events triggers: Flag definition and configuration", () =>
       flagKey: seed.a.flagKey,
       action: "deleted",
       targetType: "flag_config",
+      actorRef: null,
+      actorVia: null,
       environmentId: seed.a.environmentId,
     });
   });
@@ -221,24 +225,36 @@ describe("flag_change_events triggers: Variants, targeting rules, and Runs", () 
   });
 
   it("records starting and ending a Run as a change to the Run's flag", async () => {
+    await local.d1
+      .prepare("UPDATE runs SET status = 'ended', ended_at = ? WHERE id = ?")
+      .bind(NOW, seed.a.runId)
+      .run();
     const before = await changes(local.d1, seed.a.appId);
     await insertRun(local.d1, seed);
     await local.d1
-      .prepare("UPDATE runs SET status = 'ended', end_reason = 'shipped' WHERE id = 'run_a_two'")
+      .prepare(
+        "UPDATE runs SET status = 'ended', end_reason = 'shipped', ended_by = 'user_dana' WHERE id = 'run_a_two'",
+      )
       .run();
 
     const added = (await changes(local.d1, seed.a.appId)).slice(before.length);
     expect(added).toHaveLength(2);
-    for (const row of added) {
-      expect(row).toMatchObject({
-        appId: seed.a.appId,
-        flagKey: seed.a.flagKey,
-        action: "updated",
-        targetType: "run",
-        actorRef: "user_carol",
-        environmentId: seed.a.environmentId,
-      });
-    }
+    expect(added[0]).toMatchObject({
+      appId: seed.a.appId,
+      flagKey: seed.a.flagKey,
+      action: "updated",
+      targetType: "run",
+      actorRef: "user_carol",
+      environmentId: seed.a.environmentId,
+    });
+    expect(added[1]).toMatchObject({
+      appId: seed.a.appId,
+      flagKey: seed.a.flagKey,
+      action: "updated",
+      targetType: "run",
+      actorRef: "user_dana",
+      environmentId: seed.a.environmentId,
+    });
     expect(JSON.parse(added[1]?.diffJson ?? "{}").status).toEqual(["running", "ended"]);
   });
 });

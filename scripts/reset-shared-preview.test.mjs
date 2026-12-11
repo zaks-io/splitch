@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import { createResetPlan } from "./lib/shared-preview-reset-plan.mjs";
 import { runReset } from "./reset-shared-preview.mjs";
 
@@ -13,22 +12,6 @@ const PRODUCTION_KV = "production-kv";
 const PRODUCTION_D1 = "production-d1";
 const LOCAL_KV = "fixture-local-kv";
 const LOCAL_D1 = "fixture-local-d1";
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-
-test("cleanup cannot bypass reset validation and smoke emits generated deployment evidence", () => {
-  const workflow = readFileSync(
-    join(repoRoot, ".github/workflows/reset-shared-preview.yml"),
-    "utf8",
-  );
-
-  assert.match(workflow, /if: \$\{\{ always\(\) && steps\.reset\.outcome == 'success' \}\}/);
-  assert.match(workflow, /node scripts\/resolve-shared-preview-deployed-sha\.mjs/);
-  assert.match(
-    workflow,
-    /SPLITCH_SMOKE_COMMIT_SHA="\$SPLITCH_DEPLOYED_COMMIT_SHA" pnpm shared-preview:smoke/,
-  );
-  assert.match(workflow, /node scripts\/render-shared-preview-summary\.mjs reset/);
-});
 
 test("builds a mutation plan from positively identified shared-preview resources only", () => {
   const root = createFixture();

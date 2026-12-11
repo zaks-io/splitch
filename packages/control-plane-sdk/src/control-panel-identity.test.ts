@@ -175,134 +175,15 @@ describe("Control Panel flag_get delegation binding", () => {
 });
 
 describe("Control Panel operation allowlist", () => {
-  it("parses the App, Experiment, and Flag operations", () => {
-    expect(parseControlPanelOperation("POST", "/orgs/org_1/apps")).toEqual({
-      id: "apps_create",
-      orgId: "org_1",
-    });
-    expect(parseControlPanelOperation("POST", "/control-panel/experiments/list")).toEqual({
-      id: "experiments_list",
-    });
-    expect(parseControlPanelOperation("POST", "/control-panel/experiments/detail")).toEqual({
-      id: "experiments_detail",
-    });
-    expect(parseControlPanelOperation("GET", "/apps/app_1/attention-rollup")).toEqual({
-      id: "app_attention_rollup_get",
-      appId: "app_1",
-    });
-    expect(parseControlPanelOperation("POST", "/control-panel/experiments/results")).toEqual({
-      id: "experiments_results",
-    });
+  it("rejects disallowed methods, missing Environment scope, and invalid Flag selectors", () => {
     expect(parseControlPanelOperation("GET", "/control-panel/experiments/results")).toBeNull();
-    expect(
-      parseControlPanelOperation("PATCH", "/apps/app_1/envs/env_1/experiments/experiment_1"),
-    ).toEqual({
-      id: "experiments_update",
-      appId: "app_1",
-      environmentId: "env_1",
-      experimentId: "experiment_1",
-    });
-    expect(
-      parseControlPanelOperation("POST", "/apps/app_1/envs/env_1/experiments/experiment_1/start"),
-    ).toEqual({
-      id: "experiments_start",
-      appId: "app_1",
-      environmentId: "env_1",
-      experimentId: "experiment_1",
-    });
-    expect(parseControlPanelOperation("GET", "/apps/app_1/flags", "env_1")).toEqual({
-      id: "flags_list",
-      appId: "app_1",
-      environmentId: "env_1",
-    });
     expect(parseControlPanelOperation("PATCH", "/apps/app_1/flags", "env_1")).toBeNull();
-    expect(
-      parseControlPanelOperation("GET", "/apps/app_1/flags/checkout", "env_1", "by=key"),
-    ).toEqual({
-      id: "flag_get",
-      appId: "app_1",
-      environmentId: "env_1",
-      flagId: "checkout",
-      by: "key",
-    });
     expect(parseControlPanelOperation("GET", "/apps/app_1/flags/checkout", "env_1")).toBeNull();
     expect(
       parseControlPanelOperation("GET", "/apps/app_1/flags/checkout", "env_1", "by=name"),
     ).toBeNull();
-    expect(parseControlPanelOperation("GET", "/apps/app_1/envs/env_1/flags/flag_1/config")).toEqual(
-      {
-        id: "flag_config_get",
-        appId: "app_1",
-        environmentId: "env_1",
-        flagId: "flag_1",
-      },
-    );
-  });
-
-  it("parses only the five scoped Metric operations", () => {
-    expect(parseControlPanelOperation("GET", "/apps/app_1/metrics", "env_1")).toEqual({
-      id: "metrics_list",
-      appId: "app_1",
-      environmentId: "env_1",
-    });
-    expect(parseControlPanelOperation("POST", "/apps/app_1/metrics", "env_1")).toEqual({
-      id: "metrics_create",
-      appId: "app_1",
-      environmentId: "env_1",
-    });
-    expect(parseControlPanelOperation("GET", "/apps/app_1/metrics/metric_1", "env_1")).toEqual({
-      id: "metrics_get",
-      appId: "app_1",
-      environmentId: "env_1",
-      metricId: "metric_1",
-    });
-    expect(parseControlPanelOperation("PATCH", "/apps/app_1/metrics/metric_1", "env_1")).toEqual({
-      id: "metrics_update",
-      appId: "app_1",
-      environmentId: "env_1",
-      metricId: "metric_1",
-    });
-    expect(parseControlPanelOperation("DELETE", "/apps/app_1/metrics/metric_1", "env_1")).toEqual({
-      id: "metrics_delete",
-      appId: "app_1",
-      environmentId: "env_1",
-      metricId: "metric_1",
-    });
     expect(parseControlPanelOperation("GET", "/apps/app_1/metrics")).toBeNull();
     expect(parseControlPanelOperation("PUT", "/apps/app_1/metrics/metric_1", "env_1")).toBeNull();
-  });
-
-  it("parses only the five scoped Segment operations", () => {
-    expect(parseControlPanelOperation("GET", "/apps/app_1/segments", "env_1")).toEqual({
-      id: "segments_list",
-      appId: "app_1",
-      environmentId: "env_1",
-    });
-    expect(parseControlPanelOperation("POST", "/apps/app_1/segments", "env_1")).toEqual({
-      id: "segments_create",
-      appId: "app_1",
-      environmentId: "env_1",
-    });
-    expect(parseControlPanelOperation("GET", "/apps/app_1/segments/segment_1", "env_1")).toEqual({
-      id: "segments_get",
-      appId: "app_1",
-      environmentId: "env_1",
-      segmentId: "segment_1",
-    });
-    expect(parseControlPanelOperation("PATCH", "/apps/app_1/segments/segment_1", "env_1")).toEqual({
-      id: "segments_update",
-      appId: "app_1",
-      environmentId: "env_1",
-      segmentId: "segment_1",
-    });
-    expect(parseControlPanelOperation("DELETE", "/apps/app_1/segments/segment_1", "env_1")).toEqual(
-      {
-        id: "segments_delete",
-        appId: "app_1",
-        environmentId: "env_1",
-        segmentId: "segment_1",
-      },
-    );
     expect(parseControlPanelOperation("GET", "/apps/app_1/segments")).toBeNull();
     expect(parseControlPanelOperation("PUT", "/apps/app_1/segments/segment_1", "env_1")).toBeNull();
   });

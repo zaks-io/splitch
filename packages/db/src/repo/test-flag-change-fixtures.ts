@@ -22,6 +22,7 @@ export type ChangeRow = {
   action: string;
   targetType: string;
   actorRef: string | null;
+  actorVia: string | null;
   changedAt: string;
   diffJson: string | null;
 };
@@ -30,8 +31,8 @@ export async function changes(d1: D1Database, appId: string): Promise<ChangeRow[
   const rows = await d1
     .prepare(
       `SELECT seq, app_id AS appId, environment_id AS environmentId, flag_key AS flagKey,
-        action, target_type AS targetType, actor_ref AS actorRef, changed_at AS changedAt,
-        diff_json AS diffJson
+        action, target_type AS targetType, actor_ref AS actorRef, actor_via AS actorVia,
+        changed_at AS changedAt, diff_json AS diffJson
       FROM flag_change_events WHERE app_id = ? ORDER BY seq ASC`,
     )
     .bind(appId)

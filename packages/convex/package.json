@@ -80,10 +80,8 @@
   "devDependencies": {
     "@splitch/bounded-body": "workspace:*",
     "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
     "convex": "^1.51.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
     "typescript": "^6.0.3"
   }
 }

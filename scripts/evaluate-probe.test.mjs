@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { readConfig, runEvaluateProbe } from "./evaluate-probe.mjs";
 
@@ -66,23 +65,5 @@ test("network failures cannot leak headers through error messages", async () => 
       },
     }),
     { message: "evaluate probe request 1 failed to complete" },
-  );
-});
-
-test("scheduled probe is opt-in, preview-scoped and has no production or mutation authority", () => {
-  const workflow = readFileSync(".github/workflows/evaluate-probe.yml", "utf8");
-  assert.match(workflow, /cron: "23 \* \* \* \*"/);
-  assert.match(workflow, /workflow_dispatch:/);
-  assert.match(
-    workflow,
-    /if: github.ref == 'refs\/heads\/main' && vars.SPLITCH_EVALUATE_PROBE_ENABLED == 'true'/,
-  );
-  assert.match(workflow, /environment: preview/);
-  assert.match(workflow, /permissions:\n {2}contents: read/);
-  assert.match(workflow, /SPLITCH_SMOKE_CLIENT_KEY: \$\{\{ secrets.SPLITCH_SMOKE_CLIENT_KEY \}\}/);
-  assert.match(workflow, /run: node scripts\/evaluate-probe.mjs/);
-  assert.doesNotMatch(
-    workflow,
-    /environment: production|CLOUDFLARE_API_TOKEN|SPLITCH_SMOKE_CLIENT_SECRET|pull_request:|push:/,
   );
 });

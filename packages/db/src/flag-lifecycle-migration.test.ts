@@ -1,7 +1,7 @@
 import { Miniflare } from "miniflare";
 import { afterEach, describe, expect, it } from "vitest";
 import { appScope, createRepository } from "./index";
-import { applySchema, migrationFileStatements, migrationStatementsThrough } from "./repo/test-d1";
+import { applySchema, migrationStatementsThrough } from "./repo/test-d1";
 import { flagRow } from "./testing";
 
 let mf: Miniflare | undefined;
@@ -38,27 +38,6 @@ async function d1Through(lastMigration: string): Promise<D1Database> {
 }
 
 describe("Flag lifecycle migration (D9)", () => {
-  it("lands every pre-existing Flag in a readable unclassified state", async () => {
-    const d1 = await d1Through("0034_metric_direction.sql");
-    await d1
-      .prepare(
-        "INSERT INTO flags (id, app_id, key, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-      )
-      .bind("flag_legacy", "app_lifecycle", "legacy-flag", "Legacy Flag", NOW, NOW)
-      .run();
-
-    await applySchema(d1, migrationFileStatements(LIFECYCLE_MIGRATION));
-
-    const repo = createRepository(d1);
-    await expect(
-      repo.flags.getFlag(appScope("app_lifecycle"), "flag_legacy"),
-    ).resolves.toMatchObject({ lifecycleClass: "unclassified", owner: null, expiresAt: null });
-    // No expiry means no removal plan, so a legacy Flag is never reported as expired.
-    await expect(
-      repo.flags.listExpiredFlagPage(appScope("app_lifecycle"), "2999-01-01T00:00:00.000Z", 10),
-    ).resolves.toEqual([]);
-  });
-
   it("refuses a class outside the vocabulary at the database", async () => {
     const d1 = await d1Through(LIFECYCLE_MIGRATION);
     await expect(

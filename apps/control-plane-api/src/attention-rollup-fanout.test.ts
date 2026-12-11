@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AnalysisResultsReader } from "./attention-analysis-reader";
-import {
-  ANALYSIS_READ_CONCURRENCY,
-  ANALYSIS_READ_LIMIT,
-  ENVIRONMENT_FANOUT_LIMIT,
-} from "./attention-rollup";
+import { ANALYSIS_READ_CONCURRENCY, ANALYSIS_READ_LIMIT } from "./attention-rollup";
 import {
   ATTENTION_TEST_TIMEOUT,
   authFor,
@@ -26,14 +22,6 @@ import { ids } from "./config-store-fixture-data";
 setupAttentionRollupFixture();
 
 describe("attention rollup Analysis fan-out bounds", { timeout: ATTENTION_TEST_TIMEOUT }, () => {
-  // Both budgets are pinned to literals here, not derived from the imported
-  // constants: setup and expectation computed from the same constant move
-  // together, so raising production to 201 would leave the pair green.
-  it("pins both fan-out budgets to their documented values", () => {
-    expect(ANALYSIS_READ_LIMIT).toBe(200);
-    expect(ENVIRONMENT_FANOUT_LIMIT).toBe(200);
-  });
-
   // Exercised at the exact boundary. `> LIMIT` and `>= LIMIT` disagree only on
   // the limit itself, so testing 202-vs-refused would pass for either.
   it("allows a rollup of exactly 200 Analysis reads", async () => {

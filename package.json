@@ -12,6 +12,7 @@
     }
   },
   "scripts": {
+    "arch": "pnpm --filter @splitch/architecture exec tsx src/test-status-cli.ts",
     "build": "turbo run build",
     "brand:assets": "node scripts/generate-brand-assets.mjs",
     "check:cli-mcp-parity": "pnpm --filter @splitch/cli exec tsx ../../scripts/check-cli-mcp-parity.ts",
@@ -51,7 +52,6 @@
     "smoke:safe-delivery:shared-preview": "node scripts/safe-delivery/shared-preview-smoke.mjs",
     "smoke:sdk-consumer": "pnpm --filter @splitch/sdk test:consumer-smoke",
     "smoke:connect-snippet": "pnpm --filter @splitch/control-panel test:connect-snippet",
-    "claim:local-fleet": "playwright test -c tests/local-fleet/claim.playwright.config.ts",
     "smoke:ci": "node -e \"console.log('smoke:ci is deployment-workflow-only; run pnpm shared-preview:smoke against a deployed preview.')\"",
     "smoke:local": "node scripts/smoke-workers-local.mjs",
     "smoke:local:api": "node scripts/smoke-workers-local.mjs api",
@@ -94,7 +94,7 @@
     "workers:secrets:production": "node scripts/sync-worker-secrets.mjs production",
     "workers:secrets:shared-preview": "node scripts/sync-worker-secrets.mjs shared-preview",
     "typecheck": "turbo run typecheck",
-    "verify:ci": "pnpm audit --audit-level=high && VITEST_MAX_WORKERS=2 turbo run //#depcruise //#knip //#format:check //#spec:lint //#docs:lint //#check:cli-mcp-parity //#check:request-contract-compat //#test:scripts lint typecheck test test:connect-snippet stats:golden stats:property build size:check",
+    "verify:ci": "pnpm audit --audit-level=high && VITEST_MAX_WORKERS=${VITEST_MAX_WORKERS:-2} turbo run //#depcruise //#knip //#format:check //#spec:lint //#docs:lint //#check:cli-mcp-parity //#check:request-contract-compat //#test:scripts lint typecheck test test:connect-snippet stats:golden stats:property build size:check",
     "verify:commit": "turbo run //#knip //#format:check //#secrets:staged lint typecheck",
     "verify:push": "turbo run //#knip //#format:check //#secrets:range //#tinybird:local //#d1:migrate:local //#d1:migrate:populated lint typecheck"
   },

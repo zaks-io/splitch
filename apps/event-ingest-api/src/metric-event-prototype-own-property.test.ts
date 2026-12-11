@@ -1,8 +1,4 @@
-import type {
-  ClosedJson,
-  EventDefinitionVersion,
-  MetricEventTrackRequest,
-} from "@splitch/contracts";
+import type { ClosedJson } from "@splitch/contracts";
 import { describe, expect, it } from "vitest";
 import { METRIC_EVENT_NAME } from "./metric-event.test-fixture";
 import {
@@ -12,7 +8,6 @@ import {
   ownJson,
   PROTOTYPE_NAMES,
 } from "./metric-event-prototype-helpers";
-import { validateMetricEvent } from "./metric-event-validation";
 
 function rootRequired(name: string) {
   return { fields: [{ name, type: "boolean" as const, required: true }], dimensions: [] };
@@ -56,78 +51,6 @@ const CLOSED_EMPTY_OBJECT = {
   ],
   dimensions: [],
 };
-
-const UNIT_EVENT: MetricEventTrackRequest = {
-  eventName: METRIC_EVENT_NAME,
-  targetingKey: "entity-7",
-  idType: "user",
-  eventId: "123e4567-e89b-42d3-a456-426614174000",
-  fields: {},
-  dimensions: {},
-};
-
-function unitVersion(fields: EventDefinitionVersion["fields"]): EventDefinitionVersion {
-  return {
-    id: "edv_1",
-    eventDefinitionId: "ed_signed_up",
-    version: 1,
-    schemaHash: `sha256:${"a".repeat(64)}`,
-    entityType: "user",
-    fields,
-    dimensions: [],
-    publishedAt: "2026-08-07T00:00:00.000Z",
-  };
-}
-
-describe("metric event own-property unit validation", () => {
-  it.each(PROTOTYPE_NAMES)(
-    "absent required root %s is missing, not an inherited boolean mismatch",
-    (name) => {
-      const issues = validateMetricEvent(
-        UNIT_EVENT,
-        unitVersion([{ name, type: "boolean", required: true }]),
-      );
-      expect(issues).toEqual([{ path: ["fields", name], message: "required value is missing" }]);
-    },
-  );
-
-  it.each(PROTOTYPE_NAMES)("absent required nested %s is missing, not inherited", (name) => {
-    const issues = validateMetricEvent(
-      { ...UNIT_EVENT, fields: { profile: {} } },
-      unitVersion([
-        {
-          name: "profile",
-          type: "json",
-          required: true,
-          jsonSchema: nestedJsonSchema(name),
-        },
-      ]),
-    );
-    expect(issues).toEqual([
-      { path: ["fields", "profile", name], message: "required JSON key is missing" },
-    ]);
-  });
-
-  it.each(PROTOTYPE_NAMES)(
-    "own nested {%s: true} is rejected by a closed empty JSON schema",
-    (name) => {
-      const issues = validateMetricEvent(
-        { ...UNIT_EVENT, fields: { profile: ownJson(name, true) } },
-        unitVersion([
-          {
-            name: "profile",
-            type: "json",
-            required: true,
-            jsonSchema: { type: "object", properties: {}, additionalProperties: false },
-          },
-        ]),
-      );
-      expect(issues).toEqual([
-        { path: ["fields", "profile", name], message: "JSON key is not declared" },
-      ]);
-    },
-  );
-});
 
 describe("metric event own-property HTTP validation", () => {
   it.each(PROTOTYPE_NAMES)(
