@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parseConfigFileTextToJson } from "typescript";
 import {
@@ -17,12 +17,14 @@ interface WranglerServiceBinding {
 interface WranglerEnv {
   name?: string;
   services?: WranglerServiceBinding[];
+  assets?: unknown;
 }
 
 interface WranglerConfig {
   name?: string;
   main?: string;
   services?: WranglerServiceBinding[];
+  assets?: unknown;
   env?: Record<string, WranglerEnv | undefined>;
 }
 
@@ -38,6 +40,8 @@ export interface HostedWorker {
   source: string;
   serviceNames: string[];
   referencedEntrypoints: ReferencedEntrypoint[];
+  /** Workers Assets responses skip the fetch handler and its security headers. */
+  servesStaticAssets: boolean;
 }
 
 const WRANGLER_WALK_SKIP = new Set([
@@ -66,6 +70,7 @@ export function discoverDeployableWorkers(root: string): HostedWorker[] {
       source: readFileSync(mainPath, "utf8"),
       serviceNames: collectServiceNames(config, fallbackName),
       referencedEntrypoints: collectReferencedEntrypoints(config),
+      servesStaticAssets: servesStaticAssets(config, dirname(configPath)),
     });
   }
   return workers;
@@ -139,6 +144,20 @@ function unwrappedBindingFailures(
       (binding) =>
         `configured entrypoint ${binding.entrypoint} is unwrapped for service ${binding.service}`,
     );
+}
+
+/**
+ * Wrangler `assets`, or the Cloudflare Vite plugin, which uploads the client
+ * build as Workers Assets without any `assets` entry in wrangler.jsonc.
+ */
+function servesStaticAssets(config: WranglerConfig, workerDir: string): boolean {
+  if (config.assets !== undefined) return true;
+  if (Object.values(config.env ?? {}).some((target) => target?.assets !== undefined)) return true;
+  const viteConfigPath = join(workerDir, "vite.config.ts");
+  return (
+    existsSync(viteConfigPath) &&
+    readFileSync(viteConfigPath, "utf8").includes('"@cloudflare/vite-plugin"')
+  );
 }
 
 function isTestWranglerPath(rel: string): boolean {
