@@ -3,17 +3,11 @@ import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import {
-  bootFleet,
-  startManagedFleet,
-  waitForFleetReady,
-  waitForHealth,
-} from "./local-e2e-fleet.mjs";
-import { failOnWorkerStop, watchWorker } from "./local-e2e-fleet-supervisor.mjs";
+import { bootFleet, startManagedFleet, waitForHealth } from "./local-e2e-fleet.mjs";
+import { failOnWorkerStop, waitForFleetReady, watchWorker } from "./local-e2e-fleet-supervisor.mjs";
 
-test("a readiness port collision prevents fixture seeding and Worker launch", async () => {
+test("a readiness port collision prevents fixture seeding", async () => {
   let seeded = false;
-  let launched = false;
   await assert.rejects(
     bootFleet("collision-run", {
       listenImpl: async () => {
@@ -22,15 +16,10 @@ test("a readiness port collision prevents fixture seeding and Worker launch", as
       seed: () => {
         seeded = true;
       },
-      launch: () => {
-        launched = true;
-        return [];
-      },
     }),
     /EADDRINUSE/,
   );
   assert.equal(seeded, false);
-  assert.equal(launched, false);
 });
 
 test("local E2E fleet health checks fail loud", async () => {
@@ -82,21 +71,25 @@ test("fleet readiness waits for every Worker, not only the panel", async () => {
     fakeWorker("control-plane-api", "http://api.test"),
   ];
   await assert.rejects(
-    waitForFleetReady(running, {
-      timeoutMs: 10,
-      pollMs: 1,
-      fetchImpl: async (url) =>
-        url.startsWith("http://panel.test")
-          ? new Response("ready")
-          : new Response("not ready", { status: 503 }),
-    }),
+    waitForFleetReady(running, (worker) =>
+      waitForHealth(worker, {
+        timeoutMs: 10,
+        pollMs: 1,
+        fetchImpl: async (url) =>
+          url.startsWith("http://panel.test")
+            ? new Response("ready")
+            : new Response("not ready", { status: 503 }),
+      }),
+    ),
     /control-plane-api failed health check: HTTP 503/,
   );
 });
 
 test("fleet monitoring fails loud when a healthy Worker exits", async () => {
   const worker = fakeWorker("control-plane-api", "http://api.test");
-  await waitForFleetReady([worker], { fetchImpl: async () => new Response("ready") });
+  await waitForFleetReady([worker], (worker) =>
+    waitForHealth(worker, { fetchImpl: async () => new Response("ready") }),
+  );
   const stopped = failOnWorkerStop([worker]);
   worker.process.emit("exit", 2, null);
   await assert.rejects(stopped, /control-plane-api stopped unexpectedly \(exit 2\)/);
@@ -109,10 +102,11 @@ function fakeWorker(name, origin) {
   return { ...worker, stopped: watchWorker(worker) };
 }
 
-test("isolated readiness binds its assigned port and awaits asynchronous seeding before launch", async () => {
+test("isolated readiness binds its assigned port and awaits asynchronous seeding", async () => {
   let seeded = false;
   const fleet = await bootFleet("isolated-run", {
     readinessPort: 0,
+    workers: [],
     listenImpl: async (server, port) => {
       assert.equal(port, 0);
       await new Promise((done) => server.listen(port, "127.0.0.1", done));
@@ -121,12 +115,9 @@ test("isolated readiness binds its assigned port and awaits asynchronous seeding
       await Promise.resolve();
       seeded = true;
     },
-    launch: () => {
-      assert.equal(seeded, true);
-      return [];
-    },
   });
-  await new Promise((done) => fleet.readiness.server.close(done));
+  await fleet.close();
+  assert.equal(seeded, true);
 });
 
 test("standalone fleet health rejects a different service behind its gateway", async () => {

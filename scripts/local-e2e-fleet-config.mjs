@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -19,8 +19,10 @@ export const wranglerBin = resolve(
 // so the Panel could not reach control-plane-api. Both resolve this variable
 // first. One directory per run keeps other fleets, and a killed run's entries
 // that Miniflare honors until they go stale, out of this run's bindings.
-export function localDevRegistryPath(runId) {
-  return resolve(repoRoot, "test-results/local-dev-registry", runId);
+export function createLocalDevRegistry() {
+  const root = resolve(repoRoot, "test-results/local-dev-registry");
+  mkdirSync(root, { recursive: true });
+  return mkdtempSync(join(root, "fleet-"));
 }
 
 export const localBindings = {

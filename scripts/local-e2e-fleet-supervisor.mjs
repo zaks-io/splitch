@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
+import { rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { localBindings, localDevRegistryPath } from "./local-e2e-fleet-config.mjs";
+import { createLocalDevRegistry, localBindings } from "./local-e2e-fleet-config.mjs";
 import { describeFault } from "./local-e2e-fleet-faults.mjs";
 
 export function capturedChild(
@@ -58,7 +59,7 @@ export async function stopChild(running) {
   await running.completed;
 }
 
-export function launchWorker(worker, runId, tracker, { quiet = false } = {}) {
+function launchWorker(worker, runId, tracker, { registryPath, quiet }) {
   const args =
     worker.name === "control-plane-api"
       ? [...worker.args, "--var", `SPLITCH_LOCAL_E2E_RUN_ID:${runId}`]
@@ -68,7 +69,7 @@ export function launchWorker(worker, runId, tracker, { quiet = false } = {}) {
     ...localBindings,
     ...worker.env,
     CI: "true",
-    CLOUDFLARE_DEV_REGISTRY_PATH: localDevRegistryPath(runId),
+    CLOUDFLARE_DEV_REGISTRY_PATH: registryPath,
     SPLITCH_LOCAL_E2E_RUN_ID: runId,
   };
   if (process.env.SPLITCH_LOCAL_DEV_FLEET === "true") {
@@ -94,6 +95,28 @@ export function launchWorker(worker, runId, tracker, { quiet = false } = {}) {
   return {
     ...running,
     stopped: captured.completed.then(({ code }) => ({ name: worker.name, code })),
+  };
+}
+
+export function createFleetWorkers(runId, tracker, { quiet }) {
+  const registryPath = createLocalDevRegistry();
+  const running = [];
+  let closing;
+  return {
+    running,
+    launch(worker) {
+      const child = launchWorker(worker, runId, tracker, { registryPath, quiet });
+      const index = running.indexOf(worker);
+      if (index < 0) running.push(child);
+      else running[index] = child;
+      return child;
+    },
+    close() {
+      closing ??= Promise.all(running.map(stopChild)).then(() =>
+        rm(registryPath, { recursive: true, force: true }),
+      );
+      return closing;
+    },
   };
 }
 
@@ -129,7 +152,7 @@ export function createSupervisor({
     signal?.throwIfAborted();
     log(`local-e2e-fleet: restarting ${worker.name} (attempt ${attempts}/${maxRestarts})`);
     const replacement = await relaunch(worker);
-    await waitForHealth(replacement, { runId });
+    await waitForHealth(replacement, { runId, signal });
     log(`local-e2e-fleet: ${worker.name} recovered`);
     return replacement;
   }
@@ -233,4 +256,8 @@ export async function failOnWorkerStop(running) {
   const stopped = await Promise.race(running.map((worker) => worker.stopped));
   const detail = stopped.error?.message ?? stopped.signal ?? `exit ${stopped.code ?? "unknown"}`;
   throw new Error(`${stopped.name} stopped unexpectedly (${detail})`);
+}
+
+export async function waitForFleetReady(running, health) {
+  await Promise.race([Promise.all(running.map(health)), failOnWorkerStop(running)]);
 }
