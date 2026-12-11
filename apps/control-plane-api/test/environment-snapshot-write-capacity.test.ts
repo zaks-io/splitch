@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { MAX_CONFIG_SNAPSHOT_BYTES } from "@splitch/contracts";
 import { appScope, createRepository, envScope } from "@splitch/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { durableConfigStoreAccess } from "../src/config-store-access";
@@ -13,6 +14,7 @@ import {
   request,
 } from "../src/flag-definition-test-harness";
 import {
+  measuredSnapshotBytes,
   reserveSnapshotCapacity,
   snapshotCapacityIssue,
 } from "./environment-snapshot-capacity-fixture";
@@ -56,6 +58,46 @@ describe("Environment snapshot capacity during catalog writes", () => {
       flag.id,
     );
     expect(stored?.enabled).toBe(false);
+  });
+
+  it("commits shrinking Flag Configuration and Variant edits while publication remains over capacity", async () => {
+    const repo = createRepository(env.DB);
+    h.app = makeAppForRepo(
+      h,
+      repo,
+      durableConfigStoreAccess(env.CONFIG_STORE_WRITER, env.CONFIG_STORE, { repo }),
+    );
+    const { app, environments } = await createDefaultApp(h);
+    const jwt = await appToken(h, app.id);
+    const dev = environments.find(({ key }) => key === "dev");
+    if (!dev) throw new Error("Expected the dev Environment");
+    const flag = await createFlag(h, app.id, jwt);
+    const path = `/apps/${app.id}/envs/${dev.id}/flags/${flag.id}/config`;
+    const configure = await request(h, "PATCH", path, jwt, {
+      availableVariantNames: ["control", "treatment"],
+      idempotency_key: "capacity-available",
+    });
+    expect(configure.status, await configure.clone().text()).toBe(200);
+    const variantPath = `/apps/${app.id}/flags/${flag.id}/variants/treatment`;
+    const describe = await request(h, "PATCH", variantPath, jwt, {
+      description: "Original treatment description",
+      idempotency_key: "capacity-description",
+    });
+    expect(describe.status, await describe.clone().text()).toBe(200);
+    await reserveSnapshotCapacity(h.bindings.d1, dev.id, -1_024);
+    const shrinkConfig = await request(h, "PATCH", path, jwt, {
+      availableVariantNames: ["control"],
+      idempotency_key: "capacity-shrink-config",
+    });
+    expect(shrinkConfig.status, await shrinkConfig.clone().text()).toBe(200);
+    const shrinkVariant = await request(h, "PATCH", variantPath, jwt, {
+      description: "Short",
+      idempotency_key: "capacity-shrink-variant",
+    });
+    expect(shrinkVariant.status, await shrinkVariant.clone().text()).toBe(200);
+    const remaining = await measuredSnapshotBytes(h.bindings.d1, dev.id);
+    expect(remaining).toBeGreaterThan(MAX_CONFIG_SNAPSHOT_BYTES);
+    expect(remaining).toBeLessThan(MAX_CONFIG_SNAPSHOT_BYTES + 1_024);
   });
 
   it("refuses a Flag create whose serialized footprint exceeds capacity", async () => {

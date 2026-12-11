@@ -39,18 +39,15 @@ The **Environment is resolved from the credential**, not a request field: an SDK
 `(app_id, environment_id)` (ADR-0027), and the edge reads `environment_id` from the key's validation
 cache value to select which Environment's Flag Configuration and live Experiment Runs to serve.
 
-The Exposure-bearing route requires an `Idempotency-Key` header. The SDK generates a UUID for each
-call when its optional `idempotencyKey` is omitted. An application that retries an uncertain request
-supplies one non-empty key and reuses it for every attempt of that logical Evaluation. The SDK does
-not retry automatically. The server cannot infer retries; a new key is a new Evaluation for billing
-purposes. The pipeline hashes this value with its authenticated Organization/App/Environment scope
-and a UTC 24-hour replay window before storing it. A replay only deduplicates within that scope and
-window; the raw value never reaches Tinybird.
+The route accepts an optional `Idempotency-Key` header for first-touch Exposure delivery. The SDK
+generates a UUID when its optional `idempotencyKey` is omitted. To retry an uncertain request,
+reuse the same key for the Exposure receipt. The SDK leaves retry decisions to the application.
 
 For a fresh live-Run resolution, the Assignment writer reserves the Entity's first touch for the
 Experiment and stores the exact Exposure. A retry delivers that payload or replays the winner.
-The caller's idempotency key identifies Evaluation usage. Reusing it across Entities cannot
-change which Entity owns an Exposure.
+Every successful response counts as one Evaluation, including a retry and a Disabled or Default
+response. The worker records usage in memory and flushes it separately from the response. See
+[ADR-0033](../../adr/0033-v1-billing-is-an-organization-scoped-evaluation-quota.md).
 
 **`app_id` authority — credential is the sole source.** The route carries no `:appId` path
 parameter (`/api/sdk/evaluate`, not `/apps/:appId/evaluate`): the only `app_id` that reaches
@@ -130,23 +127,16 @@ design. This is a hard endpoint-design constraint, not a later policy bolt-on.
 
 ## Exposure side effect
 
-For a fresh live-Run resolution the Assignment writer stores the winner and its Exposure before
-calling Event Ingest. Event Ingest acknowledges the Exposure after Cloudflare Queue accepts it.
-The writer checkpoints that acknowledgment and publishes the winner to KV. The request then
-records usage and returns the winning Variant. A competing request serves the same winner.
+An exposing Evaluation reserves the Entity's first Exposure for its Experiment. Event Ingest
+validates the stored Run, Entity type, and Variant, then charges admission. The Assignment writer
+awaits a single send to the shard selected by the Exposure ID. It confirms and projects the
+Assignment after the queue accepts it. Single-Flag OFREP uses the same path.
 
-If delivery or KV publication fails, the request returns `503 SERVICE_UNAVAILABLE`. The writer
-keeps the payload and its alarm retries the pending work. The caller can retry with its original
-idempotency key. Alarm retries carry only the Exposure. Disabled Flags, Flags without a
-controlling Experiment, Experiments without a live Run, and holdover replays create no new
-Exposure.
-See [exposure-accessor.md](./exposure-accessor.md) for the full accessor contract.
-
-The `peekVariant` accessor calls a **separate** peek endpoint that does NOT fire the Exposure.
-Peek is a **server-side (API Key) path, not this public Client Key path** (ADR-0034): a silent,
-SRM-invisible read under a public key is an allocation oracle. This public endpoint is
-`evaluate`-only: callers cannot suppress the Exposure on a successful live-Run resolution. See
-[exposure-accessor.md](./exposure-accessor.md).
+The SDK sends an `Idempotency-Key`. Reusing it for the same request preserves the Exposure ID.
+A failed admission or send returns `503 SERVICE_UNAVAILABLE`. The pending reservation retains the
+original payload for an application retry or the writer's alarm. A confirmed holdover response
+replays its Assignment without another Exposure. Successful responses count toward Evaluation
+usage. Recovered deliveries run outside the metering path.
 
 ## Init and lazy-fetch
 

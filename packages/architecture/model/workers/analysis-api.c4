@@ -10,6 +10,7 @@ model {
     }
 
     control-plane-door = entrypoint "ControlPlaneEntrypoint" {
+      #trust-boundary
       description """
         Binding door for the Control Plane: Experiment results, organization usage, Environment
         Exposure status, the App audit log, Entity analysis privacy, and App identity purge.
@@ -58,6 +59,7 @@ model {
     }
 
     entity-privacy = component "Entity analysis privacy" {
+      #trust-boundary
       description "Exports, suppresses, and deletes analytics for a single Entity."
       link ../../../../apps/analysis-api/src/entity-privacy.ts "Source"
       link ../../../../apps/analysis-api/src/tinybird-entity-delete.ts "Tinybird deletion"
@@ -66,6 +68,7 @@ model {
     }
 
     app-identity-reset = component "App identity analytics purge" {
+      #trust-boundary
       description "Purges analytics associated with retired App identity versions."
       link ../../../../apps/analysis-api/src/tinybird-app-identity-reset.ts "Source"
       link ../../../../apps/analysis-api/src/index.ts#purgeAppIdentityAnalytics "Purge RPC"

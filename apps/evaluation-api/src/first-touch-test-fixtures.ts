@@ -1,4 +1,10 @@
-import { assignmentKey, assignmentWriterName } from "@splitch/contracts";
+import {
+  assignmentKey,
+  assignmentWriterName,
+  EXPOSURE_QUEUE_SHARD_COUNT,
+  exposureQueueBinding,
+  exposureQueueName,
+} from "@splitch/contracts";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { hashedAssignmentIdentity } from "./assignment/assignment-store";
@@ -43,29 +49,16 @@ export async function firstTouchWorker(options: {
       HOLDOVER_WRITE_APP_INVENTORY: { className: "HoldoverWriteAppInventoryDurableObject" },
       HOLDOVER_WRITE_OUTBOX: { className: "HoldoverWriteOutboxDurableObject" },
     },
+    queueProducers: Object.fromEntries(
+      Array.from({ length: EXPOSURE_QUEUE_SHARD_COUNT }, (_, shard) => [
+        exposureQueueBinding(shard),
+        exposureQueueName("local", shard),
+      ]),
+    ),
     bindings: { SPLITCH_EVENT_INGEST_TOKEN: ["fixture", "ingest"].join("-") },
     serviceBindings: {
       EVENT_INGEST: async (request: Pick<Request, "url" | "json">) => {
-        if (new URL(request.url).pathname !== "/api/internal/reserved-exposures") {
-          throw new Error("Pending Assignment must only deliver its Exposure");
-        }
-        const exposure = (await request.json()) as ReservedExposure;
-        attempts.push(exposure);
-        try {
-          await options.beforeIngest?.(exposure);
-          const key = exposure.dedupKey;
-          const committed = accepted.get(key) ?? exposure;
-          accepted.set(key, committed);
-          await options.afterIngest?.(committed);
-          return Response.json({
-            ok: true,
-            eventId: committed.eventId,
-            runId: committed.runId,
-            exposureAt: committed.reservedExposureAt,
-          });
-        } catch {
-          return new Response(null, { status: 503 });
-        }
+        return observeAdmission(request, options, attempts, accepted);
       },
     },
   });
@@ -139,10 +132,13 @@ export async function firstTouchWorker(options: {
     endRun: config.endRun,
     useRun: config.useRun,
     writer,
-    winningAssignment: async () =>
-      (await store.getWinners({ ...assignment, experimentIds: [EXPERIMENT_ID] })).get(
-        EXPERIMENT_ID,
-      ) ?? null,
+    winningAssignment: async () => {
+      const response = await writer.fetch("https://assignment-store.local/export");
+      const result = (await response.json()) as {
+        assignments: Record<string, { runId: string; variant: string }>;
+      };
+      return result.assignments[EXPERIMENT_ID] ?? null;
+    },
     seedWinner: () =>
       store.put({
         ...assignment,
@@ -155,6 +151,51 @@ export async function firstTouchWorker(options: {
       return kv.get(assignmentKey(APP_ID, "user", targetingKeyHash));
     },
   };
+}
+
+async function observeAdmission(
+  request: Pick<Request, "url" | "json">,
+  options: Parameters<typeof firstTouchWorker>[0],
+  attempts: ReservedExposure[],
+  accepted: Map<string, ReservedExposure>,
+): Promise<Response> {
+  const path = new URL(request.url).pathname;
+  if (path !== "/api/internal/exposure-admission" && path !== "/api/internal/reserved-exposures") {
+    throw new Error("Pending Assignment must only deliver its Exposure");
+  }
+  const exposure = (await request.json()) as ReservedExposure;
+  attempts.push(exposure);
+  try {
+    await options.beforeIngest?.(exposure);
+    const key = exposure.dedupKey;
+    const committed = accepted.get(key) ?? exposure;
+    accepted.set(key, committed);
+    await options.afterIngest?.(committed);
+    if (path === "/api/internal/exposure-admission") {
+      return Response.json({
+        app_id: committed.appId,
+        environment_id: committed.environmentId,
+        run_id: committed.runId,
+        experiment_id: committed.experimentId,
+        id_type: committed.idType,
+        entity_family_hash: committed.entityFamilyHash,
+        variant: committed.variantName,
+        type: committed.type,
+        targeting_key_hash: committed.targetingKeyHash,
+        event_id: committed.eventId,
+        dedup_key: committed.dedupKey,
+        exposure_at: committed.reservedExposureAt,
+      });
+    }
+    return Response.json({
+      ok: true,
+      eventId: committed.eventId,
+      runId: committed.runId,
+      exposureAt: committed.reservedExposureAt,
+    });
+  } catch {
+    return new Response(null, { status: 503 });
+  }
 }
 
 function runSnapshots(extraFlagKeys: readonly string[] = []) {

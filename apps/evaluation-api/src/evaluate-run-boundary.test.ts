@@ -32,7 +32,7 @@ function harness(options: Omit<Parameters<typeof firstTouchWorker>[0], "setup"> 
 
 describe("authoritative first Exposure across a Run boundary", () => {
   it("replays a durable winner on SDK and OFREP single and bulk despite stale KV", async () => {
-    const { app, attempts, evaluationUsageSink, seedWinner } = await harness();
+    const { app, attempts, servedUsage, seedWinner } = await harness();
     await seedWinner();
     const response = await app.request(SDK, sdkRouteInit(CLIENT_KEY));
     expect(response.status).toBe(200);
@@ -56,7 +56,7 @@ describe("authoritative first Exposure across a Run boundary", () => {
       flags: [{ key: FLAG_KEY, value: false, variant: "control", reason: "SPLIT" }],
     });
     expect(attempts).toEqual([]);
-    expect(evaluationUsageSink.writes.every((usage) => !usage.hasExposure)).toBe(true);
+    expect(servedUsage.every((usage) => !usage.hasExposure)).toBe(true);
   });
 
   it("reserves on the first Run before waiting for ingest, so an overlapping later Run replays it", async () => {
@@ -64,20 +64,19 @@ describe("authoritative first Exposure across a Run boundary", () => {
     const release = signal();
     const lookedUp = signal();
     let reservations = 0;
-    const { app, useRun, assignmentHops, attempts, evaluationUsageSink, projection } =
-      await harness({
-        onAssignmentHop: (path) => {
-          if (path !== "/reserve-assignment") return;
-          reservations += 1;
-          if (reservations === 2) lookedUp.resolve();
-        },
-        beforeIngest: async (exposure) => {
-          if (exposure.runId === "run-41") {
-            entered.resolve();
-            await release.promise;
-          }
-        },
-      });
+    const { app, useRun, assignmentHops, attempts, servedUsage, projection } = await harness({
+      onAssignmentHop: (path) => {
+        if (path !== "/reserve-assignment") return;
+        reservations += 1;
+        if (reservations === 2) lookedUp.resolve();
+      },
+      beforeIngest: async (exposure) => {
+        if (exposure.runId === "run-41") {
+          entered.resolve();
+          await release.promise;
+        }
+      },
+    });
     useRun(41);
     const first = app.request(SDK, sdkRouteInit(CLIENT_KEY, { "idempotency-key": "run-41" }));
     await entered.promise;
@@ -99,11 +98,11 @@ describe("authoritative first Exposure across a Run boundary", () => {
       expect(attempts).toEqual([
         expect.objectContaining({ runId: "run-41", variantName: "control" }),
       ]);
-      expect(evaluationUsageSink.writes).toHaveLength(2);
-      expect(evaluationUsageSink.writes).toEqual(
+      expect(servedUsage).toHaveLength(2);
+      expect(servedUsage).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ idempotencyKey: "run-41", hasExposure: true }),
-          expect.objectContaining({ idempotencyKey: "run-42", hasExposure: false }),
+          expect.objectContaining({ evaluationCount: 1, hasExposure: true }),
+          expect.objectContaining({ evaluationCount: 1, hasExposure: false }),
         ]),
       );
     } finally {
@@ -113,10 +112,9 @@ describe("authoritative first Exposure across a Run boundary", () => {
 
   it("lets the writer alarm deliver an interrupted handoff without another Evaluation", async () => {
     let interrupt = true;
-    const { app, attempts, projection, writer, winningAssignment, evaluationUsageSink } =
-      await harness({
-        interruptDelivery: () => interrupt,
-      });
+    const { app, attempts, projection, writer, winningAssignment, servedUsage } = await harness({
+      interruptDelivery: () => interrupt,
+    });
     const lost = await app.request(SDK, sdkRouteInit(CLIENT_KEY));
     expect(lost.status).toBe(503);
     expect(attempts).toEqual([]);
@@ -130,12 +128,12 @@ describe("authoritative first Exposure across a Run boundary", () => {
       expect.objectContaining({ runId: "run-42", variantName: "treatment" }),
     ]);
     expect(await projection()).toContain("run-42");
-    expect(evaluationUsageSink.writes).toEqual([]);
+    expect(servedUsage).toEqual([]);
   });
 
   it("resumes a Run 41 handoff on a Run 42 request with a different idempotency key", async () => {
     let interrupt = true;
-    const { app, attempts, useRun, evaluationUsageSink } = await harness({
+    const { app, attempts, useRun, servedUsage } = await harness({
       interruptDelivery: () => interrupt,
     });
     useRun(41);
@@ -151,8 +149,8 @@ describe("authoritative first Exposure across a Run boundary", () => {
     expect(attempts).toEqual([
       expect.objectContaining({ runId: "run-41", variantName: "control" }),
     ]);
-    expect(evaluationUsageSink.writes).toEqual([
-      expect.objectContaining({ idempotencyKey: "run-42", hasExposure: false }),
+    expect(servedUsage).toEqual([
+      expect.objectContaining({ evaluationCount: 1, hasExposure: false }),
     ]);
   });
 });

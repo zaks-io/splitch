@@ -118,9 +118,7 @@ export const dataPlaneRoutes = [
     response: DataPlaneEvaluateResponseSchema,
     auth: "client-key",
     rateLimit: "client-key",
-    // Evaluation usage is billed by this caller-owned logical Evaluation id.
-    // The server cannot infer whether two requests are a retry.
-    idempotency: "required",
+    idempotency: "optional",
     effects: exposureWriteClosed,
     errors: [
       "UNAUTHORIZED",
@@ -222,7 +220,7 @@ export const dataPlaneRoutes = [
     rateLimit: "client-key",
     // Batch Evaluation usage is billed by this caller-owned logical fetch id
     // (ADR-0033); retries with the same key must not double-charge.
-    idempotency: "required",
+    idempotency: "optional",
     effects: mintTicketsClosed,
     errors: [
       "UNAUTHORIZED",

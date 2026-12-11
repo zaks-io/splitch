@@ -4,6 +4,7 @@ import { requireWritableEnvironment } from "./config-store-expiry-fence";
 import { ensureInitialFlagConfig } from "./config-store-initial-config";
 import { json, targetingRuleRows } from "./config-store-shared";
 import { toTargetingRule } from "./config-store-snapshot-build";
+import { assertFlagConfigPatchSnapshotFits } from "./config-store-snapshot-size";
 import { writeFlagConfigSnapshot } from "./config-store-snapshot-write";
 import { targetingRulePersistFailure } from "./config-store-targeting-rules";
 import type {
@@ -11,6 +12,7 @@ import type {
   FlagConfigActor,
   FlagConfigWriteResult,
 } from "./config-store-types";
+import { requireResolvedTargetingRules, resolveTargetingRules } from "./targeting-rule-resolution";
 
 export interface SyncFlagConfigInput {
   actor: FlagConfigActor;
@@ -41,8 +43,21 @@ export async function syncFlagConfig(
   const rules = source ? rows.map(toTargetingRule) : [];
   const now = deps.now?.() ?? new Date();
   const patch = syncConfigPatch(source, input, now);
-  await ensureInitialFlagConfig(deps, input, input.initialConfig);
   await requireWritableEnvironment(deps, input);
+  const resolvedRules = requireResolvedTargetingRules(
+    await resolveTargetingRules(deps.repo, input.appId, rules),
+  );
+  await assertFlagConfigPatchSnapshotFits(
+    deps.repo,
+    scope,
+    input.flagId,
+    { ...patch, targetingRules: resolvedRules },
+    {
+      initialFlagConfig: { ...patch, flagId: input.flagId },
+      replaceFlagRules: { flagId: input.flagId, rules: resolvedRules },
+    },
+  );
+  await ensureInitialFlagConfig(deps, input, input.initialConfig);
   await deps.prepareEnvironmentSnapshot?.(scope);
   const replaced = await deps.repo.flags.replaceTargetingRules(
     scope,
@@ -60,12 +75,12 @@ function syncConfigPatch(
   input: SyncFlagConfigInput,
   now: Date,
 ) {
-  if (source && !source.defaultVariantId)
-    throw new Error("config-store: source configuration has no Default Variant");
+  const defaultVariantId = source ? source.defaultVariantId : input.initialConfig.defaultVariantId;
+  if (!defaultVariantId) throw new Error("config-store: Sync requires a Default Variant");
   return {
     enabled: source?.enabled ?? false,
     availableVariantNames: source?.availableVariantNames ?? json([]),
-    defaultVariantId: source ? source.defaultVariantId : input.initialConfig.defaultVariantId,
+    defaultVariantId,
     rollout: source?.rollout ?? null,
     updatedAt: now.toISOString(),
     updatedBy: input.actor.ref,

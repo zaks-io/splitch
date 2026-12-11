@@ -31,6 +31,27 @@ function kvAccesses(code: string) {
 }
 
 describe("binding resolution", () => {
+  it("derives shard sends only for deployed names matching the indexed Env key", () => {
+    const program = fixture({
+      "worker.ts": `
+      interface Queue { send(value: number): void }
+      type Env = Record<\`SHARD_\${number}\`, Queue>;
+      declare const env: Env, id: number;
+      env[\`SHARD_\${id}\`].send(42);
+    `,
+    });
+    const bindings = ["SHARD_0", "SHARD_15", "SHARD_DLQ_0"].map((name) => ({
+      kind: "queue" as const,
+      name,
+      queue: name,
+    }));
+    const { operations } = bindingOperations(program, bindings);
+    expect(program.calls.flatMap(operations).map(({ binding }) => binding)).toEqual([
+      "SHARD_0",
+      "SHARD_15",
+    ]);
+  });
+
   it("finds a destructured binding through a reassigned alias", () => {
     const accesses = kvAccesses(`
       const { FIRST: original } = env;

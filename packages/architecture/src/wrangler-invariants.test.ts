@@ -1,25 +1,13 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseConfigFileTextToJson } from "typescript";
 import { describe, expect, it } from "vitest";
 
-const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+import { repoRoot, type WorkerName, workerApps, workerNames } from "./workspace";
+
 const ALL_TARGETS = ["local", "shared-preview", "production"] as const;
 const HOSTED_TARGETS = ["shared-preview", "production"] as const;
 
-const WORKER_WRANGLER_PATHS = {
-  "control-plane-api": "apps/control-plane-api/wrangler.jsonc",
-  "evaluation-api": "apps/evaluation-api/wrangler.jsonc",
-  "event-ingest-api": "apps/event-ingest-api/wrangler.jsonc",
-  "analysis-api": "apps/analysis-api/wrangler.jsonc",
-  "auth-api": "apps/auth-api/wrangler.jsonc",
-  "mcp-server": "apps/mcp-server/wrangler.jsonc",
-  "control-panel": "apps/control-panel/wrangler.jsonc",
-  marketing: "apps/marketing/wrangler.jsonc",
-} as const;
-
-type WorkerName = keyof typeof WORKER_WRANGLER_PATHS;
 type TargetName = (typeof ALL_TARGETS)[number];
 
 interface QueueConsumer {
@@ -52,7 +40,7 @@ interface WranglerConfig extends WranglerTarget {
 }
 
 function loadConfig(worker: WorkerName): WranglerConfig {
-  const path = join(REPO_ROOT, WORKER_WRANGLER_PATHS[worker]);
+  const path = join(workerApps[worker], "wrangler.jsonc");
   const parsed = parseConfigFileTextToJson(path, readFileSync(path, "utf8"));
   if (parsed.error) throw new Error(`${path}: ${String(parsed.error.messageText)}`);
   return parsed.config as WranglerConfig;
@@ -62,11 +50,13 @@ function targetEntries(
   config: WranglerConfig,
   names: readonly TargetName[] = ALL_TARGETS,
 ): Array<[TargetName, WranglerTarget]> {
-  return names.map((name) => {
-    const target = name === "local" ? config : config.env?.[name];
-    if (!target) throw new Error(`missing Wrangler target "${name}"`);
-    return [name, target];
-  });
+  return names.map((name) => [name, targetFor(config, name)]);
+}
+
+function targetFor(config: WranglerConfig, name: TargetName): WranglerTarget {
+  const target = name === "local" ? config : config.env?.[name];
+  if (!target) throw new Error(`missing Wrangler target "${name}"`);
+  return target;
 }
 
 function stripComments(source: string): string {
@@ -74,7 +64,7 @@ function stripComments(source: string): string {
 }
 
 function readQueueMaxRetries(): number {
-  const source = readFileSync(join(REPO_ROOT, "apps/event-ingest-api/src/queue-retry.ts"), "utf8");
+  const source = readFileSync(join(repoRoot, "apps/event-ingest-api/src/queue-retry.ts"), "utf8");
   const match = source.match(/export const QUEUE_MAX_RETRIES\s*=\s*(\d+)\s*;/);
   if (!match?.[1]) {
     throw new Error("QUEUE_MAX_RETRIES must be a single integer literal in queue-retry.ts");
@@ -84,7 +74,7 @@ function readQueueMaxRetries(): number {
 
 function readRoutedInternalPaths(): Set<string> {
   const source = stripComments(
-    readFileSync(join(REPO_ROOT, "apps/event-ingest-api/src/internal-routes.ts"), "utf8"),
+    readFileSync(join(repoRoot, "apps/event-ingest-api/src/internal-routes.ts"), "utf8"),
   );
   const start = source.indexOf("export const internalRoutes");
   const end = source.indexOf("\n};", start);
@@ -99,7 +89,7 @@ function readRoutedInternalPaths(): Set<string> {
 }
 
 function readEvaluationInternalSinkPaths(): string[] {
-  const sinkDir = join(REPO_ROOT, "apps/evaluation-api/src");
+  const sinkDir = join(repoRoot, "apps/evaluation-api/src");
   const sources = readdirSync(sinkDir)
     .filter((file) => file.endsWith(".ts") && !file.includes(".test") && !file.includes("fixtures"))
     .map((file) => stripComments(readFileSync(join(sinkDir, file), "utf8")));
@@ -159,7 +149,7 @@ function expectEventIngestConsumers(target: WranglerTarget, expectedRetries: num
 
 describe("Cross-worker Wrangler security and secret invariants", () => {
   it("never commits a declared required secret in vars on any Worker target", () => {
-    for (const worker of Object.keys(WORKER_WRANGLER_PATHS) as WorkerName[]) {
+    for (const worker of workerNames) {
       const config = loadConfig(worker);
       for (const [targetName, target] of targetEntries(config)) {
         const required = target.secrets?.required ?? [];
@@ -171,7 +161,7 @@ describe("Cross-worker Wrangler security and secret invariants", () => {
   });
 
   it("isolates cross-worker service and Durable Object targets between preview and production", () => {
-    for (const worker of Object.keys(WORKER_WRANGLER_PATHS) as WorkerName[]) {
+    for (const worker of workerNames) {
       expectRemoteTargetIsolation(worker, loadConfig(worker));
     }
 
@@ -267,16 +257,9 @@ describe("Cross-worker Wrangler security and secret invariants", () => {
     expect(privacyBuckets.size).toBe(ALL_TARGETS.length);
   });
 
-  it("keeps Control Plane integration delivery on the coordinator for every target", () => {
-    const config = loadConfig("control-plane-api");
-    for (const [targetName, target] of targetEntries(config)) {
+  it("keeps the retired integration delivery mode out of every Control Plane target", () => {
+    for (const [targetName, target] of targetEntries(loadConfig("control-plane-api"))) {
       expect(target.vars, targetName).not.toHaveProperty("INTEGRATION_DELIVERY_MODE");
-      expect(target.durable_objects?.bindings, targetName).toContainEqual({
-        name: "INTEGRATION_DELIVERY",
-        class_name: "IntegrationDeliveryDurableObject",
-      });
-      const crons = target.triggers?.crons ?? config.triggers?.crons;
-      expect(crons, targetName).toEqual(["* * * * *", "0 8 * * *"]);
     }
   });
 
@@ -297,6 +280,24 @@ describe("Cross-worker Wrangler security and secret invariants", () => {
 });
 
 describe("Evaluation and Event Ingest Wrangler runtime invariants", () => {
+  it.each(ALL_TARGETS)("pairs the 16 Exposure shards and DLQs on %s", (name) => {
+    const evaluation = targetFor(loadConfig("evaluation-api"), name);
+    const ingest = targetFor(loadConfig("event-ingest-api"), name);
+    const producers = evaluation.queues?.producers ?? [];
+    const dlqs = ingest.queues?.producers ?? [];
+    const prefix = name === "production" ? "splitch-raw-events" : `splitch-raw-events-${name}`;
+    expect(producers.filter((p) => p.binding?.startsWith("RAW_EVENTS_QUEUE_"))).toHaveLength(16);
+    expect(dlqs.filter((p) => p.binding?.startsWith("RAW_EVENTS_DLQ_"))).toHaveLength(16);
+    for (let i = 0; i < 16; i++) {
+      const queue = `${prefix}-${String(i).padStart(2, "0")}`;
+      expect(producers).toContainEqual({ binding: `RAW_EVENTS_QUEUE_${i}`, queue });
+      expect(dlqs).toContainEqual({ binding: `RAW_EVENTS_DLQ_${i}`, queue: `${queue}-dlq` });
+      expect(ingest.queues?.consumers).toContainEqual(
+        expect.objectContaining({ queue, max_batch_size: 100 }),
+      );
+    }
+  });
+
   it("requires EVALUATION_PRIVACY_SALT on hosted evaluation-api and routes all internal sinks", () => {
     const config = loadConfig("evaluation-api");
     expect(config.vars?.SPLITCH_PLATFORM_TARGET).toBe("local");

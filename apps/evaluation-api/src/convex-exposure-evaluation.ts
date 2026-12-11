@@ -1,10 +1,16 @@
-import type {
-  ConvexExposureVerificationConfig,
-  ConvexServerExposureItem,
-  ExposureEvent,
+import {
+  type ConvexExposureVerificationConfig,
+  type ConvexServerExposureItem,
+  type ExposureEvent,
+  evaluationExposureId,
 } from "@splitch/contracts";
 import type { ExperimentConfig, FlagConfig, Provider } from "@splitch/evaluation-core";
-import { computeEntityFamilyHash, computeTargetingKeyHash, type SaltStore } from "@splitch/privacy";
+import {
+  computeEntityFamilyHash,
+  computeTargetingKeyHash,
+  keyVersionOf,
+  type SaltStore,
+} from "@splitch/privacy";
 
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1_000;
 const MAX_EXPOSURE_AGE_MS = 24 * 60 * 60 * 1_000;
@@ -105,18 +111,14 @@ export async function makeConvexExposureEvent(
     computeEntityFamilyHash(deps.saltStore, identity),
   ]);
   const sourceId = `${deps.sourceKind ?? "convex"}:${item.installationId}`;
-  const dedupKey = `sha256:${await sha256Hex(
-    [
-      "exposure",
-      appId,
-      item.experimentId,
-      item.runId,
-      item.evaluationContext.idType,
-      targetingKeyHash,
-      sourceId,
-      item.exposureId,
-    ].join(":"),
-  )}`;
+  const eventId = await evaluationExposureId({
+    appId,
+    environmentId,
+    identityVersion: keyVersionOf(targetingKeyHash),
+    requestIdentity: JSON.stringify([sourceId, item.exposureId]),
+    flagKey: item.flagKey,
+  });
+  const normalizedExposureAt = normalizeExposureTimestamp(item.exposureAt);
   return {
     appId,
     environmentId,
@@ -127,15 +129,23 @@ export async function makeConvexExposureEvent(
     entityFamilyHash,
     variantName: item.variantName,
     type: "exposure",
-    eventId: item.exposureId,
-    dedupKey,
+    eventId,
+    dedupKey: `sha256:${eventId}`,
     sourceId,
     counterfactual: false,
     isHoldover: false,
-    clientTimestamp: item.exposureAt,
-    exposureAt: item.exposureAt,
+    clientTimestamp: normalizedExposureAt,
+    exposureAt: normalizedExposureAt,
     serverReceivedAt: (deps.now ?? (() => new Date()))().toISOString(),
   };
+}
+
+function normalizeExposureTimestamp(value: string): string {
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) {
+    throw new Error("Convex Exposure timestamp is invalid");
+  }
+  return new Date(parsed).toISOString();
 }
 
 export const EMPTY_CONVEX_ASSIGNMENTS = {

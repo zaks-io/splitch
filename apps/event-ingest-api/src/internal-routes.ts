@@ -5,6 +5,7 @@ import type { Env } from "./types";
 const ingestPath = "/api/internal/exposures";
 const evaluationIngestPath = "/api/internal/evaluations";
 const evaluationCommitPath = "/api/internal/evaluation-commits";
+const exposureAdmissionPath = "/api/internal/exposure-admission";
 const reservedExposurePath = "/api/internal/reserved-exposures";
 
 /**
@@ -24,10 +25,17 @@ export const internalRoutes: Readonly<
     }
   >
 > = {
-  [ingestPath]: { requestId: "ingest-request", handle: handleIngest },
+  [ingestPath]: {
+    requestId: "ingest-request",
+    handle: (request, env) => handleIngest(request, env),
+  },
+  [exposureAdmissionPath]: {
+    requestId: "exposure-admission-request",
+    handle: (request, env) => handleIngest(request, env, "admission"),
+  },
   [reservedExposurePath]: {
     requestId: "reserved-exposure-request",
-    handle: (request, env) => handleIngest(request, env, true),
+    handle: (request, env) => handleIngest(request, env, "reserved"),
   },
   [evaluationIngestPath]: {
     requestId: "evaluation-ingest-request",

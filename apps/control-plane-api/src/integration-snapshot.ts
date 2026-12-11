@@ -12,17 +12,45 @@ import {
 import { appScope, type EnvScope, type Repository } from "@splitch/db";
 import { toTargetingRule } from "./config-store-snapshot-build";
 import { parseStoredRollout } from "./flag-config-rollout";
-import { requireResolvedTargetingRules, resolveTargetingRules } from "./targeting-rule-resolution";
+import {
+  requireResolvedTargetingRules,
+  resolveTargetingRules,
+  resolveTargetingRulesWithSegments,
+} from "./targeting-rule-resolution";
 
 export async function buildIntegrationSnapshot(
   repo: Repository,
   scope: EnvScope,
   environmentVersion: number,
 ): Promise<ConfigSnapshot> {
-  return buildSnapshot(repo, scope, environmentVersion, false);
+  const app = appScope(scope.appId);
+  const flags = await repo.flags.flags.findMany(app);
+  if (flags.length === 0) return emptySnapshot(scope, environmentVersion);
+  const flagIds = flags.map((flag) => flag.id);
+  const [configs, variantsByFlag, targetingRows, experiments] = await Promise.all([
+    repo.flags.listFlagConfigsByFlagIds(scope, flagIds),
+    repo.flags.listVariantsForFlags(app, flagIds),
+    repo.flags.listTargetingRulesByFlagIds(scope, flagIds),
+    repo.experiments.listRunningExperimentsForFlags(scope, flagIds),
+  ]);
+  const runs = await repo.experiments.listRunsByIds(
+    scope,
+    experiments.flatMap((experiment) => (experiment.liveRunId ? [experiment.liveRunId] : [])),
+  );
+  const resolvedRules = requireResolvedTargetingRules(
+    await resolveTargetingRules(repo, scope.appId, targetingRows.map(toTargetingRule)),
+  );
+  return buildSnapshot(
+    { flags, configs, variantsByFlag, experiments, runs },
+    scope,
+    environmentVersion,
+    groupBy(resolvedRules, (rule) => rule.flagId),
+    false,
+  );
 }
 
 export interface BuildEvaluationSnapshotOptions {
+  initialFlagConfig?: SnapshotFlagConfig;
   segmentConditionsOverride?: ReadonlyMap<string, readonly Condition[]>;
   /**
    * Substitute already-resolved rules for a Flag whose persisted targeting rows
@@ -31,85 +59,117 @@ export interface BuildEvaluationSnapshotOptions {
   replaceFlagRules?: { flagId: string; rules: readonly ResolvedTargetingRule[] };
 }
 
-export function buildEvaluationEnvironmentSnapshot(
-  repo: Repository,
-  scope: EnvScope,
-  environmentVersion: number,
-  options?: BuildEvaluationSnapshotOptions,
-): Promise<EnvironmentConfigSnapshot> {
-  return buildSnapshot(repo, scope, environmentVersion, true, options);
+export async function loadAppSnapshotInputs(repo: Repository, appId: string) {
+  const scope = appScope(appId);
+  const [flags, variantsByFlag, segments] = await Promise.all([
+    repo.flags.flags.findMany(scope),
+    repo.flags.listVariantsForApp(scope),
+    repo.flags.segments.findMany(scope),
+  ]);
+  return {
+    appId,
+    flags,
+    variantsByFlag,
+    segmentsById: new Map(segments.map((segment) => [segment.id, segment])),
+  };
 }
 
-async function buildSnapshot(
+type AppSnapshotInputs = Awaited<ReturnType<typeof loadAppSnapshotInputs>>;
+
+export async function loadEnvironmentSnapshotInputs(
+  repo: Repository,
+  scope: EnvScope,
+  loadApp: () => Promise<AppSnapshotInputs> = () => loadAppSnapshotInputs(repo, scope.appId),
+  includeEmpty = false,
+) {
+  const configs = await repo.flags.flagConfigs.findMany(scope);
+  if (configs.length === 0 && !includeEmpty) return null;
+
+  const [appInputs, targetingRows, experiments] = await Promise.all([
+    loadApp(),
+    repo.flags.targetingRules.findMany(scope),
+    repo.experiments.listRunningExperiments(scope),
+  ]);
+  if (appInputs.appId !== scope.appId) throw new Error("integration-snapshot: App scope mismatch");
+  const runs = experiments.length > 0 ? await repo.experiments.listRunningRuns(scope) : [];
+  return { ...appInputs, configs, targetingRows, experiments, runs };
+}
+
+export async function buildEvaluationEnvironmentSnapshot(
   repo: Repository,
   scope: EnvScope,
   environmentVersion: number,
-  includeRunNumber: boolean,
-  options?: BuildEvaluationSnapshotOptions,
+  app?: AppSnapshotInputs,
 ): Promise<EnvironmentConfigSnapshot> {
-  const emptySnapshot = () =>
-    parseOwnedEnvironmentSnapshot({
-      schemaVersion: 1,
-      environmentVersion,
-      appId: scope.appId,
-      environmentId: scope.environmentId,
-      flags: [],
-      experiments: [],
-      runs: [],
-    });
-
-  let flags: Awaited<ReturnType<Repository["flags"]["flags"]["findMany"]>>;
-  let configs: Awaited<ReturnType<Repository["flags"]["listFlagConfigsByFlagIds"]>>;
-  let flagIds: string[];
-  let variantsByFlag: Awaited<ReturnType<Repository["flags"]["listVariantsForFlags"]>>;
-  let targetingRows: Awaited<ReturnType<Repository["flags"]["listTargetingRulesByFlagIds"]>>;
-  let experiments: Awaited<ReturnType<Repository["experiments"]["listRunningExperimentsForFlags"]>>;
-
-  if (includeRunNumber) {
-    configs = await repo.flags.flagConfigs.findMany(scope);
-    if (configs.length === 0) return emptySnapshot();
-    flagIds = configs.map((config) => config.flagId);
-    [flags, variantsByFlag, targetingRows, experiments] = await Promise.all([
-      repo.flags.listFlagsByIds(appScope(scope.appId), flagIds),
-      repo.flags.listVariantsForFlags(appScope(scope.appId), flagIds),
-      repo.flags.listTargetingRulesByFlagIds(scope, flagIds),
-      repo.experiments.listRunningExperimentsForFlags(scope, flagIds),
-    ]);
-  } else {
-    flags = await repo.flags.flags.findMany(appScope(scope.appId));
-    if (flags.length === 0) return emptySnapshot();
-    flagIds = flags.map((flag) => flag.id);
-    [configs, variantsByFlag, targetingRows, experiments] = await Promise.all([
-      repo.flags.listFlagConfigsByFlagIds(scope, flagIds),
-      repo.flags.listVariantsForFlags(appScope(scope.appId), flagIds),
-      repo.flags.listTargetingRulesByFlagIds(scope, flagIds),
-      repo.experiments.listRunningExperimentsForFlags(scope, flagIds),
-    ]);
-  }
-  const runs = await repo.experiments.listRunsByIds(
+  return buildEvaluationSnapshotFromInputs(
+    await loadEnvironmentSnapshotInputs(repo, scope, app ? async () => app : undefined),
     scope,
-    experiments.flatMap((experiment) => (experiment.liveRunId ? [experiment.liveRunId] : [])),
+    environmentVersion,
   );
+}
+
+export function buildEvaluationSnapshotFromInputs(
+  inputs: Awaited<ReturnType<typeof loadEnvironmentSnapshotInputs>>,
+  scope: EnvScope,
+  environmentVersion: number,
+  options?: BuildEvaluationSnapshotOptions,
+): EnvironmentConfigSnapshot {
+  if (!inputs) return emptySnapshot(scope, environmentVersion);
+  const { configs, targetingRows, segmentsById } = inputs;
+  const initial = options?.initialFlagConfig;
+  const candidateConfigs =
+    initial && !configs.some((config) => config.flagId === initial.flagId)
+      ? [...configs, initial]
+      : configs;
+  const configuredFlags = new Set(candidateConfigs.map((config) => config.flagId));
   const replaceFlagRules = options?.replaceFlagRules;
-  const rowsToResolve = replaceFlagRules
-    ? targetingRows.filter((row) => row.flagId !== replaceFlagRules.flagId)
-    : targetingRows;
-  const resolvedRules = requireResolvedTargetingRules(
-    await resolveTargetingRules(
-      repo,
-      scope.appId,
+  const rowsToResolve = targetingRows.filter(
+    (row) => configuredFlags.has(row.flagId) && row.flagId !== replaceFlagRules?.flagId,
+  );
+  const rules = requireResolvedTargetingRules(
+    resolveTargetingRulesWithSegments(
       rowsToResolve.map(toTargetingRule),
+      segmentsById,
       options?.segmentConditionsOverride,
     ),
   );
-  const configsByFlag = uniqueBy(configs, (config) => config.flagId, "Flag Configuration");
-  const experimentsByFlag = uniqueBy(experiments, (experiment) => experiment.flagId, "Experiment");
-  const runsById = uniqueBy(runs, (run) => run.id, "Experiment Run");
-  const rulesByFlag = groupBy(resolvedRules, (rule) => rule.flagId);
+  const rulesByFlag = groupBy(rules, (rule) => rule.flagId);
   if (replaceFlagRules) {
     rulesByFlag.set(replaceFlagRules.flagId, [...replaceFlagRules.rules]);
   }
+  return buildSnapshot(
+    { ...inputs, configs: candidateConfigs },
+    scope,
+    environmentVersion,
+    rulesByFlag,
+    true,
+  );
+}
 
+type SnapshotInputs = NonNullable<Awaited<ReturnType<typeof loadEnvironmentSnapshotInputs>>>;
+type SnapshotFlagConfig = Pick<
+  SnapshotInputs["configs"][number],
+  "flagId" | "enabled" | "defaultVariantId" | "availableVariantNames" | "rollout" | "updatedAt"
+>;
+
+function buildSnapshot(
+  {
+    flags,
+    configs,
+    variantsByFlag,
+    experiments,
+    runs,
+  }: Pick<SnapshotInputs, "flags" | "variantsByFlag" | "experiments" | "runs"> & {
+    configs: SnapshotFlagConfig[];
+  },
+  scope: EnvScope,
+  environmentVersion: number,
+  rulesByFlag: Map<string, ResolvedTargetingRule[]>,
+  includeRunNumber: boolean,
+): EnvironmentConfigSnapshot {
+  const configsByFlag = uniqueBy(configs, (config) => config.flagId, "Flag Configuration");
+  const experimentsByFlag = uniqueBy(experiments, (experiment) => experiment.flagId, "Experiment");
+  const runsById = uniqueBy(runs, (run) => run.id, "Experiment Run");
   const snapshotFlags = flags.flatMap((flag) => {
     const config = configsByFlag.get(flag.id);
     if (!config) return [];
@@ -175,14 +235,29 @@ async function buildSnapshot(
     ];
   });
   return parseOwnedEnvironmentSnapshot({
-    schemaVersion: 1,
-    environmentVersion,
-    appId: scope.appId,
-    environmentId: scope.environmentId,
+    ...snapshotIdentity(scope, environmentVersion),
     flags: snapshotFlags,
     experiments: snapshotExperiments,
     runs: snapshotRuns,
   });
+}
+
+function emptySnapshot(scope: EnvScope, environmentVersion: number) {
+  return parseOwnedEnvironmentSnapshot({
+    ...snapshotIdentity(scope, environmentVersion),
+    flags: [],
+    experiments: [],
+    runs: [],
+  });
+}
+
+function snapshotIdentity(scope: EnvScope, environmentVersion: number) {
+  return {
+    schemaVersion: 1,
+    environmentVersion,
+    appId: scope.appId,
+    environmentId: scope.environmentId,
+  };
 }
 
 function uniqueBy<T>(

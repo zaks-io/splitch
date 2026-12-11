@@ -1,12 +1,26 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { loadWorkerTargets } from "./conformance/wrangler";
 import { loadModel } from "./model";
 import { assertScheduledDelegation } from "./scheduled-entrypoint";
 import { scheduledJobNames, scheduledJobProblems } from "./scheduled-jobs";
 import { workerApps } from "./workspace";
 
 describe("Control Plane scheduled jobs", () => {
+  it("keeps the integration coordinator and scheduled recovery on every target", () => {
+    const targets = loadWorkerTargets().filter(({ worker }) => worker === "control-plane-api");
+    for (const { target, bindings, crons } of targets) {
+      expect(bindings, target).toContainEqual({
+        kind: "durableObject",
+        name: "INTEGRATION_DELIVERY",
+        className: "IntegrationDeliveryDurableObject",
+        script: null,
+      });
+      expect(crons, target).toEqual(["* * * * *", "0 8 * * *"]);
+    }
+  });
+
   it("models exactly the jobs the deployed scheduler starts", async () => {
     const file = join(workerApps["control-plane-api"], "src/scheduled.ts");
     const jobs = scheduledJobNames(readFileSync(file, "utf8"));

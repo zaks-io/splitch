@@ -69,9 +69,11 @@ ADR-0009's input-gate rule still applies: no non-storage I/O between the writer'
   writer checkpoints that confirmation and schedules KV publication. Inline retries and the
   alarm can finish a pending seal, and the exact Exposure identity and fire time survive
   acknowledgment loss. After repeated delivery failures, the alarm backs off to an hour. The
-  writer retries only the Exposure. The request records usage under its own billing identity
-  after resolving the winner. The alarm retries KV publication separately from all confirmed
-  winners, spaced at least one second apart per Entity key.
+  writer retries only the Exposure. Serving the winning Variant increments the isolate usage
+  counter under the request's billing identity per
+  [ADR-0033](./0033-v1-billing-is-an-organization-scoped-evaluation-quota.md). The alarm retries
+  KV publication separately for all confirmed winners, spaced at least one second apart per
+  Entity key.
 - **First Run also reserves.** Run 2 can start while Run 1 waits for its ingest response. Both
   must use the same claim. The first-Run regression measured two direct Assignment calls
   (`/reserve-assignment`, `/deliver`) compared with one before (`/put-assignment`). The

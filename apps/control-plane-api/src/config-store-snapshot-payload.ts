@@ -16,10 +16,17 @@ export interface StoredSnapshot extends Record<string, SqlStorageValue> {
   size: number;
 }
 
+export class EnvironmentSnapshotPublicationTooLargeError extends Error {
+  constructor() {
+    super("config-store: committed Environment exceeds the snapshot publication limit");
+    this.name = "EnvironmentSnapshotPublicationTooLargeError";
+  }
+}
+
 function encodeEnvironmentSnapshot(snapshot: EnvironmentConfigSnapshot): Uint8Array<ArrayBuffer> {
   const bytes = new TextEncoder().encode(JSON.stringify(snapshot));
   if (bytes.byteLength > MAX_CONFIG_SNAPSHOT_BYTES)
-    throw new Error("config-store: committed Environment exceeds the snapshot publication limit");
+    throw new EnvironmentSnapshotPublicationTooLargeError();
   return bytes;
 }
 

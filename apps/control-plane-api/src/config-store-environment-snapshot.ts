@@ -8,6 +8,7 @@ import {
 } from "./config-store-environment-snapshot-rpc";
 import {
   clearStoredSnapshot,
+  EnvironmentSnapshotPublicationTooLargeError,
   readSnapshotBytes,
   retireExpiredSnapshotKeys,
   type StoredSnapshot,
@@ -120,6 +121,15 @@ export class EnvironmentSnapshots {
       await this.schedule(due);
       if (!prior) this.retireSubscriptions();
       throw cause;
+    }
+  }
+
+  async publishAfterWrite(scope: EnvironmentSnapshotScope, nudge: DeltaNudge): Promise<void> {
+    try {
+      await this.publish(scope, nudge);
+    } catch (cause) {
+      // A committed reduction can still be over the limit. Keep recovery armed for the next edit.
+      if (!(cause instanceof EnvironmentSnapshotPublicationTooLargeError)) throw cause;
     }
   }
 

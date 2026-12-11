@@ -290,7 +290,7 @@ export class ConfigStoreDurableObject
       prepareEnvironmentSnapshot: (scope) => this.#snapshots().invalidate(scope),
       publishEnvironmentSnapshot: async (scope, nudge) => {
         this.#assertSnapshotScope(scope);
-        await this.#snapshots().publish(scope, nudge);
+        await this.#snapshots().publishAfterWrite(scope, nudge);
       },
       reconcileSnapshotRefusal: (scope) => this.#snapshots().discardUnchanged(scope),
       nextSnapshotRevision: makeDurableSnapshotRevisionAllocator(this.ctx.storage),

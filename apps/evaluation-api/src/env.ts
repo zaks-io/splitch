@@ -6,6 +6,7 @@ import type { McpDelegationReplayDurableObjectNamespace } from "@splitch/worker-
 import type { HoldoverWriteAppInventoryNamespace } from "./assignment/holdover-write-app-inventory";
 import type { HoldoverWriteOutboxNamespace } from "./assignment/holdover-write-outbox";
 import type { AssignmentWriterNamespace } from "./assignment/kv-assignment-store";
+import type { ExposureQueueBindings } from "./exposure-queue";
 import type { ExposureRedemptionClaimNamespace } from "./exposure-redemption-claim";
 import type { ConfigStoreNamespace } from "./provider/config-updates";
 
@@ -23,7 +24,7 @@ export interface ConvexControlPlaneBinding extends ExposureIngestFetcher {
   resetCompromisedAppIdentity(appId: string, resetId: string): Promise<string>;
 }
 
-interface WorkerProtocolBindings {
+interface WorkerProtocolBindings extends ExposureQueueBindings {
   ASSIGNMENTS_KV: KVNamespace;
   ASSIGNMENT_STORE_WRITER: AssignmentWriterNamespace;
   CONFIG_STORE: KVNamespace;

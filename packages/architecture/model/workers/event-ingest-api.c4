@@ -12,7 +12,7 @@ model {
     evaluation-door = entrypoint "EvaluationEntrypoint" {
       description """
         Binding door for the Evaluation Worker: `track` and `activate`, plus the internal Exposure,
-        Evaluation usage, and evaluation commit sinks.
+        Cached Evaluation telemetry, and legacy Evaluation commits.
       """
       metadata {
         entrypoint "EvaluationEntrypoint"
@@ -31,7 +31,7 @@ model {
     }
 
     exposure-ingest = component "Exposure intake" {
-      description "Validates Exposure rows against the Experiment Run, reserves delivery capacity, and queues accepted rows."
+      description "Validates Exposure rows against the Experiment Run and charges admission. The Evaluation Worker sends the new rows to queue shards. This component still queues legacy rows."
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/edge-ingest-contract.md "Edge ingest contract"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/leaf-schemas-runtime.md "Runtime schema types"
       link https://github.com/zaks-io/splitch/blob/main/docs/architecture/exposure-pipeline-seam.md "Exposure pipeline design"
@@ -49,11 +49,12 @@ model {
     }
 
     evaluation-commits = component "Evaluation commit intake" {
-      description "Reserves capacity and seals Evaluation usage. Also drains combined usage and Exposure commits from older Evaluation Workers."
+      description "Drains sealed Evaluation usage and Exposure commits from older Evaluation Workers."
       link ../../../../apps/event-ingest-api/src/evaluation-commit.ts "Source"
     }
 
     credential-auth = component "Metric Event credential check" {
+      #trust-boundary
       description "Checks delegated Client Key or API Key validity and scopes Metric Event intake to its App and Environment."
       link ../../../../apps/event-ingest-api/src/client-key-auth.ts "Source"
     }
@@ -106,7 +107,8 @@ model {
         delivers gzip-compressed NDJSON microbatches to Tinybird.
       """
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/edge-ingest-contract.md "Edge ingest contract"
-      link ../../../../apps/event-ingest-api/src/raw-event-queue.ts "Raw events and evaluations"
+      link ../../../../apps/event-ingest-api/src/raw-event-queue.ts "Raw event and Evaluation batch admission"
+      link ../../../../apps/event-ingest-api/src/raw-event-queue-settlement.ts "Raw event and Evaluation settlement"
       link ../../../../apps/event-ingest-api/src/metric-event-queue.ts "Metric Events"
       link ../../../../apps/event-ingest-api/src/metric-event-reconciliation.ts "Reconciliation"
       link ../../../../apps/event-ingest-api/src/index.ts#handleQueue "Queue dispatch"
@@ -122,7 +124,7 @@ model {
     }
 
     evaluation-commit-outbox = durableObject "Evaluation commit outbox" {
-      description "Durably accepts sealed evaluation commits and enqueues their usage and Exposure rows."
+      description "Drains sealed legacy Evaluation commits through the usage and Exposure queues."
       metadata {
         class "EvaluationCommitOutboxDurableObject"
         binding "EVALUATION_COMMIT_OUTBOX"
@@ -149,7 +151,7 @@ model {
     }
 
     metric-event-rate-limit = durableObject "Metric Event rate limit" {
-      #bottleneck
+      #bottleneck, #trust-boundary
       description "Enforces explicit per-credential Metric Event rate limits. Credentials without an override skip this object."
       metadata {
         class "MetricEventRateLimitDurableObject"
@@ -159,7 +161,7 @@ model {
     }
 
     ingest-admission-gate = durableObject "Ingest admission gate" {
-      #bottleneck
+      #bottleneck, #trust-boundary
       description "One per App, Environment, and ingest stream. Atomically charges row and byte capacity, in SQLite."
       metadata {
         class "IngestAdmissionGateDurableObject"
@@ -169,7 +171,7 @@ model {
     }
 
     entity-metric-privacy = durableObject "Entity Metric privacy" {
-      #entity-data, #bottleneck
+      #entity-data, #bottleneck, #trust-boundary
       description "Exports, suppresses, and deletes one Entity's Metric Events and evaluation commits."
       metadata {
         class "EntityMetricPrivacyDurableObject"
@@ -210,7 +212,7 @@ model {
   splitch.event-ingest-api.metric-event-intake -[rpc]-> splitch.event-ingest-api.entity-metric-privacy "checks Entity suppression before accepting the event" {
     metadata { binding "ENTITY_METRIC_PRIVACY" }
   }
-  splitch.event-ingest-api.queue-consumers -[rpc]-> splitch.event-ingest-api.entity-metric-privacy "checks delivery permits" {
+  splitch.event-ingest-api.queue-consumers -[rpc]-> splitch.event-ingest-api.entity-metric-privacy "fences App batches and checks Entity deletion cutoffs" {
     metadata { binding "ENTITY_METRIC_PRIVACY" }
   }
   splitch.event-ingest-api.privacy -[rpc]-> splitch.event-ingest-api.entity-metric-privacy "executes privacy operations" {
@@ -268,7 +270,90 @@ model {
   splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.metric-events-reconciliation "unknown delivery outcomes" {
     metadata { binding "METRIC_EVENTS_RECONCILIATION_QUEUE" }
   }
+  splitch.queues.exposure-00 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-00-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_0" }
+  }
+  splitch.queues.exposure-00 -> splitch.queues.exposure-00-dlq "after 7 retries"
+  splitch.queues.exposure-01 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-01-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_1" }
+  }
+  splitch.queues.exposure-01 -> splitch.queues.exposure-01-dlq "after 7 retries"
+  splitch.queues.exposure-02 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-02-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_2" }
+  }
+  splitch.queues.exposure-02 -> splitch.queues.exposure-02-dlq "after 7 retries"
+  splitch.queues.exposure-03 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-03-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_3" }
+  }
+  splitch.queues.exposure-03 -> splitch.queues.exposure-03-dlq "after 7 retries"
+  splitch.queues.exposure-04 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-04-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_4" }
+  }
+  splitch.queues.exposure-04 -> splitch.queues.exposure-04-dlq "after 7 retries"
+  splitch.queues.exposure-05 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-05-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_5" }
+  }
+  splitch.queues.exposure-05 -> splitch.queues.exposure-05-dlq "after 7 retries"
+  splitch.queues.exposure-06 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-06-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_6" }
+  }
+  splitch.queues.exposure-06 -> splitch.queues.exposure-06-dlq "after 7 retries"
+  splitch.queues.exposure-07 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-07-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_7" }
+  }
+  splitch.queues.exposure-07 -> splitch.queues.exposure-07-dlq "after 7 retries"
+  splitch.queues.exposure-08 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-08-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_8" }
+  }
+  splitch.queues.exposure-08 -> splitch.queues.exposure-08-dlq "after 7 retries"
+  splitch.queues.exposure-09 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-09-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_9" }
+  }
+  splitch.queues.exposure-09 -> splitch.queues.exposure-09-dlq "after 7 retries"
+  splitch.queues.exposure-10 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-10-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_10" }
+  }
+  splitch.queues.exposure-10 -> splitch.queues.exposure-10-dlq "after 7 retries"
+  splitch.queues.exposure-11 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-11-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_11" }
+  }
+  splitch.queues.exposure-11 -> splitch.queues.exposure-11-dlq "after 7 retries"
+  splitch.queues.exposure-12 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-12-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_12" }
+  }
+  splitch.queues.exposure-12 -> splitch.queues.exposure-12-dlq "after 7 retries"
+  splitch.queues.exposure-13 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-13-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_13" }
+  }
+  splitch.queues.exposure-13 -> splitch.queues.exposure-13-dlq "after 7 retries"
+  splitch.queues.exposure-14 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-14-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_14" }
+  }
+  splitch.queues.exposure-14 -> splitch.queues.exposure-14-dlq "after 7 retries"
+  splitch.queues.exposure-15 -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.exposure-15-dlq "transfers terminal Exposure failures" {
+    metadata { binding "RAW_EVENTS_DLQ_15" }
+  }
+  splitch.queues.exposure-15 -> splitch.queues.exposure-15-dlq "after 7 retries"
   splitch.queues.raw-events -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100"
+  splitch.event-ingest-api.queue-consumers -[rpc]-> splitch.event-ingest-api.ingest-admission-gate "charges packed usage rows" {
+    metadata { binding "INGEST_ADMISSION_GATE" }
+  }
   splitch.queues.raw-evaluations -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100"
   splitch.queues.metric-events -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100"
   splitch.queues.metric-events-reconciliation -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 10"
