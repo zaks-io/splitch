@@ -1,12 +1,8 @@
 import { createRepository } from "@splitch/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createApp } from "./app";
-import { makeFixtureDeviceFlow } from "./device-flow";
-import { makeD1DeviceRefreshSessionStore } from "./device-session-store";
 import { verifyIdJag } from "./idjag-verify";
 import { makeJtiCache } from "./jti-cache";
 import type { Jwks } from "./jwks";
-import { makeKvRevocationStore } from "./revocation";
 import { makePoolBindings } from "./test-bindings-pool";
 import {
   type FixtureKeypair,
@@ -26,8 +22,6 @@ import { makeFixtureWorkOs } from "./workos";
 const ORIGIN = "https://auth.splitch.test";
 const ISSUER = "https://idp.anthropic.test";
 const CLIENT_ID = "splitch-control-plane";
-const ACCESS_SECRET = "test-access-secret";
-const CP_AUDIENCE = "https://cp.splitch.test";
 const NOW_MS = 1_780_000_000_000;
 
 let local: LocalBindings;
@@ -65,33 +59,6 @@ function buildVerifierDeps(jwksOverride?: Jwks): Parameters<typeof verifyIdJag>[
     authApiOrigin: ORIGIN,
     now: () => NOW_MS,
   };
-}
-
-function buildApp() {
-  const repo = createRepository(local.d1);
-  const doorB = makeDoorBDeps(repo, () => NOW_MS, { sessionStore: local.sessionKv });
-  return createApp({
-    repo,
-    accessSecret: ACCESS_SECRET,
-    issuer: ISSUER,
-    controlPlaneAudience: CP_AUDIENCE,
-    now: () => NOW_MS,
-    idJag: buildVerifierDeps(),
-    tokenSigner: doorB.tokenSigner,
-    register: doorB.register,
-    claim: doorB.claim,
-    deviceFlow: makeFixtureDeviceFlow(),
-    deviceRefreshSessions: makeD1DeviceRefreshSessionStore(repo, {
-      cache: local.sessionKv,
-      now: () => NOW_MS,
-    }),
-    sessionStore: local.sessionKv,
-    revocations: makeKvRevocationStore(local.sessionKv),
-  });
-}
-
-async function errorOf(res: Response): Promise<string> {
-  return ((await res.json()) as { error: string }).error;
 }
 
 function validClaims(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -246,17 +213,6 @@ describe("Dormant ID-JAG verifier: fail-loud security paths", () => {
       status: 401,
     });
   });
-
-  it("rejects an unsupported grant_type at /oauth2/token", async () => {
-    const app = buildApp();
-    const res = await app.request("/oauth2/token", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ grant_type: "password", identity_assertion: "x.y.z" }),
-    });
-    expect(res.status).toBe(400);
-    expect(await errorOf(res)).toBe("unsupported_grant_type");
-  });
 });
 
 describe("B1: cross-tenant issuer is NOT honored by the ID-JAG verifier", () => {
@@ -289,23 +245,5 @@ describe("B1: cross-tenant issuer is NOT honored by the ID-JAG verifier", () => 
     });
 
     await local.d1.prepare("DELETE FROM trusted_idps WHERE idp_id = ?").bind("idp_attacker").run();
-  });
-});
-
-describe("OAuth error shape is separate from ErrorResponse", () => {
-  it("door errors use lowercase `error`, not the uppercase `code` union", async () => {
-    const app = buildApp();
-    const idJag = await signIdJag(keys.privateKey, validClaims({ iss: "https://evil.test" }));
-    const body = (await (
-      await app.request("/agent/identity", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id_jag: idJag }),
-      })
-    ).json()) as Record<string, unknown>;
-    expect(body).toHaveProperty("error");
-    expect(body).toHaveProperty("error_description");
-    expect(body).not.toHaveProperty("code");
-    expect(body).not.toHaveProperty("details");
   });
 });

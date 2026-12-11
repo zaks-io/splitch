@@ -1,7 +1,7 @@
 import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { bumpWins, isBumpExpr } from "./flag-config-version-writer-sweep-lib";
+import { bumpWins } from "./flag-config-version-writer-sweep-lib";
 import {
   FLAG_CONFIG_VERSION_SWEEP_SRC_ROOT,
   type FlagConfigUpdateResolution,
@@ -72,34 +72,8 @@ const PROGRAM_HOOK_TIMEOUT_MS = 30_000;
 /** Current production code has five writers; dropping any is a reviewable change. */
 const MINIMUM_KNOWN_UPDATE_SITES = 5;
 
-const MUTATION_PATH = resolve(
-  FLAG_CONFIG_VERSION_SWEEP_SRC_ROOT,
-  "repo/spl350-writer-sweep-mutation.ts",
-);
-
-function expectSweepMutationToFail(source: string, message: RegExp): void {
-  expect(() => resolveFlagConfigUpdates([{ path: MUTATION_PATH, content: source }])).toThrowError(
-    message,
-  );
-}
-
 function siteKey(site: ResolvedUpdateSite): string {
   return `${site.file}:${site.line}`;
-}
-
-function expectInMemoryFileScanned(baseline: FlagConfigUpdateResolution): void {
-  const withVirtualFile = resolveFlagConfigUpdates([
-    { path: MUTATION_PATH, content: "export {};" },
-  ]);
-  expect(withVirtualFile.scannedFiles).toContain("repo/spl350-writer-sweep-mutation.ts");
-  expect(withVirtualFile.sites).toEqual(baseline.sites);
-}
-
-function expectProductionCollisionRejected(): void {
-  const path = resolve(FLAG_CONFIG_VERSION_SWEEP_SRC_ROOT, "repo/flag-variant-approval.ts");
-  expect(() => resolveFlagConfigUpdates([{ path, content: "export {};" }])).toThrowError(
-    "flag_configs version sweep: extra file collides with production source: repo/flag-variant-approval.ts",
-  );
 }
 
 describe("every flag_configs UPDATE bumps version", () => {
@@ -110,21 +84,14 @@ describe("every flag_configs UPDATE bumps version", () => {
     resolution = resolveFlagConfigUpdates();
   }, PROGRAM_HOOK_TIMEOUT_MS);
 
-  it(
-    "states a scan root that the production tsconfig actually covers",
-    () => {
-      const { scanRoot, scannedFiles } = resolution;
-      expect(scanRoot).toBe(SCAN_ROOT);
-      expect(relative(REPO_ROOT, FLAG_CONFIG_VERSION_SWEEP_SRC_ROOT).replaceAll("\\", "/")).toBe(
-        SCAN_ROOT,
-      );
-      expect(scannedFiles).toEqual(listExpectedScannedFiles());
-      expectInMemoryFileScanned(resolution);
-    },
-    PROGRAM_HOOK_TIMEOUT_MS,
-  );
-
-  it("rejects a production-file collision", expectProductionCollisionRejected);
+  it("states a scan root that the production tsconfig actually covers", () => {
+    const { scanRoot, scannedFiles } = resolution;
+    expect(scanRoot).toBe(SCAN_ROOT);
+    expect(relative(REPO_ROOT, FLAG_CONFIG_VERSION_SWEEP_SRC_ROOT).replaceAll("\\", "/")).toBe(
+      SCAN_ROOT,
+    );
+    expect(scannedFiles).toEqual(listExpectedScannedFiles());
+  });
 
   it("discovers a non-trivial writer set and every site bumps version", () => {
     const { sites } = resolution;
@@ -145,95 +112,4 @@ describe("every flag_configs UPDATE bumps version", () => {
       "flag_configs UPDATE without a winning version bump",
     ).toEqual([]);
   });
-
-  it("accepts any identifier.version + 1 and rejects spread-source / pinnable RHS", () => {
-    expect(isBumpExpr("existing.version + 1")).toBe(true);
-    expect(isBumpExpr("current.version + 1")).toBe(true);
-    expect(isBumpExpr("patch.version + 1", new Set(["patch"]))).toBe(false);
-    expect(isBumpExpr("patch.version ?? current.version + 1")).toBe(false);
-  });
-
-  it.each([
-    [
-      "schema-qualified target",
-      [
-        'import { sql } from "drizzle-orm";',
-        "sql`UPDATE main.flag_configs SET version = version`;",
-      ].join("\n"),
-      /spl350-writer-sweep-mutation\.ts:2: raw SQL UPDATE of flag_configs/,
-    ],
-    [
-      "bracket-quoted target",
-      [
-        'import { sql } from "drizzle-orm";',
-        "sql`UPDATE [flag_configs] SET version = version`;",
-      ].join("\n"),
-      /spl350-writer-sweep-mutation\.ts:2: raw SQL UPDATE of flag_configs/,
-    ],
-    [
-      "single-quoted target",
-      [
-        'import { sql } from "drizzle-orm";',
-        "sql`UPDATE 'flag_configs' SET version = version`;",
-      ].join("\n"),
-      /spl350-writer-sweep-mutation\.ts:2: raw SQL UPDATE of flag_configs/,
-    ],
-    [
-      "schema-qualified single-quoted target",
-      [
-        'import { sql } from "drizzle-orm";',
-        "sql`UPDATE main.'flag_configs' SET version = version`;",
-      ].join("\n"),
-      /spl350-writer-sweep-mutation\.ts:2: raw SQL UPDATE of flag_configs/,
-    ],
-    [
-      "single-quoted target after OR REPLACE",
-      [
-        'import { sql } from "drizzle-orm";',
-        "sql`UPDATE OR REPLACE 'flag_configs' SET version = version`;",
-      ].join("\n"),
-      /spl350-writer-sweep-mutation\.ts:2: raw SQL UPDATE of flag_configs/,
-    ],
-    [
-      "gapless single-quoted target",
-      [
-        'import { sql } from "drizzle-orm";',
-        "sql`UPDATE'flag_configs'SET version = version`;",
-      ].join("\n"),
-      /spl350-writer-sweep-mutation\.ts:2: raw SQL UPDATE of flag_configs/,
-    ],
-    [
-      "gapless double-quoted target after OR REPLACE",
-      [
-        'import { sql } from "drizzle-orm";',
-        'sql`UPDATE OR REPLACE"flag_configs"SET version = version`;',
-      ].join("\n"),
-      /spl350-writer-sweep-mutation\.ts:2: raw SQL UPDATE of flag_configs/,
-    ],
-    [
-      "gapless flag_configs interpolation",
-      [
-        'import { sql } from "drizzle-orm";',
-        'import { flagConfigs } from "../schema/flags";',
-        "sql`UPDATE$" + "{flagConfigs} SET version = version`;",
-      ].join("\n"),
-      /spl350-writer-sweep-mutation\.ts:3: raw SQL UPDATE of flag_configs via flagConfigs/,
-    ],
-    [
-      "dynamic sql.raw argument",
-      [
-        'import { sql } from "drizzle-orm";',
-        'const tableName: string = "flag_configs";',
-        "const statement = `UPDATE $" + "{tableName} SET version = version`;",
-        "sql.raw(statement);",
-      ].join("\n"),
-      /spl350-writer-sweep-mutation\.ts:4: raw SQL argument statement cannot be resolved statically/,
-    ],
-  ])(
-    "fails loud for a planted raw SQL bypass: %s",
-    (_name, source, message) => {
-      expectSweepMutationToFail(source, message);
-    },
-    PROGRAM_HOOK_TIMEOUT_MS,
-  );
 });

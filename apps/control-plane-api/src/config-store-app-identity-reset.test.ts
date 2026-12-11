@@ -7,17 +7,19 @@ import {
   wrapAppIdentityRecord,
 } from "@splitch/privacy";
 import { describe, expect, it, vi } from "vitest";
-import type { ConfigStoreDurableObjectNamespace } from "../src/config-store-access.js";
-import {
+import type { ConfigStoreDurableObjectNamespace } from "./config-store-access.js";
+
+vi.mock("cloudflare:workers", () => ({ DurableObject: class {} }));
+
+const {
   assertConfigStoreAppIdentityTrafficAllowed,
   putConfigStoreAppIdentityIfAbsent,
   readConfigStoreAppIdentity,
-} from "../src/config-store-app-identity.js";
-import { durableAppIdentityResetAccess } from "../src/config-store-app-identity-access.js";
-import {
-  beginConfigStoreEntityPrivacy,
-  recordConfigStoreEntityPrivacyRequest,
-} from "../src/config-store-app-identity-ledger.js";
+} = await import("./config-store-app-identity.js");
+const { durableAppIdentityResetAccess } = await import("./config-store-app-identity-access.js");
+const { beginConfigStoreEntityPrivacy, recordConfigStoreEntityPrivacyRequest } = await import(
+  "./config-store-app-identity-ledger.js"
+);
 
 describe("Config Store App identity traffic", () => {
   it("provisions one identity for concurrent cold attention reads", async () => {

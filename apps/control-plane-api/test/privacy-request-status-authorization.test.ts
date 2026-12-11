@@ -21,6 +21,13 @@ const APP = {
   appName: "Privacy Status Authorization",
   appKey: "privacy-status-authorization",
 };
+const SECONDARY = {
+  orgId: "org_privacy_status_secondary",
+  orgName: "Privacy Status Secondary",
+  appId: "app_privacy_status_secondary",
+  appName: "Privacy Status Secondary",
+  appKey: "privacy-status-secondary",
+};
 const OWNER = "user_privacy_status_owner";
 const ADMIN = "user_privacy_status_admin";
 const REQUESTER = "user_privacy_status_requester";
@@ -39,6 +46,7 @@ let h: Harness;
 beforeAll(async () => {
   const bindings = await makeLocalBindings();
   await seedOrgApp(bindings.d1, APP);
+  await seedOrgApp(bindings.d1, SECONDARY);
   await seedOrgMember(bindings.d1, { orgId: APP.orgId, userId: OWNER, role: "owner" });
   await seedAppMember(bindings.d1, {
     appId: APP.appId,
@@ -123,7 +131,9 @@ describe("privacy request status authorization", () => {
       await token([], REQUESTER),
       await token([], OUTSIDER),
       await token([], OWNER),
+      await token([`org:${SECONDARY.orgId}:owner`], OWNER),
       await token([], ADMIN),
+      await token([appAdminScope(SECONDARY.appId)], ADMIN),
     ]) {
       const response = await request(APP_REQUEST_ID, jwt);
       expect(response.status).toBe(403);

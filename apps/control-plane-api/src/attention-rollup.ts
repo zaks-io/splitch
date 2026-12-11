@@ -42,7 +42,7 @@ export const ANALYSIS_READ_LIMIT = 200;
  * otherwise exhaust the subrequest budget mid-plan and surface as an untyped 500
  * instead of this refusal.
  */
-export const ENVIRONMENT_FANOUT_LIMIT = 200;
+const ENVIRONMENT_FANOUT_LIMIT = 200;
 
 interface AttentionRollupDeps {
   repo: Repository;

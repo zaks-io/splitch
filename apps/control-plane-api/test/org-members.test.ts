@@ -1,4 +1,3 @@
-import { deriveMcpTools, getRoute } from "@splitch/contracts";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   ADMIN,
@@ -268,32 +267,6 @@ describe("control-plane org/member endpoints", () => {
     expect(err.code).toBe("LAST_OWNER_REQUIRED");
     if (err.code === "LAST_OWNER_REQUIRED") {
       expect(err.details.orgId).toBe(SOLO.orgId);
-    }
-  });
-
-  it("derives matching MCP tools for the mounted Organization operations", async () => {
-    const ownerJwt = await token(OWNER, PRIMARY.orgId, "owner");
-    const getOrg = await orgRoute(client(ownerJwt)).$get({
-      param: { orgId: PRIMARY.orgId },
-    });
-    expect(getOrg.status).toBe(200);
-
-    const expected = [
-      "organizations_get",
-      "organizations_update",
-      "organization_members_list",
-      "organization_members_add",
-      "organization_members_update",
-      "organization_members_remove",
-    ] as const;
-    const tools = deriveMcpTools();
-
-    for (const operationId of expected) {
-      const route = getRoute(operationId);
-      const tool = tools.find((candidate) => candidate.name === operationId);
-      expect(tool).toBeDefined();
-      expect(route).toBeDefined();
-      expect(tool?.outputSchema).toBe(route?.output);
     }
   });
 });

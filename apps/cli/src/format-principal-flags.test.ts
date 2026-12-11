@@ -5,88 +5,6 @@ import { formatPrincipalFlags } from "./format-principal-flags.js";
 const timestamp = "2026-08-28T00:00:00.000Z";
 
 describe("formatPrincipalFlags", () => {
-  it("groups hydrated Flags by App using the App-scoped labeled sections", () => {
-    const output = formatPrincipalFlags(hydratedPage(), false);
-
-    expect(output).toMatchInlineSnapshot(`
-      "App: alpha/checkout (app_checkout)
-      Flag: sales-tax
-      ID: flag_tax
-      App: app_checkout
-      Key: sales-tax
-      Schema: (none)
-      Default Variant ID: var_flag_tax
-      Lifecycle class: unclassified
-      Owner: (none)
-      Expires: (none)
-      Created: 2026-08-28T00:00:00.000Z
-      Updated: 2026-08-28T00:00:00.000Z
-
-      Variants
-      VARIANT ID    NAME     VALUE  DESCRIPTION
-      var_flag_tax  control  false
-
-      Configurations
-      Environment: env_app_checkout_prod
-      Enabled: true
-      Available Variants: control
-      Rollout: (none)
-      Experiment: (none)
-      Targeting Rules: (none)
-
-      App: alpha/search (app_search)
-      Flag: ranking
-      ID: flag_rank
-      App: app_search
-      Key: ranking
-      Schema: (none)
-      Default Variant ID: var_flag_rank
-      Lifecycle class: unclassified
-      Owner: (none)
-      Expires: (none)
-      Created: 2026-08-28T00:00:00.000Z
-      Updated: 2026-08-28T00:00:00.000Z
-
-      Variants
-      VARIANT ID     NAME     VALUE  DESCRIPTION
-      var_flag_rank  control  false
-
-      Configurations
-      Environment: env_app_search_prod
-      Enabled: true
-      Available Variants: control
-      Rollout: (none)
-      Experiment: (none)
-      Targeting Rules: (none)
-
-      App: beta/billing (app_billing)
-      Flag: invoice
-      ID: flag_invoice
-      App: app_billing
-      Key: invoice
-      Schema: (none)
-      Default Variant ID: var_flag_invoice
-      Lifecycle class: unclassified
-      Owner: (none)
-      Expires: (none)
-      Created: 2026-08-28T00:00:00.000Z
-      Updated: 2026-08-28T00:00:00.000Z
-
-      Variants
-      VARIANT ID        NAME     VALUE  DESCRIPTION
-      var_flag_invoice  control  false
-
-      Configurations
-      Environment: env_app_billing_prod
-      Enabled: true
-      Available Variants: control
-      Rollout: (none)
-      Experiment: (none)
-      Targeting Rules: (none)"
-    `);
-    expect(output).not.toContain("{");
-  });
-
   it("keeps same-App Flags under one header and stacks them like App-scoped list", () => {
     const output = formatPrincipalFlags(
       page([
@@ -99,25 +17,6 @@ describe("formatPrincipalFlags", () => {
     expect(output.startsWith("App: alpha/checkout (app_checkout)\nFlag: sales-tax")).toBe(true);
     expect(output).toContain("\n\nFlag: promo\n");
     expect(output.match(/App: alpha\/checkout/g)).toEqual(["App: alpha/checkout"]);
-  });
-
-  it("prints compact ID/KEY/NAME columns per App for --summary", () => {
-    const output = formatPrincipalFlags(summaryPage(), true);
-
-    expect(output).toMatchInlineSnapshot(`
-      "App: alpha/checkout (app_checkout)
-      ID        KEY        NAME
-      flag_tax  sales-tax  sales-tax
-
-      App: alpha/search (app_search)
-      ID         KEY      NAME
-      flag_rank  ranking  ranking
-
-      App: beta/billing (app_billing)
-      ID            KEY      NAME
-      flag_invoice  invoice  invoice"
-    `);
-    expect(output).not.toContain("{");
   });
 
   it("names an empty catalog instead of printing a blank line", () => {

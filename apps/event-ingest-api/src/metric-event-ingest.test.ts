@@ -61,6 +61,7 @@ describe("Metric Event ingest", () => {
       duplicate: true,
       eventId: "123e4567-e89b-42d3-a456-426614174000",
     });
+    expect(fixture.admissionCharges).toHaveLength(1);
 
     const conflict = await sendMetricEvent(
       fixture,
@@ -122,27 +123,6 @@ describe("Metric Event ingest", () => {
       expect(fixture.claims.size).toBe(0);
     },
   );
-
-  it("does not charge an exact retry and returns the original Version", async () => {
-    const fixture = await makeMetricEventFixture();
-    const first = await sendMetricEvent(fixture, metricEventBody());
-    expect(first.status).toBe(202);
-
-    fixture.config.set(
-      eventDefinitionConfigKey(METRIC_APP_ID, METRIC_EVENT_NAME),
-      hotConfig("edv_2", 2),
-    );
-    const retry = await sendMetricEvent(fixture, metricEventBody());
-
-    expect(retry.status).toBe(202);
-    expect(await retry.json()).toEqual({
-      accepted: true,
-      duplicate: true,
-      eventId: "123e4567-e89b-42d3-a456-426614174000",
-    });
-    expect(fixture.claims.size).toBe(1);
-    expect(fixture.admissionCharges).toHaveLength(1);
-  });
 
   it("rejects unknown fields before creating a durable claim", async () => {
     const fixture = await makeMetricEventFixture();

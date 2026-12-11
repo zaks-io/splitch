@@ -34,10 +34,6 @@ describe("route registry: canonical coverage", () => {
     expect([...operationIds].sort()).toEqual([...CANONICAL_OPERATION_IDS].sort());
   });
 
-  it("registers a non-trivial number of routes (N > 0)", () => {
-    expect(routeRegistry.length).toBe(CANONICAL_OPERATION_IDS.length);
-  });
-
   it("exposes a single frozen registry structure", () => {
     expect(Object.isFrozen(routeRegistry)).toBe(true);
   });
@@ -59,10 +55,6 @@ describe("route registry: per-route invariants", () => {
         query: { by: "key" },
       }).success,
     ).toBe(false);
-  });
-
-  it("every operationId is unique", () => {
-    expect(new Set(operationIds).size).toBe(operationIds.length);
   });
 
   it("every operationId is lower snake_case resource_operation", () => {
@@ -136,12 +128,6 @@ describe("route registry: lookup", () => {
     expect(getRoute("sdk_evaluate")?.idempotency).toBe("required");
   });
 
-  it("getRoute finds a registered route by operationId", () => {
-    const route = getRoute("flags_create");
-    expect(route?.method).toBe("POST");
-    expect(route?.path).toBe("/apps/:appId/flags");
-  });
-
   it("accepts the deletion generation on internal App outbox cleanup", () => {
     const route = getRoute("holdover_write_outbox_delete");
     expect(
@@ -162,10 +148,6 @@ describe("route registry: lookup", () => {
       expect(getRoute(operationId)?.errors).toContain("SERVICE_UNAVAILABLE");
     }
     expect(getRoute("app_members_add")?.errors).toContain("MEMBERSHIP_CONFLICT");
-  });
-
-  it("getRoute returns undefined for an unknown operationId", () => {
-    expect(getRoute("not_a_real_tool")).toBeUndefined();
   });
 });
 

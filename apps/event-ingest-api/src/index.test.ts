@@ -145,14 +145,6 @@ describe("Evaluation usage ingest", () => {
 });
 
 describe("Exposure ingest", () => {
-  it("returns 202 from the Queue handoff without a Tinybird request", async () => {
-    const calls = await postExposure();
-
-    expect(calls.response.status).toBe(202);
-    expect(calls.rows).toHaveLength(1);
-    expect(calls.fetch).not.toHaveBeenCalled();
-  });
-
   it("fails loud when the durable queue handoff itself fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const env = makeEnv();

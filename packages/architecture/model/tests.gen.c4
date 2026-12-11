@@ -157,7 +157,6 @@ model {
       unitTests [
         "apps/auth-api/src/device-session-store.test.ts",
         "apps/auth-api/src/door-b.test.ts",
-        "apps/auth-api/src/idjag.test.ts",
         "apps/auth-api/src/oauth-routes.test.ts"
       ]
     }
@@ -174,7 +173,6 @@ model {
     metadata {
       unitTests [
         "apps/auth-api/src/door-b.test.ts",
-        "apps/auth-api/src/idjag.test.ts",
         "apps/auth-api/src/mcp-local-integration.test.ts",
         "apps/auth-api/src/revocation.test.ts",
         "apps/auth-api/src/security-event-route.test.ts"
@@ -285,6 +283,7 @@ model {
         "apps/control-panel/src/components/experiments/experiment-results.test.tsx",
         "apps/control-panel/src/components/flags/flags-page.test.tsx",
         "apps/control-panel/src/components/integrations/push-installations-table.test.tsx",
+        "apps/control-panel/src/components/organizations/org-app-list.test.tsx",
         "apps/control-panel/src/components/overview/overview-page.test.tsx",
         "apps/control-panel/src/components/shared/widget-error-boundary.test.ts",
         "apps/control-panel/src/lib/approval/approval-diff-rows.test.ts",
@@ -351,10 +350,7 @@ model {
   }
   extend splitch.control-panel.apps {
     metadata {
-      unitTests [
-        "apps/control-panel/src/components/organizations/org-app-list.test.tsx",
-        "apps/control-panel/src/routes/$orgSlug.$appSlug.$env.test.ts"
-      ]
+      unitTests ["apps/control-panel/src/routes/$orgSlug.$appSlug.$env.test.ts"]
     }
   }
   extend splitch.control-panel.claim {
@@ -410,7 +406,6 @@ model {
   extend splitch.control-panel.organizations {
     metadata {
       unitTests [
-        "apps/control-panel/src/components/organizations/org-app-list.test.tsx",
         "apps/control-panel/src/components/organizations/org-members-page.test.tsx",
         "apps/control-panel/src/lib/billing/org-billing-functions.test.ts",
         "apps/control-panel/src/lib/billing/org-billing.test.ts",
@@ -470,6 +465,7 @@ model {
         "apps/control-plane-api/src/app-environment-exposure-cleanup.test.ts",
         "apps/control-plane-api/src/app-membership-audit.test.ts",
         "apps/control-plane-api/src/approval-applied-audit.test.ts",
+        "apps/control-plane-api/src/approval-archive-tinybird.test.ts",
         "apps/control-plane-api/src/approval-canonical.test.ts",
         "apps/control-plane-api/src/approved-config-patch.test.ts",
         "apps/control-plane-api/src/attention-analysis-reader.test.ts",
@@ -479,6 +475,7 @@ model {
         "apps/control-plane-api/src/cloudflare-push-dispatch.test.ts",
         "apps/control-plane-api/src/cloudflare-registration.test.ts",
         "apps/control-plane-api/src/config-store-app-identity-lease.test.ts",
+        "apps/control-plane-api/src/config-store-app-identity-reset.test.ts",
         "apps/control-plane-api/src/configuration-callback-dispatch.test.ts",
         "apps/control-plane-api/src/configuration-callback-transport.test.ts",
         "apps/control-plane-api/src/configuration-callback-verification.test.ts",
@@ -566,7 +563,6 @@ model {
         "apps/control-plane-api/test/app-delete-cascade.test.ts",
         "apps/control-plane-api/test/app-environment-credential-delete-race.test.ts",
         "apps/control-plane-api/test/app-environment-credential-revocation.test.ts",
-        "apps/control-plane-api/test/approval-archive-tinybird.test.ts",
         "apps/control-plane-api/test/approval-atomic-guards.test.ts",
         "apps/control-plane-api/test/approval-cross-tenant-attack.test.ts",
         "apps/control-plane-api/test/approval-finalization-app-scope.test.ts",
@@ -581,7 +577,6 @@ model {
         "apps/control-plane-api/test/approval-toctou-and-audit.test.ts",
         "apps/control-plane-api/test/approval-variant-catalog-gate.test.ts",
         "apps/control-plane-api/test/approval-variant-rename-gate.test.ts",
-        "apps/control-plane-api/test/config-store-app-identity-reset.test.ts",
         "apps/control-plane-api/test/config-store-evaluation-read.test.ts",
         "apps/control-plane-api/test/config-store-promotion-rule-preservation.test.ts",
         "apps/control-plane-api/test/config-store-promotion.test.ts",
@@ -624,6 +619,7 @@ model {
         "apps/control-plane-api/test/flag-config-run-freeze-approval-entries.test.ts",
         "apps/control-plane-api/test/flag-config-run-freeze-writers.test.ts",
         "apps/control-plane-api/test/flag-config-run-freeze.test.ts",
+        "apps/control-plane-api/test/flag-config-write-round-trips.test.ts",
         "apps/control-plane-api/test/flag-create-idempotency.test.ts",
         "apps/control-plane-api/test/flag-create-pre-lifecycle-replay.test.ts",
         "apps/control-plane-api/test/flag-definition-hydration-query-count.test.ts",
@@ -786,7 +782,6 @@ model {
         "apps/control-plane-api/test/config-store-temporary-environment.test.ts",
         "apps/control-plane-api/test/config-store.test.ts",
         "apps/control-plane-api/test/flag-config-run-freeze-writer-sweep.test.ts",
-        "apps/control-plane-api/test/flag-config-write-round-trips.test.ts",
         "apps/control-plane-api/test/targeting-rule-identity.test.ts",
         "apps/control-plane-api/test/temporary-environment-teardown.test.ts",
         "apps/control-plane-api/test/variant-rename-run-freeze.test.ts"
@@ -1421,8 +1416,7 @@ model {
         "packages/db/src/repo/test-d1-pool.test.ts",
         "packages/db/src/repo/type-safety.test.ts",
         "packages/db/src/repo/write-isolation.test.ts",
-        "packages/db/src/schema-migration-parity.test.ts",
-        "packages/db/src/schema-runtime.test.ts"
+        "packages/db/src/schema-migration-parity.test.ts"
       ]
     }
   }

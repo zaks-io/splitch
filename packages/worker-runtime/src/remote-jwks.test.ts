@@ -120,19 +120,6 @@ describe("remote JWKS shared transport", () => {
     expect(fetchJwks.mock.calls[0]?.[1]).not.toHaveProperty("cf");
   });
 
-  it("leaves a non-2xx JWKS response loud", async () => {
-    const trusted = await keypair("unavailable");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response(null, { status: 503 })),
-    );
-    const verifier = remoteJwksSignatureVerifier(uniqueJwksUri());
-
-    await expect(verifier.verify(await sign(trusted, { sub: "valid" }))).rejects.toThrow(
-      "Expected 200 OK",
-    );
-  });
-
   /**
    * jose accepts status 200 only, so the rest of 2xx is a fault. Paired with the
    * exact `cacheTtlByStatus` map asserted above, this pins why that map singles

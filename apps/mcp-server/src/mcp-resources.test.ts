@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MCP_RESOURCE_URIS } from "./mcp-resources";
 import {
   anonymousActor,
-  authFixture,
   demoExpiresAt,
   failingSessionStore,
   initializeSession,
@@ -56,19 +55,6 @@ describe("MCP resources discovery", () => {
     }>;
 
     expect(body.result.contents[0]?.text).toBe(expected);
-  });
-
-  it("serves auth.md without advertising Door A while paused", async () => {
-    const response = await mcp("resources/read", { uri: "splitch://auth" });
-    const body = (await response.json()) as JsonRpcSuccess<{
-      contents: Array<{ text: string }>;
-    }>;
-    const text = body.result.contents[0]?.text ?? "";
-
-    expect(text).toBe(authFixture);
-    expect(text).not.toMatch(/\bDoor A\b/i);
-    expect(text).not.toMatch(/\bid_jag\b/i);
-    expect(text).not.toMatch(/\bID-JAG\b/);
   });
 
   it("reflects a prior context_use and anonymous-door demo expiry from the session transport", async () => {

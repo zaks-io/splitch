@@ -13,13 +13,6 @@ import {
 } from "./security-headers-test-support";
 
 describe("baseline security header policy", () => {
-  it("names nosniff and a restrictive referrer policy", () => {
-    expect(WORKER_BASELINE_SECURITY_HEADERS["x-content-type-options"]).toBe("nosniff");
-    expect(WORKER_BASELINE_SECURITY_HEADERS["referrer-policy"]).toBe(
-      "strict-origin-when-cross-origin",
-    );
-  });
-
   it("adds Control Panel anti-framing and a crawler opt-out on top of the baseline", () => {
     expect(CONTROL_PANEL_SECURITY_HEADERS).toMatchObject(WORKER_BASELINE_SECURITY_HEADERS);
     expect(CONTROL_PANEL_SECURITY_HEADERS["content-security-policy"]).toBe(

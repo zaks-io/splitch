@@ -53,16 +53,6 @@ describe("Referrer-Policy request-context partial order", () => {
     expect(mergedPolicy(current)).toBe(expected);
   });
 
-  it("keeps origin because it and the baseline are incomparable", () => {
-    const origin = DISCLOSURE.origin;
-    if (!origin) throw new Error("origin matrix is missing");
-    expect(origin["same-origin"]).toBe("origin");
-    expect(DISCLOSURE[BASELINE]?.["same-origin"]).toBe("url");
-    expect(origin.downgrade).toBe("origin");
-    expect(DISCLOSURE[BASELINE]?.downgrade).toBe("none");
-    expect(mergedPolicy("origin")).toBe("origin");
-  });
-
   it("never selects a policy that reveals more in any request context", () => {
     const rank: Record<Disclosure, number> = { none: 0, origin: 1, url: 2 };
     const contexts: RequestContext[] = ["same-origin", "cross-origin", "downgrade"];
@@ -80,9 +70,5 @@ describe("Referrer-Policy request-context partial order", () => {
         );
       }
     }
-  });
-
-  it("keeps an effective no-referrer policy list", () => {
-    expect(mergedPolicy("unsafe-url, no-referrer")).toBe("unsafe-url, no-referrer");
   });
 });

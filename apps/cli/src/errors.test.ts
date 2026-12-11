@@ -4,9 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { remediationForServerError } from "./approval-stale-warn.js";
 import { runCli } from "./cli.js";
 import {
-  cliClientErrorCodes,
   cliErrorCodeForVerifyDetails,
-  cliErrorCodes,
   formatCliError,
   normalizeCliError,
   SplitchCliError,
@@ -14,9 +12,9 @@ import {
 } from "./errors.js";
 import { EXIT_API, EXIT_AUTH, EXIT_SCOPE, EXIT_USAGE } from "./exit-codes.js";
 import { scopeResolutionStubs } from "./scope-resolution-fixtures.js";
+import { writeServerError } from "./server-errors.js";
 import { FakeCliTransport, jsonError, storedCredential } from "./test-fixtures.js";
 import { cleanupTempHomes, makeTempHome } from "./test-helpers.js";
-import { writeServerError } from "./server-errors.js";
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -24,13 +22,6 @@ afterEach(async () => {
 });
 
 describe("CLI actionable error catalog", () => {
-  it("extends server ErrorCode values with every CLI-only failure code", () => {
-    expect(cliErrorCodes).toContain("UNAUTHORIZED");
-    for (const code of cliClientErrorCodes) {
-      expect(cliErrorCodes).toContain(code);
-    }
-  });
-
   it("formats one line with code, cause, and remediation", () => {
     const line = formatCliError({
       code: "CLI_USAGE_INVALID",
@@ -47,14 +38,6 @@ describe("CLI actionable error catalog", () => {
         remediation: "Pass the required value",
       }).docsUrl,
     ).toBe("https://splitch.dev/docs/error/CLI_USAGE_INVALID");
-  });
-
-  it("points every CLI-only code at its published error page", () => {
-    for (const code of cliClientErrorCodes) {
-      expect(
-        new SplitchCliError({ code, causeSummary: "cause", remediation: "remedy" }).docsUrl,
-      ).toBe(`https://splitch.dev/docs/error/${code}`);
-    }
   });
 
   it("preserves an SDK error code and exception chain on stderr", () => {

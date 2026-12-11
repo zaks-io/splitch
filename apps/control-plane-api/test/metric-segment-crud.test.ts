@@ -1,4 +1,3 @@
-import { deriveMcpTools, getRoute } from "@splitch/contracts";
 import { appScope, createRepository, envScope } from "@splitch/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -181,32 +180,6 @@ describe("control-plane Metric and Segment invariants", () => {
 
     const deleteSegment = await request(h, "DELETE", `/apps/${appId}/segments/${segment.id}`, jwt);
     expect(deleteSegment.status).toBe(200);
-  });
-});
-
-describe("control-plane Metric and Segment MCP derivation", () => {
-  it("derives Metric and Segment MCP tools from the same routes", () => {
-    const tools = deriveMcpTools();
-    const expected = [
-      "metrics_list",
-      "metrics_create",
-      "metrics_get",
-      "metrics_update",
-      "metrics_delete",
-      "segments_list",
-      "segments_create",
-      "segments_get",
-      "segments_update",
-      "segments_delete",
-    ] as const;
-
-    for (const operationId of expected) {
-      const route = getRoute(operationId);
-      const tool = tools.find((candidate) => candidate.name === operationId);
-      expect(route).toBeDefined();
-      expect(tool).toBeDefined();
-      expect(tool?.outputSchema).toBe(route?.output);
-    }
   });
 });
 

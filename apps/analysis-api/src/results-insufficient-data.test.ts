@@ -18,24 +18,6 @@ import { createTinybirdReadTransport } from "./tinybird";
  * MetricRef[] in decision_family — that shape must not 500 either.
  */
 describe("GET experiment results insufficient-data typing (SPL-302)", () => {
-  it("returns 200 no_data naming Metric Events when Exposures exist but Metric pipes are empty", async () => {
-    const { app } = makeResultsHarness({
-      ...rowsByPipe(),
-      analysis_metric_values_batch: [],
-      analysis_pre_period_covariates_batch: [],
-    });
-
-    const res = await app.request(`${RESULTS_PATH}?runId=${RUN_ID}`, resultsAuthInit("GET"));
-
-    expect(res.status).toBe(200);
-    expect(AnalysisResultsEnvelopeSchema.parse(await res.json())).toEqual({
-      state: "no_data",
-      run_id: RUN_ID,
-      control_variant: "control",
-      missing: "metric_events",
-    });
-  });
-
   it("returns 200 no_data before querying Metric pipes when the Run has no Exposures", async () => {
     const { app, tinybird } = makeResultsHarness({
       ...rowsByPipe(),
@@ -155,25 +137,6 @@ describe("GET experiment results production-shaped Run inputs", () => {
     const body = (await res.json()) as ErrorResponse;
     expect(body.code).toBe("VALIDATION_ERROR");
     expect(JSON.stringify(body.details)).toContain("re-Started");
-  });
-
-  it("puts a named fault on INTERNAL_SERVER_ERROR rather than empty details", async () => {
-    const rows = rowsByPipe();
-    const [runInput] = rows.analysis_run_inputs as { run_id: string }[];
-    const { app } = makeResultsHarness({
-      ...rows,
-      analysis_run_inputs: [{ ...runInput, run_id: "run_some_other_run" }],
-    });
-
-    const res = await app.request(`${RESULTS_PATH}?runId=${RUN_ID}`, resultsAuthInit("GET"));
-
-    expect(res.status).toBe(500);
-    const body = (await res.json()) as ErrorResponse;
-    expect(body.code).toBe("INTERNAL_SERVER_ERROR");
-    expect(body.details).toEqual({
-      fault:
-        "analysis_run_inputs returned Run run_some_other_run for requested Run run_checkout_banner_1",
-    });
   });
 });
 

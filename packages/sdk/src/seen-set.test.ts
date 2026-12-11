@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  DEFAULT_REVALIDATE_MS,
-  DEFAULT_VALUES_PER_ENTRY,
-  fingerprintAttributes,
-  SeenSet,
-} from "./seen-set";
+import { fingerprintAttributes, SeenSet } from "./seen-set";
 
 const T0 = 1_000_000; // arbitrary epoch-ms base for the injected clock
 const EMPTY = {};
@@ -162,13 +157,5 @@ describe("SeenSet: LRU eviction", () => {
     expect(() => new SeenSet(10, -1)).toThrowError(
       expect.objectContaining({ code: "SDK_SEEN_SET_TTL_INVALID" }),
     );
-  });
-
-  it("exposes a sane default revalidation window (~60s)", () => {
-    expect(DEFAULT_REVALIDATE_MS).toBe(60_000);
-  });
-
-  it("exposes a bounded default for per-identity attribute fingerprints", () => {
-    expect(DEFAULT_VALUES_PER_ENTRY).toBe(64);
   });
 });

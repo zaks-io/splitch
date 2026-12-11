@@ -2,13 +2,6 @@ import type { ActivationRow, DedupeExposureRow } from "@splitch/contracts";
 
 export const SRM_TEST_RUN_ID = "run_srm_unit";
 const SRM_TEST_BASE_TS = "2026-07-01T00:00:00.000Z";
-const SRM_TEST_ACTIVATION_TS = "2026-07-01T00:05:00.000Z";
-
-export function omitField(input: Record<string, unknown>, field: string): Record<string, unknown> {
-  const copy = { ...input };
-  delete copy[field];
-  return copy;
-}
 
 export function exposures(variant: string, count: number): DedupeExposureRow[] {
   return exposuresOnDay(variant, count, SRM_TEST_BASE_TS);
@@ -58,10 +51,6 @@ export function exposuresOnDayWithIngest(
   return Array.from({ length: count }, (_, index) =>
     exposureOnDay(variant, `${variant}_${indexOffset + index}`, firstExposureTs, firstIngestTs),
   );
-}
-
-export function activationRows(exposureRows: readonly DedupeExposureRow[]): ActivationRow[] {
-  return activationRowsAt(exposureRows, SRM_TEST_ACTIVATION_TS);
 }
 
 export function activationRowsAt(

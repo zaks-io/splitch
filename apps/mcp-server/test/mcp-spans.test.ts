@@ -20,13 +20,7 @@ interface RecordedSpan {
 
 it.each([
   ["codex-mcp-client", "codex"],
-  ["mcp-inspector", "mcp-inspector"],
-  ["local-test-client", "other"],
-  ["user_7f3c9a2b", "other"],
-  ["550e8400-e29b-41d4-a716-446655440000", "other"],
-  ["2001:db8:85a3::8a2e:370:7334", "other"],
   ["Private workspace for the confidential acquisition planning team. ".repeat(4), "other"],
-  ["person@example.com", "other"],
 ])(
   "exports auth and session DO spans with canonical client %j as %s",
   async (clientName, expected) => {

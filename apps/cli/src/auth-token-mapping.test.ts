@@ -53,39 +53,18 @@ describe("refresh-grant fault mapping", () => {
     ).toBe(false);
   });
 
-  it("maps a membership refusal to CLI_TOKEN_BINDING_REFUSED even without an explicit rebind param", () => {
+  it("maps an app-binding membership refusal to CLI_TOKEN_BINDING_REFUSED with the server reason", () => {
     // Unbound refresh still reintersects the session's selected App server-side.
     const reason = "selected App is not authorized by live membership";
-    const error = mintFailureError({
-      status: 400,
-      error: "invalid_grant",
-      description: reason,
-    });
+    const fault = { status: 400, error: "invalid_grant", description: reason };
+    const error = mintFailureError(fault);
 
     expect(error.code).toBe("CLI_TOKEN_BINDING_REFUSED");
     expect(error.causeSummary).toBe(`${reason}.`);
     expect(error.remediation.toLowerCase()).not.toMatch(/log ?in|authenticate/);
-  });
-
-  it("maps an app-binding membership refusal to CLI_TOKEN_BINDING_REFUSED with the server reason", () => {
-    const reason = "selected App is not authorized by live membership";
-    const error = mintFailureError({
-      status: 400,
-      error: "invalid_grant",
-      description: reason,
-    });
-
-    expect(error.code).toBe("CLI_TOKEN_BINDING_REFUSED");
-    expect(error.causeSummary).toBe(`${reason}.`);
-    expect(error.remediation.toLowerCase()).not.toContain("login");
-    expect(error.remediation.toLowerCase()).not.toContain("authenticate");
     expect(error.remediation).toMatch(/splitch use/i);
-    expect(
-      tokenBindingRefusedError({ status: 400, error: "invalid_grant", description: reason }).code,
-    ).toBe("CLI_TOKEN_BINDING_REFUSED");
-    expect(
-      isTokenBindingRefusal({ status: 400, error: "invalid_grant", description: reason }),
-    ).toBe(true);
+    expect(tokenBindingRefusedError(fault).code).toBe("CLI_TOKEN_BINDING_REFUSED");
+    expect(isTokenBindingRefusal(fault)).toBe(true);
   });
 
   it("maps an unreachable App refusal to CLI_TOKEN_BINDING_REFUSED naming splitch use", () => {

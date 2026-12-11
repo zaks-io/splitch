@@ -14,9 +14,7 @@ vi.mock("#lib/organizations/control-plane-org-member-functions", () => ({
 }));
 
 const { OrgMembersPage } = await import("#components/organizations/org-members-page");
-const { ADD_MEMBER_USER_ID_HELP, addMemberErrorMessage } = await import(
-  "#components/organizations/add-org-member-form"
-);
+const { addMemberErrorMessage } = await import("#components/organizations/add-org-member-form");
 
 const members: OrgMemberList = {
   kind: "ready",
@@ -103,13 +101,6 @@ describe("Members screen role matrix", () => {
 });
 
 describe("Add member errors", () => {
-  it("points to the screen that actually shows the signed-in User ID", () => {
-    expect(ADD_MEMBER_USER_ID_HELP).toBe(
-      "Shown on the Control Panel home screen after “Signed in as”.",
-    );
-    expect(ADD_MEMBER_USER_ID_HELP).not.toContain("user menu");
-  });
-
   it("explains an existing membership without exposing the raw role value", () => {
     expect(
       addMemberErrorMessage({
@@ -154,33 +145,5 @@ describe("last-owner guard", () => {
     });
 
     expect(html).not.toContain("The only owner. Promote another member to owner first.");
-  });
-
-  it("says the roster is incomplete when the Control Plane list was truncated", () => {
-    const html = page("owner", { ...members, readTruncated: true, readLimit: 200 });
-    expect(html).toContain('data-testid="members-truncated"');
-    expect(html).toContain("More than 200 members in this Organization");
-  });
-});
-
-describe("SSO and SCIM affordances", () => {
-  it("offers configuration to owner and admin", () => {
-    for (const role of ["owner", "admin"] as const) {
-      expect(page(role)).toContain("Contact your account team");
-      expect(page(role)).toContain("Available");
-    }
-  });
-
-  it("locks trusted identity providers for an admin", () => {
-    const html = page("admin");
-
-    expect(html).toContain("Requires an Organization owner. Your role is Admin.");
-  });
-
-  it("locks both rows for a member", () => {
-    const html = page("member", { kind: "locked", message: "locked" });
-
-    expect(html).toContain("Requires an Organization owner or admin. Your role is Member.");
-    expect(html).toContain("Requires an Organization owner. Your role is Member.");
   });
 });

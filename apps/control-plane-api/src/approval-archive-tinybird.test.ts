@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ApprovalArchiveEvent } from "../src/approval-archive";
-import { approvalArchiveStoreFromEnv } from "../src/approval-archive-tinybird";
-import type { ControlPlaneApiEnv } from "../src/env";
+import type { ApprovalArchiveEvent } from "./approval-archive";
+import { approvalArchiveStoreFromEnv } from "./approval-archive-tinybird";
+import type { ControlPlaneApiEnv } from "./env";
 
 const EVENT: ApprovalArchiveEvent = {
   audit_id: "audit_archive_1",
