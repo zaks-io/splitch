@@ -75,7 +75,7 @@ export interface VerifyTransportResult extends TransportFailure {
 /**
  * The bulk fetch resolves the Flags in the credential's App and Environment.
  * The SDK supplies an idempotency key for compatibility with older Workers.
- * Each fresh 200 response counts the Flags it resolves (ADR-0033).
+ * Each fresh 200 response counts the Flags it resolves (ADR-0069).
  */
 export interface EvaluateAllTransportRequest {
   readonly targetingKey: string;
