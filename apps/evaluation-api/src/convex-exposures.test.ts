@@ -10,6 +10,7 @@ import {
   resolver,
   saltStore,
 } from "./convex-exposures-test-fixture";
+import { makeShardedExposureSink } from "./exposure-queue";
 import { RecordingExposureIngestSink } from "./exposure-redemption";
 import { MemoryExposureRedemptionClaimStore } from "./exposure-redemption-claim";
 
@@ -227,4 +228,81 @@ describe("Convex server Exposure validation", () => {
       ],
     });
   });
+});
+
+describe("Convex server Exposure timestamp normalization", () => {
+  it.each([
+    ["2026-08-25T12:00:00Z", "2026-08-25T12:00:00.000Z"],
+    ["2026-08-25T12:00:00.123456Z", "2026-08-25T12:00:00.123Z"],
+  ])(
+    "normalizes valid ISO exposureAt %s to %s for sharded admission and preserves eventId",
+    async (rawExposureAt, canonicalExposureAt) => {
+      const sent: Record<string, unknown>[] = [];
+      const queue = {
+        send: vi.fn(async (body: Record<string, unknown>) => {
+          sent.push(body);
+        }),
+      } as unknown as Queue<Record<string, unknown>>;
+      const queueBindings = Object.fromEntries(
+        Array.from({ length: 16 }, (_, shard) => [`RAW_EVENTS_QUEUE_${shard}`, queue]),
+      );
+      const admit = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        const reserved = body.reservedExposureAt;
+        if (
+          typeof reserved !== "string" ||
+          new Date(Date.parse(reserved)).toISOString() !== reserved
+        ) {
+          return new Response("invalid reservedExposureAt", { status: 400 });
+        }
+        return Response.json({
+          event_id: body.eventId,
+          dedup_key: `sha256:${String(body.eventId)}`,
+          app_id: body.appId,
+          environment_id: body.environmentId,
+          run_id: body.runId,
+          experiment_id: body.experimentId,
+          id_type: body.idType,
+          entity_family_hash: body.entityFamilyHash,
+          variant: body.variantName,
+          type: body.type,
+          targeting_key_hash: body.targetingKeyHash,
+          exposure_at: reserved,
+        });
+      });
+      const sink = new RecordingExposureIngestSink(
+        makeShardedExposureSink({
+          ...queueBindings,
+          EVENT_INGEST: admit as unknown as Fetcher,
+          EVENT_INGEST_URL: "https://ingest.test",
+          SPLITCH_EVENT_INGEST_TOKEN: "test-token",
+        }),
+      );
+      const handler = makeConvexExposuresHandler({
+        provider: provider(),
+        assignmentStore: readOnlyAssignments(),
+        convexConfigurationResolver: resolver(),
+        exposureIngestSink: sink,
+        exposureRedemptionClaims: new MemoryExposureRedemptionClaimStore(),
+        holdoverWrite: completedHoldover(),
+        saltStore: saltStore(),
+        now: () => new Date("2026-08-25T12:00:01.000Z"),
+      });
+      const args = requestArgs();
+      const body = (args.input as { body: { exposures: Array<{ exposureAt: string }> } }).body;
+      const first = body.exposures[0];
+      if (!first) throw new Error("expected exposure fixture item");
+      first.exposureAt = rawExposureAt;
+
+      const response = await handler(args);
+      expect(response.status).toBe(202);
+      expect(await response.json()).toEqual({
+        results: [{ exposureId: EXPOSURE_ID, status: "accepted" }],
+      });
+      expect(admit).toHaveBeenCalledOnce();
+      expect(sent).toHaveLength(1);
+      expect(sink.writes[0]?.exposureAt).toBe(canonicalExposureAt);
+      expect(sink.writes[0]?.clientTimestamp).toBe(canonicalExposureAt);
+    },
+  );
 });

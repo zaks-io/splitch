@@ -118,6 +118,7 @@ export async function makeConvexExposureEvent(
     requestIdentity: JSON.stringify([sourceId, item.exposureId]),
     flagKey: item.flagKey,
   });
+  const normalizedExposureAt = normalizeExposureTimestamp(item.exposureAt);
   return {
     appId,
     environmentId,
@@ -133,10 +134,18 @@ export async function makeConvexExposureEvent(
     sourceId,
     counterfactual: false,
     isHoldover: false,
-    clientTimestamp: item.exposureAt,
-    exposureAt: item.exposureAt,
+    clientTimestamp: normalizedExposureAt,
+    exposureAt: normalizedExposureAt,
     serverReceivedAt: (deps.now ?? (() => new Date()))().toISOString(),
   };
+}
+
+function normalizeExposureTimestamp(value: string): string {
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) {
+    throw new Error("Convex Exposure timestamp is invalid");
+  }
+  return new Date(parsed).toISOString();
 }
 
 export const EMPTY_CONVEX_ASSIGNMENTS = {

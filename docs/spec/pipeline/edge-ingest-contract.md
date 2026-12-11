@@ -122,25 +122,26 @@ reduces the raw tail and snapshot to one first touch per Entity and Run using th
 2. The writer reserves the Experiment winner and persists the exact pending Exposure.
 3. Event Ingest validates the sealed Exposure against the frozen Run and charges the App and
    Environment's admission budget. Evaluation awaits one Queue send for the reserved Exposure.
-4. The writer confirms delivery and writes the Assignment to KV. Public readers can replay the
-   confirmed winner while KV propagation catches up.
+4. The writer confirms delivery durably and marks the Assignment for asynchronous KV projection
+   without waiting on the KV write. Public readers can replay the confirmed winner while the writer
+   alarm projects it to KV.
 5. The Evaluation request checks App identity before returning. It counts usage only for the
    response it serves. Writer-alarm recovery delivers the stored Exposure without recording usage.
 
 A failed admission or Queue send returns a retryable error and leaves the internal reservation
 pending without publishing the Assignment. A later retry or the writer alarm delivers that same
-payload. A completed reservation answers a retry without another send. KV write-through can retry
-independently once the Queue accepts the Exposure.
+payload. A completed reservation answers a retry without another send. KV projection retries
+asynchronously on the writer alarm once the Queue accepts the Exposure.
 
 ## Ingest failure contract
 
-| Failure                                          | Effect                                                                   | Recovery                                                                     |
-| ------------------------------------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| Exposure admission or Queue send fails           | The request returns a retryable error. The Assignment stays unpublished. | The writer retries the reserved payload with the same ID and encounter time. |
-| KV write-through fails after Queue acceptance    | The request returns a retryable error.                                   | The writer retries projection of the confirmed winner.                       |
-| Tinybird returns `429`, `500`, or `503`          | Rows remain in the queue.                                                | The consumer retries with the same row identities.                           |
-| Tinybird returns `422` or the outcome is unknown | Commit status is indeterminate.                                          | The consumer writes an operator-review copy to the shard's DLQ.              |
-| Tinybird permanently rejects or quarantines rows | Delivery requires operator review.                                       | The consumer writes a copy to the shard's DLQ.                               |
+| Failure                                          | Effect                                                                          | Recovery                                                                     |
+| ------------------------------------------------ | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Exposure admission or Queue send fails           | The request returns a retryable error. The Assignment stays unpublished.        | The writer retries the reserved payload with the same ID and encounter time. |
+| KV projection fails after Queue acceptance       | The confirmed Evaluation still succeeds; the writer alarm catches the KV fault. | The writer alarm retries projection of the confirmed winner.                 |
+| Tinybird returns `429`, `500`, or `503`          | Rows remain in the queue.                                                       | The consumer retries with the same row identities.                           |
+| Tinybird returns `422` or the outcome is unknown | Commit status is indeterminate.                                                 | The consumer writes an operator-review copy to the shard's DLQ.              |
+| Tinybird permanently rejects or quarantines rows | Delivery requires operator review.                                              | The consumer writes a copy to the shard's DLQ.                               |
 
 ## Queue-backed Tinybird microbatch transport
 

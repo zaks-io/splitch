@@ -974,6 +974,11 @@ model {
       ]
     }
   }
+  extend splitch.evaluation-api.exposure-queue-producer {
+    metadata {
+      unitTests ["apps/evaluation-api/src/convex-exposures.test.ts"]
+    }
+  }
   extend splitch.evaluation-api.exposure-redemption {
     metadata {
       unitTests [
@@ -1085,6 +1090,7 @@ model {
         "apps/event-ingest-api/src/queue-routing.test.ts",
         "apps/event-ingest-api/src/raw-event-queue-envelope.test.ts",
         "apps/event-ingest-api/src/raw-event-terminal-delivery.test.ts",
+        "apps/event-ingest-api/src/sharded-exposure-queue-permits.test.ts",
         "apps/event-ingest-api/src/tinybird-microbatch.test.ts",
         "apps/event-ingest-api/src/tinybird.test.ts"
       ]

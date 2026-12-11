@@ -118,11 +118,13 @@ it("releases the App permit when a terminal Exposure cannot reach its shard DLQ"
     expect(calls).not.toContain("/privacy/mark-raw-transferred");
     const ns = await runtime.getDurableObjectNamespace("ENTITY_METRIC_PRIVACY", "ingest");
     const app = ns.get(ns.idFromName(`${APP_ID}:app-identity-inventory`));
-    const reset = await app.fetch("https://entity-privacy.local/reset-app", {
-      method: "POST",
-      body: JSON.stringify({ appId: APP_ID, resetId: "dlq-outage", currentVersion: "v1" }),
+    await vi.waitFor(async () => {
+      const reset = await app.fetch("https://entity-privacy.local/reset-app", {
+        method: "POST",
+        body: JSON.stringify({ appId: APP_ID, resetId: "dlq-outage", currentVersion: "v1" }),
+      });
+      expect(reset.status, await reset.text()).toBe(200);
     });
-    expect(reset.status, await reset.text()).toBe(200);
   } finally {
     await runtime.dispose();
   }

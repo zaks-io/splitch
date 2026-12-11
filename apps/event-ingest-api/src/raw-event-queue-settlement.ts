@@ -71,12 +71,14 @@ export async function settleCompletedAdmissions(
   env: Env,
   settle: (item: RawEventDelivery) => void,
 ): Promise<void> {
-  const completed: RawEventDelivery[] = [];
+  const entitySucceeded = new Set<RawEventDelivery>();
+  const shardedExposures: RawEventDelivery[] = [];
   await Promise.all(
     items.map(async (item) => {
+      if (item.exposure) shardedExposures.push(item);
       try {
         await completeAdmission(item, env);
-        if (item.exposure) completed.push(item);
+        if (item.exposure) entitySucceeded.add(item);
         else settle(item);
       } catch (error) {
         retryRawEventMessage(item.message, error);
@@ -84,15 +86,26 @@ export async function settleCompletedAdmissions(
     }),
   );
   await Promise.all(
-    [...groupExposuresByApp(completed)].map(async ([appId, group]) => {
-      try {
-        await completeExposureBatch(env, appId, group);
-        for (const item of group) settle(item);
-      } catch (error) {
-        for (const item of group) retryRawEventMessage(item.message, error);
-      }
-    }),
+    [...groupExposuresByApp(shardedExposures)].map(([appId, group]) =>
+      settleExposureGroup(appId, group, entitySucceeded, env, settle),
+    ),
   );
+}
+
+async function settleExposureGroup(
+  appId: string,
+  group: readonly RawEventDelivery[],
+  entitySucceeded: ReadonlySet<RawEventDelivery>,
+  env: Env,
+  settle: (item: RawEventDelivery) => void,
+): Promise<void> {
+  const ready = group.filter((item) => entitySucceeded.has(item));
+  try {
+    await completeExposureBatch(env, appId, group);
+    for (const item of ready) settle(item);
+  } catch (error) {
+    for (const item of ready) retryRawEventMessage(item.message, error);
+  }
 }
 
 export async function recordThenComplete(
@@ -101,22 +114,33 @@ export async function recordThenComplete(
   record: (env: Env, row: Record<string, unknown>, deliveryId: string) => Promise<void>,
   settle: (item: RawEventDelivery) => void,
 ): Promise<void> {
-  const recorded = await recordItems(items, (item) => record(env, item.row, item.deliveryId));
+  const recorded = await recordItems(items, env, (item) => record(env, item.row, item.deliveryId));
   await settleCompletedAdmissions(recorded, env, settle);
 }
 
 async function recordItems(
   items: readonly RawEventDelivery[],
+  env: Env,
   record: (item: RawEventDelivery) => Promise<void>,
 ): Promise<RawEventDelivery[]> {
   const outcomes = await Promise.allSettled(items.map(record));
   const recorded: RawEventDelivery[] = [];
+  const failedSharded: Array<{ item: RawEventDelivery; reason: unknown }> = [];
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index];
     const outcome = outcomes[index];
     if (!item || !outcome) continue;
     if (outcome.status === "fulfilled") recorded.push(item);
+    else if (item.exposure) failedSharded.push({ item, reason: outcome.reason });
     else retryRawEventMessage(item.message, outcome.reason);
+  }
+  if (failedSharded.length > 0) {
+    const reasons = new Map(failedSharded.map(({ item, reason }) => [item, reason]));
+    await settleCompletedAdmissions(
+      failedSharded.map(({ item }) => item),
+      env,
+      (item) => retryRawEventMessage(item.message, reasons.get(item)),
+    );
   }
   return recorded;
 }
@@ -150,7 +174,7 @@ async function transferTerminalFailure(
   env: Env,
 ): Promise<void> {
   const terminal = { classification: outcome.kind, reason: outcome.reason } as const;
-  const marked = await recordItems(items, (item) =>
+  const marked = await recordItems(items, env, (item) =>
     markRawEventTerminal(env, item.row, item.deliveryId, terminal),
   );
   const chunks = rawFailureChunks(marked, terminal);
@@ -161,6 +185,7 @@ async function transferTerminalFailure(
       await queue.sendBatch(chunk.map((entry) => ({ body: entry.envelope })));
       const transferred = await recordItems(
         chunk.map((entry) => entry.item),
+        env,
         (item) => markRawEventTransferred(env, item.row, item.deliveryId),
       );
       await settleCompletedAdmissions(transferred, env, (item) => item.message.ack());

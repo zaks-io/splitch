@@ -1,4 +1,5 @@
 import { isShardedExposureQueue, requirePlatformTarget } from "@splitch/contracts";
+import { serializeFault } from "@splitch/observability/worker";
 import { admitEvaluationUsageFlush } from "./evaluation-usage-flush";
 import { createIngestPhaseTiming } from "./ingest-phase-timing";
 import { admitRawEventPrivacy } from "./raw-event-privacy-delivery";
@@ -24,6 +25,7 @@ import { beginRawEventAttempt, markRawEventRetryable } from "./raw-event-termina
 import {
   admitExposureBatch,
   admitShardedExposureEntity,
+  completeExposureBatch,
   groupExposuresByApp,
 } from "./sharded-exposure-privacy";
 import type { Env } from "./types";
@@ -90,6 +92,12 @@ async function admitBatch(
       try {
         admitted = await admitExposureBatch(env, appId, appItems);
       } catch (error) {
+        await completeExposureBatch(env, appId, appItems).catch((cleanupError) => {
+          console.error("event-ingest-api exposure batch cleanup failed", {
+            appId,
+            errorMessage: serializeFault(cleanupError),
+          });
+        });
         outcomes.retryable += appItems.length;
         for (const item of appItems) retryRawEventMessage(item.message, error);
         return;
