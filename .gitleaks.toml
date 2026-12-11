@@ -2,3 +2,17 @@ title = "splitch gitleaks config"
 
 [extend]
 useDefault = true
+
+# generic-api-key reads `api` in an element path such as `splitch.control-plane-api.scheduled-jobs`
+# as a keyword and the LikeC4 `->` arrow as an assignment, so it flags the dotted target element as
+# a secret. Skip only matches in .c4 files that are a bare element-to-element arrow.
+# https://github.com/gitleaks/gitleaks#configuration
+[[allowlists]]
+description = "LikeC4 relationship arrows between element paths"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''\.c4$''']
+regexTarget = "match"
+regexes = [
+  '''^[\w-]+(?:\.[\w-]+)*\s*->\s*[A-Za-z_][\w-]*(?:\.[\w-]+)+\s*$''',
+]
