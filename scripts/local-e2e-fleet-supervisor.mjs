@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { localBindings } from "./local-e2e-fleet-config.mjs";
+import { localBindings, localDevRegistryPath } from "./local-e2e-fleet-config.mjs";
 import { describeFault } from "./local-e2e-fleet-faults.mjs";
 
 export function capturedChild(
@@ -68,6 +68,7 @@ export function launchWorker(worker, runId, tracker, { quiet = false } = {}) {
     ...localBindings,
     ...worker.env,
     CI: "true",
+    CLOUDFLARE_DEV_REGISTRY_PATH: localDevRegistryPath,
     SPLITCH_LOCAL_E2E_RUN_ID: runId,
   };
   if (process.env.SPLITCH_LOCAL_DEV_FLEET === "true") {
