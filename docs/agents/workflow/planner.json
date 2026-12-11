@@ -1,0 +1,15 @@
+{
+  "repo": "zaks-io/splitch",
+  "linearTeam": "SPL",
+  "linearRouteLabel": "zaks-io/splitch",
+  "stateFile": ".ziw/state.json",
+  "readyState": "Todo",
+  "branchPrefix": "codex/",
+  "estimateRequired": true,
+  "workerConcurrencyCap": 3,
+  "hostedReviewBots": ["coderabbitai"],
+  "hostedReviewRiskTiers": ["high"],
+  "deliveryMode": "production",
+  "mergeAuthority": "orchestrator",
+  "autoMergeRiskTiers": ["low", "medium"]
+}
