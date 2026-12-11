@@ -150,7 +150,7 @@ model {
 
     metric-event-rate-limit = durableObject "Metric Event rate limit" {
       #bottleneck
-      description "Per-scope Metric Event rate limiting."
+      description "Enforces explicit per-credential Metric Event rate limits. Credentials without an override skip this object."
       metadata {
         class "MetricEventRateLimitDurableObject"
         binding "METRIC_EVENT_RATE_LIMIT"

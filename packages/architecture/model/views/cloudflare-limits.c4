@@ -62,7 +62,7 @@ views "8 Cloudflare limits" {
           }
         include
           splitch.event-ingest-api with {
-            summary "Every ingest stream funnels through one SQLite IngestAdmissionGate DO per (App, Environment, stream) capped at 100-300 rows/s, one per-App EntityMetricPrivacy inventory DO, one per-credential MetricEventRateLimit DO, and four queue consumers pinned to max_concurrency 1"
+            summary "Ingest admission caps each (App, Environment, stream) at 100-300 rows/s. Privacy inventory is shared per App. Metric Events use a per-credential rate-limit DO only for explicit overrides. Each of the four queues allows one concurrent consumer."
             color red
             navigateTo event-ingest-limits
           }
@@ -519,6 +519,15 @@ views "8 Cloudflare limits" {
         title "10 s isolate lease"
         color red
       }
+    include
+      splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.rate-limiter with {
+        title "300/rps sequential limit() calls; 100 rps max"
+        color red
+      }
+    include
+      splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.assignment with {
+        title "memoized holdover read for Experiment-backed Flags"
+      }
     include splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.provider
     include
       splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.commit-sink with {
@@ -636,7 +645,7 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.event-ingest-api.metric-event-intake with {
-          summary "Checks per-credential MetricEventRateLimit DO, looks up per-dedupKey outbox, checks CONFIG_STORE, charges IngestAdmissionGate DO, and registers in per-App EntityMetricPrivacy inventory DO"
+          summary "Checks the rate-limit DO for credentials with an explicit override, looks up per-dedupKey outbox, checks CONFIG_STORE, charges IngestAdmissionGate DO, and registers in per-App EntityMetricPrivacy inventory DO"
         }
       include
         splitch.event-ingest-api.metric-identity with {
@@ -652,7 +661,7 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.event-ingest-api.metric-event-rate-limit with {
-          summary "One DO per credential hash performing a storage get + put per 1 s window on every track() or activate() call (capped at credential rateLimitRps, max 100 rps)"
+          summary "Only credentials with an explicit rateLimitRps use this per-credential DO for track() and activate(). Each check reads the one-second counter and each admission writes it. The default skips this DO."
         }
       include
         splitch.event-ingest-api.evaluation-commit-outbox with {
@@ -790,7 +799,7 @@ views "8 Cloudflare limits" {
       }
     include
       splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.metric-event-rate-limit with {
-        title "storage get + put per request in credential DO"
+        title "explicit override only: read counter, write on admission"
         color red
       }
     include
@@ -926,6 +935,10 @@ views "8 Cloudflare limits" {
 
     group "Control Plane API" {
       include
+        splitch.control-plane-api.public-door with {
+          summary "Public API and CLI requests enter here. Personal Access Token attempts spend an IP-keyed counter before credential verification."
+        }
+      include
         splitch.control-plane-api.panel-door with {
           summary "SignedControlPanelEntrypoint receiving Panel server-function RPC"
         }
@@ -1058,6 +1071,14 @@ views "8 Cloudflare limits" {
         title "refresh session cache"
       }
     include
+      splitch.control-plane-api.public-door -> splitch.control-plane-api.actor-rate-limiter with {
+        title "Personal Access Token attempts: 600/60 s per IP before verification"
+      }
+    include
+      splitch.control-plane-api.public-door -> splitch.control-plane-api.authorization with {
+        title "authorizes public API and CLI requests"
+      }
+    include
       splitch.control-plane-api.panel-door -> splitch.control-plane-api.authorization with {
         title "verifies signed Panel delegations"
       }
@@ -1067,7 +1088,7 @@ views "8 Cloudflare limits" {
       }
     include
       splitch.control-plane-api.authorization -> splitch.control-plane-api.actor-rate-limiter with {
-        title "600/60 s per actor; PAT attempts per IP pre-auth"
+        title "600/60 s per verified actor"
       }
     include
       splitch.control-plane-api.authorization -> splitch.control-plane-api.panel-delegation-replay with {

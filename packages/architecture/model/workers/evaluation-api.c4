@@ -191,7 +191,7 @@ model {
 
     rate-limiter = rateLimiter "Evaluation rate limiter" {
       #bottleneck
-      description "3000 requests per 10 seconds per key in each location. Each request debits 300 divided by the credential's rate limit via sequential limit() calls, so the default 100 rps debits 3 tokens and caps any credential at 100 rps per location."
+      description "3000 tokens per 10 seconds per key in each location. Each request debits 300 divided by the credential's rate limit via sequential limit() calls, so the default 100 rps debits 3 tokens and caps any credential at 100 rps per location."
       metadata {
         binding "EVALUATION_RATE_LIMITER"
         limit "3000"
@@ -268,6 +268,7 @@ model {
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "seals usage and Exposure"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.credential-auth "authorizes the key"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.identity "admits App identity lease"
+  splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.rate-limiter "charges the credential tier"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.provider "reads configuration"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.assignment "assigns"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.commit-sink "records usage"
