@@ -32,8 +32,11 @@ interface QueueConsumer {
 
 interface WranglerTarget {
   compatibility_flags?: string[];
+  durable_objects?: { bindings?: Array<{ name?: string; script_name?: string }> };
   kv_namespaces?: Array<{ binding?: string }>;
   r2_buckets?: Array<{ binding?: string; bucket_name?: string }>;
+  routes?: Array<{ pattern?: string; custom_domain?: boolean }>;
+  services?: Array<{ binding?: string; service?: string; entrypoint?: string }>;
   queues?: {
     producers?: Array<{ binding?: string; queue?: string }>;
     consumers?: QueueConsumer[];
@@ -72,8 +75,10 @@ function stripComments(source: string): string {
 
 function readQueueMaxRetries(): number {
   const source = readFileSync(join(REPO_ROOT, "apps/event-ingest-api/src/queue-retry.ts"), "utf8");
-  const match = source.match(/export const QUEUE_MAX_RETRIES\s*=\s*(\d+)/);
-  if (!match?.[1]) throw new Error("QUEUE_MAX_RETRIES constant not found in queue-retry.ts");
+  const match = source.match(/export const QUEUE_MAX_RETRIES\s*=\s*(\d+)\s*;/);
+  if (!match?.[1]) {
+    throw new Error("QUEUE_MAX_RETRIES must be a single integer literal in queue-retry.ts");
+  }
   return Number(match[1]);
 }
 
@@ -86,7 +91,7 @@ function readRoutedInternalPaths(): Set<string> {
   if (start === -1 || end === -1) throw new Error("event-ingest-api has no internalRoutes table");
   const paths = new Set<string>();
   for (const [, key] of source.slice(start, end).matchAll(/\[(\w+)\]\s*:/g)) {
-    const declaration = source.match(new RegExp(`const ${key} = "([^"]+)"`));
+    const declaration = source.match(new RegExp(`const\\s+${key}\\s*=\\s*"([^"]+)"`));
     if (!declaration?.[1]) throw new Error(`internalRoutes key ${key} declares no path`);
     paths.add(declaration[1]);
   }
@@ -97,10 +102,10 @@ function readEvaluationInternalSinkPaths(): string[] {
   const sinkDir = join(REPO_ROOT, "apps/evaluation-api/src");
   const sources = readdirSync(sinkDir)
     .filter((file) => file.endsWith(".ts") && !file.includes(".test") && !file.includes("fixtures"))
-    .map((file) => readFileSync(join(sinkDir, file), "utf8"));
+    .map((file) => stripComments(readFileSync(join(sinkDir, file), "utf8")));
   const paths = new Set(
     sources
-      .flatMap((source) => [...source.matchAll(/new URL\("(\/api\/internal\/[^"]+)"/g)])
+      .flatMap((source) => [...source.matchAll(/["'](\/api\/internal\/[^"']+)["']/g)])
       .flatMap(([, path]) => (path ? [path] : [])),
   );
   expect(paths.size).toBeGreaterThan(1);
@@ -119,6 +124,39 @@ function expectRequiredSecrets(
   }
 }
 
+function remoteBindingTargets(target: WranglerTarget): string[] {
+  const services = (target.services ?? []).flatMap((s) => (s.service ? [s.service] : []));
+  const durableObjects = (target.durable_objects?.bindings ?? []).flatMap((d) =>
+    d.script_name ? [d.script_name] : [],
+  );
+  return [...services, ...durableObjects];
+}
+
+function expectRemoteTargetIsolation(worker: WorkerName, config: WranglerConfig): void {
+  for (const [targetName, target] of targetEntries(config)) {
+    for (const remote of remoteBindingTargets(target)) {
+      const isPreviewScript = remote.endsWith("-shared-preview");
+      expect(isPreviewScript, `${worker} (${targetName}) -> ${remote}`).toBe(
+        targetName === "shared-preview",
+      );
+    }
+  }
+}
+
+function expectEventIngestConsumers(target: WranglerTarget, expectedRetries: number): void {
+  const consumers = target.queues?.consumers ?? [];
+  const producers = target.queues?.producers ?? [];
+  expect(consumers.length).toBeGreaterThan(0);
+
+  for (const consumer of consumers) {
+    expect(consumer.max_retries).toBe(expectedRetries);
+    expect(consumer.dead_letter_queue).toBe(`${String(consumer.queue)}-dlq`);
+    expect(producers.some((p) => p.queue === consumer.dead_letter_queue)).toBe(true);
+    expect(consumer.max_batch_timeout).toBe(1);
+    expect(consumer.max_concurrency).toBe(1);
+  }
+}
+
 describe("Cross-worker Wrangler security and secret invariants", () => {
   it("never commits a declared required secret in vars on any Worker target", () => {
     for (const worker of Object.keys(WORKER_WRANGLER_PATHS) as WorkerName[]) {
@@ -132,9 +170,33 @@ describe("Cross-worker Wrangler security and secret invariants", () => {
     }
   });
 
-  it("restricts auth-api fetch to public destinations and requires hosted auth secrets", () => {
+  it("isolates cross-worker service and Durable Object targets between preview and production", () => {
+    for (const worker of Object.keys(WORKER_WRANGLER_PATHS) as WorkerName[]) {
+      expectRemoteTargetIsolation(worker, loadConfig(worker));
+    }
+
+    const panel = loadConfig("control-panel");
+    for (const [targetName, target] of targetEntries(panel)) {
+      const expectedService =
+        targetName === "shared-preview"
+          ? "splitch-control-plane-api-shared-preview"
+          : "splitch-control-plane-api";
+      expect(target.services).toContainEqual({
+        binding: "CONTROL_PLANE_API",
+        service: expectedService,
+        entrypoint: "SignedControlPanelEntrypoint",
+      });
+    }
+  });
+
+  it("restricts auth-api fetch to public destinations on every target and requires hosted auth secrets", () => {
     const config = loadConfig("auth-api");
-    expect(config.compatibility_flags).toContain("global_fetch_strictly_public");
+    for (const [targetName, target] of targetEntries(config)) {
+      const effectiveFlags = target.compatibility_flags ?? config.compatibility_flags ?? [];
+      expect(effectiveFlags, `auth-api (${targetName}) compatibility_flags`).toContain(
+        "global_fetch_strictly_public",
+      );
+    }
 
     for (const [targetName, target] of targetEntries(config, HOSTED_TARGETS)) {
       expectRequiredSecrets("auth-api", targetName, target, [
@@ -186,6 +248,9 @@ describe("Cross-worker Wrangler security and secret invariants", () => {
 
       const privacyConsumer = (target.queues?.consumers ?? []).find((c) =>
         c.queue?.includes("privacy-jobs"),
+      );
+      expect(privacyConsumer?.queue, `control-plane-api (${targetName}) privacy queue`).toEqual(
+        expect.stringContaining("privacy-jobs"),
       );
       expect(privacyConsumer?.dead_letter_queue).toBe(
         privacyConsumer?.queue?.replace("jobs", "jobs-dlq"),
@@ -244,22 +309,14 @@ describe("Evaluation and Event Ingest Wrangler runtime invariants", () => {
         "TINYBIRD_READ_TOKEN",
         "TINYBIRD_COPY_TOKEN",
       ]);
-
-      const consumers = target.queues?.consumers ?? [];
-      const producers = target.queues?.producers ?? [];
-      expect(consumers.length).toBeGreaterThan(0);
-
-      for (const consumer of consumers) {
-        expect(consumer.max_retries).toBe(expectedRetries);
-        expect(consumer.dead_letter_queue).toBe(`${String(consumer.queue)}-dlq`);
-        expect(producers.some((p) => p.queue === consumer.dead_letter_queue)).toBe(true);
-        expect(consumer.max_batch_timeout).toBe(1);
-        expect(consumer.max_concurrency).toBe(1);
-      }
+      expectEventIngestConsumers(target, expectedRetries);
     }
 
-    for (const [, target] of targetEntries(config, HOSTED_TARGETS)) {
+    for (const [targetName, target] of targetEntries(config, HOSTED_TARGETS)) {
       expect(target.workers_dev).toBe(false);
+      const expectedHost =
+        targetName === "shared-preview" ? "ingest.preview.splitch.dev" : "ingest.splitch.dev";
+      expect(target.routes).toEqual([{ pattern: expectedHost, custom_domain: true }]);
     }
   });
 });

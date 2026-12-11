@@ -121,10 +121,10 @@ describe.each(TARGETS)(
         text: async () =>
           JSON.stringify(url.endsWith(`/releases/tags/${releaseTag}`) ? release : repository),
       });
-      const opts = (repository: object, release: object) => ({
+      const opts = (repository: object, release: object, peeled = COMMIT) => ({
         fetcher: fetcher(repository, release),
         head: () => COMMIT,
-        peeledTag: () => COMMIT,
+        peeledTag: () => peeled,
       });
 
       const ok = await validateLivePublishState(
@@ -144,6 +144,14 @@ describe.each(TARGETS)(
             { private: false, visibility: "public" },
             { ...validRelease, target_commitish: OTHER_COMMIT },
           ),
+        ),
+      ).rejects.toThrow("live release source SHAs disagree");
+      await expect(
+        validateLivePublishState(
+          targetKey,
+          repoRoot,
+          env,
+          opts({ private: false, visibility: "public" }, validRelease, OTHER_COMMIT),
         ),
       ).rejects.toThrow("live release source SHAs disagree");
       await expect(

@@ -115,6 +115,11 @@ describe("Worker fault reports", () => {
 });
 
 describe("Worker fault size bounding", () => {
+  afterEach(() => {
+    __setSentryModuleForTests(undefined);
+    vi.restoreAllMocks();
+  });
+
   it("bounds a 100 KB query failure and withholds a native SyntaxError excerpt across sinks", async () => {
     const captureMessage = vi.fn();
     const addBreadcrumb = vi.fn();
@@ -155,6 +160,8 @@ describe("Worker fault size bounding", () => {
       cause: failure,
     });
     await Promise.all(pending);
+    expect(captureMessage).toHaveBeenCalledTimes(1);
+    expect(addBreadcrumb).toHaveBeenCalledTimes(1);
     const serialized = inspect(
       [captureMessage.mock.calls, addBreadcrumb.mock.calls, consoleError.mock.calls],
       { showHidden: true, depth: null, maxStringLength: null, maxArrayLength: null },
