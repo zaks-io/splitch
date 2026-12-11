@@ -91,7 +91,8 @@ Cross-script DO bindings refer to the owning Worker, not a second copy of its st
 Event Ingest binds `RAW_EVENTS_QUEUE`, `RAW_EVALUATIONS_QUEUE`, `METRIC_EVENTS_QUEUE`, and
 `METRIC_EVENTS_RECONCILIATION_QUEUE`, each with its corresponding `_DLQ` producer. The first three
 consumers use batches of 100; reconciliation uses 10. All use a one-second batch timeout, concurrency
-one, and seven retries. Tinybird stores the raw logs, deduped snapshots/states, and Run Snapshots;
+one, and seven retries. Evaluation also produces packed usage on `RAW_EVALUATIONS_QUEUE`.
+Tinybird stores the raw logs, deduped snapshots/states, and Run Snapshots;
 it is an external HTTP service, not a Wrangler storage binding.
 
 `EVALUATION_RATE_LIMITER` is bound in every Evaluation target. The Control Plane's
@@ -125,9 +126,10 @@ The [server evaluation view](../../packages/architecture/model/views/flows/data-
    from the Assignment Store.
 3. Evaluation Worker resolves the Variant and creates the Exposure row when the accessor is `evaluate`.
    `peek` and dry-run test-eval are structurally non-exposing paths.
-4. Evaluation Worker seals Evaluation usage and Exposure rows through the Event Ingest binding,
-   then commits the holdover. `evaluate-all` seals usage without Exposures; first local read redeems
-   its Exposure Ticket. The Workers communicate over bindings, not imports.
+4. The Assignment Store reserves the first-touch winner and delivers its Exposure through the Event
+   Ingest binding. The Evaluation Worker counts served Flags and flushes packed counts to
+   `RAW_EVALUATIONS_QUEUE`. `evaluate-all` counts the Flags in its response. The first local read
+   redeems its Exposure Ticket.
 
 ### Event and analysis flow
 
@@ -143,8 +145,9 @@ The [Tinybird lineage views](../../packages/architecture/model/views/data/tinybi
    and Tinybird delivery to `raw_events`, `raw_evaluations`, and `metric_events`. Metric Events
    also have a reconciliation queue; each primary/reconciliation queue has its own DLQ. No Web
    Event queue is bound yet. Admission Gate objects remain separate from event-id outbox shards.
-4. Intake handlers never post rows directly to Tinybird. The same Worker consumes delivery batches
-   from Cloudflare Queues and writes datasource-specific gzip-compressed NDJSON microbatches.
+4. Intake handlers never post rows directly to Tinybird. Event Ingest checks App generation and
+   charges admission capacity for packed Evaluation usage after dequeueing. It consumes the delivery
+   batches and writes datasource-specific gzip-compressed NDJSON microbatches.
 5. Tinybird remains the append-only system of record.
 6. Analysis Worker is the only Worker that proxies Tinybird Experiment and Web Analytics reads to
    users or agents.

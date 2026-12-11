@@ -290,6 +290,7 @@ specification {
   tag hot-path {
     color cobalt
   }
+  tag exposure-shard
   tag dead-letter {
     color red
   }

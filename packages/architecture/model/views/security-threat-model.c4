@@ -77,7 +77,7 @@ views "9 Security and threat model" {
         }
       include
         splitch.event-ingest-api with {
-          summary "ingest.splitch.dev serves health only (404 elsewhere). Intake arrives strictly via EvaluationEntrypoint (SPLITCH_EVENT_INGEST_TOKEN or re-verified SDK key), enforced by INGEST_ADMISSION_GATE and Event Definition PII allowlists"
+          summary "ingest.splitch.dev serves health only (404 elsewhere). Internal HTTP intake uses EvaluationEntrypoint (SPLITCH_EVENT_INGEST_TOKEN or re-verified SDK key). Packed Evaluation usage arrives through the raw_evaluations Queue and requires a current App generation and INGEST_ADMISSION_GATE capacity. Metric Events enforce Event Definition PII allowlists."
           color amber
           navigateTo security-public-edge-and-integrations
         }
@@ -398,11 +398,15 @@ views "9 Security and threat model" {
         }
       include
         splitch.evaluation-api.exposure-redemption with {
-          summary "Validates Exposure Ticket MAC, TTL, (app_id, environment_id), and identity_version before single-use claim and Event Ingest submission"
+          summary "Validates Exposure Ticket MAC, TTL, (app_id, environment_id), and identity_version before passing the candidate to the Entity writer"
         }
       include
         splitch.evaluation-api.exposure-redemption-claims with {
-          summary "Per-(App, Environment) SQLite DO preventing duplicate Exposure Ticket and integration Exposure redemption (30 s pending lease, 24 h claim TTL)"
+          summary "Per-(App, Environment) SQLite DO coordinating integration Exposure retries and legacy Ticket claims (30 s pending lease, 24 h claim TTL)"
+        }
+      include
+        splitch.evaluation-api.exposure-queue-producer with {
+          summary "Sends the sealed Exposure to one of 16 queue shards after Event Ingest validates the Run and charges admission"
         }
       include
         splitch.evaluation-api.integration-exposures with {
@@ -413,10 +417,12 @@ views "9 Security and threat model" {
           summary "Delegates authorized track/activate to Event Ingest and API-Key Convex/Cloudflare routes to Control Plane after edge credential checks"
         }
       include
-        splitch.evaluation-api.commit-sink with {
-          summary "Seals Evaluation usage and Exposures over EVENT_INGEST using timing-safe SPLITCH_EVENT_INGEST_TOKEN"
+        splitch.evaluation-api.usage-counter with {
+          summary "Counts served Flags by credential scope and App identity generation. Packed usage rows carry no Entity identifier."
         }
     }
+
+    include splitch.queues.raw-evaluations, splitch.queues.exposure-00
 
     group "Event Ingest Worker (ingest.splitch.dev = health only)" {
       include
@@ -437,11 +443,12 @@ views "9 Security and threat model" {
         }
       include
         splitch.event-ingest-api.ingest-admission-gate with {
-          summary "Per-(App, Environment, stream) SQLite dual token bucket capping rows/s and bytes/s ahead of shared single-concurrency Tinybird queues"
+          summary "Per-(App, Environment, stream) SQLite dual token bucket capping rows/s and bytes/s before delivery to Tinybird"
         }
+      include splitch.event-ingest-api.queue-consumers
       include
         splitch.event-ingest-api.entity-metric-privacy with {
-          summary "ADR-0056 writer-preferred delivery-reset lock and Entity suppression check before Metric Event acceptance or Tinybird delivery"
+          summary "ADR-0056 writer-preferred delivery-reset lock. Checks App identity generation for packed Evaluation usage and sharded Exposures, Entity suppression for Metric Events, and Entity deletion cutoffs for Exposures."
         }
     }
 
@@ -516,8 +523,12 @@ views "9 Security and threat model" {
         title "per-POP per-key debit"
       }
     include
-      splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink with {
-        title "seals usage + Exposure before holdover"
+      splitch.evaluation-api.evaluate -> splitch.evaluation-api.usage-counter with {
+        title "counts the served Flag"
+      }
+    include
+      splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.usage-counter with {
+        title "counts served Flags"
       }
     include
       splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.credential-auth with {
@@ -533,11 +544,15 @@ views "9 Security and threat model" {
       }
     include
       splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims with {
-        title "single-use ticket + fingerprint claim"
+        title "integration retries and legacy Ticket claims"
       }
     include
       splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.exposure-redemption with {
         title "claims deterministically verified Exposures"
+      }
+    include
+      splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.exposure-queue-producer with {
+        title "sends verified integration Exposures"
       }
     include
       splitch.evaluation-api.integration-exposures -> splitch.control-plane-api.evaluation-door with {
@@ -563,13 +578,36 @@ views "9 Security and threat model" {
         title "handles API-Key installation CRUD, snapshot, & verification"
       }
     include
-      splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door with {
-        title "Bearer SPLITCH_EVENT_INGEST_TOKEN"
+      splitch.evaluation-api.usage-counter -> splitch.queues.raw-evaluations with {
+        title "flushes packed Evaluation counts"
         color cobalt
       }
     include
-      splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api.evaluation-door with {
-        title "Bearer SPLITCH_EVENT_INGEST_TOKEN"
+      splitch.queues.raw-evaluations -> splitch.event-ingest-api.queue-consumers with {
+        title "delivers packed Evaluation counts"
+        color cobalt
+      }
+    include
+      splitch.event-ingest-api.queue-consumers -> splitch.event-ingest-api.entity-metric-privacy with {
+        title "fences App identity and checks Entity deletion cutoffs before Exposure delivery"
+      }
+    include
+      splitch.event-ingest-api.queue-consumers -> splitch.event-ingest-api.ingest-admission-gate with {
+        title "charges packed usage row and byte capacity"
+      }
+    include
+      splitch.evaluation-api.exposure-queue-producer -> splitch.event-ingest-api.evaluation-door with {
+        title "Exposure admission with Bearer SPLITCH_EVENT_INGEST_TOKEN"
+        color cobalt
+      }
+    include
+      splitch.evaluation-api.exposure-queue-producer -> splitch.queues.exposure-00 with {
+        title "sends the Exposure to one of 16 shards"
+        color cobalt
+      }
+    include
+      splitch.queues.exposure-00 -> splitch.event-ingest-api.queue-consumers with {
+        title "delivers sharded Exposures"
         color cobalt
       }
     include
@@ -624,7 +662,7 @@ views "9 Security and threat model" {
         color amber
       }
 
-    exclude splitch, splitch.evaluation-api, splitch.event-ingest-api, splitch.control-plane-api, splitch.kv, customer, customer.browser, customer.server, customer.convex
+    exclude splitch, splitch.evaluation-api, splitch.event-ingest-api, splitch.control-plane-api, splitch.kv, splitch.queues, customer, customer.browser, customer.server, customer.convex
     autoLayout LeftRight 100 50
   }
 

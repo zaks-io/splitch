@@ -35,3 +35,17 @@ test("hosted deploys pass the resolved Cloudflare environment through strict Tur
   const { tasks } = JSON.parse(await readFile(turboJson, "utf8"));
   assert.ok(tasks.deploy.passThroughEnv.includes("CLOUDFLARE_ENV"));
 });
+
+test("hosted Assignment deploys and preview reset share the environment readiness variable", async () => {
+  const { tasks } = JSON.parse(await readFile(turboJson, "utf8"));
+  assert.ok(
+    tasks["@splitch/evaluation-api#deploy"].passThroughEnv.includes("ASSIGNMENT_LEGACY_STATE"),
+  );
+  for (const workflow of ["deploy-production", "deploy-shared-preview", "reset-shared-preview"]) {
+    const file = new URL(`../.github/workflows/${workflow}.yml`, import.meta.url);
+    assert.match(
+      await readFile(file, "utf8"),
+      /ASSIGNMENT_LEGACY_STATE: \$\{\{ vars\.ASSIGNMENT_LEGACY_STATE \}\}/u,
+    );
+  }
+});

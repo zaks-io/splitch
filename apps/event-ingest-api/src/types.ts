@@ -13,15 +13,10 @@ import type { MetricEventClaimRetentionBackfillNamespace } from "./metric-event-
 import type { MetricEventOutboxNamespace } from "./metric-event-outbox-client";
 import type { MetricEventRateLimitNamespace } from "./metric-event-rate-limit";
 
-interface WorkerProtocolBindings {
+interface WorkerProtocolBindings
+  extends Partial<Record<`RAW_EVENTS_DLQ_${number}`, Queue<Record<string, unknown>>>> {
   ASSIGNMENTS_KV?: KVNamespace;
-  /**
-   * The Assignment Store instance that owns an Entity's Assignments. It commits
-   * to its own storage and only then writes `ASSIGNMENTS_KV`, so the mirror is
-   * never ahead of it; KV's own global propagation and per-region negative
-   * caching are what leave it behind. Cross-script binding onto
-   * `splitch-evaluation-api`.
-   */
+  /** Activation reads confirmed winners for all bound Experiments from each retained Entity writer. */
   ASSIGNMENT_STORE_WRITER?: {
     idFromName(name: string): DurableObjectId;
     get(id: DurableObjectId): { fetch(request: Request): Promise<Response> };
@@ -34,6 +29,12 @@ interface WorkerProtocolBindings {
         options?: { readonly lease: true },
       ): Promise<string | null | { readonly value: string | null; readonly expiresAt: number }>;
       putAppIdentityIfAbsent?(appId: string, value: string): Promise<string>;
+      readRunTargetingKeyType?(
+        appId: string,
+        environmentId: string,
+        experimentId: string,
+        runId: string,
+      ): Promise<string | null>;
     };
   };
   CREDENTIAL_STORE?: KVNamespace;

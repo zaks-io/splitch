@@ -6,11 +6,12 @@ import {
 import {
   admitEntityIdentityRow,
   completeAppIdentityDeliveryReset,
+  drainLocalLegacyEvaluationPage,
   registerAppEntity,
   registerAppEvaluation,
   resetAppIdentityDelivery,
 } from "./app-identity-event-inventory";
-import { DeliveryResetLock } from "./delivery-reset-lock";
+import { DeliveryResetLock } from "@splitch/privacy";
 import { admitEntityRowResponse, completeEntityRowDelivery } from "./entity-identity-row-delivery";
 import {
   atOrBefore,
@@ -27,6 +28,10 @@ import {
   exportEvaluationRecords,
   exportMetricRecords,
 } from "./entity-metric-privacy-records";
+import {
+  admitExposureBatchAtAuthority,
+  completeExposureBatchAtAuthority,
+} from "./exposure-batch-permit";
 import { hasDeliveryPermits } from "./raw-event-delivery-permit";
 import {
   beginRawEventAttemptAtAuthority,
@@ -85,10 +90,18 @@ export class EntityMetricPrivacyDurableObject {
       "/suppressed": concurrent(() => this.suppressed(request)),
       "/suppress": alone(() => this.suppress(request)),
       "/delete": alone(() => this.deleteRecords()),
-      "/register-app-entity": concurrent(() => this.registerAppEntity(request)),
-      "/register-app-evaluation": concurrent(() => this.registerAppEvaluation(request)),
-      "/admit-app-row": concurrent(() => this.admitAppRow(request)),
-      "/complete-app-row": concurrent(() => this.completeAppRow(request)),
+      "/register-app-entity": concurrent(() => registerAppEntity(this.ctx.storage, request)),
+      "/register-app-evaluation": concurrent(() =>
+        registerAppEvaluation(this.ctx.storage, request),
+      ),
+      "/admit-exposure-batch": alone(() =>
+        admitExposureBatchAtAuthority(this.ctx.storage, request),
+      ),
+      "/complete-exposure-batch": alone(() =>
+        completeExposureBatchAtAuthority(this.ctx.storage, request),
+      ),
+      "/admit-app-row": concurrent(() => admitAppIdentityRow(this.ctx.storage, request)),
+      "/complete-app-row": concurrent(() => completeAppIdentityRow(this.ctx.storage, request)),
       "/admit-entity-row": concurrent(() => this.admitEntityRow(request)),
       "/complete-entity-row": concurrent(() => this.completeEntityRow(request)),
       "/admit-row": concurrent(() => this.admitRow(request)),
@@ -101,25 +114,12 @@ export class EntityMetricPrivacyDurableObject {
         recordRawEventTransferred(this.ctx.storage, request),
       ),
       "/reset-app": alone(() => this.resetApp(request)),
+      "/drain-local-legacy-evaluations": alone(() =>
+        drainLocalLegacyEvaluationPage(this.ctx.storage, this.env, request),
+      ),
       "/complete-reset": alone(() => this.completeReset(request)),
     };
     return routes[path];
-  }
-
-  private async registerAppEntity(request: Request): Promise<Response> {
-    return registerAppEntity(this.ctx.storage, request);
-  }
-
-  private async registerAppEvaluation(request: Request): Promise<Response> {
-    return registerAppEvaluation(this.ctx.storage, request);
-  }
-
-  private async admitAppRow(request: Request): Promise<Response> {
-    return admitAppIdentityRow(this.ctx.storage, request);
-  }
-
-  private async completeAppRow(request: Request): Promise<Response> {
-    return completeAppIdentityRow(this.ctx.storage, request);
   }
 
   private async admitEntityRow(request: Request): Promise<Response> {

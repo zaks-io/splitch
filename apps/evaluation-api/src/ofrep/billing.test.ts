@@ -32,11 +32,10 @@ describe("OFREP billing follows ADR-0033", () => {
 
     expect(response.status).toBe(200);
     expect(body.flags).toHaveLength(10);
-    expect(harness.evaluationUsageSink.writes).toEqual([
+    expect(harness.servedUsage).toEqual([
       expect.objectContaining({
         evaluationCount: 10,
         isBatch: true,
-        isCached: false,
         hasExposure: false,
         flagKey: "*",
       }),
@@ -56,8 +55,8 @@ describe("OFREP billing follows ADR-0033", () => {
 
     expect(first.status).toBe(200);
     expect(again.status).toBe(304);
-    expect(harness.evaluationUsageSink.writes).toHaveLength(1);
-    expect(harness.evaluationUsageSink.writes[0]).toMatchObject({ evaluationCount: 1 });
+    expect(harness.servedUsage).toHaveLength(1);
+    expect(harness.servedUsage[0]).toMatchObject({ evaluationCount: 1 });
   });
 
   it("bills one Exposure-bearing single-Flag evaluation as one Evaluation", async () => {
@@ -72,7 +71,7 @@ describe("OFREP billing follows ADR-0033", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(harness.evaluationUsageSink.writes).toEqual([
+    expect(harness.servedUsage).toEqual([
       expect.objectContaining({
         evaluationCount: 1,
         isBatch: false,

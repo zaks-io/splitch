@@ -18,21 +18,29 @@ import {
   RecordingWriterNamespace,
   StaticSaltStore,
 } from "./assignment-store-test-fixtures";
+import {
+  assignmentDoSource,
+  assignmentProjectionSource,
+  stripImports,
+} from "./holdover-write-miniflare-source";
 import type { AssignmentWriterNamespace } from "./kv-assignment-store";
 import { KvAssignmentStore } from "./kv-assignment-store";
 
 function productionAssignmentStoreScript(): string {
   const root = dirname(fileURLToPath(import.meta.url));
   const identityResetFence = readFileSync(join(root, "app-identity-reset-fence.ts"), "utf8");
-  const writer = readFileSync(join(root, "assignment-store-writer.ts"), "utf8").replace(
-    /^import[\s\S]*?from ["']\.\/assignment-store["'];?\s*/m,
-    "",
-  );
-  const assignmentDo = readFileSync(join(root, "assignment-store-do.ts"), "utf8")
-    .replace(/^import \{ DurableObject \} from "cloudflare:workers";\s*/m, "")
-    .replace(/^import[\s\S]*?from ["']\.\/assignment-store["'];?\s*/m, "")
-    .replace(/^import[\s\S]*?from ["']\.\/assignment-store-input["'];?\s*/m, "")
-    .replace(/^import[\s\S]*?from ["']\.\/assignment-store-writer["'];?\s*/m, "");
+  const writer = stripImports(readFileSync(join(root, "assignment-store-writer.ts"), "utf8"), [
+    "@splitch/contracts",
+    "@splitch/privacy",
+    "./app-identity-reset-fence",
+    "./assignment-legacy-import",
+    "./assignment-legacy-snapshot",
+    "./assignment-winner-storage",
+    "./assignment-projection",
+    "./assignment-store",
+    "./first-exposure",
+  ]);
+  const assignmentDo = assignmentDoSource();
   const assignmentInput = readFileSync(join(root, "assignment-store-input.ts"), "utf8")
     .replace(/^import[\s\S]*?from ["']\.\/assignment-store["'];?\s*/m, "")
     .replace(/^export /gm, "");
@@ -67,6 +75,7 @@ import { DurableObject } from "cloudflare:workers";
 ${stubs}
 ${assignmentInput}
 ${stripExport(identityResetFence)}
+${assignmentProjectionSource()}
 ${stripExport(writer)}
 ${assignmentDo}
 export default { async fetch() { return new Response("ok"); } };

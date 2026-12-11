@@ -68,6 +68,7 @@ export {
   makeIdentitySaltStore,
   resolvePrivacyRootSecret,
 } from "./derived-salt-store";
+export { DeliveryResetLock } from "./delivery-reset-lock";
 export type { EntityPrivacyIdentity, EntityPrivacyInput } from "./entity-privacy";
 export {
   analysisRowsForEntity,

@@ -316,7 +316,7 @@ model {
     analysis_evaluation_usage = pipe "analysis_evaluation_usage" {
       #generated
       description """
-        Returns the current-month Evaluation usage rows for one Organization.
+        Sums Evaluation usage for one Organization after deduplicating legacy event IDs and packed flush row IDs.
 
         Endpoint pipe.
       """

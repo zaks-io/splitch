@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { localBindings } from "./local-e2e-fleet-config.mjs";
+import { localBindings, localDevRegistryPath } from "./local-e2e-fleet-config.mjs";
 import { describeFault } from "./local-e2e-fleet-faults.mjs";
 
 export function capturedChild(
@@ -68,6 +68,7 @@ export function launchWorker(worker, runId, tracker, { quiet = false } = {}) {
     ...localBindings,
     ...worker.env,
     CI: "true",
+    CLOUDFLARE_DEV_REGISTRY_PATH: localDevRegistryPath(runId),
     SPLITCH_LOCAL_E2E_RUN_ID: runId,
   };
   if (process.env.SPLITCH_LOCAL_DEV_FLEET === "true") {
@@ -116,7 +117,7 @@ export function createSupervisor({
 }) {
   const restarts = new Map();
 
-  async function restart(worker) {
+  async function restart(worker, signal) {
     const attempts = (restarts.get(worker.name) ?? 0) + 1;
     restarts.set(worker.name, attempts);
     if (attempts > maxRestarts) {
@@ -124,6 +125,8 @@ export function createSupervisor({
         `${worker.name} hit the SPL-181 miniflare D1 crash ${attempts} times; giving up after ${maxRestarts} restarts`,
       );
     }
+    // A Worker stopped for fleet shutdown must not come back after the fleet exits.
+    signal?.throwIfAborted();
     log(`local-e2e-fleet: restarting ${worker.name} (attempt ${attempts}/${maxRestarts})`);
     const replacement = await relaunch(worker);
     await waitForHealth(replacement, { runId });
@@ -131,7 +134,7 @@ export function createSupervisor({
     return replacement;
   }
 
-  async function recover(fleet, stopped) {
+  async function recover(fleet, stopped, signal) {
     const worker = fleet.find((candidate) => candidate.name === stopped.name);
     const faults = tracker
       .since(worker?.startedAt ?? 0)
@@ -142,7 +145,7 @@ export function createSupervisor({
       throw new Error(`${stopped.name} stopped unexpectedly (${detail})`);
     }
     log(describeFault(faults.at(-1)));
-    return restart(worker);
+    return restart(worker, signal);
   }
 
   return {
@@ -162,7 +165,7 @@ export function createSupervisor({
         while (!signal?.aborted) {
           const stopped = await Promise.race([...fleet.map((worker) => worker.stopped), aborted]);
           if (!stopped || signal?.aborted) return;
-          const replacement = await recover(fleet, stopped);
+          const replacement = await recover(fleet, stopped, signal);
           fleet = fleet.map((candidate) =>
             candidate.name === stopped.name ? replacement : candidate,
           );

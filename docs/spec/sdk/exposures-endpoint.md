@@ -2,9 +2,9 @@
 
 The write half of the ADR-0048 decoupling. A payload-backed client reports that an Entity actually
 encountered its assigned Variant by **redeeming the Exposure Ticket** that
-[`evaluate-all`](./evaluate-all-endpoint.md) issued for that Flag. The Worker verifies the ticket,
-seals the canonical Exposure — identical payload to the one `evaluate` seals inline
-([exposure-accessor.md](./exposure-accessor.md)) — and then triggers the Assignment Store `put`.
+[`evaluate-all`](./evaluate-all-endpoint.md) issued for that Flag. The Worker verifies the ticket and
+tries to reserve its canonical Exposure at the Assignment writer. The writer delivers the winning
+payload using the same Exposure fields as inline `evaluate` ([exposure-accessor.md](./exposure-accessor.md)).
 Every Exposure-relevant field is derived from the **verified ticket**, never from client assertion:
 a client cannot claim a Variant it was not assigned.
 
@@ -74,9 +74,10 @@ ExposureBatchRequest {
   client-side.
 - After the batch gates pass, each item is **accepted, deduplicated, or rejected independently** by
   `exposureId`; an invalid item does not block valid siblings.
-- Retry identity is per item: the SDK reuses `exposureId` when re-flushing an unacknowledged item;
-  reusing an `exposureId` with a different ticket is `EVENT_ID_CONFLICT`. Application code never
-  manages these IDs. For an application-managed `evaluate` retry, the application instead supplies
+- The SDK reuses the client `exposureId` to correlate an unacknowledged item with its response.
+  Each signed Ticket determines its own delivery identity, including when two Tickets carry the
+  same client ID. A legacy claim-backed Worker can return `EVENT_ID_CONFLICT` for that case.
+  Application code never manages these IDs. For an application-managed `evaluate` retry, the application instead supplies
   and reuses an `idempotencyKey`.
 
 ### Response
@@ -90,54 +91,32 @@ ExposureBatchResponse {
 }
 ```
 
-`deduplicated` means this `exposureId` was already durably accepted — the ack a re-flush expects.
-`suppressed` means Entity/App deletion cutoff owned the slot — **not** holdover completion; the
-SDK drops the queue item the same way as `accepted`/`deduplicated` (no retry), but callers must
-not treat it as a successful Assignment Store write.
+`accepted` confirms the winning Ticket's Exposure reached the queue. A replay of the same
+signed Ticket also returns `accepted`, including under a different client `exposureId`.
+Clients can still receive the legacy `deduplicated` status during rollout. A competing Assignment
+or deletion cutoff returns `suppressed` and the SDK drops the item.
 
 ## Redemption semantics
 
-For each accepted item, in order:
+1. Verify the MAC, TTL, credential scope, and App identity generation.
+2. Hash the signed Ticket with SHA-256 to derive the event ID. Keep the client `exposureId` for
+   response correlation.
+3. Reserve the Entity's first Exposure in the Experiment with the signed Run and Variant.
+4. Validate the stored Exposure against the frozen Run and charge server-owned admission.
+5. Await one send to the Exposure's queue shard. Confirm the reservation and project the Assignment.
 
-```
-1. Verify MAC (current or previous ticketKey) and TTL      -> EXPOSURE_TICKET_INVALID / _EXPIRED
-2. Verify ticket tenant == credential tenant               -> EXPOSURE_TICKET_INVALID
-3. Seal the canonical Exposure payload in the Event Ingest raw_events outbox
-   (field-for-field the table in exposure-accessor.md; exposure_at = server_received_at = now;
-    event_id = exposureId; dedup_key derived from the canonical row identity)
-4. Await Assignment Store holdover-write ownership on the Evaluation Worker:
-   seal durable outbox ownership for the ticket, then attempt putIfAbsent → KV
-   write-through inline. Ownership or KV-complete success may ack; transport /
-   ownership failure rejects so the SDK retains the queue item. Exhausted
-   retries fail loud (`INTERNAL_SERVER_ERROR`). Deletion cutoff returns
-   per-item `suppressed` (not `accepted`).
-```
+A failed handoff leaves the original reservation pending and returns `SERVICE_UNAVAILABLE` for
+that item. The writer can retry the same payload from its alarm. A replay of a confirmed Ticket
+returns `accepted` without a second send. A forged, out-of-scope, or expired Ticket is rejected
+before reservation.
 
-Ingest-write failure rejects the item loud and performs no Assignment Store write.
-Confirm/acknowledge claim-store faults still schedule the holdover Assignment Store
-write before returning `rejected` (the Exposure row already committed). Per-item
-rejection codes fall into two classes the SDK must distinguish:
+During a rolling deployment, an older Worker can still return claim-store faults. These use the
+existing SDK retry rules.
 
-| Class         | Codes                                                                                                                                                      | SDK behavior                                           |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Transient     | `SERVICE_UNAVAILABLE`                                                                                                                                      | Retain the item and retry with the same `exposureId`   |
-| Deterministic | `VALIDATION_ERROR`, `INTERNAL_SERVER_ERROR`, `EXPOSURE_TICKET_INVALID`, `EXPOSURE_TICKET_EXPIRED`, `EVENT_ID_CONFLICT`, and every other non-transient code | Acknowledge as failed, log loud, drop — never re-queue |
-
-Mapping:
-
-- Transient or platform-side **ingest** faults (internal-token drift / 401, config propagation
-  lag / 404, rate limits / 429, and other non-400 ingest statuses) → `SERVICE_UNAVAILABLE`.
-- Unambiguous caller-payload fault from ingest (HTTP 400) → non-retryable `VALIDATION_ERROR`.
-- Transient **claim-store** fault (Durable Object transport failure — including a
-  body-read network failure after a 200 header — or an HTTP status outside the
-  Durable Object handler vocabulary, e.g. platform-injected 408 / 425 / 429 / 5xx) →
-  `SERVICE_UNAVAILABLE`.
-- Deterministic **claim-store** fault (programming error in the redemption path, a
-  `parseClaimOutcome` / `parseAcknowledgeOutcome` / `parseOk` protocol violation,
-  invalid JSON on a 200 body, or a Durable Object HTTP 400 / 404 / 409) → non-retryable
-  `INTERNAL_SERVER_ERROR`. An unclassified claim-store throw is also `INTERNAL_SERVER_ERROR`
-  (fail loud; never quietly bucketed as retryable). Every claim-store catch classifies
-  through the same seam — acknowledge / confirm / claim cannot hardcode a retryable code.
+| Fault class                                                                                                                                           | Code                    | SDK behavior                                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ----------------------------------------------------------- |
+| Transient, including an Ingest-write failure, a Durable Object transport failure, or a platform response such as 408 / 425 / 429                      | `SERVICE_UNAVAILABLE`   | Retain the item and retry with the same client Exposure ID. |
+| Deterministic claim fault, including invalid `parseClaimOutcome` or `parseAcknowledgeOutcome` responses, or HTTP 400 / 404 / 409 from the claim store | `INTERNAL_SERVER_ERROR` | Log and drop without retrying.                              |
 
 Holdover replays and non-live-Run resolutions never had tickets, so no redemption path exists
 for them — the no-new-Exposure invariants of
@@ -151,10 +130,9 @@ These are the proofs the implementing slice must write, verbatim:
    any payload field altered — Variant name, Run, Targeting Key hash) is rejected
    `EXPOSURE_TICKET_INVALID`. There is no code path from client-supplied fields to an Exposure row.
 2. **Cross-tenant**: a valid App-B credential redeeming an App-A ticket is rejected; no row appends.
-3. **Replay**: an exact `exposureId` retry returns `deduplicated` with no second row. Re-redeeming
-   the same ticket under a fresh `exposureId` is also `deduplicated` (ticket-fingerprint claim;
-   ADR-0048 amplification bound) — analysis denominators are unchanged under either path, and
-   pipeline first-touch (ADR-0005) remains the analytical authority if a concurrent race dual-appends.
+3. **Replay**: both the original client `exposureId` and a fresh client `exposureId` return
+   `accepted` for the same confirmed Ticket. The signed Ticket has one stable event ID and
+   first-touch analysis tolerates physical duplicates from ambiguous Queue acknowledgments.
 4. **Expiry**: an expired ticket is rejected loud, never silently dropped.
 5. **No amplification**: max 25 items / 32 KiB per request; current per-key application rate limits
    apply as on every Client Key surface. The paid per-credential WAF header counter remains
@@ -178,14 +156,12 @@ Two additions to the canonical registry
 
 Batch-level errors reuse the existing codes (`UNAUTHORIZED`, `CREDENTIAL_REVOKED`,
 `ORIGIN_NOT_ALLOWED`, `VALIDATION_ERROR`, `RATE_LIMITED`, `SERVICE_UNAVAILABLE`).
-Per-item claim-store deterministic faults reuse `INTERNAL_SERVER_ERROR` (already in the
-canonical registry) — do not invent a parallel code.
+Queue, admission, and winner-delivery failures use the retryable per-item `SERVICE_UNAVAILABLE`.
 
 ## Seam contract
 
-- **Port:** `redeemExposures(credential, items) -> per-item results` — side effect: canonical
-  Exposure seal + awaited Assignment Store holdover-write ownership (inline put attempt,
-  durable outbox retry on failure), per accepted item
+- **Port:** `redeemExposures(credential, items) -> per-item results`. The writer confirms the
+  winning Exposure handoff and the Assignment projection before the item can succeed.
 - **Left side:** the browser client's exposure queue ([browser-client.md](./browser-client.md));
   any SDK holding redeemable tickets
 - **Right side:** Evaluation Worker (owner of the Exposure pipeline seam and Assignment Store
@@ -194,8 +170,8 @@ canonical registry) — do not invent a parallel code.
 - **Failure contract:** batch gate failure → whole-request error envelope, zero rows; item
   failure → per-item `rejected` + code, siblings unaffected; transient item rejection
   (`SERVICE_UNAVAILABLE`) → SDK retries with the same `exposureId`; deterministic item
-  rejection → SDK drops after a loud log; deletion cutoff → per-item `suppressed` (drop,
-  not success); nothing is ever silently dropped (ADR-0036)
+  rejection → SDK drops after a loud log; deletion cutoff or a conflicting Assignment winner
+  → per-item `suppressed` (ADR-0036)
 
 ## Sources
 

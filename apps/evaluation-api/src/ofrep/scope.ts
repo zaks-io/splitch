@@ -21,7 +21,3 @@ export function ofrepCredentialScope(
     },
   };
 }
-
-export function billingIdempotencyKey(request: Request): string {
-  return request.headers.get("idempotency-key") ?? crypto.randomUUID();
-}

@@ -17,7 +17,7 @@ export function deliveryPermitId(value: Record<string, unknown>): string | undef
 }
 
 export async function recordDeliveryPermit(
-  storage: DurableObjectStorage,
+  storage: DurableObjectStorage | DurableObjectTransaction,
   deliveryId: string | undefined,
 ): Promise<void> {
   if (deliveryId === undefined) return;
@@ -36,7 +36,7 @@ export async function completeDeliveryPermit(
 }
 
 export async function releaseDeliveryPermit(
-  storage: DurableObjectStorage,
+  storage: DurableObjectStorage | DurableObjectTransaction,
   deliveryId: string,
 ): Promise<void> {
   await storage.delete(`${DELIVERY_PERMIT_PREFIX}${deliveryId}`);

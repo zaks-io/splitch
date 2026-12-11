@@ -10,6 +10,7 @@ import {
   recordDeliveryPermit,
   releaseDeliveryPermit,
 } from "./raw-event-delivery-permit";
+
 interface SuppressionState {
   readonly deleteBeforeTs: string;
 }
@@ -119,13 +120,15 @@ async function admitEntityRowAtAuthority(
   if (!isRecord(body.row) || typeof body.datasource !== "string") {
     throw new Error("Entity delivery input is invalid");
   }
-  const serverReceivedAt = body.row.server_received_at;
-  if (typeof serverReceivedAt !== "string" || !Number.isFinite(Date.parse(serverReceivedAt))) {
-    throw new Error("Entity delivery server_received_at is invalid");
-  }
+  const serverReceivedAt = requiredDate(body.row.server_received_at, "server_received_at");
+  const cutoffAt = requiredDate(body.privacyCutoffAt ?? serverReceivedAt, "privacy cutoff");
   const deliveryId = deliveryPermitId(body);
   const suppression = await storage.get<SuppressionState>("privacy:suppression");
-  if (suppression && atOrBefore(serverReceivedAt, suppression.deleteBeforeTs)) {
+  if (
+    suppression &&
+    (atOrBefore(serverReceivedAt, suppression.deleteBeforeTs) ||
+      atOrBefore(cutoffAt, suppression.deleteBeforeTs))
+  ) {
     if (deliveryId !== undefined) await releaseDeliveryPermit(storage, deliveryId);
     return { suppressed: true };
   }
@@ -135,6 +138,13 @@ async function admitEntityRowAtAuthority(
     row: body.row,
     deliveryId,
   };
+}
+
+function requiredDate(value: unknown, field: string): string {
+  if (typeof value !== "string" || !Number.isFinite(Date.parse(value))) {
+    throw new Error(`Entity delivery ${field} timestamp is invalid`);
+  }
+  return value;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

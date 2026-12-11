@@ -9,6 +9,48 @@ import {
 } from "./lib/deploy-worker-with-sentry-test-support.mjs";
 import { PLACEHOLDER_KV_ID } from "./lib/hosted-bindings.mjs";
 
+test("each hosted Evaluation deploy requires a matching proof and sets the Worker var", () => {
+  const namespace = "a".repeat(32);
+  const state = `ready:${"a".repeat(64)}`;
+  const createEvaluation = () =>
+    createFixture({
+      workerName: "splitch-evaluation-api",
+      bindings: { kv_namespaces: [{ binding: "ASSIGNMENTS_KV", id: namespace }] },
+    });
+  const missing = createEvaluation();
+  assert.equal(runDeploy(missing, ["--env", "production"]).status, 1);
+  assert.equal(existsSync(missing.callsPath), false);
+
+  const mismatched = createEvaluation();
+  const refused = runDeploy(mismatched, ["--env", "production"], {
+    ASSIGNMENT_LEGACY_STATE: state,
+    SPLITCH_FAKE_ASSIGNMENT_PROOF: `${state}\n`,
+  });
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /does not match the proof/);
+  assert.equal(readCalls(mismatched.callsPath).length, 1);
+
+  const ready = createEvaluation();
+  const deployed = runDeploy(ready, ["--env", "production"], {
+    ASSIGNMENT_LEGACY_STATE: state,
+    SPLITCH_FAKE_ASSIGNMENT_PROOF: state,
+  });
+  assert.equal(deployed.status, 0, deployed.stderr);
+  const [read, deploy] = readCalls(ready.callsPath);
+  assert.deepEqual(read.args, [
+    "exec",
+    "wrangler",
+    "kv",
+    "key",
+    "get",
+    `assignment-legacy-proof:${state}`,
+    "--remote",
+    "--namespace-id",
+    namespace,
+  ]);
+  assert.ok(deploy.args.includes(`ASSIGNMENT_LEGACY_STATE:${state}`));
+});
+
 test("passes required Worker secrets to wrangler deploy as a temporary secrets file", () => {
   const fixture = createFixture({
     requiredSecrets: ["SENTRY_DSN", "SPLITCH_EVENT_INGEST_TOKEN", "TINYBIRD_INGEST_TOKEN"],

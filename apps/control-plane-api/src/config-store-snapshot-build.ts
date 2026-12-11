@@ -25,11 +25,13 @@ interface SnapshotInputs {
   authoringRows: SnapshotRows["targetingRules"];
 }
 
+type SnapshotWithRunNumber = Snapshot & { runNumber: number | null };
+
 export async function buildSnapshotFromD1(
   repo: Repository,
   scope: EnvScope,
   flagId: string,
-): Promise<Snapshot | null> {
+): Promise<SnapshotWithRunNumber | null> {
   const rows = await repo.flags.readFlagSnapshotInputs(scope, flagId);
   if (!rows?.config) return null;
   return assembleSnapshot(repo, scope, {
@@ -60,7 +62,7 @@ export async function buildEvaluationSnapshotFromD1(
   repo: Repository,
   scope: EnvScope,
   flagKey: string,
-): Promise<Snapshot | null> {
+): Promise<SnapshotWithRunNumber | null> {
   const rows = await repo.flagEvaluation.readFlagSnapshotInputsByKey(scope, flagKey);
   if (rows === "moved") {
     const flag = await repo.flags.getFlagByKey(appScope(scope.appId), flagKey);
@@ -95,7 +97,7 @@ async function assembleSnapshot(
   repo: Repository,
   scope: EnvScope,
   { experiment, flag, config, variants, authoringRows }: SnapshotInputs,
-): Promise<Snapshot> {
+): Promise<SnapshotWithRunNumber> {
   const authoringTargetingRules = authoringRows.map(toTargetingRule);
   const [resolution, run] = await Promise.all([
     resolveTargetingRules(repo, scope.appId, authoringTargetingRules),
@@ -128,6 +130,7 @@ async function assembleSnapshot(
     controllingExperiment:
       experiment?.status === "running" ? { id: experiment.id, name: experiment.name } : null,
     run: runConfig(run),
+    runNumber: run?.runNumber ?? null,
     activationBindings,
     version: config.version,
   };

@@ -79,16 +79,22 @@ binding.
   never read Flag Configuration, Event Definitions, or analytics.
 - **Anti-forgery and strict intake:** Precomputed Evaluations mint HMAC-SHA256 **Exposure Tickets**
   (`EXPOSURE_TICKET_KEY`, with optional `EXPOSURE_TICKET_KEY_PREVIOUS` rotation overlap, 24 h TTL,
-  constant-time MAC check, bound to `(app_id, environment_id, identity_version)`) claimed once in
-  `EXPOSURE_REDEMPTION_CLAIMS` DO so clients cannot forge unassigned Exposures (ADR-0048). Mutating data-plane JSON routes enforce `application/json`, a
-  32 KiB streaming body cap (`@splitch/bounded-body`), and iterative JSON depth cap 64. Metric Events
-  validate strictly against published Event Definitions (immutable machine-token allowlists, no
+  constant-time MAC check, bound to `(app_id, environment_id, identity_version)`). The Entity writer
+  reserves the first-touch winner for a verified Ticket (ADR-0048). The `EXPOSURE_REDEMPTION_CLAIMS`
+  DO coordinates integration retries and retains legacy Ticket claims. Mutating data-plane JSON
+  routes enforce `application/json`, a 32 KiB streaming body cap (`@splitch/bounded-body`), and an
+  iterative JSON depth cap of 64. Metric Events validate strictly against published Event
+  Definitions (immutable machine-token allowlists, no
   free-form strings, 38 banned direct-PII property names, uniform `409 ACTIVATION_NOT_AVAILABLE`
   under Client Keys).
 - **Rate limiting and admission:** per-credential `EVALUATION_RATE_LIMITER` (3000 tokens / 10 s per
   POP, default 100 rps, corrupt overrides fail closed), optional `METRIC_EVENT_RATE_LIMIT` DO for
   explicit per-credential overrides, and per-`(app_id, environment_id, ingest_stream)` SQLite
-  `INGEST_ADMISSION_GATE` DOs capping rows/s and bytes/s ahead of shared single-concurrency queues.
+  `INGEST_ADMISSION_GATE` DOs capping rows/s and bytes/s. Packed Evaluation usage arrives via the
+  `raw_evaluations` Queue. The consumer checks App identity generation and charges capacity before
+  writing those rows to Tinybird. For sharded Exposures, Event Ingest validates the frozen Run and
+  charges admission before Evaluation enqueues the row. The consumer checks App identity generation
+  and Entity deletion cutoffs before appending the batch.
   No monthly Organization Evaluation quota is enforced inline yet, and Cloudflare WAF rules currently
   cover only `/agent/identity` (ADR-0034).
 - **Transport security:** `wrapWorkerHandler` redirects `http:` to `https:` (`308`) before auth or
@@ -386,20 +392,20 @@ The build and release pipeline is a trust boundary (ADR-0035):
 
 ## Threat model (summary)
 
-| Threat                                               | Boundary | Primary control                                                                                                                                     | Enforcing check / status                                                                      |
-| ---------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Edge abuse (flooding, scraping, bot signups)         | 1, 4     | Origin allowlists; `EVALUATION_RATE_LIMITER`; `INGEST_ADMISSION_GATE`; Turnstile + `AuthAbuseRateLimit`                                             | Runtime DO/RL bindings; WAF beyond `/agent/identity` & inline billing quotas remain deferred  |
-| Exposure forgery or replay                           | 1, 6     | HMAC Exposure Tickets (`EXPOSURE_TICKET_KEY` + `_PREVIOUS` overlap) + `EXPOSURE_REDEMPTION_CLAIMS`; deterministic Run recomputation on integrations | Runtime verification; see `If-None-Match: *` billing gap below                                |
-| Cross-App data access (D1, KV, DO, Tinybird, R2)     | 2        | Minted `createRepository` scopes; KV/DO key prefixes; Tinybird `app_id` param + SQL `WHERE` + post-check                                            | `depcruise`, `security.test.ts`, `wrangler-invariants.test.ts`; Semgrep daily advisory        |
-| Leaked or over-scoped credentials / PAT escalation   | 3, 4     | API Keys hashed & never returned; fail-loud KV `revoked:*`; PAT live-membership ∩ grants + 300 s step-up                                            | Gitleaks, `hosted-worker-secret-contract`, runtime D1 claims + cron recovery                  |
-| Privilege escalation or policy bypass across doors   | 4        | Access-control matrix; live D1 membership check; Environment Policies & second-person Approvals                                                     | `@splitch/worker-runtime` 10-step guard; see Policy-downgrade gap below                       |
-| Inter-Worker delegation forgery or replay            | 5        | `workers_dev: false`; binding-only entrypoints; HMAC Panel/MCP delegations + 16-shard replay DOs                                                    | `wrangler-invariants.test.ts`, `@splitch/architecture` conformance & `security.test.ts`       |
-| Outbound SSRF via integration webhooks / IdP JWKS    | 6        | HTTPS/public-host/own-domain validation; Convex `callback.verify`; `redirect: "manual"`; `auth-api` flag                                            | Runtime validators + `wrangler-invariants.test.ts`; see `control-plane-api` & Cloudflare gaps |
-| Same-site `*.splitch.dev` CSRF / clickjacking / WS   | 7        | `panelServerFnCsrfMiddleware` + `rejectCrossOriginWrite`; `HttpOnly`/`SameSite=Lax`; `frame-ancestors`                                              | Control Panel tests + daily Semgrep rules; see `__Host-`, CSP, and WS staleness gaps          |
-| Secret or PII leak in source, logs, or telemetry     | 3, Priv  | Gitleaks; `redact_query_string`; `strictTraceContinuation`; `@splitch/privacy` scrubbers; Event allowlists                                          | Gitleaks PR/hook gate; `hosted-worker-security-wiring.test.ts`; Semgrep daily advisory        |
-| Compromised App identity key or deleted-data revival | Priv     | `app_entity_identity_key` + 10 s leases + 7-store reset proof chain; immediate tombstones & RW lock                                                 | Privacy lifecycle tests; User/Org/App endpoints & operator reset HTTP door pending            |
-| Plaintext credential transport                       | 1, 7     | Production `308` HTTPS redirect + 1-year `includeSubDomains` HSTS in `wrapWorkerHandler`                                                            | `hosted-worker-security-wiring.test.ts`; `hosted-worker-static-asset-headers.test.ts`         |
-| Malicious dependency, CVE, or repointed Action tag   | Supply   | pnpm 3-day quarantine + `blockExoticSubdeps`; `pnpm audit`; SHA-pinned Actions; Harden-Runner; OIDC                                                 | `ci.yml` Verify + `privileged-toolchain-pin.test.mjs`; OSV/Trivy/Semgrep/CodeQL parked        |
+| Threat                                               | Boundary | Primary control                                                                                                                      | Enforcing check / status                                                                      |
+| ---------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Edge abuse (flooding, scraping, bot signups)         | 1, 4     | Origin allowlists; `EVALUATION_RATE_LIMITER`; `INGEST_ADMISSION_GATE`; Turnstile + `AuthAbuseRateLimit`                              | Runtime DO/RL bindings; WAF beyond `/agent/identity` & inline billing quotas remain deferred  |
+| Exposure forgery or replay                           | 1, 6     | HMAC Exposure Tickets with key rotation, Entity writer first-touch reservation, and deterministic Run recomputation for integrations | Runtime verification; see `If-None-Match: *` billing gap below                                |
+| Cross-App data access (D1, KV, DO, Tinybird, R2)     | 2        | Minted `createRepository` scopes; KV/DO key prefixes; Tinybird `app_id` param + SQL `WHERE` + post-check                             | `depcruise`, `security.test.ts`, `wrangler-invariants.test.ts`; Semgrep daily advisory        |
+| Leaked or over-scoped credentials / PAT escalation   | 3, 4     | API Keys hashed & never returned; fail-loud KV `revoked:*`; PAT live-membership ∩ grants + 300 s step-up                             | Gitleaks, `hosted-worker-secret-contract`, runtime D1 claims + cron recovery                  |
+| Privilege escalation or policy bypass across doors   | 4        | Access-control matrix; live D1 membership check; Environment Policies & second-person Approvals                                      | `@splitch/worker-runtime` 10-step guard; see Policy-downgrade gap below                       |
+| Inter-Worker delegation forgery or replay            | 5        | `workers_dev: false`; binding-only entrypoints; HMAC Panel/MCP delegations + 16-shard replay DOs                                     | `wrangler-invariants.test.ts`, `@splitch/architecture` conformance & `security.test.ts`       |
+| Outbound SSRF via integration webhooks / IdP JWKS    | 6        | HTTPS/public-host/own-domain validation; Convex `callback.verify`; `redirect: "manual"`; `auth-api` flag                             | Runtime validators + `wrangler-invariants.test.ts`; see `control-plane-api` & Cloudflare gaps |
+| Same-site `*.splitch.dev` CSRF / clickjacking / WS   | 7        | `panelServerFnCsrfMiddleware` + `rejectCrossOriginWrite`; `HttpOnly`/`SameSite=Lax`; `frame-ancestors`                               | Control Panel tests + daily Semgrep rules; see `__Host-`, CSP, and WS staleness gaps          |
+| Secret or PII leak in source, logs, or telemetry     | 3, Priv  | Gitleaks; `redact_query_string`; `strictTraceContinuation`; `@splitch/privacy` scrubbers; Event allowlists                           | Gitleaks PR/hook gate; `hosted-worker-security-wiring.test.ts`; Semgrep daily advisory        |
+| Compromised App identity key or deleted-data revival | Priv     | `app_entity_identity_key` + 10 s leases + 7-store reset proof chain; immediate tombstones & RW lock                                  | Privacy lifecycle tests; User/Org/App endpoints & operator reset HTTP door pending            |
+| Plaintext credential transport                       | 1, 7     | Production `308` HTTPS redirect + 1-year `includeSubDomains` HSTS in `wrapWorkerHandler`                                             | `hosted-worker-security-wiring.test.ts`; `hosted-worker-static-asset-headers.test.ts`         |
+| Malicious dependency, CVE, or repointed Action tag   | Supply   | pnpm 3-day quarantine + `blockExoticSubdeps`; `pnpm audit`; SHA-pinned Actions; Harden-Runner; OIDC                                  | `ci.yml` Verify + `privileged-toolchain-pin.test.mjs`; OSV/Trivy/Semgrep/CodeQL parked        |
 
 ## Tracked hardening gaps and residual risks
 

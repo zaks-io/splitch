@@ -28,13 +28,14 @@ const NOT_DELEGATED = "delegated request was not recognized by its owner";
 
 /**
  * Deliberately not read off `internalRoutes`: the point of the sweep below is to
- * be an oracle the routing table cannot move. These three are the sinks
+ * be an oracle the routing table cannot move. These are the sinks
  * `apps/evaluation-api` builds URLs for; the rest come from the route registry.
  */
 const INTERNAL_SINK_PATHS = [
   "/api/internal/exposures",
   "/api/internal/evaluations",
   "/api/internal/evaluation-commits",
+  "/api/internal/reserved-exposures",
 ];
 
 /** Every operation the single EVENT_INGEST binding carries, as a callable request. */
@@ -100,6 +101,17 @@ describe("Evaluation binding entrypoint", () => {
     expect(response.status).toBe(202);
     expect(fetch).not.toHaveBeenCalled();
     expect(env.__queuedRows).toHaveLength(0);
+  });
+
+  it("retains the reserved Ticket time at queue handoff", async () => {
+    const exposureAt = "2026-07-01T12:00:00.000Z";
+    const { response, env } = await internal("/api/internal/reserved-exposures", {
+      ...baseExposure(),
+      reservedExposureAt: exposureAt,
+    });
+    expect(response.status).toBe(202);
+    await expect(response.json()).resolves.toMatchObject({ exposureAt });
+    expect(env.__queuedRows).toEqual([expect.objectContaining({ exposure_at: exposureAt })]);
   });
 
   it("rejects a missing internal token without appending", async () => {
@@ -196,10 +208,10 @@ describe("Evaluation binding entrypoint", () => {
 });
 
 async function internal(path: string, body: unknown) {
+  const env = makeEnv();
   vi.spyOn(Date, "now").mockReturnValue(new Date(fixedNow).getTime());
   const fetch = mockTinybirdFetch();
   const ctx = new TestExecutionContext();
-  const env = makeEnv();
   const response = await new EvaluationEntrypoint(ctx, env as Env).fetch(
     new Request(`https://splitch-event-ingest.internal${path}`, {
       method: "POST",

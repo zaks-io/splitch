@@ -227,6 +227,7 @@ jobs:
       superseded: ${{ steps.revalidate.outputs.superseded }}
     env:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      ASSIGNMENT_LEGACY_STATE: ${{ vars.ASSIGNMENT_LEGACY_STATE }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -371,6 +372,10 @@ jobs:
             exit 1
           fi
           echo "::warning::Production gate approved explicit stale release recovery for $RELEASE_SHA while current main is $current_main_sha."
+
+      - name: Verify Assignment snapshot readiness
+        if: steps.revalidate.outputs.superseded != 'true' && contains(format(',{0},', needs.validate.outputs.worker_packages), ',@splitch/evaluation-api,')
+        run: node scripts/verify-assignment-legacy-readiness.mjs production
 
       - name: Deploy Tinybird
         if: needs.validate.outputs.tinybird == 'true' && steps.revalidate.outputs.superseded != 'true'

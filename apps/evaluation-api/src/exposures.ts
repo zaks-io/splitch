@@ -5,11 +5,8 @@ import {
   RETRYABLE_EXPOSURE_REJECTION_CODE,
 } from "@splitch/contracts";
 import { type HandlerArgs, renderError } from "@splitch/worker-runtime";
-import {
-  type AppIdentityAdmission,
-  appIdentityAdmissionValidationError,
-  tryAdmitAppIdentity,
-} from "./app-identity-traffic";
+import { type AppIdentityAdmission, tryAdmitAppIdentity } from "./app-identity-traffic";
+import type { FirstExposureCoordinator } from "./assignment/first-exposure";
 import type { HoldoverWriteCoordinator } from "./assignment/holdover-write-outbox";
 import { errorCauseChain } from "./error-cause-chain";
 import { type AssembledExposure, assembleExposureFromTicket } from "./evaluate/exposure-assembly";
@@ -27,11 +24,14 @@ import {
   type RedemptionClaimContext,
   rejected,
   releaseClaimQuietly,
+  staleExposure,
   verifyTicketForScope,
 } from "./exposures-helpers";
 import { type CredentialScope, credentialScope, exposureBatchBody } from "./exposures-request";
+import { completeReservedExposure } from "./reserved-exposure-redemption";
 
 interface ExposuresRouteDeps {
+  readonly firstExposure?: FirstExposureCoordinator;
   readonly holdoverWrite: HoldoverWriteCoordinator;
   readonly exposureIngestSink: ExposureIngestSink;
   readonly exposureRedemptionClaims: ExposureRedemptionClaimStore;
@@ -71,6 +71,14 @@ async function redeemOne(
   if (!verified.ok) return rejected(item.exposureId, verified.code);
   const stale = await staleExposure(item.exposureId, admission);
   if (stale !== null) return stale;
+
+  if (deps.firstExposure !== undefined) {
+    return completeReservedExposure(item, verified.payload, admission, {
+      ...deps,
+      firstExposure: deps.firstExposure,
+      now: deps.now ?? deps.exposureTicket.now,
+    });
+  }
 
   const fingerprint = await ticketFingerprint(item.exposureTicket);
   const claimInput = {
@@ -180,7 +188,6 @@ async function sealIngestAndConfirm(
 ): Promise<ExposureBatchResult> {
   const prepared = await assembleClaimedExposure(item, ticket, claimInput, admission, deps);
   if (!prepared.ok) return prepared.result;
-
   const ingestFailure = await ingestExposure(
     prepared.exposure,
     item.exposureId,
@@ -299,13 +306,4 @@ async function ingestExposure(
         : RETRYABLE_EXPOSURE_REJECTION_CODE,
     );
   }
-}
-
-async function staleExposure(
-  exposureId: string,
-  admission: AppIdentityAdmission,
-): Promise<ExposureBatchResult | null> {
-  return (await appIdentityAdmissionValidationError(admission)) === null
-    ? null
-    : rejected(exposureId, RETRYABLE_EXPOSURE_REJECTION_CODE);
 }

@@ -54,8 +54,22 @@ export class ConfigStoreDurableObject
           flag: snapshot.flag,
           experiment: snapshot.experiment,
           run: snapshot.run,
+          runNumber: snapshot.runNumber,
           version: snapshot.version,
         };
+  }
+
+  async readRunTargetingKeyType(
+    appId: string,
+    environmentId: string,
+    experimentId: string,
+    runId: string,
+  ): Promise<string | null> {
+    const run = await createRepository(this.env.DB).experiments.getRun(
+      envScope(appId, environmentId),
+      runId,
+    );
+    return run?.experimentId === experimentId ? run.targetingKeyType : null;
   }
 
   readFlagConfig(

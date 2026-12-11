@@ -9,6 +9,12 @@ model {
     routes-exposure-intake = component "Exposure intake route" {
       description "POST /api/internal/exposures accepts sealed Exposure rows."
     }
+    routes-exposure-admission = component "Exposure admission route" {
+      description "POST /api/internal/exposure-admission validates the frozen Run and charges admission before the Evaluation Worker enqueues an Exposure."
+    }
+    routes-reserved-exposures = component "Reserved Exposure route" {
+      description "POST /api/internal/reserved-exposures accepts winning first Exposures reserved by the Entity writer."
+    }
     routes-evaluation-usage = component "Evaluation usage route" {
       description "POST /api/internal/evaluations accepts Evaluation usage."
     }
@@ -31,6 +37,8 @@ model {
 
   splitch.event-ingest-api.public-door.health -> splitch.event-ingest-api.health-response "Builds the health response"
   splitch.event-ingest-api.evaluation-door.routes-exposure-intake -> splitch.event-ingest-api.exposure-ingest "Accepts Exposures"
+  splitch.event-ingest-api.evaluation-door.routes-exposure-admission -> splitch.event-ingest-api.exposure-ingest "Admits Exposures"
+  splitch.event-ingest-api.evaluation-door.routes-reserved-exposures -> splitch.event-ingest-api.exposure-ingest "Accepts reserved Exposures"
   splitch.event-ingest-api.evaluation-door.routes-evaluation-usage -> splitch.event-ingest-api.evaluation-usage "Accepts Evaluation usage"
   splitch.event-ingest-api.evaluation-door.routes-evaluation-commits -> splitch.event-ingest-api.evaluation-commits "Accepts sealed Evaluation commits"
   splitch.event-ingest-api.evaluation-door.routes-data-plane -> splitch.event-ingest-api.credential-auth "Authorizes track and activate"
