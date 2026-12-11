@@ -122,6 +122,9 @@ when their original requests are gone.
 
 ## Config write failure contract
 
+- Once D1, the per-Flag KV projection, and the compatibility nudge succeed, the write returns
+  the updated Flag Configuration even if Environment snapshot publication is durably queued for
+  retry. The Config Store logs the deferred publication with the App, Environment, and fault.
 - If D1 commits and the Environment snapshot cannot publish, the Config Store retires the
   versioned sockets. Reconnect, version polling, or the DO alarm resumes publication. Failed
   builds retain a durable rebuild marker. Failed KV writes after a durable snapshot commit

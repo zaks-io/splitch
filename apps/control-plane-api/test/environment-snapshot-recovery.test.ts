@@ -1,12 +1,15 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { configSnapshotKey } from "@splitch/contracts";
-import { createRepository } from "@splitch/db";
+import { configSnapshotKey, flagConfigKey } from "@splitch/contracts";
+import { createRepository, envScope } from "@splitch/db";
 import { beforeAll, expect, it, vi } from "vitest";
 import { EnvironmentSnapshots } from "../src/config-store-environment-snapshot";
 import { durableEnvironmentSnapshotAccess } from "../src/config-store-environment-snapshot-rpc";
 import { ids, seedConfigGraph } from "../src/config-store-fixture-data";
+import { authedPatch, makeAuthedApp, USER_ID } from "../src/config-store-harness-core";
 import { LIVE_UPDATE_CONTEXT_HEADER } from "../src/config-store-live-update-context";
+import { makeFixtureSigner } from "../src/fixture-signer";
+import { seedAppMember } from "../src/test-seeds";
 
 const scope = { appId: ids.appId, environmentId: ids.environmentId };
 const writer = () => env.CONFIG_STORE_WRITER.getByName(`${scope.appId}:${scope.environmentId}`);
@@ -80,6 +83,100 @@ it("keeps the active version and its subscription after a refused write", async 
   } finally {
     client.close(1000);
   }
+});
+
+it("returns the committed Flag Configuration while an Environment KV publication awaits retry", async () => {
+  const stub = writer();
+  const initial = await stub.readEnvironmentVersion(scope);
+  const client = await subscribe();
+  const retired = new Promise<number>((resolve) =>
+    client.addEventListener("close", (event) => resolve(event.code), { once: true }),
+  );
+  const repo = createRepository(env.DB);
+  const signer = await makeFixtureSigner();
+  await seedAppMember(env.DB, { appId: scope.appId, userId: USER_ID, role: "owner" });
+  const app = makeAuthedApp({ repo, signer }, stub);
+  const kv = env.CONFIG_STORE;
+  const put = kv.put.bind(kv);
+  const snapshotKey = configSnapshotKey(scope.appId, scope.environmentId, initial + 1);
+  const warning = vi.spyOn(console, "warn");
+  const outage = vi.spyOn(kv, "put").mockImplementation(async (key, value, options) => {
+    if (key === snapshotKey) throw new Error("Environment KV unavailable");
+    return put(key, value, options);
+  });
+  try {
+    const response = await authedPatch(app, signer, { enabled: true });
+    expect(
+      await repo.flags.getFlagConfig(envScope(scope.appId, scope.environmentId), ids.flagId),
+    ).toMatchObject({ enabled: true, version: 2 });
+    expect(
+      await kv.get(flagConfigKey(scope.appId, scope.environmentId, ids.flagKey), "json"),
+    ).toMatchObject({ data: { enabled: true } });
+    expect(await kv.get(snapshotKey)).toBeNull();
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(await response.json()).toMatchObject({ flagId: ids.flagId, enabled: true, version: 2 });
+    expect(warning).toHaveBeenCalledWith(
+      "environment_snapshot_publication_deferred",
+      expect.objectContaining({ ...scope, fault: expect.anything() }),
+    );
+    expect(await retired).toBe(1012);
+    expect(await stub.readEnvironmentSnapshot({ ...scope, version: initial })).toBeNull();
+    await runInDurableObject(stub, async (_instance, ctx) => {
+      expect(
+        ctx.storage.sql.exec("SELECT attempts FROM environment_snapshot_retry").one(),
+      ).toMatchObject({ attempts: 1 });
+      expect(
+        ctx.storage.sql.exec("SELECT environment_id FROM environment_snapshot_pending").one(),
+      ).toMatchObject({ environment_id: scope.environmentId });
+      expect(await ctx.storage.getAlarm()).not.toBeNull();
+      ctx.storage.sql.exec("UPDATE environment_snapshot_retry SET retry_at = 0");
+    });
+  } finally {
+    outage.mockRestore();
+    warning.mockRestore();
+    client.close(1000);
+  }
+  expect(await runDurableObjectAlarm(stub)).toBe(true);
+  expect(await kv.get(snapshotKey, "json")).toMatchObject({
+    environmentVersion: initial + 1,
+    flags: [expect.objectContaining({ id: ids.flagId, enabled: true })],
+  });
+  expect(await stub.readEnvironmentVersion(scope)).toBe(initial + 1);
+});
+
+it("propagates a failed retry alarm when Environment publication is unavailable", async () => {
+  const dev = { appId: ids.appId, environmentId: ids.devEnvironmentId };
+  const stub = env.CONFIG_STORE_WRITER.getByName(`${dev.appId}:${dev.environmentId}`);
+  await runInDurableObject(stub, async (_object, ctx) => {
+    const retire = vi.fn();
+    const store = new EnvironmentSnapshots(
+      ctx.storage,
+      {
+        get: env.CONFIG_STORE.get.bind(env.CONFIG_STORE),
+        delete: env.CONFIG_STORE.delete.bind(env.CONFIG_STORE),
+        async put() {
+          // Lose the pre-armed alarm, then fail to re-arm after the KV error.
+          await ctx.storage.deleteAlarm();
+          throw new Error("Environment KV unavailable");
+        },
+      },
+      createRepository(env.DB),
+      () => {},
+      retire,
+    );
+    await store.invalidate(dev);
+    const alarm = vi
+      .spyOn(ctx.storage, "setAlarm")
+      .mockRejectedValue(new Error("alarm unavailable"));
+    try {
+      const nudge = { type: "config.changed", entity: "flag", id: ids.flagId, version: 1 } as const;
+      await expect(store.publishAfterWrite(dev, nudge)).rejects.toThrow("alarm unavailable");
+      expect(retire).toHaveBeenCalled();
+      expect(await ctx.storage.getAlarm()).toBeNull();
+    } finally {
+      alarm.mockRestore();
+    }
+  });
 });
 
 it("recovers intervening bulk revisions once and nudges the connected Evaluation Worker", async () => {
