@@ -57,17 +57,26 @@ describe("Analysis Worker Wrangler runtime config", () => {
 
   it("keeps shared-preview free of scheduled snapshot refreshes", () => {
     expect(generatedConfig("shared-preview").triggers?.crons).toEqual([]);
+    expect(config.env?.["shared-preview"]?.secrets?.required).not.toContain(
+      "TINYBIRD_SNAPSHOT_COPY_TOKEN",
+    );
+    expect(config.env?.["shared-preview"]?.secrets?.required).not.toContain("TINYBIRD_COPY_TOKEN");
   });
 
   it.each([
     ["local", config],
     ["production", config.env?.production],
-  ])("declares the Tinybird copy token for scheduled snapshots in %s", (_target, target) => {
-    expect(target?.secrets?.required).toContain("TINYBIRD_COPY_TOKEN");
-    expect(target?.secrets?.required).toContain("TINYBIRD_DELETE_TOKEN");
-    expect(target?.vars?.TINYBIRD_COPY_TOKEN).toBeUndefined();
-    expect(target?.vars?.TINYBIRD_DELETE_TOKEN).toBeUndefined();
-  });
+  ])(
+    "declares the dedicated Tinybird snapshot copy token for scheduled snapshots in %s",
+    (_target, target) => {
+      expect(target?.secrets?.required).toContain("TINYBIRD_SNAPSHOT_COPY_TOKEN");
+      expect(target?.secrets?.required).not.toContain("TINYBIRD_COPY_TOKEN");
+      expect(target?.secrets?.required).toContain("TINYBIRD_DELETE_TOKEN");
+      expect(target?.vars?.TINYBIRD_SNAPSHOT_COPY_TOKEN).toBeUndefined();
+      expect(target?.vars?.TINYBIRD_COPY_TOKEN).toBeUndefined();
+      expect(target?.vars?.TINYBIRD_DELETE_TOKEN).toBeUndefined();
+    },
+  );
 });
 
 interface WranglerConfig {

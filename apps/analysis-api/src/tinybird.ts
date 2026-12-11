@@ -183,9 +183,9 @@ function requiredReadToken(env: AnalysisApiEnv): string {
 }
 
 function requiredCopyToken(env: AnalysisApiEnv): string {
-  const token = env.TINYBIRD_COPY_TOKEN;
+  const token = env.TINYBIRD_SNAPSHOT_COPY_TOKEN;
   if (!token) {
-    throw new TinybirdCopyError("Tinybird copy token is unavailable");
+    throw new TinybirdCopyError("Tinybird snapshot copy token is unavailable");
   }
   return token;
 }

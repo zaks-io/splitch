@@ -397,13 +397,19 @@ updates and confirms that a further rewrite is a no-op.
   only the Analysis Worker may hold this token. `scripts/check-tinybird-local.mjs` proves the start
   with the deployed token, the refusal of an unrelated token, and the refusal of this token on the
   other Copy Pipe.
-- Analysis and Event Ingest both declare `TINYBIRD_COPY_TOKEN` and receive the same environment
-  value, so that secret must not be set to `deduped_exposures_copy`: Event Ingest would then hold a
-  write credential for a datasource it does not own. Analysis moves to a secret name of its own for
-  this token (SPL-841), set in the environment before the Worker release that requires it. Event
-  Ingest gets its own deployment-defined token for the `populate_metric_event_delivery_state` Copy
-  and its job-status read (SPL-850). In Tinybird Local a token holding only Copy grants was refused
-  on `GET /v0/jobs/:id` with HTTP 403; Tinybird Cloud's answer for those jobs is unverified.
+- Analysis declares its own `TINYBIRD_SNAPSHOT_COPY_TOKEN` secret (local default and `production`,
+  holding `deduped_exposures_copy`), separate from Event Ingest's `TINYBIRD_COPY_TOKEN`, so Event
+  Ingest never receives write authority over `deduped_exposures` (SPL-841). Shared preview disables
+  the hourly snapshot cron (`triggers.crons = []`) and omits `TINYBIRD_SNAPSHOT_COPY_TOKEN` from
+  Analysis `secrets.required`. Event Ingest keeps `TINYBIRD_COPY_TOKEN` for the
+  `populate_metric_event_delivery_state` Copy and its job-status read (SPL-850). Because
+  `wrangler deploy --secrets-file` preserves previously uploaded secrets that are omitted from the
+  file, remove the superseded `TINYBIRD_COPY_TOKEN` binding from `splitch-analysis-api` after
+  confirming the first successful production snapshot refresh
+  (`wrangler secret delete TINYBIRD_COPY_TOKEN --env production` in `apps/analysis-api`) and confirm
+  via `wrangler secret list --env production` that only `splitch-event-ingest-api` retains
+  `TINYBIRD_COPY_TOKEN`. In Tinybird Local a token holding only Copy grants was refused on
+  `GET /v0/jobs/:id` with HTTP 403; Tinybird Cloud's answer for those jobs is unverified.
 - Control Plane declares `CONVEX_WEBHOOK_KEK` as a required 32-byte base64 secret. It encrypts Convex
   webhook HMAC secrets at rest and must differ between preview and production. Rotation rewraps
   stored webhook secrets before the prior value is removed.

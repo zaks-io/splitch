@@ -24,6 +24,7 @@ const fixtureSecrets: Record<string, string> = {
   SPLITCH_EVENT_INGEST_TOKEN: "local-e2e-event-ingest-token",
   TINYBIRD_READ_TOKEN: "local-e2e-tinybird-read-token",
   TINYBIRD_COPY_TOKEN: "local-e2e-tinybird-copy-token",
+  TINYBIRD_SNAPSHOT_COPY_TOKEN: "local-e2e-tinybird-snapshot-copy-token",
   TINYBIRD_DELETE_TOKEN: "local-e2e-tinybird-delete-token",
   TINYBIRD_INGEST_TOKEN: "local-e2e-tinybird-read-token",
   TINYBIRD_RUN_SNAPSHOT_TOKEN: "local-e2e-tinybird-read-token",
