@@ -91,4 +91,40 @@ describe("guard: membership-wide read enforcement", () => {
       ),
     ).toBeNull();
   });
+
+  it("allows a live Organization, refuses a foreign one, and fails loud when memberships are omitted", async () => {
+    const mountOrgRoute = (actor: ReturnType<typeof principal>) => {
+      const reg = createRegistrar(
+        deps({ authResolvers: { "control-plane-token": resolverFor(actor) } }),
+      );
+      const app = new Hono();
+      reg.mount(
+        app,
+        route({
+          auth: "control-plane-token",
+          method: "GET",
+          path: "/orgs/:orgId/things",
+          scopes: [],
+        }),
+        okHandler,
+      );
+      return app;
+    };
+
+    const wide = mountOrgRoute(
+      principal({
+        authorization: MEMBERSHIP_WIDE_READ_AUTHORIZATION,
+        memberships: { organizations: [{ id: "org_own", role: "member" }], apps: [] },
+      }),
+    );
+    expect((await wide.request("/orgs/org_own/things")).status).toBe(200);
+    expect((await wide.request("/orgs/org_foreign/things")).status).toBe(403);
+
+    const missingMemberships = mountOrgRoute(
+      principal({ authorization: MEMBERSHIP_WIDE_READ_AUTHORIZATION, memberships: undefined }),
+    );
+    const res = await missingMemberships.request("/orgs/org_own/things");
+    expect(res.status).toBe(500);
+    expect(await bodyOf(res)).toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+  });
 });

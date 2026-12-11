@@ -196,3 +196,80 @@ describe("server-side selector resolution", () => {
     expect(stderr).toContain("splitch flags list --json --app app_labs");
   });
 });
+
+describe("Environment selector resolution and by=id query", () => {
+  it("renders Environment selector ambiguity and forwards by=id on env-policy set outside the body", async () => {
+    const { credentialPath } = await selectorBoundCredential("app_local");
+    const policy = {
+      variantAvailability: "confirm",
+      enabledState: "confirm",
+      targetingRolloutValue: "confirm",
+      startExperimentRun: "confirm",
+    } as const;
+    const transport = new FakeCliTransport([
+      {
+        match: (request) =>
+          request.method === "GET" &&
+          new URL(request.url).pathname === "/apps/app_local/envs/env_collision",
+        status: 409,
+        body: {
+          code: "SELECTOR_AMBIGUOUS",
+          message: 'Environment selector "env_collision" matches more than one Environment',
+          details: {
+            recommendedAction: "USE_CANONICAL_ID",
+            candidates: [
+              { environmentId: "env_collision", environmentKey: "production" },
+              { environmentId: "env_other", environmentKey: "env_collision" },
+            ],
+          },
+        },
+      },
+      {
+        match: (request) =>
+          request.method === "PATCH" &&
+          new URL(request.url).pathname === "/apps/app_local/envs/env_prod",
+        status: 200,
+        body: {
+          id: "env_prod",
+          appId: "app_local",
+          key: "production",
+          name: "Production",
+          temporary: null,
+          policy,
+          createdAt: "2026-07-01T00:00:00.000Z",
+          updatedAt: "2026-07-01T00:00:00.000Z",
+        },
+      },
+    ]);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const ambigCode = await runCli(
+      ["env-policy", "get", "--json", "--app", "app_local", "--env", "env_collision"],
+      { credentialPath, fetch: transport.fetch },
+    );
+    expect(ambigCode).toBe(EXIT_SELECTOR_AMBIGUOUS);
+    expect(error.mock.calls.join(" ")).toContain("Environment production");
+    expect(error.mock.calls.join(" ")).toContain("--env env_other");
+
+    const setCode = await runCli(
+      [
+        "env-policy",
+        "set",
+        "--json",
+        "--app",
+        "app_local",
+        "--env",
+        "env_prod",
+        "--by",
+        "id",
+        "--body-json",
+        JSON.stringify(policy),
+      ],
+      { credentialPath, fetch: transport.fetch },
+    );
+    expect(setCode).toBe(0);
+    const patchReq = transport.requests.find((item) => item.method === "PATCH");
+    expect(new URL(patchReq?.url ?? "https://invalid.test").searchParams.get("by")).toBe("id");
+    expect(patchReq?.body).toEqual({ policy });
+  });
+});

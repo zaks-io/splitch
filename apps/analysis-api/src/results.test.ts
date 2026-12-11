@@ -1,7 +1,9 @@
 import { AnalysisResultsEnvelopeSchema, type ErrorResponse } from "@splitch/contracts";
 import { describe, expect, it } from "vitest";
 import { makeResultsHandler, readStatsInputFromTinybird } from "./results";
+import { TinybirdReadError } from "./tinybird";
 import {
+  makeResultsApp,
   makeResultsHarness,
   principal,
   RESULTS_PATH,
@@ -312,5 +314,23 @@ describe("GET/POST experiment results isolation", () => {
       }),
     ).rejects.toThrow(/app_id/);
     expect(tinybird.calls).toEqual([]);
+  });
+});
+
+describe("GET/POST experiment results upstream errors", () => {
+  it("maps a Tinybird upstream failure to SERVICE_UNAVAILABLE", async () => {
+    const app = makeResultsApp({
+      async readPipe() {
+        throw new TinybirdReadError("Tinybird pipe read failed with HTTP 404");
+      },
+    });
+    const res = await app.request(`${PATH}?runId=${RUN_ID}`, resultsAuthInit("GET"));
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      message: "analysis data is unavailable",
+      details: { retryAfterMs: 30_000 },
+    });
   });
 });

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { waitForAppIdentityTrafficLeases } from "../src/config-store-app-identity";
+
+vi.mock("cloudflare:workers", () => ({ DurableObject: class {} }));
+
+const { waitForAppIdentityTrafficLeases } = await import("./config-store-app-identity");
 
 afterEach(() => {
   vi.useRealTimers();

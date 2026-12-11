@@ -1,7 +1,7 @@
 const API_CATALOG_URL = "https://splitch.dev/.well-known/api-catalog";
 const OPENAPI_URL = "https://api.splitch.dev/.well-known/openapi.json";
 
-export const apiCatalog = {
+const apiCatalog = {
   linkset: [
     {
       anchor: "https://api.splitch.dev",

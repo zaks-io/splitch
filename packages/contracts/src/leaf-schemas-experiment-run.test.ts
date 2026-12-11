@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Run } from "./leaf-schemas-experiment";
 import { RunSchema, RunStatusSchema, runStatuses } from "./leaf-schemas-experiment";
+import { PatchRunRequestSchema } from "./resource-envelopes-experiment";
 
 const validVariantSet = [
   { id: "var_1", name: "control", value: false },
@@ -162,5 +163,16 @@ describe("Run leaf carries ONLY canonical leaf fields", () => {
     ].sort();
     const r = RunSchema.parse({ ...validRun, endedAt: null });
     expect(Object.keys(r).sort()).toEqual(expected);
+  });
+
+  it.each([
+    ["salt", { salt: "s" }],
+    ["allocation", { allocation: { control: 100 } }],
+    ["variantSet", { variantSet: [validVariantSet[0]] }],
+    ["targetingRules", { targetingRules: [] }],
+    ["targetingSegmentId", { targetingSegmentId: "seg_1" }],
+    ["targetingKey", { targetingKey: "userId" }],
+  ])("PatchRunRequestSchema rejects frozen Run field: %s", (_label, body) => {
+    expect(PatchRunRequestSchema.safeParse(body).success).toBe(false);
   });
 });

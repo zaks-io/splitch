@@ -195,12 +195,16 @@ describe("Exposure ingest", () => {
     expect(calls.ctx.waits).toHaveLength(0);
   });
 
-  it("does not mount internal ingest on the public Worker", async () => {
+  it.each([
+    "/api/internal/exposures",
+    "/api/internal/evaluations",
+    "/api/internal/evaluation-commits",
+  ])("does not mount internal ingest %s on the public Worker", async (path) => {
     const fetch = mockTinybirdFetch();
     const ctx = new TestExecutionContext();
 
     const response = await worker.fetch(
-      workerRequest("https://event-ingest.test/api/internal/exposures", {
+      workerRequest(`https://event-ingest.test${path}`, {
         method: "POST",
         headers: {
           authorization: "Bearer wrong",

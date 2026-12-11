@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { SplitchSdkError } from "@splitch/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { remediationForServerError } from "./approval-stale-warn.js";
 import { runCli } from "./cli.js";
 import {
   cliClientErrorCodes,
@@ -209,16 +210,25 @@ describe("CLI fatal stderr contract", () => {
     });
   });
 
-  it("leaves the human path byte-identical without --json", async () => {
-    const { dir, credentialPath } = await makeTempHome();
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    expect(await runCli(["flags", "list", "--app", "app_1"], { cwd: dir, credentialPath })).toBe(
-      EXIT_AUTH,
+  it("omits --confirm in APPROVAL_REVIEW_REQUIRED remediation when the command does not support it", () => {
+    const id = "apr_01J00000000000000000000000";
+    const line = remediationForServerError(
+      {
+        code: "APPROVAL_REVIEW_REQUIRED",
+        message: "review required before this change can apply",
+        details: {
+          approvalRequestId: id,
+          status: "pending",
+          policyContexts: [
+            { environmentId: "env_prod", changeTypes: ["enabled_state"], level: "confirm" },
+          ],
+          recommendedAction: "REVIEW_APPROVAL_REQUEST",
+        },
+      },
+      false,
     );
-    expect(log).not.toHaveBeenCalled();
-    expect(error).toHaveBeenCalledWith(expect.stringContaining("CLI_NOT_AUTHENTICATED"));
+    expect(line).toContain(id);
+    expect(line).not.toContain("--confirm");
   });
 
   it("wraps credential-store failures with a stable code", async () => {

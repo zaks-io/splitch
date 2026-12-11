@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApprovalRequestIdSchema, ApprovalReviewIdSchema } from "./approval-identifiers";
+import { getRoute } from "./route-registry";
 import {
   ApprovalRequestSchema,
   ApprovalReviewSchema,
@@ -261,5 +262,21 @@ describe("Approval Review input and invariants", () => {
     expect(ApprovalReviewIdSchema.safeParse(approvalReviewId).success).toBe(true);
     expect(ApprovalRequestIdSchema.safeParse("apr_1").success).toBe(false);
     expect(ApprovalReviewIdSchema.safeParse("rev_1").success).toBe(false);
+  });
+
+  it.each([
+    "flag_variants_update",
+    "flag_config_update",
+    "flag_targeting_rules_replace",
+    "flags_promote",
+    "experiments_start",
+  ])("marks %s as a required-idempotency Approval write", (operationId) => {
+    const route = getRoute(operationId);
+    expect(route?.idempotency).toBe("required");
+    expect(route?.errors).not.toContain("CONFIRMATION_REQUIRED");
+    expect(route?.errors).toContain("APPROVAL_REVIEW_REQUIRED");
+    expect(
+      (route?.output as { shape?: Record<string, unknown> } | undefined)?.shape,
+    ).toHaveProperty("approvalRequest");
   });
 });
