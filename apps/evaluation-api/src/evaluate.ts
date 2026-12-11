@@ -19,23 +19,22 @@ import { evaluate } from "./evaluate/accessor-paths";
 import type { EvaluateResult } from "./evaluate/evaluate-path";
 import type { EvaluatePathDeps, EvaluatePathInput } from "./evaluate/evaluate-path-types";
 import type { AssembledExposure, ExposureAssemblyDeps } from "./evaluate/exposure-assembly";
-import { responseBody, sdkRuntime } from "./evaluate-response";
-import type { EvaluationCommitSink } from "./evaluation-commit-sink";
-import { EvaluationCommitSinkError } from "./evaluation-commit-sink";
+import { responseBody } from "./evaluate-response";
 import { errorResponse } from "./evaluation-error-response";
 import { evaluationRouteInput } from "./evaluation-route-input";
 import type { EvaluationUsageScope } from "./evaluation-usage";
-import type { EvaluationUsageEvent } from "./evaluation-usage-sink";
-import { commitFirstTouch, singleEvaluationUsage } from "./first-touch-evaluation";
+import type { RecordEvaluationUsage } from "./evaluation-usage-counter";
+import type { ExposureIngestSink } from "./exposure-redemption";
+import { commitFirstTouch, writeLegacyExposure } from "./first-touch-evaluation";
 import { CapturingProvider } from "./provider/capturing-provider";
 import { reasonForResolution } from "./resolution-reason";
 
 interface EvaluateRouteDeps extends EvaluatePathDeps {
   readonly firstExposure?: FirstExposureCoordinator;
   readonly exposureAssembly: ExposureAssemblyDeps;
-  readonly evaluationCommitSink: EvaluationCommitSink;
+  readonly exposureIngestSink: ExposureIngestSink;
+  readonly recordUsage: RecordEvaluationUsage;
   readonly spans?: PerformanceSpanRecorder;
-  readonly waitUntil?: (promise: Promise<unknown>) => void;
 }
 
 type CredentialScope = EvaluationUsageScope;
@@ -133,20 +132,11 @@ async function evaluateResponse(
     });
   }
 
-  const logicalEvaluationId = request.headers.get("idempotency-key");
-  if (logicalEvaluationId === null) {
-    return renderError(
-      errorResponse("VALIDATION_ERROR", "Idempotency-Key is required for Evaluation usage"),
-      { requestId },
-    );
-  }
-
   return completeEvaluation(
     {
       output: { ...output, result: output.result },
       flag: provider.flag,
       scope: evaluated.scope,
-      idempotencyKey: logicalEvaluationId,
       request,
       requestId,
     },
@@ -160,7 +150,6 @@ async function completeEvaluation(
     output: Parameters<typeof commitFirstTouch>[0];
     flag: NonNullable<CapturingProvider["flag"]>;
     scope: CredentialScope;
-    idempotencyKey: string;
     request: Request;
     requestId: string;
   },
@@ -171,36 +160,31 @@ async function completeEvaluation(
   const candidate = responseBody(flag, output.result);
   if (!candidate.ok) return renderError(candidate.error, { requestId });
 
-  const usage = singleEvaluationUsage(
-    scope,
+  const firstTouch = await commitFirstTouch(
+    output,
+    request.headers.get("idempotency-key"),
     admission,
-    {
-      idempotencyKey: evaluation.idempotencyKey,
-      flagKey: flag.flagKey,
-      sdkRuntime: sdkRuntime(request),
-    },
-    output.exposures.length > 0,
+    deps,
   );
-  const firstTouch = await commitFirstTouch(output, usage.idempotencyKey, admission, deps);
   if (!firstTouch.ok) return renderError(firstTouch.error, { requestId });
   const body =
     firstTouch.result === output.result ? candidate : responseBody(flag, firstTouch.result);
   if (!body.ok) return renderError(body.error, { requestId });
-  const exposures = deps.firstExposure === undefined ? output.exposures : [];
-  const commit = await writeEvaluationCommit(
-    exposures,
-    { ...usage, hasExposure: firstTouch.result.exposure !== null },
-    deps,
-    admission,
-  );
-  if (!commit.ok) return renderError(commit.error, { requestId });
-
+  const legacyExposure = await writeLegacyExposure(output.exposures, deps, admission);
+  if (legacyExposure !== null) return renderError(legacyExposure, { requestId });
   const stale = await appIdentityAdmissionValidationError(admission);
   if (stale !== null) return renderError(stale, { requestId });
 
-  const legacy = await writeLegacyAssignment(output.result, exposures, deps, admission);
+  const legacy = await writeLegacyAssignment(output.result, output.exposures, deps, admission);
   if (legacy !== null) return renderError(legacy, { requestId });
-  return variantResponse(body, firstTouch.result);
+  const response = variantResponse(body, firstTouch.result);
+  deps.recordUsage(scope, admission, request, {
+    flagKey: flag.flagKey,
+    evaluationCount: 1,
+    isBatch: false,
+    hasExposure: firstTouch.result.exposure !== null,
+  });
+  return response;
 }
 
 async function writeLegacyAssignment(
@@ -267,49 +251,6 @@ async function writeHoldoverAssignment(
     sourceCreatedAtMs,
     variant: exposure.variant,
   });
-}
-
-async function writeEvaluationCommit(
-  exposures: readonly AssembledExposure[],
-  usage: EvaluationUsageEvent,
-  deps: EvaluateRouteDeps,
-  admission: AppIdentityAdmission,
-): Promise<{ ok: true } | { ok: false; error: ErrorResponse }> {
-  const stale = await appIdentityAdmissionValidationError(admission);
-  if (stale !== null) return { ok: false, error: stale };
-  try {
-    await (deps.spans ?? noopPerformanceSpanRecorder).record(
-      { name: "Evaluate commit", op: "http.client" },
-      () =>
-        deps.evaluationCommitSink.write({
-          usage,
-          exposures,
-        }),
-    );
-    return { ok: true };
-  } catch (cause) {
-    if (!(cause instanceof EvaluationCommitSinkError)) {
-      throw cause;
-    }
-    // Flat, queryable fields: nesting the Error under `cause` reached the log
-    // destination as "[object Object]", so the one signal that an Exposure was
-    // dropped carried nothing to filter or alert on. No Targeting Key here --
-    // the Entity identity never enters a log line.
-    deps.logger?.error("evaluation_commit_sink_failed", {
-      failure: cause.failure,
-      status: cause.status,
-      organizationId: usage.organizationId,
-      appId: usage.appId,
-      environmentId: usage.environmentId,
-      flagKey: usage.flagKey,
-      exposureCount: exposures.length,
-      causeSummary: cause.cause instanceof Error ? cause.cause.message : cause.message,
-    });
-    return {
-      ok: false,
-      error: errorResponse("SERVICE_UNAVAILABLE", "Evaluation commit ingest is unavailable"),
-    };
-  }
 }
 
 function admittedEvaluateDeps(

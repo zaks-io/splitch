@@ -34,7 +34,7 @@ export const sdkErrorDocs = {
   SDK_IDEMPOTENCY_KEY_UNAVAILABLE: {
     cause:
       "`evaluate`, `evaluateDetails`, or `evaluateAll` was called without an `idempotencyKey` in a runtime where `crypto.randomUUID` does not exist. It is secure-context-only, so a page served over plain `http://` reaches this.",
-    fix: "Pass your own non-empty `idempotencyKey` on the context, or serve the page from a secure context (`https://` or `localhost`). The SDK refuses to substitute a weaker random source because this key identifies billing replay.",
+    fix: "Pass your own non-empty `idempotencyKey` on the context, or serve the page from a secure context (`https://` or `localhost`). The SDK uses this key for Exposure and cached telemetry receipts and for compatibility with older Evaluation Workers.",
     related: ["SDK_RETRIES_INVALID"],
   },
   SDK_NOT_INITIALIZED: {

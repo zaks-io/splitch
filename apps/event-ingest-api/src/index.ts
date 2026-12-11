@@ -85,9 +85,13 @@ const handler = {
   queue: handleQueue,
 } satisfies ExportedHandler<Env, Record<string, unknown>>;
 
-async function handleQueue(batch: MessageBatch<Record<string, unknown>>, env: Env): Promise<void> {
+async function handleQueue(
+  batch: MessageBatch<Record<string, unknown>>,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<void> {
   if (rawEventQueueNames.has(batch.queue)) {
-    return handleRawEventQueue(batch, env);
+    return handleRawEventQueue(batch, env, ctx);
   }
   if (metricEventReconciliationQueueNames.has(batch.queue)) {
     return handleMetricEventReconciliationQueue(batch, env);

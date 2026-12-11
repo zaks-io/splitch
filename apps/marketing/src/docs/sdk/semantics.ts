@@ -58,7 +58,7 @@ if (details.reason === "ERROR") {
     { kind: "heading", text: "Recording a Metric Event" },
     {
       kind: "prose",
-      text: "`track` appends one Metric Event against an Event Definition you declared beforehand. You own the `eventId` and reuse it when retrying, exactly as `idempotencyKey` works for evaluation; a replay comes back with `duplicate: true` and appends nothing.",
+      text: "`track` appends one Metric Event against an Event Definition you declared beforehand. Reuse the same `eventId` when retrying a Metric Event. A replay returns `duplicate: true` and appends nothing.",
     },
     {
       kind: "code",

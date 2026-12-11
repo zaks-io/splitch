@@ -88,7 +88,9 @@ binding.
 - **Rate limiting and admission:** per-credential `EVALUATION_RATE_LIMITER` (3000 tokens / 10 s per
   POP, default 100 rps, corrupt overrides fail closed), optional `METRIC_EVENT_RATE_LIMIT` DO for
   explicit per-credential overrides, and per-`(app_id, environment_id, ingest_stream)` SQLite
-  `INGEST_ADMISSION_GATE` DOs capping rows/s and bytes/s ahead of shared single-concurrency queues.
+  `INGEST_ADMISSION_GATE` DOs capping rows/s and bytes/s. Packed Evaluation usage arrives via the
+  `raw_evaluations` Queue. The consumer checks App identity generation and charges capacity before
+  writing those rows to Tinybird.
   No monthly Organization Evaluation quota is enforced inline yet, and Cloudflare WAF rules currently
   cover only `/agent/identity` (ADR-0034).
 - **Transport security:** `wrapWorkerHandler` redirects `http:` to `https:` (`308`) before auth or

@@ -26,6 +26,9 @@
   "vars": {
     "SPLITCH_PLATFORM_TARGET": "local"
   },
+  "queues": {
+    "producers": [{ "binding": "RAW_EVALUATIONS_QUEUE", "queue": "splitch-raw-evaluations-local" }]
+  },
   "services": [
     {
       "binding": "EVENT_INGEST",
@@ -231,6 +234,11 @@
           "deleted_classes": ["AssignmentStoreDurableObject"]
         }
       ],
+      "queues": {
+        "producers": [
+          { "binding": "RAW_EVALUATIONS_QUEUE", "queue": "splitch-raw-evaluations-shared-preview" }
+        ]
+      },
       "services": [
         {
           "binding": "EVENT_INGEST",
@@ -348,6 +356,9 @@
           "deleted_classes": ["AssignmentStoreDurableObject"]
         }
       ],
+      "queues": {
+        "producers": [{ "binding": "RAW_EVALUATIONS_QUEUE", "queue": "splitch-raw-evaluations" }]
+      },
       "services": [
         {
           "binding": "EVENT_INGEST",

@@ -106,7 +106,7 @@ async function proveEvaluateObservation(
   experimentId: string,
   runId: string,
 ): Promise<void> {
-  expect(harness.evaluationCommitSink.writes).toEqual([]);
+  expect(harness.servedUsage).toEqual([]);
   expect(harness.exposureSink.writes).toEqual([]);
 
   const verified = await client.verify(FLAG_KEY, {
@@ -142,11 +142,9 @@ async function proveEvaluateObservation(
   const exposureJson = JSON.stringify(harness.exposureSink.writes[0]);
   expect(exposureJson).not.toContain(TARGETED_KEY);
   expect(exposureJson).not.toContain("quickstart-salt");
-  const commits = harness.evaluationCommitSink.writes.filter(
-    (write) => write.usage.idempotencyKey === idempotencyKey,
-  );
-  expect(commits).toHaveLength(1);
-  expect(commits[0]).toMatchObject({ usage: { flagKey: FLAG_KEY, hasExposure: true } });
+  expect(harness.servedUsage).toMatchObject([
+    { flagKey: FLAG_KEY, hasExposure: true, evaluationCount: 1 },
+  ]);
 }
 
 async function endAndDeleteExperiment(

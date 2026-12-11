@@ -50,7 +50,7 @@ must break Evaluation usage down by:
 
 - App
 - Environment
-- Flag
+- Flag Key (`*` for bulk Evaluations)
 - SDK/runtime
 - batch vs single-Flag Evaluation
 - remote data-plane Evaluation vs cached/local SDK result
@@ -106,15 +106,23 @@ the ledger credit. The Evaluation Worker reads Splitch's own quota projection on
 The ledger is the durable billing record. It represents monthly grants, top-up credits, debt
 clearance, refunds, disputes, administrative adjustments, and period boundaries.
 
-Do not write one D1 ledger row per Evaluation. High-frequency Evaluation counters follow ADR-0018 and
-the storage map: authoritative billable counters live in an exact Splitch-owned counter substrate,
-initially a Durable Object counter, and are written to D1 only as periodic rollups. Analytics Engine
-may mirror usage for reporting and forecasting, but it is sampled/lossy and must not be authoritative
-for quota, debt, credit burn, or enforcement. The hot Evaluation path checks a Splitch-owned quota
-projection, not Stripe and not a per-request D1 mutation.
+The Evaluation Worker counts served Evaluations in memory per isolate. The count is scoped to the
+credential's Organization, App, and Environment, the admitted App identity generation, the UTC minute
+of the response, Flag Key, SDK/runtime, batch mode, and Exposure state. A bulk response uses the Flag
+Key `*` and contributes the number of Flags it resolved. No count carries a Targeting Key.
 
-Ledger and counter updates must be idempotent. Billing rollups must tolerate retries and must not
-double-charge a batch or a retried successful Evaluation.
+Every second, active isolates hand packed counts to the `raw_evaluations` Queue using `waitUntil`.
+Event Ingest applies the App generation fence and ingest admission before appending to Tinybird.
+Billing sums the counts once per flush row identity. Every retry that returns a new successful
+Evaluation counts again, even with the same `Idempotency-Key`. If an isolate stops before it
+flushes or the Queue send fails, usage can be undercounted. Queue redelivery preserves the row
+identity and cannot increase the sum. A flush that exhausts ingest admission retries remains in
+the DLQ. Its count can be missing at billing close until replay, and Event Ingest reports the
+affected count when admission fails on the final attempt.
+
+The ledger and quota projection remain separate from request metering. Ledger updates are
+idempotent. The Evaluation path uses a Splitch-owned quota projection. Analytics Engine can
+mirror usage for reporting and forecasting.
 
 ## Considered options
 
@@ -154,8 +162,8 @@ The V1 billing contract is implemented when:
 - Manual top-up purchases credit the Splitch ledger only after verified, idempotent Stripe webhook or
   reconciliation evidence.
 - Purchased top-ups expire one year after crediting and are non-refundable.
-- Usage views break Evaluations down by App, Environment, Flag, SDK/runtime, and relevant reporting
-  dimensions without introducing new meters.
+- Usage views break Evaluations down by App, Environment, Flag Key (`*` for bulk Evaluations),
+  SDK/runtime, and relevant reporting dimensions without introducing new meters.
 - Tests cover counter idempotency, batch counting, failure non-counting, grace transition, debt
   clearance, top-up expiry, webhook retry, dispute/refund reversal, and quota enforcement.
 

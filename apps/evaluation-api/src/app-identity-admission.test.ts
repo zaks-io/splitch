@@ -37,7 +37,7 @@ describe("Evaluation request identity admission", () => {
       expect(completed.status).toBe(503);
       expect(((await completed.json()) as ErrorResponse).code).toBe("SERVICE_UNAVAILABLE");
       expect(harness.exposureSink.writes).toEqual([]);
-      expect(harness.evaluationUsageSink.writes).toEqual([]);
+      expect(harness.servedUsage).toEqual([]);
       expect(harness.assignmentStore.putCalls).toEqual([]);
     },
   );

@@ -65,6 +65,7 @@ model {
         Redeems an Exposure Ticket on first local read. Each ticket is claimed once; the
         resulting Exposure goes to Event Ingest.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/exposure-firing-and-accessor.md "Exposure firing and accessor"
       link ../../../../apps/evaluation-api/src/exposures.ts "exposures"
       link ../../../../apps/evaluation-api/src/exposure-redemption.ts "Redemption sink"
       link ../../../../apps/evaluation-api/src/exposure-redemption-claim.ts "Source"
@@ -151,18 +152,18 @@ model {
       link ../../../../apps/evaluation-api/src/assignment/holdover-write-outbox-cleanup.ts "Source"
     }
 
-    commit-sink = component "Evaluation commit sink" {
+    usage-counter = component "Evaluation usage counter" {
       #hot-path
-      description """
-        Seals Evaluation usage and Exposure rows for one evaluation and posts them to Event Ingest
-        before the holdover commits.
-      """
-      link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/exposure-firing-and-accessor.md "Exposure firing and accessor"
-      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/exposure-event-contract.md "Exposure event contract"
-      link ../../../../apps/evaluation-api/src/evaluation-commit-sink.ts "Commit sink"
-      link ../../../../apps/evaluation-api/src/evaluation-usage-sink.ts "Usage sink"
+      description "Counts served Evaluations in memory and sends packed counts to the Evaluation usage queue."
+      link ../../../../apps/evaluation-api/src/evaluation-usage-counter.ts "Source"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0033-v1-billing-is-an-organization-scoped-evaluation-quota.md "ADR-0033"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0057-evaluation-hot-path-uses-identity-leases-and-a-usage-outbox.md "ADR-0057"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0069-evaluation-usage-is-metered-in-aggregate.md "ADR-0069 · Aggregate Evaluation usage"
+    }
+
+    cached-usage-sink = component "Cached Evaluation telemetry" {
+      description "Forwards zero-count cached telemetry to the Event Ingest replay window."
+      link ../../../../apps/evaluation-api/src/evaluation-usage-sink.ts "Source"
     }
 
     entity-privacy = component "Entity assignment privacy" {
@@ -210,6 +211,7 @@ model {
         binding "ASSIGNMENT_STORE_WRITER"
       }
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/holdover-write-contract.md "Holdover write contract"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/exposure-event-contract.md "Exposure event contract"
       link ../../../../apps/evaluation-api/src/assignment/assignment-store-do.ts "Source"
     }
 
@@ -258,9 +260,6 @@ model {
     }
   }
 
-  // Routing inside the Worker
-
-
   // Resolution path
 
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.credential-auth "authorizes the key"
@@ -268,13 +267,13 @@ model {
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.rate-limiter "limits"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider "reads configuration"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.assignment "assigns, reads holdover"
-  splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "records served Evaluation usage"
+  splitch.evaluation-api.evaluate -> splitch.evaluation-api.usage-counter "counts the served Evaluation"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.credential-auth "authorizes the key"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.identity "admits App identity lease"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.rate-limiter "charges the credential tier"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.provider "reads configuration"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.assignment "assigns"
-  splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.commit-sink "records usage"
+  splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.usage-counter "counts served Flags"
   splitch.evaluation-api.ofrep -> splitch.evaluation-api.evaluate "projects"
   splitch.evaluation-api.ofrep -> splitch.evaluation-api.evaluate-all "bulk prefetch"
   splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.credential-auth "authorizes the key"
@@ -343,11 +342,15 @@ model {
   splitch.evaluation-api.assignment-store-writer -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-reserved-exposures "delivers the winning first Exposure" {
     metadata { binding "EVENT_INGEST" }
   }
-  splitch.evaluation-api.commit-sink -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-evaluation-commits "Commits sealed Evaluation delivery" {
-    metadata { binding "EVENT_INGEST" }
+  splitch.evaluation-api.usage-counter -[enqueues]-> splitch.queues.raw-evaluations "packed Evaluation counts" {
+    metadata {
+      binding "RAW_EVALUATIONS_QUEUE"
+    }
   }
-  splitch.evaluation-api.commit-sink -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-evaluation-usage "Sends Evaluation usage" {
-    metadata { binding "EVENT_INGEST" }
+  splitch.evaluation-api.cached-usage-sink -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-evaluation-usage "cached Evaluation telemetry" {
+    metadata {
+      binding "EVENT_INGEST"
+    }
   }
   splitch.evaluation-api.exposure-redemption -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-exposure-intake "Submits redeemed Exposures" {
     metadata { binding "EVENT_INGEST" }

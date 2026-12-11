@@ -139,7 +139,7 @@ describe("POST /api/sdk/evaluate-all: Exposure Ticket refresh", () => {
       }),
     );
     expect(revalidate.status).toBe(304);
-    expect(late.evaluationUsageSink.writes).toHaveLength(1);
+    expect(late.servedUsage).toHaveLength(1);
   });
 
   it("refreshes an unread ticket before its validity window can expire", async () => {

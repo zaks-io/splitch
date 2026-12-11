@@ -4,6 +4,7 @@ import { proveAnalysisScopePredicates } from "./lib/tinybird-analysis-scope-proo
 import { proveAppAuditBoundary } from "./lib/tinybird-app-audit-proof.mjs";
 import { proveSnapshotCopyToken } from "./lib/tinybird-copy-token-proof.mjs";
 import { proveEntityDeletePredicates } from "./lib/tinybird-entity-delete-proof.mjs";
+import { proveEvaluationUsageFlush } from "./lib/tinybird-evaluation-usage-proof.mjs";
 import { assertEnvironmentExposureStatusContract } from "./lib/tinybird-exposure-status-contract.mjs";
 import { stageTinybirdProject } from "./lib/tinybird-fixture-clock.mjs";
 import { assertPromotedForwardQueriesRemoved } from "./lib/tinybird-forward-query-cleanup-contract.mjs";
@@ -67,6 +68,7 @@ try {
   await resetTinybirdLocal(projectDir, tokens);
   await run("tb", ["--no-version-warning", "build"], projectDir);
   await proveExposureAtCompatibility(projectDir, staged.shiftMs);
+  await proveEvaluationUsageFlush(projectDir, staged.shiftMs);
   await proveAnalysisScopePredicates(
     tinybirdRoot,
     (sql) => output("tb", ["--no-version-warning", "--output", "json", "sql", sql], projectDir),
@@ -310,8 +312,7 @@ async function generateTinybirdLocalTokens(cwd) {
 }
 
 async function resetTinybirdLocal(cwd, tokens) {
-  await quietExitCode("tb", ["--no-version-warning", "local", "stop"], cwd);
-  await quietExitCodeWithInput("tb", ["--no-version-warning", "local", "remove"], cwd, "y\n");
+  await removeTinybirdLocal(cwd);
   await run(
     "tb",
     ["--no-version-warning", "local", "start", "--daemon", "--skip-new-version"],

@@ -1,4 +1,11 @@
-// biome-ignore lint/performance/noBarrelFile: the Event Definition and Metric Event public contract is one domain surface
+// biome-ignore lint/performance/noBarrelFile: groups the event ingest contracts
+export {
+  EVALUATION_USAGE_FLUSH_KIND,
+  EVALUATION_USAGE_FLUSH_MAX_BYTES,
+  EVALUATION_USAGE_FLUSH_MAX_ROWS,
+  type EvaluationUsageFlush,
+  EvaluationUsageFlushSchema,
+} from "./evaluation-usage-flush";
 // biome-ignore lint/performance/noReExportAll: this domain barrel preserves the package's named event exports
 export * from "./event-definition";
 // biome-ignore lint/performance/noReExportAll: this domain barrel preserves the package's named event exports

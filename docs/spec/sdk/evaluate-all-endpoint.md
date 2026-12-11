@@ -16,7 +16,7 @@ server SDK's `evaluateAll(context)` calls to produce an SSR bootstrap.
 POST /api/sdk/evaluate-all
 Authorization: Bearer <clientKey | apiKey>   -- either tier; disclosure does NOT scale (see below)
 Content-Type: application/json
-Idempotency-Key: <uuid>                      -- required; billing replay identity (see Billing)
+Idempotency-Key: <uuid>                      -- optional; accepted for older SDKs
 If-None-Match: <etag>                        -- optional; revalidation
 ```
 
@@ -141,11 +141,10 @@ guarantee `verify` documents (ADR-0026 pattern).
 
 A successful `evaluate-all` that resolves N Flags consumes **N Evaluations** ("a batch request that
 resolves 10 Flags consumes 10 Evaluations"). Local SDK reads of the result, bootstrap hydration,
-and `304` revalidations consume **zero**. The required `Idempotency-Key` header is the billing
-replay identity: retrying with the same key must not double-charge (ADR-0033 ledger rules). The SDK
-mints a fresh UUID per fetch and does not retry automatically; callers may supply and reuse their
-own key for an uncertain fetch. Ticket redemption bills zero ("Exposure side effects consume zero extra"). OFREP bulk
-evaluation uses the same counting rule: see [ofrep-endpoint.md](./ofrep-endpoint.md).
+and `304` revalidations consume **zero**. A retry that receives a fresh `200` counts the Flags in
+that response, even if it reuses the original `Idempotency-Key`. The worker accepts the header
+for compatibility with the SDK. Ticket redemption consumes zero Evaluations. OFREP bulk uses the
+same [counting rules](./ofrep-endpoint.md).
 
 ## Edge binding (ADR-0034)
 
