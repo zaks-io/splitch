@@ -25,13 +25,20 @@ export function endCurrentRunStatement(
     .prepare(
       `
       UPDATE runs
-      SET status = 'ended', ended_at = ?
+      SET status = 'ended', ended_at = ?, ended_by = ?
       WHERE app_id = ? AND environment_id = ? AND experiment_id = ? AND status = 'running'
         AND EXISTS (SELECT 1 FROM experiments WHERE ${startGuardSql(input.approval)})
       RETURNING id
     `,
     )
-    .bind(input.endedAt, scope.appId, scope.environmentId, input.experimentId, ...guardParams);
+    .bind(
+      input.endedAt,
+      input.updatedBy ?? input.run.createdBy ?? input.audit?.actorRef ?? null,
+      scope.appId,
+      scope.environmentId,
+      input.experimentId,
+      ...guardParams,
+    );
 }
 
 export function insertRunStatement(

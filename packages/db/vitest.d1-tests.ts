@@ -1,6 +1,8 @@
 import { defineTestFileManifest } from "../../scripts/vitest-test-manifest";
 
 export const D1_TEST_FILES = defineTestFileManifest(import.meta.url, [
+  "src/d1-delivery-and-flag-change-triggers.test.ts",
+  "src/d1-partial-unique-invariants.test.ts",
   "src/repo/app-delete-cascade-isolation.test.ts",
   "src/repo/app-delete-cascade.test.ts",
   "src/repo/app-deletion-sagas.test.ts",
