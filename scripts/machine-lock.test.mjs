@@ -88,14 +88,25 @@ test("queue movement restarts the timeout so a fair wait outlasts it", async (co
   const ahead = join(queueDir, `${"0".repeat(15)}-ahead`);
   writeFileSync(ahead, String(process.pid));
 
+  // 1s margins on every edge: the ticket leaves at 2s (first deadline 3s) and
+  // the lock frees at 4s, past the first deadline and before the restarted 5s.
   const started = Date.now();
-  const waiting = acquireMachineLock(NAME, { root, pollMs: 5, timeoutMs: 300 });
-  await sleep(200);
+  const waiting = acquireMachineLock(NAME, { root, pollMs: 5, timeoutMs: 3_000 });
+  await sleep(2_000);
   rmSync(ahead);
-  await sleep(200);
+  await sleep(2_000);
   rmSync(lockDir, { recursive: true });
 
   const lock = await waiting;
-  assert.ok(Date.now() - started >= 400, "waited past the original timeout");
+  assert.ok(Date.now() - started >= 4_000, "waited past the original timeout");
+  lock.release();
+});
+
+test("an unfinished ticket write is invisible to the queue", async (context) => {
+  const { root, queueDir } = sandbox(context);
+  mkdirSync(queueDir);
+  writeFileSync(join(queueDir, `.${"0".repeat(15)}-crashed.tmp`), "");
+
+  const lock = await acquireMachineLock(NAME, { root, pollMs: 5, timeoutMs: 200 });
   lock.release();
 });

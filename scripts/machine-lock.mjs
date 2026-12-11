@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // Machine-global advisory lock for machine-global singletons (e.g. the
@@ -57,10 +57,20 @@ function ticketName() {
   return `${stamp}-${pid}-${String(++ticketSeq).padStart(4, "0")}`;
 }
 
+// Written beside the queue entry and renamed in, so a ticket is never visible
+// without its pid; an empty ticket from a crash would read as live forever.
+// Dot-prefixed temp files are never tickets.
+function writeTicket(queueDir, ticket) {
+  const temp = join(queueDir, `.${ticket}.tmp`);
+  writeFileSync(temp, String(process.pid));
+  renameSync(temp, join(queueDir, ticket));
+}
+
 /** Live tickets in arrival order; tickets of dead processes are removed. */
 function liveTickets(queueDir, name) {
   const live = [];
-  for (const ticket of readdirSync(queueDir).sort()) {
+  const tickets = readdirSync(queueDir).filter((entry) => !entry.startsWith("."));
+  for (const ticket of tickets.sort()) {
     const pid = readPid(join(queueDir, ticket));
     if (Number.isFinite(pid) && !processAlive(pid)) {
       console.log(`machine-lock: removing stale ${name} queue ticket from dead pid ${pid}`);
@@ -96,9 +106,8 @@ function tryLock(lockDir, name) {
 function fileTicket(queueDir) {
   mkdirSync(queueDir, { recursive: true });
   const ticket = ticketName();
-  const path = join(queueDir, ticket);
-  writeFileSync(path, String(process.pid));
-  return { dir: queueDir, ticket, path };
+  writeTicket(queueDir, ticket);
+  return { dir: queueDir, ticket, path: join(queueDir, ticket) };
 }
 
 /** Number of live tickets ahead of ours. */
@@ -106,7 +115,7 @@ function queuePosition(queue, name) {
   const ahead = liveTickets(queue.dir, name).indexOf(queue.ticket);
   if (ahead !== -1) return ahead;
   // Another waiter mistook our ticket for stale (pid reuse); refile in place.
-  writeFileSync(queue.path, String(process.pid));
+  writeTicket(queue.dir, queue.ticket);
   return liveTickets(queue.dir, name).indexOf(queue.ticket);
 }
 
