@@ -151,12 +151,12 @@ describe("static-asset header gate failures", () => {
 
   it("parses rules the way Cloudflare does", () => {
     const [rule, hosted] = parseHeadersFile(
-      "# note\n/*\nX-Test: a: b\n  ! Server\nhttps://splitch.dev/*\n  X-Test: c\n",
+      "# note\n/*\nX-Test: a: b\n  ! Server\nhttps://example.com/*\n  X-Test: c\n",
     );
     expect(rule?.pattern).toBe("/*");
     expect(rule?.set.get("x-test")).toBe("a: b");
     expect(rule?.detached.has("server")).toBe(true);
-    expect(hosted?.pattern).toBe("https://splitch.dev/*");
+    expect(hosted?.pattern).toBe("https://example.com/*");
     expect(() => parseHeadersFile("  X-Orphan: 1\n")).toThrow(/before any URL pattern/);
   });
 });
