@@ -14,7 +14,7 @@ const JOB_DEADLINE_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 
 /**
- * The Analysis Worker's `TINYBIRD_COPY_TOKEN` is the deployment-defined
+ * The Analysis Worker's `TINYBIRD_SNAPSHOT_COPY_TOKEN` is the deployment-defined
  * `deduped_exposures_copy` token. This makes the Worker's own request with it,
  * the hourly snapshot refresh, and follows the job to completion with the
  * workspace token. It also proves the token's limits: an unrelated token cannot
