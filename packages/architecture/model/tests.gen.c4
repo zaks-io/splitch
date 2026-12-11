@@ -728,6 +728,7 @@ model {
         "apps/control-plane-api/test/experiment-setup-lifecycle.test.ts",
         "apps/control-plane-api/test/experiment-stage-for-next-run.test.ts",
         "apps/control-plane-api/test/experiment-start-analysis-freeze.test.ts",
+        "apps/control-plane-api/test/experiment-start-approval-races.test.ts",
         "apps/control-plane-api/test/experiment-start-metric-binding.test.ts",
         "apps/control-plane-api/test/experiment-start-preregistration.test.ts",
         "apps/control-plane-api/test/experiment-start-segment-batch.test.ts",

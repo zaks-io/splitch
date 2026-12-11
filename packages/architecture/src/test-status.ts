@@ -78,9 +78,11 @@ function buildVerifyCommands(
   }
   const commands: string[] = [];
   for (const [name, { info, files }] of [...grouped].sort(([a], [b]) => a.localeCompare(b))) {
-    const unique = [...new Set(files)].sort();
+    const paths = [...new Set(files)].sort().map((file) => `'${file.replaceAll("'", "'\\''")}'`);
     const configFlag = info.hasExplicitVitestConfig ? " --config vitest.config.ts" : "";
-    commands.push(`pnpm --filter ${name} exec vitest run${configFlag} ${unique.join(" ")}`);
+    commands.push(
+      `pnpm --filter ${name} exec vitest run --maxWorkers=2${configFlag} ${paths.join(" ")}`,
+    );
   }
   if (pipeTests.length > 0) commands.push("pnpm tinybird:local");
   return commands;
@@ -144,6 +146,9 @@ function evaluateSingleTestFile(
   if (diffs.length > 0) {
     const prefix = recorded.status === "failed" ? "previously failed; " : "";
     return { state: "stale", reasons: diffs.map((reason) => `${prefix}${reason}`), recorded };
+  }
+  if (recorded.status !== "failed" && recorded.passed === 0) {
+    return { state: "stale", reasons: [`${file} ran no assertions`], recorded };
   }
   return recorded.status === "failed"
     ? { state: "failing", reasons: [], recorded }

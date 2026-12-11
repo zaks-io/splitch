@@ -309,14 +309,16 @@ try {
       "verifying populated migration state",
       true,
     ),
-  ).map((entry) => JSON.stringify(entry, null, 2));
+  );
 
   for (const [index, [, expectedValues, message]] of checks.entries()) {
-    const output = outputs[index];
+    const rows = outputs[index].results;
     if (expectedValues === null) {
-      if (output.includes("org_fk_probe")) fail(`${message}:\n${output}`);
+      // foreign_key_check reports table names and rowids, not the missing key.
+      if (rows.length > 0) fail(`${message}:\n${JSON.stringify(rows, null, 2)}`);
       continue;
     }
+    const output = JSON.stringify(rows, null, 2);
     for (const expected of expectedValues) {
       if (!output.includes(expected)) fail(`${message}:\n${output}`);
     }

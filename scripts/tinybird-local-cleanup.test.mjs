@@ -18,6 +18,8 @@ import test from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import { resolveLocalBuildWorkspace } from "./lib/tinybird-local-workspace.mjs";
+
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const checker = join(repoRoot, "scripts/check-tinybird-local.mjs");
 const fixtureClock = new URL("./lib/tinybird-fixture-clock.mjs", import.meta.url).href;
@@ -138,5 +140,40 @@ stageTinybirdProject({ configPath: ${JSON.stringify(configPath)}, root: "tb", no
     assertOnlyPreservedDirectory(area);
     assert.equal(readFileSync(join(area.base, "config.json"), "utf8"), "{}");
     assert.ok(existsSync(join(area.base, "tb/fixtures/raw_events.ndjson")));
+  });
+}
+
+for (const stalledPath of ["/v1/workspace", "/v1/user/workspaces"]) {
+  test(`workspace discovery bounds a stalled response body from ${stalledPath}`, async (context) => {
+    const { base } = sandbox(context);
+    const bin = fakeCli(
+      base,
+      `
+      console.log(JSON.stringify(process.argv.includes("endpoint")
+        ? { pipes: [{ name: "app_audit_events", url: "http://localhost:7181/read?token=fixture" }] }
+        : { local: { user_token: "fixture" } }));
+    `,
+    );
+    const previousPath = process.env.PATH;
+    process.env.PATH = `${bin}:${previousPath}`;
+    context.after(() => {
+      process.env.PATH = previousPath;
+    });
+
+    const timeout = new DOMException("workspace discovery timed out", "TimeoutError");
+    context.mock.method(AbortSignal, "timeout", (ms) => {
+      assert.ok(ms > 0 && ms <= 30_000);
+      return AbortSignal.abort(timeout);
+    });
+    context.mock.method(globalThis, "fetch", async (url, { signal }) => {
+      if (url.pathname !== stalledPath) return Response.json({ id: "local" });
+      return {
+        ok: true,
+        json: async () => {
+          signal.throwIfAborted();
+        },
+      };
+    });
+    await assert.rejects(resolveLocalBuildWorkspace(base, "test"), { name: "TimeoutError" });
   });
 }

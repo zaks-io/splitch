@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { quoted } from "./c4";
 import type { FailingTestCase, NodeHealth, TestStatusSnapshot } from "./test-status-types";
@@ -18,7 +18,8 @@ export interface RecordedFileResult {
   skipped: number;
   durationMs: number;
   recordedAt: string;
-  watchedHashes: Record<string, string>;
+  /** A null digest means the checkout changed before the result could be imported. */
+  watchedHashes: Record<string, string | null>;
   failingCases: FailingTestCase[];
 }
 
@@ -45,17 +46,14 @@ interface VitestFileResult {
 
 export interface VitestJsonReport {
   success?: boolean;
+  startTime?: number;
   testResults?: VitestFileResult[];
 }
 
 const MAX_FAILURE_MESSAGE_LENGTH = 400;
 
-function toPosix(filePath: string): string {
-  return filePath.split("\\").join("/");
-}
-
 function repoRelative(rootDir: string, filePath: string): string {
-  return toPosix(relative(rootDir, resolve(rootDir, filePath)));
+  return relative(rootDir, resolve(rootDir, filePath)).replaceAll("\\", "/");
 }
 
 function hashFileContent(absPath: string): string | null {
@@ -76,18 +74,21 @@ export function watchedFilesForTest(testFile: string, testMap: TestMap): string[
 
 function captureFileHashes(
   relFiles: readonly string[],
+  runStartedAt: number,
   rootDir = repoRoot,
-): Record<string, string> {
-  const hashes: Record<string, string> = {};
+): RecordedFileResult["watchedHashes"] {
+  const hashes: RecordedFileResult["watchedHashes"] = {};
   for (const rel of relFiles) {
-    const digest = hashFileContent(join(rootDir, rel));
-    if (digest !== null) hashes[rel] = digest;
+    const path = join(rootDir, rel);
+    const digest = hashFileContent(path);
+    hashes[rel] =
+      digest !== null && Math.floor(statSync(path).mtimeMs) <= runStartedAt ? digest : null;
   }
   return hashes;
 }
 
 export function diffFileHashes(
-  recorded: Readonly<Record<string, string>>,
+  recorded: Readonly<RecordedFileResult["watchedHashes"]>,
   currentFiles: readonly string[],
   rootDir = repoRoot,
 ): string[] {
@@ -151,42 +152,47 @@ function countAssertions(suite: VitestFileResult): {
   return { passed, failed, skipped };
 }
 
-function suiteStatus(
+function recordSuite(
+  file: string,
   suite: VitestFileResult,
-  failedCount: number,
-): "passed" | "failed" | "skipped" {
-  if (failedCount > 0 || suite.status === "failed") return "failed";
-  if (suite.status === "passed") return "passed";
-  return "skipped";
+  reportStartedAt: number | undefined,
+  testMap: TestMap,
+  rootDir: string,
+): RecordedFileResult {
+  const runStartedAt = reportStartedAt ?? suite.startTime;
+  if (runStartedAt === undefined || !Number.isFinite(runStartedAt)) {
+    throw new Error(`Vitest report for ${file} has no valid run start time`);
+  }
+  const counts = countAssertions(suite);
+  const start = suite.startTime ?? runStartedAt;
+  const end = suite.endTime ?? start;
+  return {
+    file,
+    status: counts.failed > 0 ? "failed" : counts.passed > 0 ? "passed" : "skipped",
+    ...counts,
+    durationMs: Math.max(0, Math.round(end - start)),
+    recordedAt: new Date(runStartedAt).toISOString(),
+    watchedHashes: captureFileHashes(watchedFilesForTest(file, testMap), runStartedAt, rootDir),
+    failingCases: assertionFailures(file, suite),
+  };
 }
 
 export function parseVitestReport(
   report: VitestJsonReport,
   testMap: TestMap,
   rootDir = repoRoot,
-  recordedAt = new Date().toISOString(),
 ): RecordedFileResult[] {
-  if (!Array.isArray(report.testResults)) {
+  if (!Array.isArray(report.testResults))
     throw new Error("Vitest JSON report is missing a testResults array");
-  }
   const results: RecordedFileResult[] = [];
   for (const suite of report.testResults) {
     if (!suite.name) continue;
     const file = repoRelative(rootDir, suite.name);
     if (file.startsWith("..")) continue;
-    const counts = countAssertions(suite);
-    const start = suite.startTime ?? 0;
-    const end = suite.endTime ?? start;
-    const watched = watchedFilesForTest(file, testMap);
-    results.push({
-      file,
-      status: suiteStatus(suite, counts.failed),
-      ...counts,
-      durationMs: Math.max(0, Math.round(end - start)),
-      recordedAt,
-      watchedHashes: captureFileHashes(watched, rootDir),
-      failingCases: assertionFailures(file, suite),
-    });
+    results.push(recordSuite(file, suite, report.startTime, testMap, rootDir));
+  }
+  if (report.testResults.length > 0 && results.length === 0) {
+    throw new Error("Vitest report contains no test files from this checkout");
   }
   return results;
 }
@@ -219,7 +225,10 @@ export function mergeRecordedResults(
   incoming: readonly RecordedFileResult[],
 ): RecordedResultsStore {
   const files = { ...store.files };
-  for (const result of incoming) files[result.file] = result;
+  for (const result of incoming) {
+    const previous = files[result.file];
+    if (!previous || result.recordedAt >= previous.recordedAt) files[result.file] = result;
+  }
   return { version: 1, files };
 }
 

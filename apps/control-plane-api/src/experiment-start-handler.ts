@@ -20,6 +20,7 @@ import {
   experimentAlreadyRunningForFlag,
   experimentNoDraft,
   experimentNotFound,
+  experimentWriteConflict,
 } from "./experiment-errors";
 import {
   blockingRunningExperimentForStart,
@@ -120,6 +121,7 @@ export async function startExperiment(
       draftSegmentIds: experiment.draftSegmentIds,
       defaultVariantId: prepared.value.controlVariantId,
       liveRunId: experiment.liveRunId,
+      metricSnapshots: prepared.value.metricSnapshots,
       metrics: experiment.metrics,
       guardrailMetrics: experiment.guardrailMetrics,
       conversionWindowMs: experiment.conversionWindowMs,
@@ -150,15 +152,7 @@ export async function startExperiment(
   });
   if (!committed.ok) {
     if (committed.reason === "experiment_not_found") return experimentNotFound(args.requestId);
-    const staleBlocker = await blockingRunningExperimentForStart(deps.repo, scope, experiment);
-    if (staleBlocker) {
-      return experimentAlreadyRunningForFlag(
-        staleBlocker.experimentId,
-        staleBlocker.runId,
-        args.requestId,
-      );
-    }
-    return staleStartResponse(deps.repo, configStore, scope, experiment, args.requestId);
+    return staleStartResponse(deps.repo, configStore, scope, experiment.id, args.requestId);
   }
 
   await syncExperimentConfigFromD1(configStore, scope, experiment.id);
@@ -278,7 +272,7 @@ async function prepareStartOrReplaySync(
   if (experiment.draftAllocation !== null) return prepareStart(repo, scope, experiment, requestId);
   return {
     ok: false,
-    response: await staleStartResponse(repo, configStore, scope, experiment, requestId),
+    response: await staleStartResponse(repo, configStore, scope, experiment.id, requestId),
   };
 }
 
@@ -286,21 +280,17 @@ async function staleStartResponse(
   repo: Repository,
   configStore: ConfigStoreAccess,
   scope: EnvScope,
-  experiment: ExperimentRow,
+  experimentId: string,
   requestId: string,
 ): Promise<Response> {
-  const currentRunId = await replayStartedExperimentSync(repo, configStore, scope, experiment.id);
-  return experimentNoDraft(experiment.id, currentRunId ?? experiment.liveRunId, requestId);
-}
-
-async function replayStartedExperimentSync(
-  repo: Repository,
-  configStore: ConfigStoreAccess,
-  scope: EnvScope,
-  experimentId: string,
-): Promise<string | null> {
   const current = await repo.experiments.getExperiment(scope, experimentId);
-  if (current?.status !== "running" || !current.liveRunId) return null;
-  await syncExperimentConfigFromD1(configStore, scope, experimentId);
-  return current.liveRunId;
+  if (!current) return experimentNotFound(requestId);
+  const blocker = await blockingRunningExperimentForStart(repo, scope, current);
+  if (blocker)
+    return experimentAlreadyRunningForFlag(blocker.experimentId, blocker.runId, requestId);
+  if (current.status === "running" && current.liveRunId) {
+    await syncExperimentConfigFromD1(configStore, scope, experimentId);
+  }
+  if (current.draftAllocation !== null) return experimentWriteConflict("start", requestId);
+  return experimentNoDraft(experimentId, current.liveRunId, requestId);
 }

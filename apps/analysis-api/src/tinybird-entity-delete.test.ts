@@ -4,7 +4,7 @@ import { createTinybirdDeleteTransport } from "./tinybird-delete";
 const API_URL = "https://api.us-west-2.aws.tinybird.co";
 
 describe("Tinybird Entity physical deletion conditions", () => {
-  it("uses receipt-time cutoffs with legacy epoch fallback on deduped_exposures", async () => {
+  it("uses the first receipt to purge snapshots, including the unknown legacy epoch", async () => {
     const hashA = `v1:${"a".repeat(64)}`;
     const fetchFn = vi.fn<typeof fetch>(async () => Response.json({ status: "done" }));
     const transport = createTinybirdDeleteTransport(
@@ -36,7 +36,7 @@ describe("Tinybird Entity physical deletion conditions", () => {
       `${base} AND server_received_at <= ${cutoff}`,
     );
     expect(byStore.get("deduped_exposures")).toBe(
-      `${base} AND if(first_server_received_at > toDateTime64('1970-01-01 00:00:00', 3, 'UTC'), first_server_received_at <= ${cutoff}, first_exposure_ts <= ${cutoff} OR first_ingest_ts <= ${cutoff})`,
+      `${base} AND first_server_received_at <= ${cutoff}`,
     );
   });
 });

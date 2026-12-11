@@ -1,5 +1,6 @@
 import { output } from "./tinybird-process.mjs";
 
+const REQUEST_TIMEOUT_MS = 30_000;
 const DISCOVERY_ENDPOINT = "app_audit_events";
 const LOCAL_ORIGINS = ["http://localhost:7181", "http://127.0.0.1:7181"];
 
@@ -57,6 +58,7 @@ export async function resolveLocalBuildWorkspace(projectDir, label) {
 async function localJson(origin, path, token, label) {
   const response = await fetch(new URL(path, origin), {
     headers: { authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!response.ok) {
     throw new Error(`Tinybird Local ${label} workspace lookup failed with HTTP ${response.status}`);

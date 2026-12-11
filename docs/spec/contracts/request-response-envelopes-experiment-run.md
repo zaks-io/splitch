@@ -149,6 +149,11 @@ staged by `CreateExperimentRequest` or `PatchExperimentRequest` fields such as `
 `targetingRules`, and `segmentIds`. Start derives `variantSet` from the Flag catalog, validates that staged draft, freezes it onto
 the new Run, and then consumes the draft so an unchanged second Start returns `EXPERIMENT_NO_DRAFT`.
 
+If a concurrent edit changes the prepared Metric definitions or Experiment settings, direct Start
+returns `SERVICE_UNAVAILABLE` with `retryAfterMs` while the draft is still staged. Retry Start
+to prepare the current inputs. For an Approval Request, a changed proposal target requires a new
+proposal. A Metric-only conflict leaves the request pending and returns the `RETRY_REVIEW` action.
+
 The request body is lifecycle metadata plus the Run-only half of the decision spec. `horizon` and
 `sampleSizeLocked` are columns on `runs` and exist on no Experiment row, so there is nowhere else to
 stage them; every other decision-spec field (`confidenceLevel`, the goal Metric family, the Guardrail
