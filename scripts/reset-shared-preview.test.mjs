@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createResetPlan } from "./lib/shared-preview-reset-plan.mjs";
@@ -69,6 +70,12 @@ test("runs only preview-scoped reset commands and Copy Pipe on demand", () => {
   const root = createFixture();
   const calls = [];
   const plan = createResetPlan(root);
+  const db = new DatabaseSync(":memory:");
+  db.exec(
+    "CREATE TABLE environments(config_version INTEGER); INSERT INTO environments VALUES(1900000000)",
+  );
+  let cleanupChecks = 0;
+  let cleanupWaits = 0;
   const previous = { ...process.env };
   Object.assign(process.env, {
     CLOUDFLARE_API_TOKEN: "test",
@@ -80,35 +87,22 @@ test("runs only preview-scoped reset commands and Copy Pipe on demand", () => {
   try {
     runReset(plan, {
       now: () => "2026-07-18T00:00:00.000Z",
+      wait() {
+        cleanupWaits++;
+      },
       command(command, args, options = {}) {
         calls.push({ command, args, options });
         if (command === "tb" && args.includes("ls")) {
           return { stdout: "shared_preview\n" };
         }
-        if (args.some((arg) => arg.includes("sqlite_master"))) {
-          return {
-            stdout: JSON.stringify([
-              {
-                results: [{ name: "apps" }, { name: "d1_migrations" }, { name: "sqlite_sequence" }],
-              },
-            ]),
-          };
-        }
-        if (args.some((arg) => arg.includes("COUNT(*)"))) {
-          return { stdout: JSON.stringify([{ results: [{ count: 0 }] }]) };
-        }
-        if (args.includes("key") && args.includes("list")) {
-          const keyListCalls = calls.filter(
-            (call) => call.args.includes("key") && call.args.includes("list"),
-          );
-          return {
-            stdout: JSON.stringify(keyListCalls.length === 1 ? [{ name: "preview-key" }] : []),
-          };
-        }
+        const d1 = fixtureD1Result(args, db, () => ++cleanupChecks === 1);
+        if (d1) return d1;
+        if (args.includes("key") && args.includes("list")) return fixtureKvResult(calls);
         return { stdout: "" };
       },
     });
   } finally {
+    db.close();
     for (const name of Object.keys(process.env)) {
       if (!(name in previous)) delete process.env[name];
     }
@@ -116,6 +110,14 @@ test("runs only preview-scoped reset commands and Copy Pipe on demand", () => {
   }
 
   const rendered = calls.flatMap(({ command, args }) => [command, ...args]).join(" ");
+  assert.equal(cleanupWaits, 1);
+  assert.equal(cleanupChecks, 2);
+  assert.doesNotMatch(
+    rendered,
+    /(?:DELETE FROM|COUNT\(\*\) AS value FROM) "shared_preview_snapshot_version"/,
+  );
+  assert.doesNotMatch(rendered, /DELETE FROM "environment_snapshot_(?:deletions|totals)"/);
+  assert.match(rendered, /shared-preview:seed-smoke --config-version=1900000001/);
   assert.match(rendered, /--env shared-preview/);
   assert.match(rendered, /--branch=shared_preview copy run cp_deduped_exposures --wait --param/);
   assert.doesNotMatch(rendered, /copy run cp_deduped_exposures .*--yes/);
@@ -130,7 +132,7 @@ test("runs only preview-scoped reset commands and Copy Pipe on demand", () => {
   )) {
     assert.ok(call.args.includes("--remote"));
   }
-  assert.match(rendered, /SELECT COUNT\(\*\) AS count FROM "apps"/);
+  assert.match(rendered, /SELECT COUNT\(\*\) AS value FROM "apps"/);
   for (const call of calls.filter(
     (call) =>
       call.args.includes("d1") &&
@@ -141,6 +143,45 @@ test("runs only preview-scoped reset commands and Copy Pipe on demand", () => {
     assert.ok(call.args.includes("--json"));
   }
 });
+
+function fixtureKvResult(calls) {
+  const callsToList = calls.filter(({ args }) => args.includes("key") && args.includes("list"));
+  return { stdout: JSON.stringify(callsToList.length === 1 ? [{ name: "preview-key" }] : []) };
+}
+
+function fixtureD1Result(args, db, firstCleanupCheck) {
+  const sql = args[args.indexOf("--command") + 1];
+  if (sql?.includes("sqlite_master")) {
+    return {
+      stdout: JSON.stringify([
+        {
+          results: [
+            { name: "apps" },
+            { name: "shared_preview_snapshot_version" },
+            { name: "environments" },
+            { name: "environment_snapshot_deletions" },
+            { name: "environment_snapshot_state" },
+            { name: "d1_migrations" },
+            { name: "sqlite_sequence" },
+          ],
+        },
+      ]),
+    };
+  }
+  if (sql?.includes("max(config_version)")) {
+    const [create, allocate] = sql.split(";");
+    db.exec(create);
+    const allocation = db.prepare(allocate).get();
+    db.exec("DELETE FROM environments");
+    assert.equal(db.prepare(allocate).get().value, allocation.value + 1);
+    return { stdout: JSON.stringify([{ results: [allocation] }]) };
+  }
+  if (sql?.includes("COUNT(*)")) {
+    const isCleanup = sql.includes("environment_snapshot_deletions");
+    const value = isCleanup && firstCleanupCheck() ? 1 : 0;
+    return { stdout: JSON.stringify([{ results: [{ value }] }]) };
+  }
+}
 
 function createFixture({ previewKv = PREVIEW_KV, previewD1 = PREVIEW_D1 } = {}) {
   const root = mkdtempSync(join(tmpdir(), "splitch-reset-preview-test-"));

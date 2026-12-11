@@ -12,11 +12,15 @@ import {
   targetingRuleRows,
 } from "./config-store-shared";
 import { buildSnapshotFromD1 } from "./config-store-snapshot-build";
+import {
+  assertFlagConfigPatchSnapshotFits,
+  isPureDisablePatch,
+} from "./config-store-snapshot-size";
 import { writeFlagConfigSnapshot } from "./config-store-snapshot-write";
 import { targetingRulePersistFailure } from "./config-store-targeting-rules";
 import { baselineIsUnresolvable } from "./flag-config-rollout";
 import { diffEntriesTouch } from "./flag-config-run-freeze-proposal";
-import { resolveTargetingRules } from "./targeting-rule-resolution";
+import { requireResolvedTargetingRules, resolveTargetingRules } from "./targeting-rule-resolution";
 
 /**
  * The write an approved Approval Request performs. It is separate from the
@@ -55,7 +59,35 @@ export async function applyApprovedFlagConfig(
   if (!rulesChanged && !approvedPatchMovesConfig(patch)) {
     return { ok: false, reason: "APPROVAL_EMPTY_CHANGE" };
   }
+  return persistApprovedFlagConfig(deps, input, scope, patch, rulesChanged);
+}
+
+async function persistApprovedFlagConfig(
+  deps: ConfigStoreRuntimeDeps,
+  input: ApplyApprovedFlagConfigInput,
+  scope: ReturnType<typeof envScope>,
+  patch: ReturnType<typeof approvedConfigPatch>,
+  rulesChanged: boolean,
+): Promise<FlagConfigWriteResult> {
   await requireWritableEnvironment(deps, scope);
+  const resolvedApprovedRules = rulesChanged
+    ? requireResolvedTargetingRules(
+        await resolveTargetingRules(deps.repo, input.appId, input.proposed.targetingRules),
+      )
+    : undefined;
+  await assertFlagConfigPatchSnapshotFits(
+    deps.repo,
+    scope,
+    input.flagId,
+    resolvedApprovedRules ? { ...patch, targetingRules: resolvedApprovedRules } : patch,
+    {
+      allowPureDisable: !rulesChanged && isPureDisablePatch(patch),
+      ...(resolvedApprovedRules
+        ? { replaceFlagRules: { flagId: input.flagId, rules: resolvedApprovedRules } }
+        : {}),
+    },
+  );
+  await deps.prepareEnvironmentSnapshot?.(scope);
   if (rulesChanged) {
     const replaced = await deps.repo.flags.replaceTargetingRules(
       scope,

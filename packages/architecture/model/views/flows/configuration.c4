@@ -24,10 +24,15 @@ views "5 Flows / Configuration" {
       }
       else "Direct change allowed" {
         splitch.control-plane-api.flags -> splitch.control-plane-api.config-store-writer "writeFlagConfig()"
-        splitch.control-plane-api.config-store-writer -> splitch.d1.flags.flag_configs "Write the Environment configuration"
-        splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Put the serving snapshot"
+        splitch.control-plane-api.config-store-writer -> splitch.d1.flags.flag_configs "Commit the configuration after checking the Environment snapshot size"
+        splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Put the per-Flag projection"
         human <- splitch.control-plane-api.config-store-writer "Configuration change nudge" {
           navigateTo flow-panel-live-updates
+        }
+        splitch.control-plane-api.config-store-writer -> splitch.d1.flags.flag_configs "Read the committed Environment configuration"
+        splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Put the immutable Environment snapshot after committing it to SQLite"
+        splitch.control-plane-api.config-store-writer -> splitch.evaluation-api.provider "Announce the Environment version" {
+          navigateTo flow-evaluation-snapshot
         }
         splitch.control-panel.flags <- splitch.control-plane-api.panel-door "Updated Flag Configuration"
       }

@@ -151,7 +151,7 @@ describe("remaining applied D1 schema", () => {
     }
   });
 
-  it("contains the 42 named live D1 tables", async () => {
+  it("contains all named live D1 tables", async () => {
     const local = await createLocalD1();
     try {
       const tables = await local.d1
@@ -179,6 +179,9 @@ describe("remaining applied D1 schema", () => {
         "convex_installations",
         "device_refresh_sessions",
         "entity_deletions",
+        "environment_snapshot_deletions",
+        "environment_snapshot_publications",
+        "environment_snapshot_state",
         "environments",
         "event_definition_versions",
         "event_definitions",

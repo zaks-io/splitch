@@ -60,8 +60,6 @@ export * from "./cloudflare-integration";
 export { CONTROL_PANEL_DELEGATION_HEADER, PANEL_API_KEY_SCOPES } from "./control-panel-binding";
 // biome-ignore lint/performance/noReExportAll: package entry point intentionally exposes the grouped Convex integration contract
 export * from "./convex-integration";
-export type { DeltaNudge, DeltaNudgeEntity } from "./delta-nudge";
-export { DeltaNudgeEntitySchema, DeltaNudgeSchema, deltaNudgeEntities } from "./delta-nudge";
 // biome-ignore lint/performance/noReExportAll: outcome class lives beside the error envelope exports
 export * from "./error-outcome";
 export { errorStatusByCode, httpStatusForError } from "./error-status";

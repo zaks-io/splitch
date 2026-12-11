@@ -135,8 +135,16 @@ const DURABLE_OBJECT_ONLY: Record<string, string> = {
   fetch: "WebSocket upgrade only; refuses any other request with 426",
   readRunTargetingKeyType: "reads the Targeting Key type frozen at Run Start",
   readFlagConfigForEvaluation: "reads the committed Flag Configuration snapshot; no D1 write",
+  readEnvironmentVersion: "reads the published Environment version or bootstraps the read model",
+  armEnvironmentSnapshotPublication: "schedules a bounded publication probe in DO storage",
+  readEnvironmentSnapshot: "reads the durable Environment snapshot and repairs its KV copy",
+  purgeDeletedEnvironmentSnapshot: "clears the read model for an Environment gone from D1",
+  purgeEnvironmentSnapshotForIdentityReset:
+    "fences and purges the read model during an App identity reset",
+  releaseEnvironmentSnapshotAfterIdentityReset:
+    "releases the read model's App identity reset fence",
   webSocketMessage: "revalidates the socket's session",
-  webSocketClose: "reschedules the expiry alarm",
+  webSocketClose: "no-op; the scheduled alarm revalidates remaining sessions",
   webSocketError: "no-op",
   alarm: "revalidates live sockets",
   setLiveUpdatesAvailable: "flips a DO storage flag and closes sockets",
@@ -154,7 +162,6 @@ const DURABLE_OBJECT_ONLY: Record<string, string> = {
   broadcast: "sends a delta nudge over open sockets",
   revalidate: "closes a socket whose authorization expired",
   isAuthorized: "reads the session; no D1 write",
-  rescheduleExpiryAlarm: "DO alarm bookkeeping",
 };
 
 describe("every ConfigStore writer is classified against the freeze", () => {

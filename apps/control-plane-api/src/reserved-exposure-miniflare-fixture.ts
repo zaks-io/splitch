@@ -82,7 +82,9 @@ export function startRuntime(
         script: scripts.controlPlane,
         d1Databases: { DB: "control-plane" },
         kvNamespaces: { CONFIG_STORE: "config-store" },
-        durableObjects: { CONFIG_STORE_WRITER: "ConfigStoreDurableObject" },
+        durableObjects: {
+          CONFIG_STORE_WRITER: { className: "ConfigStoreDurableObject", useSQLite: true },
+        },
       },
       {
         ...worker,
@@ -96,6 +98,7 @@ export function startRuntime(
                 CONFIG_STORE_WRITER: {
                   className: "ConfigStoreDurableObject",
                   scriptName: "control-plane",
+                  useSQLite: true,
                 },
               }
             : {}),

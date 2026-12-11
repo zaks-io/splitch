@@ -7,6 +7,10 @@ import { architectureDir, repoPath, workerApps } from "../workspace";
 import type { Generator } from "./generator";
 
 const sources: Record<string, { className: string; parents: readonly string[] }> = {
+  "apps/control-plane-api/src/config-store-environment-snapshot.ts": {
+    className: "ConfigStoreDurableObject",
+    parents: ["splitch.control-plane-api.config-store-writer"],
+  },
   "apps/auth-api/src/auth-abuse-rate-limit-do.ts": {
     className: "AuthAbuseRateLimitDurableObject",
     parents: ["splitch.auth-api.abuse-rate-limit"],

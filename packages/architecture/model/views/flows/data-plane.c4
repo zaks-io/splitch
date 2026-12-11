@@ -13,9 +13,8 @@ views "5 Flows / Data plane" {
     splitch.evaluation-api.evaluate -> splitch.evaluation-api.credential-auth "Resolve the Client Key"
     splitch.evaluation-api.credential-auth -> splitch.kv.credential-store "Get credential and revocation"
     splitch.evaluation-api.evaluate -> splitch.evaluation-api.rate-limiter "limit()"
-    splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider "Resolve Flag and Run configuration"
-    opt "Flag Configuration cache miss" {
-      splitch.evaluation-api.provider -> splitch.control-plane-api.config-store-writer "readFlagConfigForEvaluation() including the Run number"
+    splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider "Resolve Flag and Run configuration, including Run number, from the pinned Environment snapshot" {
+      navigateTo flow-evaluation-snapshot
     }
     splitch.evaluation-api.evaluate -> splitch.evaluation-api.assignment "Resolve Assignment"
     splitch.evaluation-api.assignment -> splitch.kv.assignments "Get the Entity's holdover"
@@ -51,8 +50,9 @@ views "5 Flows / Data plane" {
     splitch.evaluation-api.public-door.routes-data-plane -> splitch.evaluation-api.evaluate-all "sdk_evaluate_all"
     splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.credential-auth "Check Client Key and any origin restriction"
     splitch.evaluation-api.credential-auth -> splitch.kv.credential-store "Get credential and revocation"
-    splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.provider "getFlags()"
-    splitch.evaluation-api.provider -> splitch.kv.config-store "Read serving configuration"
+    splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.provider "Discover Flags in the pinned Environment snapshot" {
+      navigateTo flow-evaluation-snapshot
+    }
     splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.assignment "Resolve each Flag for the Evaluation Context"
     splitch.evaluation-api.assignment -> splitch.kv.assignments "Read holdover when applicable"
     opt "KV miss on a later or unknown Run" {

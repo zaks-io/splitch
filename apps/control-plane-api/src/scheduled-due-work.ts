@@ -34,6 +34,8 @@ export async function scheduledDueWork(
       privacyArtifactPurge: true,
       personalAccessTokenRetention: true,
       temporaryEnvironmentTeardown: true,
+      environmentSnapshotDeletion: true,
+      environmentSnapshotPublication: true,
       auditEventForwarding: true,
       runSnapshotDelivery: true,
       convexWebhookDispatch: true,

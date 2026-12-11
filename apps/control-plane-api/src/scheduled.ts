@@ -15,6 +15,8 @@ import { dispatchConvexWebhooks } from "./convex-webhook-dispatch";
 import { runDeliveryRetention } from "./delivery-retention";
 import { purgeExpiredPrivacyArtifacts, reconcilePrivacyJobs } from "./entity-privacy-jobs";
 import type { ControlPlaneApiEnv } from "./env";
+import { runEnvironmentSnapshotDeletion } from "./environment-snapshot-cleanup";
+import { runEnvironmentSnapshotPublicationSweep } from "./environment-snapshot-publication-sweep";
 import { FLAG_CHANGE_LOG_RETENTION_MS } from "./flag-change-log-retention";
 import { runIntegrationDeliveryLag } from "./integration-delivery-lag";
 import { cronDeliveryPolicy } from "./integration-delivery-limits";
@@ -44,6 +46,10 @@ export function runControlPlaneScheduled(
   runIfDue("personalAccessTokenRetention", () => runPersonalAccessTokenRetentionJob(env, event));
   // At 08:00 both crons fire; Sentry has no lease against overlapping dispatch.
   if (event.cron !== "0 8 * * *") {
+    runIfDue("environmentSnapshotPublication", () =>
+      runEnvironmentSnapshotPublicationSweep(env, event, ctx),
+    );
+    runIfDue("environmentSnapshotDeletion", () => runEnvironmentSnapshotDeletion(env, event, ctx));
     ctx.waitUntil(dueWork.then((due) => runIntegrationDeliveryLag(env, event, ctx, due.delivery)));
     runIfDue("temporaryEnvironmentTeardown", () =>
       runTemporaryEnvironmentTeardown(env, event, ctx),

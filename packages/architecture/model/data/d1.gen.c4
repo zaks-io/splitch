@@ -165,6 +165,67 @@ model {
       }
     }
 
+    environment-snapshots = dataDomain "Environment snapshots" {
+      #generated
+      description "environment_snapshot_deletions, environment_snapshot_publications, environment_snapshot_state"
+
+      environment_snapshot_deletions = table "environment_snapshot_deletions" {
+        #generated
+        technology "D1 table"
+        summary "3 columns"
+        description """
+          | Column | Type | Nullable | Default | Key |
+          | --- | --- | --- | --- | --- |
+          | app_id | text | no |  | PK |
+          | environment_id | text | no |  | PK |
+          | queued_at | integer | no | yes |  |
+        """
+        metadata {
+          table "environment_snapshot_deletions"
+          source "packages/db/src/schema/environment-snapshots.ts"
+        }
+        link ../../../db/src/schema/environment-snapshots.ts "Drizzle schema"
+      }
+
+      environment_snapshot_publications = table "environment_snapshot_publications" {
+        #generated
+        technology "D1 table"
+        summary "6 columns"
+        description """
+          | Column | Type | Nullable | Default | Key |
+          | --- | --- | --- | --- | --- |
+          | app_id | text | no |  | PK |
+          | environment_id | text | no |  | PK, FK environments.id |
+          | target_id | text | no |  | PK |
+          | kind | text (environment, experiment) | no |  | PK |
+          | version | integer | no |  |  |
+          | due_at | integer | no | yes |  |
+        """
+        metadata {
+          table "environment_snapshot_publications"
+          source "packages/db/src/schema/environment-snapshots.ts"
+        }
+        link ../../../db/src/schema/environment-snapshots.ts "Drizzle schema"
+      }
+
+      environment_snapshot_state = table "environment_snapshot_state" {
+        #generated
+        technology "D1 table"
+        summary "2 columns"
+        description """
+          | Column | Type | Nullable | Default | Key |
+          | --- | --- | --- | --- | --- |
+          | environment_id | text | no |  | PK, FK environments.id |
+          | publication_started | integer | no | yes |  |
+        """
+        metadata {
+          table "environment_snapshot_state"
+          source "packages/db/src/schema/environment-snapshots.ts"
+        }
+        link ../../../db/src/schema/environment-snapshots.ts "Drizzle schema"
+      }
+    }
+
     event-definitions = dataDomain "Event definitions" {
       #generated
       description "event_definition_versions, event_definitions"
@@ -1252,6 +1313,8 @@ model {
   splitch.d1.credentials.api_keys -[references]-> splitch.d1.identity.environments "environment_id"
   splitch.d1.credentials.client_keys -[references]-> splitch.d1.identity.apps "app_id"
   splitch.d1.credentials.client_keys -[references]-> splitch.d1.identity.environments "environment_id"
+  splitch.d1.environment-snapshots.environment_snapshot_publications -[references]-> splitch.d1.identity.environments "environment_id"
+  splitch.d1.environment-snapshots.environment_snapshot_state -[references]-> splitch.d1.identity.environments "environment_id"
   splitch.d1.event-definitions.event_definition_versions -[references]-> splitch.d1.identity.apps "app_id"
   splitch.d1.event-definitions.event_definition_versions -[references]-> splitch.d1.event-definitions.event_definitions "event_definition_id"
   splitch.d1.event-definitions.event_definitions -[references]-> splitch.d1.identity.apps "app_id"

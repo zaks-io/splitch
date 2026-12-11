@@ -1,8 +1,10 @@
 import {
+  type Condition,
   type ConfigSnapshot,
-  ConfigSnapshotSchema,
+  type EnvironmentConfigSnapshot,
   ExperimentConfigKVSchema,
   FlagConfigKVSchema,
+  parseOwnedEnvironmentSnapshot,
   type ResolvedTargetingRule,
   RunConfigKVSchema,
   type Variant,
@@ -17,9 +19,36 @@ export async function buildIntegrationSnapshot(
   scope: EnvScope,
   environmentVersion: number,
 ): Promise<ConfigSnapshot> {
-  const flags = await repo.flags.flags.findMany(appScope(scope.appId));
-  if (flags.length === 0)
-    return ConfigSnapshotSchema.parse({
+  return buildSnapshot(repo, scope, environmentVersion, false);
+}
+
+export interface BuildEvaluationSnapshotOptions {
+  segmentConditionsOverride?: ReadonlyMap<string, readonly Condition[]>;
+  /**
+   * Substitute already-resolved rules for a Flag whose persisted targeting rows
+   * are being replaced (for example, repairing a dangling Segment reference).
+   */
+  replaceFlagRules?: { flagId: string; rules: readonly ResolvedTargetingRule[] };
+}
+
+export function buildEvaluationEnvironmentSnapshot(
+  repo: Repository,
+  scope: EnvScope,
+  environmentVersion: number,
+  options?: BuildEvaluationSnapshotOptions,
+): Promise<EnvironmentConfigSnapshot> {
+  return buildSnapshot(repo, scope, environmentVersion, true, options);
+}
+
+async function buildSnapshot(
+  repo: Repository,
+  scope: EnvScope,
+  environmentVersion: number,
+  includeRunNumber: boolean,
+  options?: BuildEvaluationSnapshotOptions,
+): Promise<EnvironmentConfigSnapshot> {
+  const emptySnapshot = () =>
+    parseOwnedEnvironmentSnapshot({
       schemaVersion: 1,
       environmentVersion,
       appId: scope.appId,
@@ -28,24 +57,58 @@ export async function buildIntegrationSnapshot(
       experiments: [],
       runs: [],
     });
-  const flagIds = flags.map((flag) => flag.id);
-  const [configs, variantsByFlag, targetingRows, experiments] = await Promise.all([
-    repo.flags.listFlagConfigsByFlagIds(scope, flagIds),
-    repo.flags.listVariantsForFlags(appScope(scope.appId), flagIds),
-    repo.flags.listTargetingRulesByFlagIds(scope, flagIds),
-    repo.experiments.listRunningExperimentsForFlags(scope, flagIds),
-  ]);
+
+  let flags: Awaited<ReturnType<Repository["flags"]["flags"]["findMany"]>>;
+  let configs: Awaited<ReturnType<Repository["flags"]["listFlagConfigsByFlagIds"]>>;
+  let flagIds: string[];
+  let variantsByFlag: Awaited<ReturnType<Repository["flags"]["listVariantsForFlags"]>>;
+  let targetingRows: Awaited<ReturnType<Repository["flags"]["listTargetingRulesByFlagIds"]>>;
+  let experiments: Awaited<ReturnType<Repository["experiments"]["listRunningExperimentsForFlags"]>>;
+
+  if (includeRunNumber) {
+    configs = await repo.flags.flagConfigs.findMany(scope);
+    if (configs.length === 0) return emptySnapshot();
+    flagIds = configs.map((config) => config.flagId);
+    [flags, variantsByFlag, targetingRows, experiments] = await Promise.all([
+      repo.flags.listFlagsByIds(appScope(scope.appId), flagIds),
+      repo.flags.listVariantsForFlags(appScope(scope.appId), flagIds),
+      repo.flags.listTargetingRulesByFlagIds(scope, flagIds),
+      repo.experiments.listRunningExperimentsForFlags(scope, flagIds),
+    ]);
+  } else {
+    flags = await repo.flags.flags.findMany(appScope(scope.appId));
+    if (flags.length === 0) return emptySnapshot();
+    flagIds = flags.map((flag) => flag.id);
+    [configs, variantsByFlag, targetingRows, experiments] = await Promise.all([
+      repo.flags.listFlagConfigsByFlagIds(scope, flagIds),
+      repo.flags.listVariantsForFlags(appScope(scope.appId), flagIds),
+      repo.flags.listTargetingRulesByFlagIds(scope, flagIds),
+      repo.experiments.listRunningExperimentsForFlags(scope, flagIds),
+    ]);
+  }
   const runs = await repo.experiments.listRunsByIds(
     scope,
     experiments.flatMap((experiment) => (experiment.liveRunId ? [experiment.liveRunId] : [])),
   );
+  const replaceFlagRules = options?.replaceFlagRules;
+  const rowsToResolve = replaceFlagRules
+    ? targetingRows.filter((row) => row.flagId !== replaceFlagRules.flagId)
+    : targetingRows;
   const resolvedRules = requireResolvedTargetingRules(
-    await resolveTargetingRules(repo, scope.appId, targetingRows.map(toTargetingRule)),
+    await resolveTargetingRules(
+      repo,
+      scope.appId,
+      rowsToResolve.map(toTargetingRule),
+      options?.segmentConditionsOverride,
+    ),
   );
   const configsByFlag = uniqueBy(configs, (config) => config.flagId, "Flag Configuration");
   const experimentsByFlag = uniqueBy(experiments, (experiment) => experiment.flagId, "Experiment");
   const runsById = uniqueBy(runs, (run) => run.id, "Experiment Run");
   const rulesByFlag = groupBy(resolvedRules, (rule) => rule.flagId);
+  if (replaceFlagRules) {
+    rulesByFlag.set(replaceFlagRules.flagId, [...replaceFlagRules.rules]);
+  }
 
   const snapshotFlags = flags.flatMap((flag) => {
     const config = configsByFlag.get(flag.id);
@@ -96,19 +159,22 @@ export async function buildIntegrationSnapshot(
         `integration-snapshot: Experiment "${experiment.id}" points at missing Run "${experiment.liveRunId}"`,
       );
     return [
-      RunConfigKVSchema.parse({
-        id: run.id,
-        experimentId: run.experimentId,
-        salt: run.salt,
-        allocation: JSON.parse(run.allocation) as Record<string, number>,
-        variantSet: JSON.parse(run.variantSet) as Variant[],
-        targetingRules: JSON.parse(run.targetingRules) as ResolvedTargetingRule[],
-        configHash: run.configHash,
-        startedAt: run.startedAt,
-      }),
+      {
+        ...RunConfigKVSchema.parse({
+          id: run.id,
+          experimentId: run.experimentId,
+          salt: run.salt,
+          allocation: JSON.parse(run.allocation) as Record<string, number>,
+          variantSet: JSON.parse(run.variantSet) as Variant[],
+          targetingRules: JSON.parse(run.targetingRules) as ResolvedTargetingRule[],
+          configHash: run.configHash,
+          startedAt: run.startedAt,
+        }),
+        ...(includeRunNumber ? { runNumber: run.runNumber } : {}),
+      },
     ];
   });
-  return ConfigSnapshotSchema.parse({
+  return parseOwnedEnvironmentSnapshot({
     schemaVersion: 1,
     environmentVersion,
     appId: scope.appId,
