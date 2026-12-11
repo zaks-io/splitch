@@ -39,6 +39,7 @@ describe("Overview page calm and fault states", () => {
     expect(html).not.toContain("Nothing needs your attention");
     expect(html).toContain("Experiment attention is unknown");
     expect(html).toContain("Retry");
+    expect(html).toContain("This page retries automatically for about a minute.");
   });
 
   it("does not offer a retry for a fault no retry repairs", () => {
@@ -48,6 +49,7 @@ describe("Overview page calm and fault states", () => {
 
     expect(html).toContain("Refreshing will not clear this");
     expect(html).not.toContain(">Retry<");
+    expect(html).not.toContain("This page retries automatically");
   });
 
   it("does not offer a retry when the read budget is blown", () => {
@@ -157,6 +159,7 @@ it("shows partial attention alongside known failures and offers a retry only for
   expect(failed).toContain(`href="${SCOPE_HREF}/experiments/checkout%2Fv2/results"`);
   expect(failed).not.toContain("Nothing needs your attention");
   expect(failed).not.toContain(">Retry<");
+  expect(failed).not.toContain("This page retries automatically");
 
   const retryable = render({
     experiments: {
@@ -169,5 +172,6 @@ it("shows partial attention alongside known failures and offers a retry only for
   });
   expect(retryable).toContain("Summary is being refreshed");
   expect(retryable).toContain(">Retry<");
+  expect(retryable).toContain("This page retries automatically for about a minute.");
   expect(retryable).not.toContain("No running Experiment is failing.");
 });

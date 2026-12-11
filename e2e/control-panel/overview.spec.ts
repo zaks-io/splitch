@@ -15,38 +15,55 @@ test.describe("App Overview", () => {
     await context.addCookies([{ name: "__session", value: LOCAL_E2E_SESSION_TOKEN, url: origin }]);
   });
 
-  test("states an unreadable Experiment section instead of rendering it calm", async ({
+  test("states an unreadable Experiment section and recovers automatically", async ({
     page,
+    request,
   }, testInfo) => {
-    // The local fleet cannot serve Analysis: control-plane-api reaches
-    // splitch-analysis-api over a NAMED-entrypoint service binding
-    // (`#ControlPlaneEntrypoint`), and across two `wrangler dev` processes the
-    // dev registry delivers to the default export, so the read comes back 401.
-    // That makes the degraded path the honest thing this fleet can prove, and it
-    // is the path ADR-0036 is about.
-    await page.goto(overviewHref(states.experimentsUnavailable));
-
-    await expect(page.locator("[data-overview='ready']")).toBeVisible();
-    await expect(page.locator("[data-overview-state='calm']")).toHaveCount(0);
-
-    for (const card of ["decision", "failure"]) {
-      const unavailable = page.locator(
-        `[data-overview-card='${card}'] [data-overview-state='unavailable']`,
-      );
-      await expect(unavailable).toHaveAttribute("data-overview-reason", "analysis_unavailable");
-      await expect(unavailable).toContainText("Experiment attention is unknown");
-      await expect(unavailable).toContainText("not a clean bill of health");
-      // A retryable refusal is the only one allowed to offer a retry.
-      await expect(unavailable.getByRole("button", { name: "Retry" })).toBeVisible();
+    async function setEvidenceUnavailable(unavailable: boolean) {
+      const response = await request.put("http://127.0.0.1:18788/fixtures/overview-evidence", {
+        params: { unavailable },
+      });
+      await expect(response).toBeOK();
     }
 
-    // An Analysis outage must not blank the sections that do not depend on it.
-    await expect(page.locator("[data-overview-card='flag-changes']")).toBeVisible();
-    await expect(
-      page.locator("[data-overview-card='environment'] [data-overview-policy='enabledState']"),
-    ).toContainText("Allow");
+    await setEvidenceUnavailable(true);
+    try {
+      await page.goto(overviewHref(states.experimentsUnavailable));
 
-    await captureThemeScreenshots(page, testInfo, "app-overview-experiments-unavailable");
+      await expect(page.locator("[data-overview='ready']")).toBeVisible();
+      await expect(page.locator("[data-overview-state='calm']")).toHaveCount(0);
+
+      for (const card of ["decision", "failure"]) {
+        const unavailable = page.locator(
+          `[data-overview-card='${card}'] [data-overview-state='unavailable']`,
+        );
+        await expect(unavailable).toHaveAttribute("data-overview-reason", "analysis_unavailable");
+        await expect(unavailable).toContainText("Experiment attention is unknown");
+        await expect(unavailable).toContainText("not a clean bill of health");
+        await expect(unavailable).toContainText("This page retries automatically");
+        await expect(unavailable.getByRole("button", { name: "Retry" })).toBeVisible();
+      }
+
+      await expect(page.locator("[data-overview-card='flag-changes']")).toBeVisible();
+      await expect(
+        page.locator("[data-overview-card='environment'] [data-overview-policy='enabledState']"),
+      ).toContainText("Allow");
+
+      const retry = page
+        .locator("[data-overview-card='decision']")
+        .getByRole("button", { name: "Retry" });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await retry.focus();
+      await expect(retry).toBeFocused();
+      await expect(retry).toBeInViewport();
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await captureThemeScreenshots(page, testInfo, "app-overview-experiments-unavailable");
+      await setEvidenceUnavailable(false);
+      await expect(page.getByText("Experiments with no results yet")).toBeVisible();
+      await expect(page.locator("[data-overview-state='unavailable']")).toHaveCount(0);
+    } finally {
+      await setEvidenceUnavailable(false);
+    }
   });
 
   test("lists recorded Flag changes inside the window and excludes older ones", async ({

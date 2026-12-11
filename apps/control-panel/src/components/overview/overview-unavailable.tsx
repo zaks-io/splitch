@@ -51,6 +51,11 @@ export function OverviewUnavailable({
             }
           : {})}
       />
+      {copy.retryable ? (
+        <p className="mt-2 text-muted-foreground text-sm">
+          This page retries automatically for about a minute.
+        </p>
+      ) : null}
       {experiments.status === "ok" && experiments.unavailableRuns ? (
         <ul className="mt-3 grid gap-2">
           {experiments.unavailableRuns.map((experiment) => (

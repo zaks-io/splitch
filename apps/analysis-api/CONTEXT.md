@@ -27,11 +27,14 @@ wall-clock deadline as Results. An Entity suppression or App identity tombstone 
 evidence even if the underlying fact rows have yet to be physically removed.
 
 Each App's Durable Object owns the SQLite summaries and alarm. A poll enrolls missing or stale
-Runs for recovery. The alarm processes at most four Runs per invocation. It retries transient failures during the
-one-hour observation lease and records deterministic input or provenance refusals until evidence
-changes. A missing Run Snapshot is a collecting Run. An unsupported Analysis version is reported
-as unavailable without scheduling computation. The alarm rechecks evidence before committing.
-App identity reset clears summaries and invalidates older work.
+Runs for recovery. The alarm processes at most four Runs per invocation. During the 24-hour
+observation lease it rechecks evidence every 15 minutes and recomputes only when the evidence
+changes or a transient failure needs retrying. Deterministic input or provenance refusals remain
+valid until the evidence changes. When the lease expires, the alarm deletes the summary and
+stops checking that Run. A missing Run Snapshot is a collecting Run. An unsupported Analysis
+version is reported as unavailable without scheduling computation. The alarm verifies the
+evidence again before publishing a computed summary. App identity reset clears summaries and
+invalidates older work.
 
 Analysis coalesces identical App and Run sets for five milliseconds before dispatching the evidence
 query. Requests arriving after dispatch get a new probe, so later requests observe committed privacy

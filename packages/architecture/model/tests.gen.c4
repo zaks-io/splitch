@@ -319,6 +319,7 @@ model {
         "apps/control-panel/src/lib/live-updates/live-updates.test.ts",
         "apps/control-panel/src/lib/live-updates/pending-resync.test.ts",
         "apps/control-panel/src/lib/live-updates/resync-remedy.test.ts",
+        "apps/control-panel/src/lib/live-updates/use-retryable-refresh.test.ts",
         "apps/control-panel/src/lib/metrics/control-plane-metrics.test.ts",
         "apps/control-panel/src/lib/metrics/metric-form-model.test.ts",
         "apps/control-panel/src/lib/observability/panel-sentry-client.test.ts",

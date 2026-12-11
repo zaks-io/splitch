@@ -17,7 +17,8 @@ const NEXT_BATCH_MS = 1_000;
 // must see any privacy mutation committed while an earlier probe was in flight.
 const PROBE_JOIN_MS = 5;
 const RETRY_MS = 30_000;
-const OBSERVATION_LEASE_MS = 60 * 60 * 1_000;
+const PROACTIVE_RECHECK_MS = 15 * 60 * 1_000;
+const OBSERVATION_LEASE_MS = 24 * 60 * 60 * 1_000;
 
 type StoredRun = {
   run_key: string;
@@ -108,16 +109,23 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
     now: number,
   ): void {
     if (!current?.supported) return;
-    const pending = entry?.evidence !== current.key;
-    if (!pending && entry.observed_until > now + OBSERVATION_LEASE_MS / 2) return;
+    let nextAttempt = entry?.next_attempt ?? null;
+    if (entry?.evidence !== current.key) {
+      // A read can discover new evidence before the periodic probe. Bring the
+      // probe forward while honoring the shorter recovery interval for a claimed job.
+      if (nextAttempt === null || nextAttempt > now + RETRY_MS) nextAttempt = now;
+    } else {
+      if (nextAttempt !== null && entry.observed_until > now + OBSERVATION_LEASE_MS / 2) return;
+      nextAttempt ??= now + PROACTIVE_RECHECK_MS;
+    }
     this.sql.exec(
       `INSERT INTO runs (run_key, ticket, observed_until, next_attempt) VALUES (?, ?, ?, ?)
        ON CONFLICT(run_key) DO UPDATE SET observed_until = excluded.observed_until,
-         next_attempt = coalesce(runs.next_attempt, excluded.next_attempt)`,
+         next_attempt = excluded.next_attempt`,
       key,
       crypto.randomUUID(),
       now + OBSERVATION_LEASE_MS,
-      pending ? now : null,
+      nextAttempt,
     );
   }
 
@@ -178,7 +186,14 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
           return null;
         }
         if (job.evidence === expected.key && !retryableSummary(job.summary)) {
-          this.sql.exec("UPDATE runs SET next_attempt = NULL WHERE ticket = ?", job.ticket);
+          const nextAttempt = Date.now() + PROACTIVE_RECHECK_MS;
+          this.sql.exec(
+            `UPDATE runs SET next_attempt = CASE WHEN observed_until > ? THEN ? END
+             WHERE ticket = ?`,
+            nextAttempt,
+            nextAttempt,
+            job.ticket,
+          );
           return null;
         }
         const run = refFromKey(job.run_key);
@@ -202,17 +217,20 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
     for (const { job, expected, value } of completed) {
       if (after.get(job.run_key)?.key !== expected.key) continue;
       const publishedAt = Date.now();
-      const retryAt =
+      const delay =
         value.summary.state === "unavailable" && value.summary.retryable
-          ? publishedAt + RETRY_MS
-          : null;
+          ? RETRY_MS
+          : PROACTIVE_RECHECK_MS;
+      const nextAttempt = publishedAt + delay;
       this.sql.exec(
-        `UPDATE runs SET evidence = ?, expires_at = ?, summary = ?, next_attempt = ?
+        `UPDATE runs SET evidence = ?, expires_at = ?, summary = ?,
+         next_attempt = CASE WHEN observed_until > ? THEN ? END
          WHERE ticket = ? AND observed_until > ?`,
         expected.key,
         value.expiresAt,
         JSON.stringify(value.summary),
-        retryAt,
+        nextAttempt,
+        nextAttempt,
         job.ticket,
         publishedAt,
       );

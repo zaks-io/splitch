@@ -6,6 +6,55 @@ import { NOW } from "./run-attention-fixture";
 import { RUN, read, setupRunAttention, stub } from "./run-attention-harness";
 
 const fixture = setupRunAttention();
+const RECHECK_MS = 15 * 60 * 1_000;
+const LEASE_MS = 24 * 60 * 60 * 1_000;
+
+it("keeps a summary warm beyond an hour and removes it when idle for 24 hours", async () => {
+  await read(APP_ID);
+  await runDurableObjectAlarm(stub());
+
+  vi.setSystemTime(NOW + 61 * 60 * 1_000);
+  await runDurableObjectAlarm(stub());
+  expect((await read(APP_ID))[0]?.reading.state).toBe("ready");
+
+  vi.setSystemTime(NOW + LEASE_MS - RECHECK_MS);
+  await runDurableObjectAlarm(stub());
+  await runInDurableObject(stub(), (_instance, state) => {
+    expect(state.storage.sql.exec("SELECT next_attempt FROM runs").one().next_attempt).toBeNull();
+  });
+
+  fixture.current.calls.length = 0;
+  vi.setSystemTime(NOW + LEASE_MS);
+  await expect(runDurableObjectAlarm(stub())).resolves.toBe(true);
+  await expect(runDurableObjectAlarm(stub())).resolves.toBe(false);
+  expect(fixture.current.calls).toEqual([]);
+  expect((await read(APP_ID))[0]?.reading).toEqual({
+    state: "unavailable",
+    reason: "missing",
+    retryable: true,
+  });
+});
+
+it("probes unchanged evidence at 15 minutes and publishes changed evidence before the next read", async () => {
+  const runs = [RUN, { ...RUN, runId: "healthy_run" }];
+  await read(APP_ID, runs);
+  await runDurableObjectAlarm(stub());
+  fixture.current.calls.length = 0;
+
+  vi.setSystemTime(NOW + RECHECK_MS);
+  await runDurableObjectAlarm(stub());
+  expect(fixture.current.calls).toEqual(["analysis_run_attention_evidence"]);
+
+  fixture.current.calls.length = 0;
+  fixture.current.versions.set(RUN_ID, "hourly-snapshot-copy");
+  vi.setSystemTime(NOW + 2 * RECHECK_MS);
+  await runDurableObjectAlarm(stub());
+  expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(1);
+  expect((await read(APP_ID, runs)).map(({ reading }) => reading.state)).toEqual([
+    "ready",
+    "ready",
+  ]);
+});
 
 it.each(["invalid_analysis_inputs", "analysis_provenance"] as const)(
   "refreshes healthy Runs and retries %s only when evidence changes",
@@ -19,10 +68,9 @@ it.each(["invalid_analysis_inputs", "analysis_provenance"] as const)(
     expect(readings[1]?.reading.state).toBe("ready");
 
     fixture.current.calls.length = 0;
-    vi.setSystemTime(NOW + 61_000);
-    await read(APP_ID, runs);
+    vi.setSystemTime(NOW + RECHECK_MS);
     await runDurableObjectAlarm(stub());
-    expect(fixture.current.calls).not.toContain("analysis_run_inputs");
+    expect(fixture.current.calls).toEqual(["analysis_run_attention_evidence"]);
 
     fixture.current.faults.delete(RUN_ID);
     fixture.current.versions.set(RUN_ID, "repaired");
@@ -45,10 +93,15 @@ it("retains a Stats Engine refusal until the evidence changes", async () => {
       reason: "invalid_analysis_inputs",
       retryable: false,
     });
-    vi.setSystemTime(NOW + 61_000);
-    await read(APP_ID);
+    vi.setSystemTime(NOW + RECHECK_MS);
     await runDurableObjectAlarm(stub());
     expect(analyze).toHaveBeenCalledTimes(1);
+
+    fixture.current.versions.set(RUN_ID, "repaired");
+    vi.setSystemTime(NOW + 2 * RECHECK_MS);
+    await runDurableObjectAlarm(stub());
+    expect((await read(APP_ID))[0]?.reading.state).toBe("ready");
+    expect(analyze).toHaveBeenCalledTimes(2);
   } finally {
     analyze.mockRestore();
   }

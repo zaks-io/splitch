@@ -54,6 +54,14 @@ export interface OrgAppListView {
   readonly now: number;
 }
 
+export function hasRetryableAppAttention(apps: readonly OrgAppListApp[]): boolean {
+  return apps.some(
+    ({ attention }) =>
+      attention.kind === "ready" &&
+      attention.items.some((item) => item.unavailableRuns?.some((run) => run.retryable)),
+  );
+}
+
 export type EnvironmentAttentionState =
   | { readonly kind: "clear" }
   | { readonly kind: "no_data" }

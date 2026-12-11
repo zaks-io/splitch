@@ -6,6 +6,7 @@ import {
   attentionLabel,
   canCreateApp,
   environmentAttention,
+  hasRetryableAppAttention,
   type OrgAppListApp,
 } from "#lib/organizations/org-app-list";
 
@@ -33,6 +34,38 @@ const ready: AppAttention = {
 };
 
 describe("Org App list attention", () => {
+  it("refreshes only when a ready App rollup contains a retryable Run", () => {
+    const run = { experimentId: "exp_checkout", runId: "run_checkout" };
+    const refused = app({
+      kind: "ready",
+      items: [
+        {
+          environmentId: "env_prod",
+          state: "unavailable",
+          srm: false,
+          guardrail: false,
+          unavailableRuns: [{ ...run, reason: "analysis_provenance", retryable: false }],
+        },
+      ],
+    });
+    const unavailable = app({ kind: "unavailable", message: "Rollup unavailable" });
+    expect(hasRetryableAppAttention([app(ready), refused, unavailable])).toBe(false);
+
+    const pending = app({
+      kind: "ready",
+      items: [
+        {
+          environmentId: "env_prod",
+          state: "attention",
+          srm: true,
+          guardrail: false,
+          unavailableRuns: [{ ...run, reason: "stale", retryable: true }],
+        },
+      ],
+    });
+    expect(hasRetryableAppAttention([app(ready), refused, unavailable, pending])).toBe(true);
+  });
+
   it("resolves each Environment's state independently", () => {
     expect(environmentAttention(ready, "env_dev")).toEqual({ kind: "clear" });
     expect(environmentAttention(ready, "env_prod")).toEqual({
