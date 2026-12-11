@@ -138,13 +138,17 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
     if (this.refreshing) return;
     const now = Date.now();
     this.sql.exec("DELETE FROM runs WHERE observed_until <= ?", now);
-    const jobs = this.sql
+    const due = this.sql
       .exec<StoredRun>(
         "SELECT * FROM runs WHERE next_attempt <= ? ORDER BY next_attempt, run_key LIMIT ?",
         now,
         EVIDENCE_PROBE_BATCH_SIZE,
       )
       .toArray();
+    // Probe warm Runs together. A missing evidence key marks work already known
+    // to need computation, including overflow discovered by a periodic probe.
+    const firstPending = due.findIndex((job) => job.evidence === null);
+    const jobs = firstPending < 0 ? due : due.slice(0, Math.max(ALARM_BATCH_SIZE, firstPending));
     if (jobs.length > 0) {
       // Persist recovery before calling Tinybird. A canceled invocation or
       // transient failure leaves this work eligible again without another poll.
@@ -248,7 +252,7 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
     }
     if (deferredTickets.length > 0) {
       this.sql.exec(
-        "UPDATE runs SET next_attempt = ? WHERE ticket IN (SELECT value FROM json_each(?))",
+        "UPDATE runs SET evidence = NULL, next_attempt = ? WHERE ticket IN (SELECT value FROM json_each(?))",
         Date.now(),
         JSON.stringify(deferredTickets),
       );

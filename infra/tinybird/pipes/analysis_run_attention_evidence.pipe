@@ -142,20 +142,12 @@ SQL >
     FROM (SELECT * EXCEPT has_entity_cutoff FROM snapshot_layer UNION ALL SELECT * FROM raw_tail)
     GROUP BY environment_id, experiment_id, run_id, id_type, entity_family_hash
 
-NODE exposure_revisions
-SQL >
-    SELECT environment_id, experiment_id, run_id, count() AS rows, sum(cityHash64(tuple(
-        id_type, entity_family_hash, targeting_key_hash, variant,
-        first_exposure_ts, first_ingest_ts, activation_ingest_ts
-    ))) AS fingerprint
-    FROM canonical_exposure_evidence
-    GROUP BY environment_id, experiment_id, run_id
-
 NODE activation_revisions
 SQL >
     %
     SELECT
         events.environment_id AS environment_id, events.experiment_id AS experiment_id, events.run_id AS run_id,
+        events.id_type AS id_type, events.entity_family_hash AS entity_family_hash,
         count() AS rows, sum(cityHash64(tuple(events.dedup_key, events.type, events.variant,
             events.entity_family_hash, events.targeting_key_hash, events.id_type, events.counterfactual,
             events.exposure_at, events.activation_ts, events.server_received_at, events.ingest_ts
@@ -163,15 +155,21 @@ SQL >
     FROM raw_events AS events
     INNER JOIN runs ON (events.environment_id, events.experiment_id, events.run_id) =
         (runs.environment_id, runs.experiment_id, runs.run_id)
+    LEFT JOIN entity_cutoffs AS deleted
+        ON events.id_type = deleted.id_type AND events.entity_family_hash = deleted.entity_family_hash
     WHERE events.app_id = {{ String(app_id) }}
         -- The gated Analysis paths inspect historical raw Exposure and Activation facts.
         AND (events.environment_id, events.experiment_id, events.run_id) IN (
             SELECT environment_id, experiment_id, run_id FROM runs WHERE activation_gated
         )
-        AND events.type IN ('exposure', 'activation')
+        AND (
+            events.type = 'exposure'
+            OR (events.type = 'activation' AND events.activation_ts IS NOT NULL AND events.counterfactual = 0)
+        )
+        AND (deleted.id_type = '' OR deleted.delete_before_ts IS NULL OR events.server_received_at > deleted.delete_before_ts)
         AND (runs.cutoff IS NULL OR events.ingest_ts <= runs.cutoff)
         AND events.targeting_key_version NOT IN (SELECT targeting_key_version FROM retired_generations)
-    GROUP BY events.environment_id, events.experiment_id, events.run_id
+    GROUP BY events.environment_id, events.experiment_id, events.run_id, events.id_type, events.entity_family_hash
 
 NODE distinct_metric_bindings
 SQL >
@@ -235,23 +233,32 @@ SQL >
 
 NODE metric_revisions
 SQL >
-    SELECT environment_id, experiment_id, run_id, count() AS rows, sum(cityHash64(tuple(
+    SELECT environment_id, experiment_id, run_id, id_type, entity_family_hash, count() AS rows, sum(cityHash64(tuple(
         event_definition_id, id_type, targeting_key_hash, entity_family_hash, dedup_key, fact, numeric_fields
     ))) AS fingerprint
     FROM canonical_metric_evidence
     WHERE cutoff IS NULL OR tupleElement(fact, 7) <= cutoff
-    GROUP BY environment_id, experiment_id, run_id
+    GROUP BY environment_id, experiment_id, run_id, id_type, entity_family_hash
 
-NODE privacy_revision
+NODE population_revision
 SQL >
-    SELECT toString(sum(fingerprint)) AS fingerprint
-    FROM (
-        SELECT cityHash64(tuple(id_type, entity_family_hash, delete_before_ts)) AS fingerprint
-        FROM entity_cutoffs
-        UNION ALL
-        SELECT cityHash64(tuple(targeting_key_version)) AS fingerprint
-        FROM retired_generations
-    )
+    -- Results joins both gated facts and bound Metric Events to the Run's exposed Entity families.
+    SELECT exposures.environment_id AS environment_id, exposures.experiment_id AS experiment_id,
+        exposures.run_id AS run_id, count() AS rows, sum(cityHash64(tuple(
+            exposures.id_type, exposures.entity_family_hash, exposures.targeting_key_hash, exposures.variant,
+            exposures.first_exposure_ts, exposures.first_ingest_ts, exposures.activation_ingest_ts,
+            activations.rows, activations.fingerprint, metrics.rows, metrics.fingerprint
+        ))) AS fingerprint
+    FROM canonical_exposure_evidence AS exposures
+    LEFT JOIN activation_revisions AS activations
+        ON (exposures.environment_id, exposures.experiment_id, exposures.run_id) =
+            (activations.environment_id, activations.experiment_id, activations.run_id)
+        AND exposures.id_type = activations.id_type AND exposures.entity_family_hash = activations.entity_family_hash
+    LEFT JOIN metric_revisions AS metrics
+        ON (exposures.environment_id, exposures.experiment_id, exposures.run_id) =
+            (metrics.environment_id, metrics.experiment_id, metrics.run_id)
+        AND exposures.id_type = metrics.id_type AND exposures.entity_family_hash = metrics.entity_family_hash
+    GROUP BY exposures.environment_id, exposures.experiment_id, exposures.run_id
 
 NODE evidence
 SQL >
@@ -269,21 +276,11 @@ SQL >
                 config -> JSONExtractString(config, 'metric_type') = 'retention',
                 JSONExtractArrayRaw(runs.metric_query_config)
             ), runs.cutoff, NULL),
-            activations.rows, activations.fingerprint,
-            exposures.rows, exposures.fingerprint,
-            metrics.rows, metrics.fingerprint,
-            privacy.fingerprint
+            population.rows, population.fingerprint
         ))) AS evidence_version
     FROM runs
-    LEFT JOIN activation_revisions AS activations
+    LEFT JOIN population_revision AS population
         ON (runs.environment_id, runs.experiment_id, runs.run_id) =
-            (activations.environment_id, activations.experiment_id, activations.run_id)
-    LEFT JOIN exposure_revisions AS exposures
-        ON (runs.environment_id, runs.experiment_id, runs.run_id) =
-            (exposures.environment_id, exposures.experiment_id, exposures.run_id)
-    LEFT JOIN metric_revisions AS metrics
-        ON (runs.environment_id, runs.experiment_id, runs.run_id) =
-            (metrics.environment_id, metrics.experiment_id, metrics.run_id)
-    CROSS JOIN privacy_revision AS privacy
+            (population.environment_id, population.experiment_id, population.run_id)
 
 TYPE ENDPOINT
