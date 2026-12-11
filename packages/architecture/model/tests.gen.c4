@@ -499,6 +499,7 @@ model {
         "apps/control-plane-api/src/experiment-plan-handler.test.ts",
         "apps/control-plane-api/src/experiment-results-analysis-compat.test.ts",
         "apps/control-plane-api/src/experiment-results-version-integrity.test.ts",
+        "apps/control-plane-api/src/experiment-start-analysis.test.ts",
         "apps/control-plane-api/src/experiment-start-decision-spec.test.ts",
         "apps/control-plane-api/src/flag-change-diff-parse.test.ts",
         "apps/control-plane-api/src/flag-change-handlers.test.ts",

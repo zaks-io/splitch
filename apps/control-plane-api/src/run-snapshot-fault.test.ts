@@ -6,7 +6,12 @@ import {
   createWorkerObservability,
 } from "@splitch/observability/worker";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { attemptRunSnapshot, type RunSnapshotDelivery } from "./run-snapshot-delivery";
+import {
+  appendMeasurementRunSnapshot,
+  attemptRunSnapshot,
+  type RunSnapshotDelivery,
+} from "./run-snapshot-delivery";
+import type { RunSnapshotRow } from "./run-snapshot";
 
 const run = { appId: "app_1", environmentId: "env_prod", experimentId: "exp_1", runId: "run_1" };
 
@@ -133,6 +138,27 @@ describe("Run Snapshot delivery faults", () => {
     expect(shipped).toBe(true);
     expect(leaseAppIdentity).toHaveBeenCalledExactlyOnceWith(run.appId, attempt > 1);
     expect(signal).toHaveBeenCalledExactlyOnceWith(timeout);
+  });
+
+  it("does not apply the 5-second Start timeout cap to measurement appends", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_000);
+    const signal = vi.spyOn(AbortSignal, "timeout");
+    const fetch = vi.fn(async () => Response.json({ successful_rows: 1, quarantined_rows: 0 }));
+    const withoutLease = await appendMeasurementRunSnapshot(
+      delivery({ fetch }),
+      run,
+      () => ({}) as RunSnapshotRow,
+    );
+    expect(withoutLease).toBe(true);
+    expect(signal).not.toHaveBeenCalled();
+
+    const withLongLease = await appendMeasurementRunSnapshot(
+      delivery({ fetch, leaseAppIdentity: async () => 1_000 + 20_000 }),
+      run,
+      () => ({}) as RunSnapshotRow,
+    );
+    expect(withLongLease).toBe(true);
+    expect(signal).toHaveBeenCalledExactlyOnceWith(20_000);
   });
 
   it("reports a Tinybird acknowledgment when local settlement is unavailable", async () => {

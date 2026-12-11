@@ -69,12 +69,18 @@ export function productionAppIdentityResetPurgers(
       if (resetAppId && resetAppId !== appId)
         throw new Error("App identity purgers changed App scope");
       resetAppId = appId;
-      for (const environment of await environmentRows()) {
-        const scope = { appId, environmentId: environment.id, resetId };
-        await env.CONFIG_STORE_WRITER.getByName(
-          `${appId}:${environment.id}`,
-        ).purgeEnvironmentSnapshotForIdentityReset(scope);
-      }
+      await forEachEnvironment(
+        await environmentRows(),
+        (environment) =>
+          env.CONFIG_STORE_WRITER.getByName(
+            `${appId}:${environment.id}`,
+          ).purgeEnvironmentSnapshotForIdentityReset({
+            appId,
+            environmentId: environment.id,
+            resetId,
+          }),
+        "Failed to purge one or more Environment snapshots for App identity reset",
+      );
       const configKeys =
         (await deleteKvPrefix(env.CONFIG_STORE, `app:${appId}:`)) +
         (await deleteKvPrefix(env.CONFIG_STORE, `live_run:${appId}:`));
@@ -148,12 +154,18 @@ export function productionAppIdentityResetReleasers(
     evaluation: async (record) => {
       await env.EVALUATION_API.completeAppIdentityReset(appId, resetId, record.currentVersion);
       const repo = createRepository(env.DB);
-      for (const environment of await repo.identity.listEnvironments(appScope(appId))) {
-        const scope = { appId, environmentId: environment.id, resetId };
-        await env.CONFIG_STORE_WRITER.getByName(
-          `${appId}:${environment.id}`,
-        ).releaseEnvironmentSnapshotAfterIdentityReset(scope);
-      }
+      await forEachEnvironment(
+        await repo.identity.listEnvironments(appScope(appId)),
+        (environment) =>
+          env.CONFIG_STORE_WRITER.getByName(
+            `${appId}:${environment.id}`,
+          ).releaseEnvironmentSnapshotAfterIdentityReset({
+            appId,
+            environmentId: environment.id,
+            resetId,
+          }),
+        "Failed to release one or more Environment snapshots after App identity reset",
+      );
       return `evaluation-release:${record.currentVersion}`;
     },
     event_ingest: async (record) => {
@@ -166,6 +178,22 @@ export function productionAppIdentityResetReleasers(
       return `event-ingest-release:${record.currentVersion}`;
     },
   };
+}
+
+async function forEachEnvironment<T>(
+  environments: readonly T[],
+  action: (environment: T) => Promise<void>,
+  message: string,
+): Promise<void> {
+  const failures: unknown[] = [];
+  for (const environment of environments) {
+    try {
+      await action(environment);
+    } catch (cause) {
+      failures.push(cause);
+    }
+  }
+  if (failures.length > 0) throw new AggregateError(failures, message);
 }
 
 async function deleteKvPrefix(kv: KVNamespace, prefix: string): Promise<number> {

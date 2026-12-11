@@ -128,11 +128,8 @@ export async function appendMeasurementRunSnapshot(
   try {
     const payload = JSON.stringify(makeRow());
     const expiresAt = await delivery?.leaseAppIdentity?.(run.appId, false);
-    await appendRunSnapshot(
-      delivery,
-      payload,
-      Math.min(APPEND_TIMEOUT_MS, (expiresAt ?? Infinity) - Date.now()),
-    );
+    const timeout = expiresAt === undefined ? undefined : expiresAt - Date.now();
+    await appendRunSnapshot(delivery, payload, timeout);
     return true;
   } catch (cause) {
     reportDeliveryFault(delivery, run, cause);
@@ -143,11 +140,13 @@ export async function appendMeasurementRunSnapshot(
 async function appendRunSnapshot(
   delivery: RunSnapshotDelivery | undefined,
   payload: string,
-  timeout: number,
+  timeout?: number,
 ): Promise<void> {
   if (!delivery?.apiUrl) throw new Error("Tinybird Run Snapshot API URL is unavailable");
   if (!delivery.token) throw new Error("Tinybird Run Snapshot token is unavailable");
-  if (!(timeout >= 1)) throw new Error("Run Snapshot delivery lease expired");
+  if (timeout !== undefined && !(timeout >= 1)) {
+    throw new Error("Run Snapshot delivery lease expired");
+  }
   const url = new URL("/v0/events", delivery.apiUrl);
   url.searchParams.set("name", "run_snapshots");
   url.searchParams.set("wait", "true");
@@ -160,7 +159,7 @@ async function appendRunSnapshot(
         "content-type": "application/json",
       },
       body: payload,
-      signal: AbortSignal.timeout(Math.floor(timeout)),
+      ...(timeout === undefined ? {} : { signal: AbortSignal.timeout(Math.floor(timeout)) }),
     });
   } catch (cause) {
     throw new Error("Tinybird Run Snapshot append failed with HTTP status unavailable", { cause });
