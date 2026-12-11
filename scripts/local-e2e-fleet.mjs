@@ -21,7 +21,6 @@ import {
   createFleetWorkers,
   createSupervisor,
   createTaskScope,
-  stopChild,
   waitForFleetReady,
 } from "./local-e2e-fleet-supervisor.mjs";
 
@@ -254,9 +253,7 @@ export async function startManagedFleet(runId, { workers, seed, signal }) {
       tracker,
       runId,
       relaunch: async (worker) => {
-        await stopChild(worker);
-        healthSignal.throwIfAborted();
-        const replacement = fleet.launch(worker);
+        const replacement = await fleet.relaunch(worker, healthSignal);
         restarts += 1;
         return replacement;
       },
@@ -280,11 +277,11 @@ export async function runFleet(runId, options) {
   let fleet;
   try {
     fleet = await bootFleet(runId, { ...options, signal: supervision.signal });
-    const { readiness, running, launch } = fleet;
+    const { readiness, running } = fleet;
     const supervisor = createSupervisor({
       tracker: faultTracker,
       runId,
-      relaunch: launch,
+      relaunch: (worker) => fleet.relaunch(worker, supervision.signal),
       waitForHealth,
     });
     await waitForFleetReady(running, (worker) =>

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -8,7 +9,10 @@ import { capturedChild, stopChild } from "./local-e2e-fleet-supervisor.mjs";
 
 const registryRoot = resolve(import.meta.dirname, "../test-results/local-dev-registry");
 
-function registryFixture(context, { fail = false } = {}) {
+async function registryFixture(context, { fail = false } = {}) {
+  const health = createServer((_request, response) => response.end("ready"));
+  await new Promise((done) => health.listen(0, "127.0.0.1", done));
+  context.after(() => new Promise((done) => health.close(done)));
   mkdirSync(registryRoot, { recursive: true });
   const sibling = mkdtempSync(join(registryRoot, "sibling-"));
   const sentinel = join(sibling, "registry-entry");
@@ -20,7 +24,7 @@ function registryFixture(context, { fail = false } = {}) {
     {
       name: "registry-worker",
       command: process.execPath,
-      origin: "data:text/plain,ready",
+      origin: `http://127.0.0.1:${health.address().port}`,
       checkRunId: false,
       args: [
         "--input-type=module",
@@ -94,7 +98,7 @@ function assertRegistryRemoved(fixture, registry) {
 test("the managed fleet removes its registry after stopping Workers", {
   timeout: 5000,
 }, async (context) => {
-  const fixture = registryFixture(context);
+  const fixture = await registryFixture(context);
   const fleet = await startManagedFleet(fixture.runId, { workers: fixture.workers, seed() {} });
   context.after(() => fleet.close());
   const registry = await readRegistry(fixture.report);
@@ -105,7 +109,7 @@ test("the managed fleet removes its registry after stopping Workers", {
 test("SIGTERM removes the standalone fleet registry after stopping Workers", {
   timeout: 5000,
 }, async (context) => {
-  const fixture = registryFixture(context);
+  const fixture = await registryFixture(context);
   const fleet = startStandalone(context, fixture);
   const registry = await readRegistry(fixture.report);
   fleet.child.kill("SIGTERM");
@@ -116,7 +120,7 @@ test("SIGTERM removes the standalone fleet registry after stopping Workers", {
 test("the managed fleet removes its registry after a Worker fails during startup", {
   timeout: 5000,
 }, async (context) => {
-  const fixture = registryFixture(context, { fail: true });
+  const fixture = await registryFixture(context, { fail: true });
   await assert.rejects(
     startManagedFleet(fixture.runId, { workers: fixture.workers, seed() {} }),
     /failing-worker (stopped unexpectedly|exited 7)/,
@@ -127,7 +131,7 @@ test("the managed fleet removes its registry after a Worker fails during startup
 test("the standalone fleet removes its registry after a Worker fails during startup", {
   timeout: 5000,
 }, async (context) => {
-  const fixture = registryFixture(context, { fail: true });
+  const fixture = await registryFixture(context, { fail: true });
   const fleet = startStandalone(context, fixture);
   const { code, stderr } = await fleet.completed;
   assert.equal(code, 1);

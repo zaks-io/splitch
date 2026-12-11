@@ -102,14 +102,20 @@ export function createFleetWorkers(runId, tracker, { quiet }) {
   const registryPath = createLocalDevRegistry();
   const running = [];
   let closing;
+  function launch(worker) {
+    const child = launchWorker(worker, runId, tracker, { registryPath, quiet });
+    const index = running.indexOf(worker);
+    if (index < 0) running.push(child);
+    else running[index] = child;
+    return child;
+  }
   return {
     running,
-    launch(worker) {
-      const child = launchWorker(worker, runId, tracker, { registryPath, quiet });
-      const index = running.indexOf(worker);
-      if (index < 0) running.push(child);
-      else running[index] = child;
-      return child;
+    launch,
+    async relaunch(worker, signal) {
+      await stopChild(worker);
+      signal.throwIfAborted();
+      return launch(worker);
     },
     close() {
       closing ??= Promise.all(running.map(stopChild)).then(() =>
