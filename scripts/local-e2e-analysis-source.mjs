@@ -4,6 +4,7 @@ import { createPrivateKey, createPublicKey, createSign, generateKeyPairSync } fr
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { LOCAL_E2E_ANALYSIS_INPUTS } from "./local-e2e-analysis-inputs.mjs";
+import { LOCAL_E2E_OVERVIEW_STATES } from "./local-e2e-overview-fixture.mjs";
 
 const origin = "http://127.0.0.1:18788";
 const audience = "http://127.0.0.1:18790";
@@ -25,6 +26,7 @@ export function createAnalysisSourceServer(runId = "local-e2e", options = {}) {
     principal: { sub: "user_local_member_e2e", scopes: ["app:app_checkout_e2e:member"] },
     cleanedEnvironments: new Set(),
     suppressedEnvironments: new Set(),
+    overviewEvidenceUnavailable: false,
     ...options,
   };
   context.publicJwk = {
@@ -52,6 +54,7 @@ export function createAnalysisSourceServer(runId = "local-e2e", options = {}) {
 async function handleRequest(request, response, context) {
   const { runId } = context;
   const url = new URL(request.url ?? "/", context.origin);
+  if (serveOverviewEvidenceControl(request.method, response, url, context)) return;
   if (servePublicRoute(url.pathname, response, context)) return;
   if (await serveCleanupRoute(request, response, url, context)) return;
   if (request.headers.authorization !== `Bearer ${readToken}`) {
@@ -68,7 +71,34 @@ async function handleRequest(request, response, context) {
     return;
   }
   const params = await requestParams(request, url);
+  if (overviewEvidenceUnavailable(pipeName, params, context)) {
+    json(response, 503, { error: "Overview evidence fixture unavailable" }, runId);
+    return;
+  }
   json(response, 200, { data: pipeRows(pipeName, params) }, runId);
+}
+
+function serveOverviewEvidenceControl(method, response, url, context) {
+  if (method !== "PUT" || url.pathname !== "/fixtures/overview-evidence") return false;
+  const unavailable = url.searchParams.get("unavailable");
+  if (unavailable !== "true" && unavailable !== "false") {
+    json(response, 400, { error: "unavailable must be true or false" }, context.runId);
+  } else {
+    context.overviewEvidenceUnavailable = unavailable === "true";
+    json(response, 200, { ok: true }, context.runId);
+  }
+  return true;
+}
+
+function overviewEvidenceUnavailable(pipeName, params, context) {
+  return (
+    context.overviewEvidenceUnavailable &&
+    pipeName === "analysis_run_attention_evidence" &&
+    JSON.parse(params.get("run_keys")).some(
+      ([environmentId]) =>
+        environmentId === LOCAL_E2E_OVERVIEW_STATES.experimentsUnavailable.environmentId,
+    )
+  );
 }
 
 function servePublicRoute(pathname, response, context) {

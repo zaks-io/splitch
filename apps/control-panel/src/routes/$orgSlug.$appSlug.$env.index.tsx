@@ -1,8 +1,9 @@
 import { PanelSkeleton } from "@splitch/ui/state/panel-skeleton";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { OverviewPage } from "#components/overview/overview-page";
 import { SectionUnavailable } from "#components/shared/section-unavailable";
 import { PanelPageBody } from "#components/shell/panel-page-body";
+import { useRetryableRefresh } from "#lib/live-updates/use-retryable-refresh";
 import { reportRouteError } from "#lib/observability/panel-observability";
 import { loadControlPanelOverview } from "#lib/overview/control-plane-overview-functions";
 import { activeEnvironment } from "#lib/shared/loader-context";
@@ -44,18 +45,23 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/")({
 
 function OverviewSectionRoute() {
   const { guarded, overview, scope, temporary } = Route.useLoaderData();
-  const router = useRouter();
+  const scopeHref = scopedHref(scope);
+  const experiments = overview.experiments;
+  const retry = useRetryableRefresh(
+    scopeHref,
+    experiments.status === "unavailable"
+      ? experiments.retryable
+      : Boolean(experiments.unavailableRuns?.some((run) => run.retryable)),
+  );
 
   return (
     <PanelPageBody>
       <OverviewPage
         env={scope.env}
         guarded={guarded}
-        onRetry={() => {
-          void router.invalidate();
-        }}
+        onRetry={retry}
         overview={overview}
-        scopeHref={scopedHref(scope)}
+        scopeHref={scopeHref}
         temporary={temporary}
       />
     </PanelPageBody>

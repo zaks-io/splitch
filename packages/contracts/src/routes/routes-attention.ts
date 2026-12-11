@@ -1,6 +1,7 @@
-import { AppAttentionRollupResponseSchema } from "../resource-envelopes-account";
 import { type ApiRouteContract, defineApiRoute } from "../openapi-route";
+import { AppAttentionRollupResponseSchema } from "../resource-envelopes-account";
 import { readOnlyClosed } from "../route-effects";
+import { RunAttentionBatchRequestSchema, RunAttentionBatchResponseSchema } from "../run-attention";
 import { AppParams } from "./route-shapes";
 
 export const attentionRoutes = [
@@ -24,5 +25,19 @@ export const attentionRoutes = [
       "ATTENTION_FANOUT_LIMIT_EXCEEDED",
       "INTERNAL_SERVER_ERROR",
     ],
+  }),
+  defineApiRoute({
+    operationId: "analysis_run_attention_batch",
+    owner: "analysis-api",
+    method: "POST",
+    path: "/internal/apps/:appId/run-attention",
+    summary: "Read current Analysis attention summaries for the authorized App's Runs.",
+    request: { params: AppParams, body: RunAttentionBatchRequestSchema },
+    response: RunAttentionBatchResponseSchema,
+    auth: "internal-worker",
+    rateLimit: "none",
+    idempotency: "none",
+    effects: readOnlyClosed,
+    errors: ["FORBIDDEN", "VALIDATION_ERROR", "SERVICE_UNAVAILABLE", "INTERNAL_SERVER_ERROR"],
   }),
 ] as const satisfies readonly ApiRouteContract[];

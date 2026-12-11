@@ -45,6 +45,8 @@ const TINYBIRD_INPUTS = new Set([
   "scripts/lib/tinybird-local-workspace.mjs",
   "scripts/lib/tinybird-numeric-fields-proof.mjs",
   "scripts/lib/tinybird-process.mjs",
+  "scripts/lib/tinybird-run-attention-fixture.mjs",
+  "scripts/lib/tinybird-run-attention-proof.mjs",
   "scripts/lib/tinybird-sticky-copy-clocks-proof.mjs",
   "scripts/load/evaluation-usage-report.mjs",
   "scripts/machine-lock.mjs",
