@@ -1,7 +1,8 @@
 # Event ingest contract: edge Workers to append-only logs
 
-Evaluation Worker instances produce Exposure events and hand them to the Event Ingest Worker for
-durable queue-backed delivery to the append-only `raw_events` log in Tinybird. This contract governs
+The Evaluation Worker produces Exposures, awaits admission from Event Ingest, and sends each
+accepted Exposure to a shard of the `raw_events` queue. Event Ingest consumes the shard batches
+and appends them to the raw log in Tinybird. This contract governs
 the delivery guarantees, idempotency, timestamp handling, and the interaction with the Assignment
 Store write on apparent first-touch.
 
@@ -16,11 +17,10 @@ In the current checkout:
   dead-letter queues;
 - queue consumers produce bounded gzip NDJSON microbatches with `wait=true` and a fixed
   `max_concurrency = 1` governor;
-- Reserved first-touch Exposures enter the raw event queue on acknowledgment. Evaluation commits
-  enqueue usage and continue to drain combined commits from older Workers;
-- remote Evaluation commit idempotency is scoped to Organization, App, Environment, the admitted
-  App identity version, and the caller's key, so a replacement identity cannot replay a destroyed
-  generation's redacted commit;
+- The Evaluation Worker sends Exposures to one of 16 shards and packed usage to the Evaluation
+  usage queue. Event Ingest still drains the earlier `raw_events` queue.
+- Event Ingest retains the Evaluation commit endpoint, outbox, and App reset inventory for older
+  Workers and accepted legacy work.
 - `INGEST_ADMISSION_GATE` binds the SQLite-backed per-App/Environment/stream admission authority;
 - Metric Event intake uses write-ahead attempts and scoped reconciliation for ambiguous delivery;
 - raw-stream consumers transfer indeterminate delivery to their DLQs for operator review; shared
@@ -63,12 +63,11 @@ The SDK maintains a per-`(experiment_id, run_id)` seen-set as a **hot-path optim
 | Field                | Source                                                   | Use                                                                                                    |
 | -------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `exposure_at`        | Splitch receive time, or verified trusted adapter commit | Canonical encounter time for first-touch and Conversion Windows                                        |
-| `server_received_at` | Evaluation Worker's durable-acceptance time              | Delivery diagnostics and retention                                                                     |
+| `server_received_at` | Event Ingest admission time                              | Delivery diagnostics and retention                                                                     |
 | `ingest_ts`          | Tinybird insertion time (`DEFAULT now64(3)`)             | Snapshot/tail watermark; analysis-v2 SRM filtration clock (`first_ingest_ts` / `activation_ingest_ts`) |
 | `client_timestamp`   | SDK payload from the client runtime                      | Diagnostics only; never used for ordering                                                              |
 
-`exposure_at` and `server_received_at` are sealed in the canonical payload. Ordinary Evaluation and
-ticket redemption set them to the same Splitch timestamp. The API-Key-only trusted-adapter endpoint
+`exposure_at` and `server_received_at` are sealed in the canonical payload. For Evaluation and Ticket redemption, the writer preserves the original Exposure time across delivery retries. The API-Key-only trusted-adapter endpoint
 may set `exposure_at` from a bounded, recomputed server commit while Splitch stamps
 `server_received_at`. The producer omits `ingest_ts`; Tinybird populates it when the Events API
 inserts the physical row. `client_timestamp` is optional; if absent,
@@ -106,71 +105,58 @@ or API Key binding). Never sourced from the client payload. This is the data-iso
 
 ## Cross-POP duplication
 
-Multiple POPs may fire an Exposure for the same Entity in the same Run within a short window (e.g., CDN routing change). This produces multiple `raw_events` rows with different `source_id` values and potentially slightly different `exposure_at` values. The dedup query picks `MIN(exposure_at)` — the earliest encounter wins as first-touch. The DO's `putIfAbsent` is called by whichever POP fires the Exposure, and the first DO writer wins (ADR-0009).
+The producer chooses a shard by the first hexadecimal digit of the Exposure ID. SDK and OFREP
+hash the App, Environment, identity generation, request identity, and Flag Key. The request identity
+pairs the optional `Idempotency-Key` with the hashed Entity identity. Requests without a key get a
+new request identity. Ticket redemption hashes the signed Ticket, and Cloudflare and Convex scope
+their retry identity by integration installation. Reattempts preserve the ID, and the row stores
+`sha256:<id>` as its dedup key.
 
-**Note on experience/analysis divergence:** The DO first-touch winner (experience) and the dedup query first-touch winner (analysis) may not be the same POP if their `exposure_at` values differ by milliseconds. This is accepted — the divergence is cosmetic and self-healing, bounded to the ~60s KV propagation window. Variant assignment is deterministic, so any two POPs assign the same Variant to the same `(run_id, Targeting Key)` pair (ADR-0001).
+Tinybird can receive physical duplicates after an ambiguous outcome. The serving pipe
+reduces the raw tail and snapshot to one first touch per Entity and Run using the earliest
+`exposure_at`. Different Variants for one Entity still yield `__multiple__`.
 
 ## Holdover write trigger
 
-On apparent first-touch (the Evaluation Worker has no KV entry for this
-`(experiment_id, id_type, targeting_key_hash)`), Exposure-pipeline orchestration hosted by that Worker
-MUST call `AssignmentStore.put()`. Its DO adapter implements `DO.putIfAbsent` (ADR-0009). The
-sequencing:
+1. The App inventory verifies the captured identity generation and registers the Entity writer.
+2. The writer reserves the Experiment winner and persists the exact pending Exposure.
+3. Event Ingest validates the sealed Exposure against the frozen Run and charges the App and
+   Environment's admission budget. Evaluation awaits one Queue send for the reserved Exposure.
+4. The writer confirms delivery durably and marks the Assignment for asynchronous KV projection
+   without waiting on the KV write. Public readers can replay the confirmed winner while the writer
+   alarm projects it to KV.
+5. The Evaluation request checks App identity before returning. It counts usage only for the
+   response it serves. Writer-alarm recovery delivers the stored Exposure without recording usage.
 
-1. Evaluate the flag → produce `(run_id, variant)` from `assign()` or KV replay.
-2. Synchronously hand the raw Exposure row to the Event Ingest Worker and wait only until its scoped
-   Evaluation idempotency claim, resolved-result fingerprint, retry-stable row, and delivery payload
-   are sealed atomically in the durable `raw_events` outbox. The request handler never waits for Queue
-   handoff or Tinybird. This step is skipped on a holdover replay because a holdover fires no
-   Exposure (see
-   [evaluation/exposure-firing-and-accessor.md](../evaluation/exposure-firing-and-accessor.md)
-   §Holdover path).
-3. If no KV entry was found, await `AssignmentStore.put(key, run_id, variant)` through the
-   App-scoped Assignment authority and writer DO, including KV write-through.
-4. Validate the captured App identity generation and return the Variant only after the required
-   Assignment commit succeeds.
-
-The durable Exposure seal is the analysis acceptance boundary and is on the response path; Queue and
-Tinybird delivery remain asynchronous. If the seal fails, evaluation fails loud, no Assignment Store
-write begins, and an application retry reuses the same explicit Evaluation idempotency key.
-A required DO/KV commit failure also fails Evaluation before success. The sealed Exposure remains
-retry-stable. Ticket redemption has a separate durable holdover-write outbox with alarm retries;
-see [holdover-write-contract.md](./holdover-write-contract.md).
+A failed admission or Queue send returns a retryable error and leaves the internal reservation
+pending without publishing the Assignment. A later retry or the writer alarm delivers that same
+payload. A completed reservation answers a retry without another send. KV projection retries
+asynchronously on the writer alarm once the Queue accepts the Exposure.
 
 ## Ingest failure contract
 
-| Failure                                                  | Effect                                                        | Recovery                                                                           |
-| -------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Durable Exposure outbox seal fails before response       | Evaluation fails loud; no Assignment Store write begins       | Application retries with the same explicit Evaluation idempotency key              |
-| Queue handoff fails after durable outbox seal            | Accepted rows remain unavailable to analysis until handoff    | Durable outbox retries Queue handoff                                               |
-| Retryable Tinybird `429`/`500`/`503` after queue handoff | Accepted rows remain unavailable to analysis until redelivery | Bounded queue retry with stable per-row dedup keys                                 |
-| Tinybird timeout or other no-response outcome            | Commit status is indeterminate                                | Durable reconciliation or datasource DLQ transfer; no ordinary retry               |
-| Tinybird `422` materialized-view interruption            | Raw and derived commit status is indeterminate                | Durable reconciliation record; no ordinary retry                                   |
-| Permanent Tinybird failure or quarantined rows           | Affected delivery leaves the primary queue                    | Durable datasource DLQ copy plus critical alert; manual replay only                |
-| DO write fails after durable outbox seal                 | Evaluation fails before success; Exposure remains sealed      | Application retries with the same explicit Evaluation idempotency key              |
-| KV write-through from DO fails                           | Evaluation fails before success                               | Application retry repairs write-through; ticket redemption uses its durable outbox |
-
-There is no distributed transaction across Tinybird + DO + KV. The Evaluation path awaits the
-required DO/KV commit; cross-POP KV visibility may still lag by ~60s. Ingest failures are different:
-retryable delivery remains unavailable until queue redelivery succeeds, and permanent or quarantined
-delivery remains unavailable until an operator completes manual DLQ replay. Indeterminate `422`
-delivery remains blocked until scoped reconciliation proves or repairs its state. Accepted delivery
-lag, reconciliation backlog, and DLQ backlog are visible operational failures, never described as
-self-healing.
+| Failure                                          | Effect                                                                          | Recovery                                                                     |
+| ------------------------------------------------ | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Exposure admission or Queue send fails           | The request returns a retryable error. The Assignment stays unpublished.        | The writer retries the reserved payload with the same ID and encounter time. |
+| KV projection fails after Queue acceptance       | The confirmed Evaluation still succeeds; the writer alarm catches the KV fault. | The writer alarm retries projection of the confirmed winner.                 |
+| Tinybird returns `429`, `500`, or `503`          | Rows remain in the queue.                                                       | The consumer retries with the same row identities.                           |
+| Tinybird returns `422` or the outcome is unknown | Commit status is indeterminate.                                                 | The consumer writes an operator-review copy to the shard's DLQ.              |
+| Tinybird permanently rejects or quarantines rows | Delivery requires operator review.                                              | The consumer writes a copy to the shard's DLQ.                               |
 
 ## Queue-backed Tinybird microbatch transport
 
 Every Tinybird-backed event stream owned by the Event Ingest Worker uses the same transport pattern
-with one dedicated durable Cloudflare Queue per destination:
+with separate durable Cloudflare Queues for each destination:
 
-- `raw_events` for Exposures and Activations;
+- `raw_events` for legacy Exposures and Activations, plus 16 shards for new Exposures;
 - `raw_evaluations` for Evaluation usage;
 - `metric_events` for Metric Events;
 - `web_events` for Web Events.
 
 An HTTP intake handler validates and stamps canonical rows, then hands accepted delivery units to
 that datasource's queue. It never calls the Tinybird Events API directly. A queue consumer combines
-all rows from up to 100 delivered queue messages or one second of queue wait, whichever comes first.
+rows from up to 100 delivered queue messages. Each Exposure shard uses a one-second batch
+timeout and one consumer invocation at a time.
 Before sending, it persists one write-ahead delivery attempt for each resulting bounded request, then
 sends gzip-compressed NDJSON to
 `/v0/events?name={datasource}&wait=true`. It acknowledges the queue delivery only after Tinybird
@@ -198,6 +184,36 @@ durable acceptance. Producers greedily pack multiple rows only while the message
 120,000 bytes. `sendBatch` calls contain at most 100 messages and at most 240,000 total serialized
 bytes; larger enqueue sets are split across calls. Splitting a Queue handoff does not split a
 claim or change the consumer's cross-message Tinybird microbatching.
+
+### Packed Evaluation usage
+
+The Evaluation Worker groups served Flag counts under the verified Organization, App, Environment,
+App identity generation, and UTC response minute. Active isolates flush through `waitUntil` after
+one second. Each Queue message has a UUID, one scope, and up to 128 ordered rows within 64,000
+UTF-8 bytes. A row holds the Flag Key, SDK/runtime, batch mode, Exposure state, and count. The
+consumer derives the Tinybird row identity from the flush UUID and row position. An independently
+redelivered copy produces identical keys and timestamps, so the billing rollup counts it once.
+
+Event Ingest uses the existing `raw_evaluations` admission budget for the expanded rows, and an
+App generation permit for the message through Tinybird settlement. A reset waits for active
+permits and suppresses later deliveries for the old generation. Cached SDK telemetry continues
+to use the replay-window endpoint and contributes zero billable Evaluations.
+
+A Queue send error emits `evaluation_usage_flush_failed` with the affected count and flush ID in
+Workers Logs and Sentry. After 15 seconds, the producer reports an unacknowledged send and
+any remaining unsent batches before its request lifetime ends. A timed-out send may still have
+reached the Queue. An interrupted isolate can lose unflushed counts. After Queue acceptance,
+the existing retry and DLQ rules apply. If ingest admission is still denied on the final Queue attempt,
+Event Ingest reports `evaluation_usage_flush_failed` with the affected count and flush ID. The DLQ
+retains the message for replay. Its usage can be absent at billing close until replay succeeds.
+
+Deploy the compatible Event Ingest consumer before the Evaluation producer. The consumer still
+accepts legacy single-row messages. On an isolated local fixture with legacy producers stopped,
+the App privacy Durable Object's `/drain-local-legacy-evaluations` operation scans at most 100
+inventory references per call. Pass the returned `nextAfter` as `after` to continue. It removes a
+reference after the outbox confirms no current record. Active, undelivered, and unresolved commits
+stay in the inventory. If a page fails, retry from the previous cursor. A production drain requires
+separate approval after verifying legacy producers and replay obligations have drained.
 
 ### Write-ahead delivery attempts
 
@@ -403,7 +419,8 @@ stable queue age, no sustained Tinybird `429` responses, and recovery after a 2x
 stream or value fails closed.
 
 Per-scope budgets can add up across Apps and Environments, so they are not a hard cap on aggregate
-Tinybird traffic. The fixed per-datasource queue consumer governor remains that protection boundary.
+Tinybird traffic. Each Exposure shard limits its consumer to one concurrent invocation. Aggregate Tinybird capacity
+must account for all shards and the retained queue.
 
 The Tinybird append token is a secret binding on the Event Ingest Worker and has only datasource
 append scope. The public SDK never receives that token and never writes directly to Tinybird.
@@ -416,16 +433,18 @@ delivery payload are sealed atomically in the durable ingest outbox before the r
 The outbox retries Cloudflare Queue handoff until it succeeds, so a committed claim cannot lose
 its row between claim and queue handoff.
 
-The Assignment writer reserves the winner and its exact Exposure before the Evaluation Worker
-returns a fresh Variant. It sends that Exposure to Event Ingest, which waits for the raw event
-queue handoff. The writer retries the same identity and fire time after an uncertain acknowledgment.
-The Evaluation request records usage separately, after resolving the winner. Non-cached
-`evaluate-all` also uses a usage-only commit. Older Workers' combined commits continue to drain
-through their outbox. Other intake acknowledges a durable outbox seal or a Cloudflare Queue handoff.
-The queue consumer then uses `wait=true` and
-acknowledges its queue messages after a complete `200` commit acknowledgement or after a `422` is
-durably transferred to indeterminate reconciliation. Tinybird latency and retries never extend the
-public SDK request beyond the durable acceptance boundary.
+For an Exposure, the resolved Queue send is the acceptance boundary. The public Evaluation
+response follows durable winner confirmation; KV projection runs asynchronously on the writer
+alarm. Ticket replay can acknowledge an already confirmed winner without another Queue send. Reads
+and alarm recovery produce no additional Exposure usage.
+
+The Event Ingest consumer takes one App delivery permit for the batch's eligible messages. It
+drops destroyed-generation rows and checks each Entity's deletion cutoff before sending.
+App reset can install suppression while the permit is held and can prove deletion once the permit
+is released. The consumer records its append outcome and releases the permit before acknowledging
+settled messages. Older Evaluation commits and the pre-sharding raw queue continue to drain.
+
+See [Exposure queue rollout](../platform/exposure-queue-rollout.md) for the bindings and deployment order.
 
 ## Non-exposing paths
 

@@ -12,13 +12,16 @@ live Runs, including their Run numbers. Readers accept earlier snapshots without
 The version is the scoped D1 `environments.config_version`. The snapshot builder
 checks that the version holds across its D1 reads. The Config Store keeps the latest bytes in
 SQLite chunks of at most 1 MiB and removes superseded KV keys after one hour. The snapshot
-limit is 20 MiB of UTF-8 JSON. Before a configuration write, the Control Plane measures the serialized candidate
-Environment snapshot. Each Flag reserves the width of
+limit is 20 MiB of UTF-8 JSON. Before a configuration write, the Control Plane measures the
+serialized candidate Environment snapshot. A write that increases an already oversized snapshot
+is refused. Writes that preserve or reduce its size can commit, with publication pending until
+the snapshot fits. Each Flag reserves the width of
 `"enabled":false` so a kill-switch disable can commit at capacity. The limit applies to direct and
 Approval-applied changes, including catalog writes, Segment Conditions, and Run Start. A size refusal
 precedes the configuration write and its accompanying audit or delivery rows. Temporary
 Environment Sync applies the same guard to each Flag Configuration in its existing retryable
-copy operation. These bounds fit within the
+copy operation. App-level preflights load the shared Flag, Variant, and Segment catalog once and
+measure one Environment at a time. These bounds fit within the
 [Durable Object SQL limits](https://developers.cloudflare.com/durable-objects/platform/limits/)
 and the [Workers KV value limit](https://developers.cloudflare.com/kv/platform/limits/).
 

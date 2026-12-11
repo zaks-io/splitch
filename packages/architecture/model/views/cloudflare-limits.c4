@@ -62,13 +62,14 @@ views "8 Cloudflare limits" {
           }
         include
           splitch.event-ingest-api with {
-            summary "Ingest admission caps each (App, Environment, stream) at 100-300 rows/s. Privacy inventory is shared per App. Metric Events use a per-credential rate-limit DO only for explicit overrides. Each of the four queues allows one concurrent consumer."
+            summary "Ingest admission caps each (App, Environment, stream) at 100-300 rows/s. Privacy inventory is shared per App. Metric Events use a per-credential rate-limit DO only for explicit overrides. Each queue, including each of the 16 Exposure shards, allows one concurrent consumer."
             color red
             navigateTo event-ingest-limits
           }
+        include element.tag = #exposure-shard
         include
           splitch.queues.raw-events with {
-            summary "Single platform-wide Exposure queue: 5,000 messages/s send cap, 128 KB max message, 25 GB backlog. Consumer pinned to max_concurrency 1 of 250"
+            summary "Legacy Exposure and Activation queue: 5,000 messages/s send cap, 128 KB max message, 25 GB backlog. Consumer pinned to max_concurrency 1 of 250"
           }
         include
           splitch.queues.raw-events-dlq with {
@@ -218,11 +219,13 @@ views "8 Cloudflare limits" {
         title "10 s App identity leases on Metric Events"
         color red
       }
+    include splitch.evaluation-api -> element.tag = #exposure-shard
     include
       splitch.event-ingest-api -> splitch.queues.raw-events with {
-        title "one message per Exposure or Activation row (5,000 msg/s queue cap)"
+        title "one message per legacy Exposure or Activation row (5,000 msg/s queue cap)"
         color red
       }
+    include element.tag = #exposure-shard -> splitch.event-ingest-api
     include
       splitch.queues.raw-events -> splitch.event-ingest-api with {
         title "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
@@ -230,8 +233,12 @@ views "8 Cloudflare limits" {
       }
     include splitch.queues.raw-events -> splitch.queues.raw-events-dlq
     include
+      splitch.evaluation-api -> splitch.queues.raw-evaluations with {
+        title "packed served Evaluation counts"
+      }
+    include
       splitch.event-ingest-api -> splitch.queues.raw-evaluations with {
-        title "one message per remote Evaluation (5,000 msg/s queue cap)"
+        title "cached telemetry and legacy usage rows (5,000 msg/s queue cap)"
         color red
       }
     include
@@ -384,19 +391,19 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.evaluation-api.evaluate with {
-          summary "Hot path for single-Flag resolution. Hits credential KV, looped rate limiter, Config Store DO (every 25 s re-pin), App identity DO (every 10 s), and synchronous usage commit. First touch reserves through the App inventory and delivers through the Entity writer"
+          summary "Hot path for single-Flag resolution. Hits credential KV, looped rate limiter, Config Store DO (every 25 s re-pin), and App identity DO (every 10 s). Counts served Evaluations in the isolate. First touch reserves through the App inventory and delivers through the Entity writer"
         }
       include
         splitch.evaluation-api.evaluate-all with {
-          summary "Lists all Flag keys in CONFIG_STORE (1,000/page) and calls Config Store DO per uncached Flag after each 25 s re-pin. Posts synchronous usage commit to Event Ingest"
+          summary "Lists all Flag keys in CONFIG_STORE (1,000/page) and calls Config Store DO per uncached Flag after each 25 s re-pin. Counts Flags served in fresh responses"
         }
       include
         splitch.evaluation-api.integration-exposures with {
-          summary "Verifies batched Exposures from Convex and customer Cloudflare Workers and sends each through exposure-redemption"
+          summary "Verifies batched Exposures from Convex and customer Cloudflare Workers, claims them and sends each to its shard"
         }
       include
         splitch.evaluation-api.exposure-redemption with {
-          summary "Makes up to 3 RPCs (/claim, /markSealed, /acknowledge) to one per-Environment claims DO. First-touch Tickets use the Entity writer for Exposure delivery"
+          summary "Uses the Entity writer to reserve and deliver the winning Exposure for a signed Ticket"
         }
       include
         splitch.evaluation-api.credential-auth with {
@@ -419,8 +426,8 @@ views "8 Cloudflare limits" {
           summary "Reads holdover from ASSIGNMENTS_KV (1 read per retained identity generation) and checks durable winners on a miss when required. Sends first-touch reservations through the per-App inventory DO"
         }
       include
-        splitch.evaluation-api.commit-sink with {
-          summary "Synchronously POSTs /api/internal/evaluation-commits to Event Ingest before returning, spending a shared 6-connection slot and hitting Event Ingest DOs inline"
+        splitch.evaluation-api.usage-counter with {
+          summary "Counts served Evaluations in memory and flushes packed counts to the queue through waitUntil"
         }
       include
         splitch.evaluation-api.holdover-write-app-inventory with {
@@ -436,7 +443,7 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.evaluation-api.exposure-redemption-claims with {
-          summary "One DO per (App, Environment). Up to 3 RPCs per Exposure Ticket or integration Exposure (~330 redemptions/s soft ceiling per Environment; ADR-0070 plans retirement)"
+          summary "One DO per (App, Environment). Up to 3 RPCs per integration Exposure (~330 redemptions/s soft ceiling per Environment; ADR-0070 plans retirement)"
         }
     }
 
@@ -509,9 +516,8 @@ views "8 Cloudflare limits" {
     include splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider
     include splitch.evaluation-api.evaluate -> splitch.evaluation-api.assignment
     include
-      splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink with {
-        title "every remote evaluate"
-        color red
+      splitch.evaluation-api.evaluate -> splitch.evaluation-api.usage-counter with {
+        title "counts the served Flag"
       }
     include splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.credential-auth
     include
@@ -530,9 +536,8 @@ views "8 Cloudflare limits" {
       }
     include splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.provider
     include
-      splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.commit-sink with {
-        title "every evaluate-all usage commit"
-        color red
+      splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.usage-counter with {
+        title "counts the Flags in a fresh response"
       }
     include
       splitch.evaluation-api.credential-auth -> splitch.kv.credential-store with {
@@ -591,18 +596,17 @@ views "8 Cloudflare limits" {
       }
     include
       splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims with {
-        title "up to 3 RPCs per redemption in one Environment DO"
+        title "up to 3 RPCs per integration Exposure in one Environment DO"
         color red
       }
     include
-      splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api with {
-        title "synchronous Exposure intake for the legacy path"
+      splitch.evaluation-api.exposure-queue-producer -> splitch.event-ingest-api with {
+        title "synchronous admission for integration Exposures"
         color red
       }
     include
-      splitch.evaluation-api.commit-sink -> splitch.event-ingest-api with {
-        title "synchronous usage commit seal and activation"
-        color red
+      splitch.evaluation-api.usage-counter -> splitch.queues.raw-evaluations with {
+        title "flushes packed counts asynchronously"
       }
 
     exclude splitch, splitch.evaluation-api, splitch.control-plane-api, splitch.kv, customer
@@ -626,7 +630,7 @@ views "8 Cloudflare limits" {
     group "Callers" {
       include
         splitch.evaluation-api with {
-          summary "Delegates track/activate, submits Exposure redemptions, and seals Evaluation commits over the EVENT_INGEST service binding (sharing Evaluation's 6-connection budget)"
+          summary "Delegates track/activate and submits Exposure redemptions and cached Evaluation telemetry over the EVENT_INGEST service binding. Flushes packed usage directly to the queue."
           navigateTo evaluation-limits
         }
     }
@@ -638,11 +642,11 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.event-ingest-api.evaluation-commits with {
-          summary "Caps at 25 Exposures/commit. Per new commit: 3 RPCs to per-commit outbox (lookup, commit, activate), 1-2 RPCs to IngestAdmissionGate DO, and 2+ RPCs to per-App EntityMetricPrivacy inventory DO"
+          summary "Caps at 25 Exposures/commit. Per new legacy commit: 3 RPCs to per-commit outbox (lookup, commit, activate), 1-2 RPCs to IngestAdmissionGate DO, and 2+ RPCs to per-App EntityMetricPrivacy inventory DO"
         }
       include
         splitch.event-ingest-api.exposure-ingest with {
-          summary "Validates Run scope in CONFIG_STORE KV, charges IngestAdmissionGate DO, and enqueues 1 message per Exposure to splitch-raw-events"
+          summary "Validates Run scope in CONFIG_STORE KV, charges IngestAdmissionGate DO, and enqueues legacy Exposures to splitch-raw-events"
         }
       include
         splitch.event-ingest-api.evaluation-usage with {
@@ -666,7 +670,7 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.event-ingest-api.entity-metric-privacy with {
-          summary "Per-Entity stubs spread across Entities, but every Evaluation commit (2+ RPCs), Metric Event, and queued raw delivery (admit + complete) funnels through ONE per-App {appId}:app-identity-inventory DO"
+          summary "Per-Entity stubs spread across Entities, but every legacy Evaluation commit (2+ RPCs), Metric Event, and queued raw delivery (admit + complete) funnels through ONE per-App {appId}:app-identity-inventory DO"
         }
       include
         splitch.event-ingest-api.metric-event-rate-limit with {
@@ -674,7 +678,7 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.event-ingest-api.evaluation-commit-outbox with {
-          summary "One DO per commit identity (spreads horizontally). Takes 3 synchronous RPCs per remote evaluate (lookup, commit, activate) and enqueues usage. Also drains Exposure rows from combined commits sent by older Evaluation Workers"
+          summary "One DO per legacy commit identity. Drains usage and Exposure rows from commits sent by older Evaluation Workers."
         }
       include
         splitch.event-ingest-api.evaluation-usage-replay-window with {
@@ -696,9 +700,10 @@ views "8 Cloudflare limits" {
     }
 
     group "Queues and DLQs" {
+      include element.tag = #exposure-shard
       include
         splitch.queues.raw-events with {
-          summary "Platform-wide Exposure queue: 5,000 msg/s send cap, 128 KB max message, 25 GB backlog (ADR-0070 plans 16 sharded queues)"
+          summary "Legacy Exposure and Activation queue: 5,000 msg/s send cap, 128 KB max message, 25 GB backlog"
         }
       include
         splitch.queues.raw-events-dlq with {
@@ -745,7 +750,7 @@ views "8 Cloudflare limits" {
     exclude * -> *
     include
       splitch.evaluation-api -> splitch.event-ingest-api.evaluation-door with {
-        title "synchronous commits, redemptions, usage, and delegated track/activate"
+        title "Exposure intake, cached telemetry, and delegated track/activate"
         color red
       }
     include splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.evaluation-commits
@@ -842,6 +847,7 @@ views "8 Cloudflare limits" {
       splitch.event-ingest-api.metric-event-outbox -> splitch.queues.raw-events with {
         title "Activation Exposures"
       }
+    include element.tag = #exposure-shard -> splitch.event-ingest-api.queue-consumers
     include
       splitch.queues.raw-events -> splitch.event-ingest-api.queue-consumers with {
         title "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"

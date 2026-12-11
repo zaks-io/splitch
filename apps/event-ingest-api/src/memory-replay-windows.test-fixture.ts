@@ -24,6 +24,10 @@ export class MemoryReplayWindow implements EvaluationUsageReplayWindow {
 }
 
 export class MemoryEvaluationCommitOutbox implements EvaluationCommitOutbox {
+  async pruneExpired(): Promise<boolean> {
+    throw new Error("Use a real Evaluation commit outbox to exercise pruning");
+  }
+
   private readonly privacyDeleted = new Set<string>();
   private readonly redactedEventIds = new Map<string, Set<string>>();
   private readonly commits = new Map<

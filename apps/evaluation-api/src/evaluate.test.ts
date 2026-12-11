@@ -1,7 +1,7 @@
 import type { ErrorResponse } from "@splitch/contracts";
 import { describe, expect, it } from "vitest";
 import { RecordingAssignmentStore, targetingRule } from "./evaluate/evaluate-path-test-fixtures";
-import { type EvaluationCommitEvent, EvaluationCommitSinkError } from "./evaluation-commit-sink";
+import { ExposureIngestSinkError } from "./exposure-redemption";
 import {
   API_KEY,
   APP_ID,
@@ -92,7 +92,7 @@ describe("POST /api/sdk/evaluate", () => {
   });
 
   it("reads a schema-v1 credential but fails closed until tenant migration", async () => {
-    const { app, exposureSink, evaluationUsageSink } = await makeSdkRouteHarness({
+    const { app, exposureSink, servedUsage } = await makeSdkRouteHarness({
       liveRun: true,
       legacyClientKey: true,
     });
@@ -102,7 +102,7 @@ describe("POST /api/sdk/evaluate", () => {
     expect(res.status).toBe(503);
     expect(((await res.json()) as ErrorResponse).code).toBe("SERVICE_UNAVAILABLE");
     expect(exposureSink.writes).toEqual([]);
-    expect(evaluationUsageSink.writes).toEqual([]);
+    expect(servedUsage).toEqual([]);
   });
 
   it("enforces a Client Key origin allow-list before evaluation", async () => {
@@ -154,7 +154,11 @@ describe("POST /api/sdk/evaluate", () => {
 
   it("returns SERVICE_UNAVAILABLE and writes NO holdover when Exposure ingest fails", async () => {
     const { app, assignmentStore } = await makeSdkRouteHarness({
-      evaluationCommitSink: new FailingEvaluationCommitSink(),
+      exposureIngestSink: {
+        async write() {
+          throw new ExposureIngestSinkError("forced failure", { status: 503 });
+        },
+      },
       liveRun: true,
       runOverrides: { allocation: { control: 0, treatment: 100 }, targetingRules: [] },
     });
@@ -201,7 +205,7 @@ describe("POST /api/sdk/evaluate Assignment completion", () => {
 
 describe("Evaluation Worker to SDK metadata", () => {
   it("gives the SDK run metadata so a repeat becomes cached telemetry", async () => {
-    const { app, evaluationUsageSink } = await makeSdkRouteHarness({
+    const { app, evaluationUsageSink, servedUsage } = await makeSdkRouteHarness({
       liveRun: true,
       runOverrides: { allocation: { control: 0, treatment: 100 }, targetingRules: [] },
     });
@@ -234,8 +238,8 @@ describe("Evaluation Worker to SDK metadata", () => {
     expect(telemetryRequests).toHaveLength(1);
     await expect(telemetryRequests[0]).resolves.toMatchObject({ status: 200 });
 
+    expect(servedUsage).toEqual([expect.objectContaining({ evaluationCount: 1 })]);
     expect(evaluationUsageSink.writes).toEqual([
-      expect.objectContaining({ evaluationCount: 1, isCached: false }),
       expect.objectContaining({
         idempotencyKey: "sdk-worker-cache-1",
         evaluationCount: 0,
@@ -331,10 +335,4 @@ describe("POST /api/sdk/evaluate: Client Key validation errors", () => {
 
 function liveRunHarness() {
   return makeSdkRouteHarness({ liveRun: true });
-}
-
-class FailingEvaluationCommitSink {
-  async write(_event: EvaluationCommitEvent): Promise<void> {
-    throw new EvaluationCommitSinkError("ingest_rejected", "forced failure", { status: 503 });
-  }
 }

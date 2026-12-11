@@ -7,7 +7,7 @@ model {
 
     raw-events = queue "Raw events" {
       #bottleneck
-      description "Exposure rows bound for the raw_events datasource."
+      description "Activation rows and legacy Exposures bound for the raw_events datasource."
       metadata {
         queue "splitch-raw-events"
       }
@@ -20,9 +20,169 @@ model {
       }
     }
 
+    exposure-00 = queue "Exposure shard 00" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-00" }
+    }
+
+    exposure-00-dlq = queue "Exposure shard 00 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-00-dlq" }
+    }
+
+    exposure-01 = queue "Exposure shard 01" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-01" }
+    }
+
+    exposure-01-dlq = queue "Exposure shard 01 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-01-dlq" }
+    }
+
+    exposure-02 = queue "Exposure shard 02" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-02" }
+    }
+
+    exposure-02-dlq = queue "Exposure shard 02 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-02-dlq" }
+    }
+
+    exposure-03 = queue "Exposure shard 03" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-03" }
+    }
+
+    exposure-03-dlq = queue "Exposure shard 03 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-03-dlq" }
+    }
+
+    exposure-04 = queue "Exposure shard 04" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-04" }
+    }
+
+    exposure-04-dlq = queue "Exposure shard 04 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-04-dlq" }
+    }
+
+    exposure-05 = queue "Exposure shard 05" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-05" }
+    }
+
+    exposure-05-dlq = queue "Exposure shard 05 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-05-dlq" }
+    }
+
+    exposure-06 = queue "Exposure shard 06" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-06" }
+    }
+
+    exposure-06-dlq = queue "Exposure shard 06 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-06-dlq" }
+    }
+
+    exposure-07 = queue "Exposure shard 07" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-07" }
+    }
+
+    exposure-07-dlq = queue "Exposure shard 07 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-07-dlq" }
+    }
+
+    exposure-08 = queue "Exposure shard 08" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-08" }
+    }
+
+    exposure-08-dlq = queue "Exposure shard 08 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-08-dlq" }
+    }
+
+    exposure-09 = queue "Exposure shard 09" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-09" }
+    }
+
+    exposure-09-dlq = queue "Exposure shard 09 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-09-dlq" }
+    }
+
+    exposure-10 = queue "Exposure shard 10" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-10" }
+    }
+
+    exposure-10-dlq = queue "Exposure shard 10 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-10-dlq" }
+    }
+
+    exposure-11 = queue "Exposure shard 11" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-11" }
+    }
+
+    exposure-11-dlq = queue "Exposure shard 11 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-11-dlq" }
+    }
+
+    exposure-12 = queue "Exposure shard 12" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-12" }
+    }
+
+    exposure-12-dlq = queue "Exposure shard 12 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-12-dlq" }
+    }
+
+    exposure-13 = queue "Exposure shard 13" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-13" }
+    }
+
+    exposure-13-dlq = queue "Exposure shard 13 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-13-dlq" }
+    }
+
+    exposure-14 = queue "Exposure shard 14" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-14" }
+    }
+
+    exposure-14-dlq = queue "Exposure shard 14 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-14-dlq" }
+    }
+
+    exposure-15 = queue "Exposure shard 15" {
+      #exposure-shard
+      metadata { queue "splitch-raw-events-15" }
+    }
+
+    exposure-15-dlq = queue "Exposure shard 15 DLQ" {
+      #dead-letter
+      metadata { queue "splitch-raw-events-15-dlq" }
+    }
+
     raw-evaluations = queue "Raw evaluations" {
       #bottleneck
-      description "Evaluation usage rows bound for the raw_evaluations datasource."
+      description "Packed counts and legacy rows bound for the raw_evaluations datasource."
       metadata {
         queue "splitch-raw-evaluations"
       }

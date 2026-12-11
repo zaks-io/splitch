@@ -34,13 +34,12 @@ Include where practical:
 
 ## Scope
 
-In scope: code in this repository — the Workers under `apps/`, the published
-packages (`@splitch/sdk`, `@splitch/cli`, `@splitch/convex`, `@splitch/cloudflare`), the MCP server,
-the control panel, and shared packages, plus the CI/CD and supply-chain
-configuration in `.github/` and the repo root. The hosted service at
-`splitch.dev`, `api.splitch.dev`, `edge.splitch.dev`, `ingest.splitch.dev`,
-`auth.splitch.dev`, `mcp.splitch.dev`, and `app.splitch.dev` is in scope under the safe-harbor terms
-below.
+In scope: code in this repository: the Workers under `apps/`, the published packages
+(`@splitch/sdk`, `@splitch/cli`, `@splitch/convex`, `@splitch/cloudflare`), the MCP server, the
+control panel, the architecture site (`packages/architecture`), and shared packages, plus the CI/CD
+and supply-chain configuration in `.github/` and the repo root. The hosted service at `splitch.dev`,
+`api.splitch.dev`, `edge.splitch.dev`, `ingest.splitch.dev`, `auth.splitch.dev`, `mcp.splitch.dev`,
+`app.splitch.dev`, and `specs.splitch.dev` is in scope under the safe-harbor terms below.
 
 Out of scope: vulnerabilities in third-party platforms we build on (Cloudflare,
 Tinybird, WorkOS, Convex, Sentry) — report those to the respective vendor;
@@ -90,10 +89,14 @@ workflow.
   comment. A script test in `verify:ci` (`scripts/privileged-toolchain-pin.test.mjs`) rejects any
   other ref, and the repository's Actions policy requires SHA pinning at run time.
 - **Hardened CI**: StepSecurity Harden-Runner egress auditing on every job that checks out code,
-  except the production deploy, whose runner path does not support the per-job agent. Every checkout
-  sets `persist-credentials: false`, except the release workflows' draft-release jobs, which need a
-  push credential. The daily Semgrep and OSV-Scanner jobs run in digest-pinned containers.
-- **Contract and correctness gates**: lint, typecheck, tests, build, dead-code (knip), formatting,
+  including all three jobs in `.github/workflows/deploy-production.yml`. Every checkout sets
+  `persist-credentials: false`, except the four release workflows' `draft-release` jobs, which use a
+  scoped GitHub App token to create draft tags. The daily Semgrep and OSV-Scanner jobs run in
+  digest-pinned containers.
+- **Contract, architecture, and security invariants**: lint, typecheck, tests (including
+  `packages/architecture/src/wrangler-invariants.test.ts`, `packages/architecture/src/security.test.ts`,
+  `packages/observability/src/hosted-worker-security-wiring.test.ts`, and
+  `scripts/hosted-worker-secret-contract.test.mjs`), build, dead-code (knip), formatting,
   dependency-cruiser architecture boundaries, spec and docs link lint, CLI/MCP parity, and D1
   migration and Tinybird datafile validation when their inputs change.
 
@@ -110,9 +113,10 @@ workflow.
 trigger. Results upload to the [Security tab](../../security/code-scanning) as SARIF. If a scanner
 job cannot execute on the scheduled run, the workflow opens or updates one deduped GitHub issue that
 the GitHub↔Linear sync mirrors into the Splitch team. Findings do not fail the jobs or block a
-merge. Only the dependency job already has a step that gates on pull requests and pushes; the
-Semgrep, OSV-Scanner, and Trivy jobs need gating steps as well as triggers at the lockdown milestone. A
-manual **Run workflow** dispatch fails its jobs on operational errors but opens no issue and skips
+merge. Per-change dependency gating runs separately via `pnpm audit --audit-level=high` in the
+required `Verify` job (`ci.yml`); at the lockdown milestone the Semgrep, OSV-Scanner, and Trivy jobs
+in `security.yml` need both `pull_request`/`push` triggers and finding-failure steps. A manual
+**Run workflow** dispatch fails its jobs on operational errors but opens no issue and skips
 Scorecard.
 
 - **SAST**: Semgrep with the OSS default ruleset plus repo-local rules for splitch-specific

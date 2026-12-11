@@ -59,9 +59,11 @@ D1 holds bounded mutable records only.
 
 ## Usage counters
 
-The Analysis Worker reads Evaluation usage from Tinybird for the Organization usage report.
-The billing contract in ADR-0033 calls for an exact Durable Object counter and periodic D1 rollups
-for quota, debt, credit burn, and enforcement.
+The Evaluation Worker holds a one-second window of served counts per isolate. The
+`raw_evaluations` Queue carries packed counts to Event Ingest, which applies the App generation
+fence and ingest admission before writing to Tinybird. The Analysis Worker reads a rollup that
+deduplicates flush rows for the Organization usage report. See
+[ADR-0033](../../adr/0033-v1-billing-is-an-organization-scoped-evaluation-quota.md#ledger-and-counters).
 
 ## Sources
 

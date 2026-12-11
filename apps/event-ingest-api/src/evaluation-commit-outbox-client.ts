@@ -15,6 +15,15 @@ function durableEvaluationCommitOutbox(
   namespace: EvaluationCommitOutboxNamespace,
 ): EvaluationCommitOutbox {
   return {
+    async pruneExpired(identity) {
+      const response = await post(namespace, identity, "prune-expired", { identity });
+      requireOk(response, "Evaluation commit outbox prune");
+      const result = (await response.json()) as { pruned?: unknown };
+      if (typeof result.pruned !== "boolean") {
+        throw new Error("Evaluation commit outbox prune returned invalid proof");
+      }
+      return result.pruned;
+    },
     async lookup(identity) {
       const response = await post(namespace, identity, "lookup", { identity });
       if (response.status === 404) return null;

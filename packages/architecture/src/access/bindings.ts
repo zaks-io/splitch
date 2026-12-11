@@ -127,6 +127,23 @@ function transparentKvForwarder(call: ts.CallExpression, checker: ts.TypeChecker
   );
 }
 
+function indexedBindings(
+  checker: ts.TypeChecker,
+  expression: ts.ElementAccessExpression,
+  names: Iterable<string>,
+) {
+  // A patterned Env index can address any deployed binding matching the computed key.
+  const receiver = checker.getTypeAtLocation(expression.expression);
+  const key = checker.getTypeAtLocation(expression.argumentExpression);
+  const typeName = receiver.aliasSymbol?.name ?? receiver.symbol?.name ?? "";
+  if (!(key.flags & ts.TypeFlags.TemplateLiteral) || !/(?:Env|Bindings)$/.test(typeName)) return;
+  const indices = checker.getIndexInfosOfType(receiver);
+  if (!indices.some(({ keyType }) => checker.isTypeAssignableTo(key, keyType))) return;
+  return [...names].filter((binding) =>
+    checker.isTypeAssignableTo(checker.getStringLiteralType(binding), key),
+  );
+}
+
 export function bindingOperations(
   program: SourceProgram,
   bindings: readonly Binding[],
@@ -139,9 +156,12 @@ export function bindingOperations(
     const receiver = checker.getNonNullableType(checker.getTypeAtLocation(expression));
     return receiver.getProperty(name)?.declarations?.some(envField) === true;
   }
-  const flow = new BindingFlow(program, index, (expression, [name, ...tail]) =>
-    name !== undefined && !tail.length && field(expression, name) ? name : undefined,
-  );
+  const flow = new BindingFlow(program, index, (expression, path) => {
+    const [name] = path;
+    if (path.length === 1 && name && field(expression, name)) return name;
+    if (path.length || !ts.isElementAccessExpression(expression)) return;
+    return indexedBindings(checker, expression, byName.keys());
+  });
   const candidatesOf = indexBindingTypes(program, byName, field);
 
   function operations(call: ts.CallExpression) {

@@ -48,6 +48,7 @@ export class EvaluationCommitOutboxDurableObject {
   private write(path: string, identity: string, request: Request): Promise<Response> {
     const handlers: Record<string, () => Promise<Response>> = {
       "/lookup": () => this.lookup(),
+      "/prune-expired": () => this.pruneExpired(),
       "/commit": () => this.commit(identity, request),
       "/activate": () => this.activate(),
       "/privacy-export": () => this.privacyExport(request),
@@ -141,6 +142,14 @@ export class EvaluationCommitOutboxDurableObject {
     await this.ctx.storage.delete([STATE_KEY, PRIVACY_DELETED_KEY, REDACTED_EVENT_IDS_KEY]);
   }
 
+  private async pruneExpired(): Promise<Response> {
+    if (this.env?.SPLITCH_PLATFORM_TARGET !== "local") return new Response(null, { status: 404 });
+    const state = await this.ctx.storage.get<OutboxState>(STATE_KEY);
+    if (state !== undefined && isCurrent(state)) return Response.json({ pruned: false });
+    await this.ctx.storage.delete([STATE_KEY, PRIVACY_DELETED_KEY, REDACTED_EVENT_IDS_KEY]);
+    return Response.json({ pruned: true });
+  }
+
   private async lookup(): Promise<Response> {
     const existing = await this.ctx.storage.get<OutboxState>(STATE_KEY);
     if (existing === undefined || !isCurrent(existing)) {
@@ -231,7 +240,7 @@ export class EvaluationCommitOutboxDurableObject {
   }
 
   private async privacyDeleteAll(): Promise<Response> {
-    const state = await this.currentState();
+    const state = await this.ctx.storage.get<OutboxState>(STATE_KEY);
     if (state?.deliveryState === "publishing") {
       return new Response("queue publication is unresolved", { status: 409 });
     }

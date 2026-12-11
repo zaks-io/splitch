@@ -133,15 +133,18 @@ describe("openapi document: evaluate-all evaluations shape", () => {
 });
 
 describe("openapi document: full route coverage", () => {
-  it("derives required Idempotency-Key headers into OpenAPI", () => {
-    const operation = doc.paths?.["/api/sdk/evaluate"]?.post as {
+  it.each([
+    ["/api/sdk/evaluate", false],
+    ["/api/sdk/evaluation-telemetry", true],
+  ] as const)("describes the Idempotency-Key requirement on %s", (path, required) => {
+    const operation = doc.paths?.[path]?.post as {
       parameters?: Array<{ in?: string; name?: string; required?: boolean }>;
     };
     expect(operation.parameters).toContainEqual(
       expect.objectContaining({
         in: "header",
         name: "Idempotency-Key",
-        required: true,
+        required,
       }),
     );
   });

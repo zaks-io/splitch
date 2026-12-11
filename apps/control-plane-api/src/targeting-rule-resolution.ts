@@ -33,14 +33,24 @@ export async function resolveTargetingRules(
   repo: Repository,
   appId: string,
   rules: readonly TargetingRule[],
-  segmentConditionsOverride?: ReadonlyMap<string, readonly Condition[]>,
 ): Promise<TargetingRuleResolution> {
-  const segmentIds = [
-    ...new Set(rules.flatMap((rule) => (rule.segmentId ? [rule.segmentId] : []))),
-  ];
-  const segments = await repo.flags.listSegmentsByIds(appScope(appId), segmentIds);
-  const byId = new Map(segments.map((segment) => [segment.id, segment]));
-  const missingSegmentIds = segmentIds.filter((id) => !byId.has(id));
+  const segments = await repo.flags.listSegmentsByIds(appScope(appId), referencedSegments(rules));
+  return resolveTargetingRulesWithSegments(
+    rules,
+    new Map(segments.map((segment) => [segment.id, segment])),
+  );
+}
+
+function referencedSegments(rules: readonly TargetingRule[]): string[] {
+  return [...new Set(rules.flatMap((rule) => (rule.segmentId ? [rule.segmentId] : [])))];
+}
+
+export function resolveTargetingRulesWithSegments(
+  rules: readonly TargetingRule[],
+  byId: ReadonlyMap<string, { conditions: string }>,
+  segmentConditionsOverride?: ReadonlyMap<string, readonly Condition[]>,
+): TargetingRuleResolution {
+  const missingSegmentIds = referencedSegments(rules).filter((id) => !byId.has(id));
   if (missingSegmentIds.length > 0) return { ok: false, missingSegmentIds };
 
   return {

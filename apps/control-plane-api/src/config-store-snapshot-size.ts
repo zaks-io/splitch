@@ -4,22 +4,27 @@ import {
   MAX_CONFIG_SNAPSHOT_BYTES,
   type ResolvedTargetingRule,
   type TargetingRule,
-  type Variant,
 } from "@splitch/contracts";
 import { appScope, type EnvScope, envScope, type Repository } from "@splitch/db";
 import { renderError } from "@splitch/worker-runtime";
 import {
   type BuildEvaluationSnapshotOptions,
-  buildEvaluationEnvironmentSnapshot,
+  buildEvaluationSnapshotFromInputs,
+  loadAppSnapshotInputs,
+  loadEnvironmentSnapshotInputs,
 } from "./integration-snapshot";
-import { requireResolvedTargetingRules, resolveTargetingRules } from "./targeting-rule-resolution";
+import {
+  requireResolvedTargetingRules,
+  resolveTargetingRules,
+  SegmentNotFoundError,
+} from "./targeting-rule-resolution";
 import { environmentHasExpired } from "./temporary-environment-errors";
 
 const SNAPSHOT_SIZE_MESSAGE =
   "Environment snapshot exceeds 20 MiB. Reduce the Flag, Variant, or Targeting Rule configuration in this Environment.";
 
 const RESIZE_CODE = "ENVIRONMENT_SNAPSHOT_TOO_LARGE";
-const utf8Encoder = new TextEncoder();
+const PREFLIGHT_VERSION = Number.MAX_SAFE_INTEGER;
 
 class EnvironmentSnapshotTooLargeError extends Error {
   constructor() {
@@ -65,7 +70,7 @@ export async function catchSnapshotSizeRefusal<T>(operation: () => Promise<T>) {
  * can always commit even when the Environment sits at the 20 MiB limit.
  */
 export function measureEnvironmentSnapshotBytes(snapshot: EnvironmentConfigSnapshot): number {
-  const bytes = utf8Encoder.encode(JSON.stringify(snapshot)).byteLength;
+  const bytes = utf8ByteLength(JSON.stringify(snapshot));
   let disableHeadroom = 0;
   for (const flag of snapshot.flags) {
     if (flag.enabled) disableHeadroom += 1;
@@ -73,23 +78,73 @@ export function measureEnvironmentSnapshotBytes(snapshot: EnvironmentConfigSnaps
   return bytes + disableHeadroom;
 }
 
+export function utf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const unit = value.charCodeAt(index);
+    if (unit < 0x80) bytes += 1;
+    else if (unit < 0x800) bytes += 2;
+    else if (unit >= 0xd800 && unit <= 0xdbff && isLowSurrogate(value.charCodeAt(index + 1))) {
+      bytes += 4;
+      index += 1;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+function isLowSurrogate(unit: number): boolean {
+  return unit >= 0xdc00 && unit <= 0xdfff;
+}
+
+function assertSnapshotSize(
+  candidate: EnvironmentConfigSnapshot,
+  current: EnvironmentConfigSnapshot | null,
+): void {
+  const candidateBytes = measureEnvironmentSnapshotBytes(candidate);
+  if (
+    candidateBytes > MAX_CONFIG_SNAPSHOT_BYTES &&
+    (!current || candidateBytes > measureEnvironmentSnapshotBytes(current))
+  ) {
+    throw new EnvironmentSnapshotTooLargeError();
+  }
+}
+
+type SnapshotTransform = (snapshot: EnvironmentConfigSnapshot) => EnvironmentConfigSnapshot | null;
+type AppSnapshotInputs = Awaited<ReturnType<typeof loadAppSnapshotInputs>>;
+
 export async function assertEnvironmentSnapshotFits(
   repo: Repository,
   scope: EnvScope,
-  transform?: (snapshot: EnvironmentConfigSnapshot) => EnvironmentConfigSnapshot,
+  transform: SnapshotTransform,
   options?: BuildEvaluationSnapshotOptions & { allowPureDisable?: boolean },
 ): Promise<void> {
-  if (options?.allowPureDisable) return;
-  const current = await buildEvaluationEnvironmentSnapshot(
-    repo,
-    scope,
-    Number.MAX_SAFE_INTEGER,
-    options,
-  );
-  const candidate = transform ? transform(current) : current;
-  if (measureEnvironmentSnapshotBytes(candidate) > MAX_CONFIG_SNAPSHOT_BYTES) {
-    throw new EnvironmentSnapshotTooLargeError();
+  if (!options?.allowPureDisable) await checkSnapshotFit(repo, scope, transform, options);
+}
+
+async function checkSnapshotFit(
+  repo: Repository,
+  scope: EnvScope,
+  transform: SnapshotTransform,
+  options?: BuildEvaluationSnapshotOptions,
+  loadApp?: () => Promise<AppSnapshotInputs>,
+): Promise<void> {
+  const initial = options?.initialFlagConfig;
+  const inputs = await loadEnvironmentSnapshotInputs(repo, scope, loadApp, initial !== undefined);
+  let current: EnvironmentConfigSnapshot | null;
+  try {
+    current = buildEvaluationSnapshotFromInputs(inputs, scope, PREFLIGHT_VERSION);
+  } catch (cause) {
+    // A replacement can repair dangling Segment references, but has no comparable baseline.
+    if (!options?.replaceFlagRules || !(cause instanceof SegmentNotFoundError)) throw cause;
+    current = null;
   }
+  const addingFlag = initial && !inputs?.configs.some((config) => config.flagId === initial.flagId);
+  const base =
+    current && !options?.segmentConditionsOverride && !addingFlag
+      ? current
+      : buildEvaluationSnapshotFromInputs(inputs, scope, PREFLIGHT_VERSION, options);
+  const candidate = transform(base);
+  if (candidate) assertSnapshotSize(candidate, current);
 }
 
 export async function assertAppEnvironmentsSnapshotFit(
@@ -100,22 +155,31 @@ export async function assertAppEnvironmentsSnapshotFit(
     snapshot: EnvironmentConfigSnapshot,
     environmentId: string,
   ) => EnvironmentConfigSnapshot | null,
+  segment?: { environmentIds: ReadonlySet<string>; options: BuildEvaluationSnapshotOptions },
 ): Promise<void> {
-  const environments = await repo.identity.listEnvironments(appScope(appId));
-  for (const environment of environments) {
-    if (environmentHasExpired(environment, now)) continue;
-    const scope = envScope(appId, environment.id);
-    const current = await buildEvaluationEnvironmentSnapshot(repo, scope, Number.MAX_SAFE_INTEGER);
-    const candidate = transform(current, environment.id);
-    if (candidate && measureEnvironmentSnapshotBytes(candidate) > MAX_CONFIG_SNAPSHOT_BYTES) {
-      throw new EnvironmentSnapshotTooLargeError();
-    }
+  const environments = (await repo.identity.listEnvironments(appScope(appId))).filter(
+    (environment) =>
+      !environmentHasExpired(environment, now) &&
+      (!segment || segment.environmentIds.has(environment.id)),
+  );
+  if (environments.length === 0) return;
+  let app: Promise<AppSnapshotInputs> | undefined;
+  const loadApp = () => (app ??= loadAppSnapshotInputs(repo, appId));
+  for (const { id } of environments) {
+    await checkSnapshotFit(
+      repo,
+      envScope(appId, id),
+      (snapshot) => transform(snapshot, id),
+      segment?.options,
+      loadApp,
+    );
   }
 }
 
 export interface SnapshotFlagConfigPatch {
   updatedAt: string;
   enabled?: boolean;
+  defaultVariantId?: string;
   availableVariantNames?: string;
   rollout?: string | null;
   targetingRules?: ResolvedTargetingRule[];
@@ -183,111 +247,13 @@ export async function assertPromotionSnapshotFits(
   );
 }
 
-export function assertFlagCreateSnapshotFits(
-  repo: Repository,
-  appId: string,
-  now: string,
-  flag: { id: string; key: string; defaultVariantId: string },
-  variantRows: readonly {
-    id: string;
-    input: { name: string; value: unknown; description?: string };
-  }[],
-): Promise<void> {
-  const variants: Variant[] = variantRows.map(({ id, input }) => ({
-    id,
-    name: input.name,
-    value: input.value as Variant["value"],
-    ...(input.description ? { description: input.description } : {}),
-  }));
-  return assertAppEnvironmentsSnapshotFit(repo, appId, now, (snapshot, environmentId) => ({
-    ...snapshot,
-    flags: [
-      ...snapshot.flags,
-      {
-        id: flag.id,
-        key: flag.key,
-        environmentId,
-        experimentId: null,
-        enabled: false,
-        defaultVariantId: flag.defaultVariantId,
-        variants,
-        availableVariantNames: [],
-        targetingRules: [],
-        rollout: null,
-        updatedAt: now,
-      },
-    ],
-  }));
-}
-
-export function assertVariantUpdateSnapshotFits(
-  repo: Repository,
-  appId: string,
-  now: string,
-  flagId: string,
-  variantId: string,
-  previousName: string,
-  next: { name: string; value: Variant["value"]; description: string | null },
-): Promise<void> {
-  return assertAppEnvironmentsSnapshotFit(repo, appId, now, (snapshot) => {
-    if (!snapshot.flags.some((flag) => flag.id === flagId)) return null;
-    return {
-      ...snapshot,
-      flags: snapshot.flags.map((flag) =>
-        flag.id === flagId ? replaceSnapshotVariant(flag, variantId, previousName, next) : flag,
-      ),
-    };
-  });
-}
-
-function replaceSnapshotVariant(
-  flag: EnvironmentConfigSnapshot["flags"][number],
-  variantId: string,
-  previousName: string,
-  next: { name: string; value: Variant["value"]; description: string | null },
-): EnvironmentConfigSnapshot["flags"][number] {
-  return {
-    ...flag,
-    availableVariantNames: flag.availableVariantNames.map((name) =>
-      name === previousName ? next.name : name,
-    ),
-    variants: flag.variants.map((candidate) =>
-      candidate.id === variantId
-        ? {
-            id: candidate.id,
-            name: next.name,
-            value: next.value,
-            ...(next.description ? { description: next.description } : {}),
-          }
-        : candidate,
-    ),
-  };
-}
-
-export function assertVariantCreateSnapshotFits(
-  repo: Repository,
-  appId: string,
-  now: string,
-  flagId: string,
-  variant: Variant,
-): Promise<void> {
-  return assertAppEnvironmentsSnapshotFit(repo, appId, now, (snapshot) => {
-    if (!snapshot.flags.some((flag) => flag.id === flagId)) return null;
-    return {
-      ...snapshot,
-      flags: snapshot.flags.map((flag) =>
-        flag.id === flagId ? { ...flag, variants: [...flag.variants, variant] } : flag,
-      ),
-    };
-  });
-}
-
 function patchSnapshotFlag(
   flag: EnvironmentConfigSnapshot["flags"][number],
   patch: SnapshotFlagConfigPatch,
 ): EnvironmentConfigSnapshot["flags"][number] {
   const next = { ...flag, updatedAt: patch.updatedAt };
   if (patch.enabled !== undefined) next.enabled = patch.enabled;
+  if (patch.defaultVariantId !== undefined) next.defaultVariantId = patch.defaultVariantId;
   if (patch.availableVariantNames !== undefined) {
     next.availableVariantNames = JSON.parse(patch.availableVariantNames) as string[];
   }
@@ -307,13 +273,8 @@ export async function assertSegmentEnvironmentsSnapshotFit(
   segmentId: string,
   nextConditions: readonly Condition[],
 ): Promise<void> {
-  const uniqueEnvironmentIds = [...new Set(environmentIds)];
-  const override = new Map<string, readonly Condition[]>([[segmentId, nextConditions]]);
-  for (const environmentId of uniqueEnvironmentIds) {
-    const environment = await repo.identity.getEnvironment(appScope(appId), environmentId);
-    if (!environment || environmentHasExpired(environment, now)) continue;
-    await assertEnvironmentSnapshotFits(repo, envScope(appId, environmentId), undefined, {
-      segmentConditionsOverride: override,
-    });
-  }
+  await assertAppEnvironmentsSnapshotFit(repo, appId, now, (snapshot) => snapshot, {
+    environmentIds: new Set(environmentIds),
+    options: { segmentConditionsOverride: new Map([[segmentId, nextConditions]]) },
+  });
 }

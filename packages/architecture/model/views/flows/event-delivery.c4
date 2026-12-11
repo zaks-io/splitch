@@ -108,20 +108,47 @@ views "5 Flows / Data plane / Event delivery" {
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/edge-ingest-contract.md "Retry and queue delivery"
 
     try {
-      splitch.queues.raw-events -> splitch.event-ingest-api.queue-consumers "Consume raw events"
+      splitch.queues.raw-events -> splitch.event-ingest-api.queue-consumers "Consume legacy raw events"
+      splitch.queues.exposure-00 -> splitch.event-ingest-api.queue-consumers "Consume Exposures from one of 16 shards"
       splitch.queues.raw-evaluations -> splitch.event-ingest-api.queue-consumers "Consume Evaluation usage"
       splitch.queues.metric-events -> splitch.event-ingest-api.queue-consumers "Consume Metric Events"
       splitch.queues.metric-events-reconciliation -> splitch.event-ingest-api.queue-consumers "Consume reconciliation work"
     } catch "Poisoned or terminal row" {
-      splitch.event-ingest-api.queue-consumers -> splitch.queues.raw-events-dlq "Dead-letter the raw event"
+      splitch.event-ingest-api.queue-consumers -> splitch.queues.raw-events-dlq "Dead-letter the legacy raw event"
+      splitch.event-ingest-api.queue-consumers -> splitch.queues.exposure-00-dlq "Dead-letter the sharded Exposure"
       splitch.event-ingest-api.queue-consumers -> splitch.queues.raw-evaluations-dlq "Dead-letter Evaluation usage"
       splitch.event-ingest-api.queue-consumers -> splitch.queues.metric-events-dlq "Dead-letter the Metric Event"
     }
     opt "Cloudflare exhausts the consumer's retry budget" {
-      splitch.queues.raw-events -> splitch.queues.raw-events-dlq "Forward exhausted raw event"
+      splitch.queues.raw-events -> splitch.queues.raw-events-dlq "Forward exhausted legacy raw event"
+      splitch.queues.exposure-00 -> splitch.queues.exposure-00-dlq "Forward exhausted sharded Exposure"
       splitch.queues.raw-evaluations -> splitch.queues.raw-evaluations-dlq "Forward exhausted Evaluation usage"
       splitch.queues.metric-events -> splitch.queues.metric-events-dlq "Forward exhausted Metric Event"
       splitch.queues.metric-events-reconciliation -> splitch.queues.metric-events-reconciliation-dlq "Forward exhausted reconciliation work"
     }
+  }
+
+  dynamic view flow-exposure-shard-dead-letters {
+    title "Exposure shard dead-letter routing"
+    order 5
+    description "A message that exhausts delivery retries moves to its own shard's dead-letter queue."
+    link ../../../../../docs/spec/platform/exposure-queue-rollout.md "Exposure queue bindings"
+
+    splitch.queues.exposure-00 -> splitch.queues.exposure-00-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-01 -> splitch.queues.exposure-01-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-02 -> splitch.queues.exposure-02-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-03 -> splitch.queues.exposure-03-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-04 -> splitch.queues.exposure-04-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-05 -> splitch.queues.exposure-05-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-06 -> splitch.queues.exposure-06-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-07 -> splitch.queues.exposure-07-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-08 -> splitch.queues.exposure-08-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-09 -> splitch.queues.exposure-09-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-10 -> splitch.queues.exposure-10-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-11 -> splitch.queues.exposure-11-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-12 -> splitch.queues.exposure-12-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-13 -> splitch.queues.exposure-13-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-14 -> splitch.queues.exposure-14-dlq "Forward an exhausted Exposure"
+    splitch.queues.exposure-15 -> splitch.queues.exposure-15-dlq "Forward an exhausted Exposure"
   }
 }

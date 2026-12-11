@@ -75,7 +75,7 @@ describe("a Variant renamed under a live Run", () => {
   });
 
   it("OFREP rejects the renamed arm before Exposure or holdover writes", async () => {
-    const { app, exposureSink, assignmentStore, evaluationUsageSink } = await makeSdkRouteHarness({
+    const { app, exposureSink, assignmentStore, servedUsage } = await makeSdkRouteHarness({
       liveRun: true,
       flagOverrides: RENAMED_CATALOG,
       runOverrides: { allocation: { control: 0, treatment: 100 }, targetingRules: [] },
@@ -88,11 +88,11 @@ describe("a Variant renamed under a live Run", () => {
     expect(body).toEqual({ errorDetails: "evaluation failed" });
     expect(exposureSink.writes).toEqual([]);
     expect(assignmentStore.putCalls).toEqual([]);
-    expect(evaluationUsageSink.writes).toEqual([]);
+    expect(servedUsage).toEqual([]);
   });
 
   it("OFREP rejects a stale holdover whose Variant left the catalog", async () => {
-    const { app, exposureSink, assignmentStore, evaluationUsageSink } = await makeSdkRouteHarness({
+    const { app, exposureSink, assignmentStore, servedUsage } = await makeSdkRouteHarness({
       liveRun: true,
       flagOverrides: RENAMED_CATALOG,
       holdovers: new Map([[EXPERIMENT_ID, { runId: "run-prior", variant: "treatment" }]]),
@@ -106,6 +106,6 @@ describe("a Variant renamed under a live Run", () => {
     expect(body).toEqual({ errorDetails: "evaluation failed" });
     expect(exposureSink.writes).toEqual([]);
     expect(assignmentStore.putCalls).toEqual([]);
-    expect(evaluationUsageSink.writes).toEqual([]);
+    expect(servedUsage).toEqual([]);
   });
 });

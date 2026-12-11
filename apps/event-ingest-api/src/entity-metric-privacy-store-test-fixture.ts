@@ -17,7 +17,7 @@ export const EVALUATION_ENTRY = {
   serverReceivedAt: ENTRY.serverReceivedAt,
 };
 
-export function makeEntityMetricPrivacyStoreFixture() {
+export function makeEntityMetricPrivacyStoreFixture(target = "production") {
   const storage = new Map<string, unknown>();
   let blockedGet: { key: string; started: () => void; wait: Promise<void> } | undefined;
   const outboxFetch = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit, id?: string) => {
@@ -44,6 +44,7 @@ export function makeEntityMetricPrivacyStoreFixture() {
     },
   );
   const evaluationOutbox = {
+    pruneExpired: vi.fn(async (_identity: string) => true),
     lookup: vi.fn(async () => null),
     commit: vi.fn(async () => {
       throw new Error("not used");
@@ -62,7 +63,7 @@ export function makeEntityMetricPrivacyStoreFixture() {
     privacyDeleteAll: vi.fn(async () => "evaluation-commit-outbox-purged-v1" as const),
   };
   const env = {
-    SPLITCH_PLATFORM_TARGET: "production",
+    SPLITCH_PLATFORM_TARGET: target,
     TINYBIRD_API_URL: "https://tinybird.test",
     TINYBIRD_INGEST_TOKEN: "test-token",
     METRIC_EVENT_OUTBOX: {

@@ -40,6 +40,7 @@ model {
     }
 
     authorization = component "Request authorization" {
+      #trust-boundary
       description "Verifies bearer tokens or signed delegations and resolves the actor's current membership before running a management operation."
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/access-control-matrix.md "Access control matrix"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/personal-access-token-permissions.md "Personal Access Token permissions"
@@ -117,6 +118,7 @@ model {
     }
 
     approvals = component "Approvals" {
+      #trust-boundary
       description "Creates Approval Requests for Policy-gated changes and records Reviews before applying or declining the proposed change."
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/conclusion-and-winner-promotion.md "Conclusion and winner Promotion"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0029-environment-policy-configurable-per-change-type-confirmation-gates.md "ADR-0029 · Environment Policy and confirmation"
@@ -128,6 +130,7 @@ model {
     }
 
     credentials = component "Credentials" {
+      #trust-boundary
       description "Issues and revokes Client Keys, API Keys, and Personal Access Tokens and updates their validity caches."
       link ../../../../apps/control-plane-api/src/app-environment-credentials.ts "Source"
       link ../../../../apps/control-plane-api/src/personal-access-token-management.ts "Personal Access Tokens"
@@ -138,6 +141,7 @@ model {
     }
 
     installations = component "Integration installations" {
+      #trust-boundary
       description "Manages Convex, Cloudflare, and Sentry installations and serves configuration snapshots and Exposure verification inputs."
       link ../../../../apps/control-plane-api/src/integration-route-mounting.ts "Source"
       link ../../../../apps/control-plane-api/src/integration-delivery-handler.ts "Delivery operations"
@@ -169,6 +173,7 @@ model {
     }
 
     app-identity-reset = component "App identity reset" {
+      #trust-boundary
       description "Runs inside the Config Store writer: fences compromised App identity versions and coordinates their purge across the owner Workers before reopening traffic."
       link ../../../../apps/control-plane-api/src/app-identity-reset-runtime.ts "Source"
     }
@@ -230,6 +235,7 @@ model {
     }
 
     actor-rate-limiter = rateLimiter "Actor rate limiter" {
+      #trust-boundary
       description "600 requests per 60 seconds per actor in each location (bound in production only). Unverified Personal Access Token attempts spend a per-IP counter on this binding before token verification."
       metadata {
         binding "CONTROL_PLANE_ACTOR_RATE_LIMITER"
@@ -272,6 +278,7 @@ model {
     }
 
     credential-cache-writer = durableObject "Credential cache writer" {
+      #trust-boundary
       description "Serializes writes of Client Key and API Key validity into the credential cache."
       metadata {
         class "CredentialCacheWriterDurableObject"
@@ -281,6 +288,7 @@ model {
     }
 
     panel-delegation-replay = durableObject "Panel delegation replay guard" {
+      #trust-boundary
       description "Single-use nonces for signed panel delegations, in SQLite."
       metadata {
         class "PanelDelegationReplayDurableObject"
@@ -290,6 +298,7 @@ model {
     }
 
     mcp-delegation-replay = durableObject "MCP delegation replay guard" {
+      #trust-boundary
       description "Single-use claim ids for MCP delegations, in SQLite."
       metadata {
         class "McpDelegationReplayDurableObject"

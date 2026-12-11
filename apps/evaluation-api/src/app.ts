@@ -27,7 +27,7 @@ import type { EvaluatePathDeps } from "./evaluate/evaluate-path";
 import type { ExposureAssemblyDeps } from "./evaluate/exposure-assembly";
 import type { MintExposureTicketDeps } from "./evaluate/exposure-ticket";
 import { makeEvaluateAllHandler } from "./evaluate-all";
-import type { EvaluationCommitSink } from "./evaluation-commit-sink";
+import type { RecordEvaluationUsage } from "./evaluation-usage-counter";
 import type { EvaluationUsageSink } from "./evaluation-usage-sink";
 import type { ExposureIngestSink } from "./exposure-redemption";
 import type { ExposureRedemptionClaimStore } from "./exposure-redemption-claim-core";
@@ -70,7 +70,7 @@ export interface AppDeps extends EvaluatePathDeps {
   holdoverWriteOutboxCleanup?: HoldoverWriteOutboxCleanupDeps;
   /** Binding-door multi-epoch Assignment export/delete for Entity privacy. */
   entityAssignmentPrivacy?: EntityAssignmentPrivacyHandlerDeps;
-  evaluationCommitSink: EvaluationCommitSink;
+  recordUsage: RecordEvaluationUsage;
   evaluationUsageSink: EvaluationUsageSink;
   rateLimiter: RateLimiter;
   delegationBindings?: DelegationBindings;

@@ -29,6 +29,7 @@ type IngestPhase =
 type IngestTimingRoute =
   | "internal_evaluation_usage"
   | "internal_exposure"
+  | "internal_exposure_admission"
   | "raw_queue_settlement"
   | "sdk_metric_event";
 

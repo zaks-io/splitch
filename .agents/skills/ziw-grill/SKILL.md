@@ -1,115 +1,49 @@
 ---
 name: ziw-grill
-description: Grills plans or specs in rounds of independent questions and produces authoritative specs ready for ticket slicing. Use for requested grilling or material product, domain, scope, or architecture ambiguity that blocks safe progress after evidence is checked.
-argument-hint: "[idea|plan|spec-path|prd|adr]"
+description: Grills a plan or spec with rounds of focused questions until it is a spec ready for slicing into tickets. Use when asked to grill, or when an unresolved product, scope, or design question blocks safe progress.
+argument-hint: "[idea|plan|spec-path]"
 ---
 
 # Grill
 
-Turn fuzzy or contradictory plans into shared understanding and authoritative
-planning artifacts. Grill owns clarification, not tickets or implementation.
+Ask the questions that settle a plan, then write it down as a spec. Grill
+settles decisions; it doesn't create tickets or code. Rules follow the
+[workflow contract](../ziw-setup/references/workflow.md).
 
 ## Inputs
 
-- An idea, plan, question, PRD, ADR set, or existing spec to challenge.
-- The current repo, caller context, and workflow config when available.
+An idea, plan, or existing spec, plus the repo and its workflow config.
 
-## Invocation Threshold
+## Steps
 
-Explicit invocation always starts. Invoke implicitly only when an unresolved
-product, domain, scope, or architecture decision could change behavior, ticket
-boundaries, risk, dependencies, or required proof after available evidence is
-checked. Say what ambiguity caused the pause. Do not invoke for routine details,
-harmless preferences, or discoverable facts.
+1. Read the plan, related specs, the glossary, and enough code to know what
+   exists. Answer anything the evidence settles yourself.
+2. Ask one numbered round of the open questions that matter most. For each,
+   give the evidence, your recommendation, and what it changes. Wait for
+   answers.
+3. Repeat until no question would change scope, behavior, risk, or acceptance.
+   Stop asking about preferences that change nothing.
+4. Write or update the spec in the configured specs directory, with
+   `Status: Draft` and these sections: Outcome, Scope, Non-goals, Behavior,
+   Edge cases and failures, Acceptance, and Open questions (each one blocking or
+   deferred, with a reason).
+5. When nothing blocking remains, ask exactly
+   `Mark this spec ready for slicing?` Only on a yes, change the status line
+   to `Status: Ready for slicing` and run the focused checks.
 
-## Context
+If the answer only clarifies existing work and changes no scope or acceptance,
+return it to whoever asked instead of writing a spec.
 
-Read repo instructions first. Then read the planning-artifact mapping in
-`docs/agents/workflow/config.md` when present. Load
-[references/planning-artifacts.md](references/planning-artifacts.md) for
-authority, default formats, ADR rules, and the readiness contract.
+Write an ADR only for a decision that is expensive to reverse, surprising
+without its rationale, and chosen among real alternatives.
 
-Load additional references only for the matching work:
+## Rules
 
-- Designing or changing a module interface:
-  [codebase-design.md](../ziw-architecture/references/codebase-design.md).
-- Planning across sessions: [references/resumable-planning.md](references/resumable-planning.md).
-- Encountered friction: [../ziw-orchestrate/references/friction-log.md](../ziw-orchestrate/references/friction-log.md).
-
-If config does not map planning artifacts, discover existing specs, context or
-glossary files, ADRs, roadmaps, and relevant implementation. Preserve the
-established convention and report the missing mapping as a Setup gap.
-
-Treat code and external systems as evidence, not automatically as intended
-behavior. For existing artifacts, run a contradiction and requirement-coverage
-pass first. For a new idea, build the decision tree from scratch. Both paths
-converge on the same readiness contract.
-
-## Grilling Loop
-
-1. Build a private decision tree ordered by dependency and impact. Cover only
-   applicable outcome, actor, language, scope, behavior, data, security,
-   failure, concurrency, integration, operations, rollout, and acceptance
-   branches.
-2. Resolve discoverable facts from code, docs, config, or authoritative sources.
-3. Ask the ready questions in one numbered round, ordered by impact. A ready
-   question has no unresolved prerequisite. Give each question evidence, a
-   recommended answer, and its consequence. Keep rounds easy to answer; split
-   a large frontier into coherent batches. A single ready question stays single.
-   If one answer could change another question's options or recommendation,
-   ask the dependent question later. Authoritative facts need no reconfirmation.
-4. Wait for the user's answers. Record only what each answer confirms, without
-   adding exclusivity or other unstated constraints. Keep unanswered ready
-   questions in the next round unless the user explicitly defers them. Ground
-   recommendations in this task's evidence and label assumptions. Questions
-   depending on an answer in this round belong to a later round. Investigate
-   facts independently, but never answer a product or architecture decision on
-   the user's behalf.
-5. Challenge vague terminology and propose one canonical term.
-6. Stress-test the answers with concrete scenarios, especially boundary,
-   lifecycle, failure, concurrency, authorization, and recovery cases.
-7. After explicit confirmation, update the smallest authoritative artifact set
-   immediately and keep the active spec `Draft`.
-8. Recompute the tree and repeat until the pre-approval gate can pass.
-
-## Artifact Updates
-
-Update the spec that already owns the behavior, or create one focused spec when
-none does. Update context docs only for domain language. Create an ADR only
-after a confirmed decision passes all three ADR tests in the reference. Never
-substitute an ADR, transcript, scratch note, or ticket for current truth. In
-conversation-only use, emit a self-contained Markdown spec.
-
-## Readiness
-
-Keep the active spec `Draft`. After the reference's pre-approval gate and final
-contradiction pass, present the recommendation, outcome, non-goals, deferred
-questions, changed artifacts, risks, and assumptions.
-
-Ask exactly one final question: `Mark this spec ready for slicing?`
-
-Only explicit confirmation may change status to `Ready for slicing`. Run
-configured documentation checks. Failed checks return the spec to `Draft`.
-
-## Caller Handoff
-
-Return to an implementation caller only when no ticket scope, risk, dependency,
-acceptance, or proof boundary changed. Otherwise stop implementation, never
-widen the PR or silently rewrite tracker work. Handoff with:
-
-- File: `$ziw-to-issues <spec-path>`
-- Conversation: `$ziw-to-issues use the Ready for slicing spec in this conversation`
-
-## Guardrails
-
-- Do not create or edit tracker tickets.
-- Do not invoke To Issues, implement code, open PRs, merge, or deploy.
-- Do not edit planning artifacts before the user confirms the decision.
-- Do not ask a question that available evidence can answer.
-- Do not expose secrets or private customer data in planning artifacts.
+- Never decide a product or design question for the user.
+- Don't edit specs until the user has confirmed the decision.
+- Don't create tickets, write code, or start To Issues yourself.
 
 ## Done
 
-Report spec status and path, decisions and evidence, changed artifacts, blocking
-and deferred questions, checks, Setup gaps, and either the next question round
-or the exact file-backed or conversation-only To Issues handoff.
+Report the spec path and status, the decisions made, and the open questions.
+For a ready spec, give the handoff: `$ziw-to-issues <spec-path>`.

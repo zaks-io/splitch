@@ -7,7 +7,7 @@ import type { ConfigStoreAccess } from "./config-store-access";
 import {
   assertVariantCreateSnapshotFits,
   assertVariantUpdateSnapshotFits,
-} from "./config-store-snapshot-size";
+} from "./config-store-catalog-snapshot-size";
 import {
   type VariantDeleteRefusal,
   type VariantWriteRefusal,

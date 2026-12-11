@@ -27,7 +27,8 @@ import {
   targetingRule,
 } from "./evaluate/evaluate-path-test-fixtures";
 import type { AssembledExposure } from "./evaluate/exposure-assembly";
-import type { EvaluationCommitEvent, EvaluationCommitSink } from "./evaluation-commit-sink";
+import { sdkRuntime } from "./evaluate-response";
+import type { RecordEvaluationUsage } from "./evaluation-usage-counter";
 import type { EvaluationUsageEvent, EvaluationUsageSink } from "./evaluation-usage-sink";
 import { type ExposureIngestSink, RecordingExposureIngestSink } from "./exposure-redemption";
 import { MemoryExposureRedemptionClaimStore } from "./exposure-redemption-claim";
@@ -58,7 +59,7 @@ interface SdkRouteHarnessOptions {
   readonly authResolver?: AuthResolver;
   readonly liveRun?: boolean;
   readonly experimentOverrides?: Partial<ExperimentConfigKV>;
-  readonly evaluationCommitSink?: EvaluationCommitSink;
+  readonly recordUsage?: RecordEvaluationUsage;
   readonly evaluationUsageSink?: RecordingEvaluationUsageSink;
   readonly exposureIngestSink?: ExposureIngestSink;
   readonly exposureRedemptionClaims?: ExposureRedemptionClaimStore;
@@ -210,9 +211,7 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
   const assignmentStore = routeAssignmentStore(options);
   const exposureSink = new RecordingExposureSink();
   const evaluationUsageSink = options.evaluationUsageSink ?? new RecordingEvaluationUsageSink();
-  const evaluationCommitSink =
-    options.evaluationCommitSink ??
-    new RecordingEvaluationCommitSink(exposureSink, evaluationUsageSink);
+  const servedUsage: ServedUsage[] = [];
   const exposureIngestSink =
     options.exposureIngestSink ?? new RecordingExposureIngestSink(exposureSink);
   const exposureRedemptionClaims =
@@ -246,7 +245,15 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
     },
     exposureIngestSink,
     exposureRedemptionClaims,
-    evaluationCommitSink,
+    recordUsage(scope, admission, request, usage) {
+      servedUsage.push({
+        ...scope,
+        ...usage,
+        identityVersion: admission.identityVersion,
+        sdkRuntime: sdkRuntime(request),
+      });
+      options.recordUsage?.(scope, admission, request, usage);
+    },
     evaluationUsageSink,
     spans: options.spans,
     observability: options.observability,
@@ -261,6 +268,7 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
     exposureIngestSink,
     exposureRedemptionClaims,
     evaluationUsageSink,
+    servedUsage,
     logger,
   };
 }
@@ -308,17 +316,6 @@ export class RecordingEvaluationUsageSink implements EvaluationUsageSink {
   }
 }
 
-export class RecordingEvaluationCommitSink implements EvaluationCommitSink {
-  readonly writes: EvaluationCommitEvent[] = [];
-
-  constructor(
-    private readonly exposureSink: RecordingExposureSink,
-    private readonly evaluationUsageSink: RecordingEvaluationUsageSink,
-  ) {}
-
-  async write(event: EvaluationCommitEvent): Promise<void> {
-    this.writes.push(event);
-    for (const exposure of event.exposures) await this.exposureSink.write(exposure);
-    await this.evaluationUsageSink.write(event.usage);
-  }
-}
+type ServedUsage = Parameters<RecordEvaluationUsage>[0] &
+  Parameters<RecordEvaluationUsage>[1] &
+  Parameters<RecordEvaluationUsage>[3] & { sdkRuntime: string };

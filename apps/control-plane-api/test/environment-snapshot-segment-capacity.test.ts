@@ -1,7 +1,9 @@
+import { MAX_CONFIG_SNAPSHOT_BYTES } from "@splitch/contracts";
 import { appScope } from "@splitch/db";
 import { expect, it } from "vitest";
 import { setProdPolicy } from "../src/config-store-harness-core";
 import {
+  measuredSnapshotBytes,
   reserveSnapshotCapacity,
   snapshotCapacityIssue,
 } from "./environment-snapshot-capacity-fixture";
@@ -55,4 +57,20 @@ it.each([false, true])("rejects an oversized Segment change with review=%s", asy
   expect(await h.repo.flags.listSegmentsByIds(scope, [segmentId])).toEqual(before);
   expect(await h.repo.identity.getEnvironment(scope, ids.environmentId)).toEqual(beforeEnvironment);
   expect(h.nudges).toEqual([]);
+});
+
+it("applies a shrinking Segment update while its Environment is over capacity", async () => {
+  const segmentId = "segment_capacity";
+  await seedSegment(segmentId, "annual subscriber");
+  expect(
+    (await replaceRules(ids.environmentId, segmentRule(segmentId), "snapshot-capacity")).status,
+  ).toBe(200);
+  await reserveSnapshotCapacity(h.d1, ids.environmentId, -1_024);
+  const response = await segmentRequest("PATCH", segmentId, {
+    conditions: [{ attribute: "plan", operator: "eq", value: "pro" }],
+    idempotency_key: "snapshot-capacity-shrink",
+  });
+  expect(response.status, await response.clone().text()).toBe(200);
+  const remaining = await measuredSnapshotBytes(h.d1, ids.environmentId);
+  expect(remaining).toBe(MAX_CONFIG_SNAPSHOT_BYTES + 1_024 - 14);
 });

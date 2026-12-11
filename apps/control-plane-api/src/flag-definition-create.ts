@@ -2,8 +2,8 @@ import { FlagResponseSchema, schemaDefinitionIssues } from "@splitch/contracts";
 import { appScope, type CreateFlagResult, type TenantScope } from "@splitch/db";
 import { type HandlerArgs, renderError } from "@splitch/worker-runtime";
 import { nowIso } from "./app-environment-model";
+import { assertFlagCreateSnapshotFits } from "./config-store-catalog-snapshot-size";
 import { ENVIRONMENT_SNAPSHOT_PREFLIGHT_MS } from "./config-store-environment-snapshot-rpc";
-import { assertFlagCreateSnapshotFits } from "./config-store-snapshot-size";
 import {
   createIdempotencyConflict,
   createIdempotencyKey,

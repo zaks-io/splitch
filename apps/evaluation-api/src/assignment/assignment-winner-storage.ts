@@ -52,3 +52,19 @@ export function assignmentEntry(
 ): AssignmentStoreEntry {
   return { runId: row.runId, variant: row.variant };
 }
+
+export async function* readAssignmentRows(
+  storage: AssignmentWinnerStorage,
+  experimentIds: readonly string[],
+) {
+  const keys = experimentIds.map((id) => `${ASSIGNMENT_WINNER_PREFIX}${id}`);
+  // Durable Object Storage accepts at most 128 keys per get.
+  for (let offset = 0; offset < keys.length; offset += 128) {
+    const rows = await storage.get<StoredAssignment>(keys.slice(offset, offset + 128));
+    for (const [key, row] of rows) {
+      if (key !== `${ASSIGNMENT_WINNER_PREFIX}${row.experimentId}`)
+        throw new Error("Invalid stored Assignment identity");
+      yield row;
+    }
+  }
+}

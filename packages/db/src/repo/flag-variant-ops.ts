@@ -174,6 +174,12 @@ export function makeVariantOps(
       return variantsInInsertOrder(db, eq(variants.flagId, flagId));
     },
 
+    async listVariantsForApp(scope: TenantScope) {
+      return variantsByFlag(
+        await variantsInInsertOrder(db, inArray(variants.flagId, flagsTable.idsInScope(scope))),
+      );
+    },
+
     /**
      * Variant catalogs for a set of Flags, grouped by `flag_id`, in ONE read.
      *
@@ -202,9 +208,6 @@ export function makeVariantOps(
       scope: TenantScope,
       flagIds: readonly string[],
     ): Promise<Map<string, (typeof variants.$inferSelect)[]>> {
-      const byFlag = new Map<string, (typeof variants.$inferSelect)[]>();
-      if (flagIds.length === 0) return byFlag;
-
       const rows = (
         await Promise.all(
           idBatches(flagIds).map((batch) =>
@@ -215,12 +218,7 @@ export function makeVariantOps(
           ),
         )
       ).flat();
-      for (const row of rows) {
-        const existing = byFlag.get(row.flagId);
-        if (existing) existing.push(row);
-        else byFlag.set(row.flagId, [row]);
-      }
-      return byFlag;
+      return variantsByFlag(rows);
     },
 
     async addVariant(
@@ -337,4 +335,14 @@ export function makeVariantOps(
       return rows.length;
     },
   };
+}
+
+function variantsByFlag(rows: (typeof variants.$inferSelect)[]) {
+  const byFlag = new Map<string, (typeof variants.$inferSelect)[]>();
+  for (const row of rows) {
+    const existing = byFlag.get(row.flagId);
+    if (existing) existing.push(row);
+    else byFlag.set(row.flagId, [row]);
+  }
+  return byFlag;
 }
