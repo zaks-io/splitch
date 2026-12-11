@@ -3,9 +3,10 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { discoverDeployableWorkers, type HostedWorker } from "./hosted-worker-discovery.js";
 import {
+  discoverStaticAssetWorkers,
   parseHeadersFile,
+  type StaticAssetWorker,
   staticAssetHeaderFailures,
   staticAssetSecurityPolicy,
 } from "./hosted-worker-static-asset-headers.js";
@@ -13,35 +14,38 @@ import {
 const repoRoot = join(fileURLToPath(new URL(".", import.meta.url)), "../../..");
 
 describe("hosted Worker static-asset security headers", () => {
-  const workers = discoverDeployableWorkers(repoRoot);
+  const workers = discoverStaticAssetWorkers(repoRoot);
 
-  it("discovers every Worker that serves Workers Assets", () => {
-    expect(
-      workers
-        .filter((worker) => worker.servesStaticAssets)
-        .map((worker) => relative(repoRoot, worker.configPath))
-        .sort(),
-    ).toEqual(["apps/control-panel/wrangler.jsonc", "apps/marketing/wrangler.jsonc"]);
+  it("discovers every Wrangler config that serves Workers Assets", () => {
+    expect(workers.map((worker) => relative(repoRoot, worker.configPath)).sort()).toEqual([
+      "apps/control-panel/wrangler.jsonc",
+      "apps/marketing/wrangler.jsonc",
+      "packages/architecture/wrangler.jsonc",
+    ]);
   });
 
   it("ships the hosted security policy on every asset-served path", () => {
     expect(staticAssetHeaderFailures(workers)).toEqual([]);
   });
 
-  it("requires HSTS, nosniff, referrer policy, and anti-framing everywhere", () => {
-    for (const name of ["splitch-marketing", "splitch-control-panel"]) {
-      expect(staticAssetSecurityPolicy(name)).toMatchObject({
+  it("requires HSTS, nosniff, and referrer policy everywhere, anti-framing on app hosts", () => {
+    for (const name of ["splitch-marketing", "splitch-control-panel", "splitch-specs"]) {
+      expect(staticAssetSecurityPolicy(name).required).toMatchObject({
         "strict-transport-security": "max-age=31536000",
         "x-content-type-options": "nosniff",
         "referrer-policy": "strict-origin-when-cross-origin",
+      });
+    }
+    for (const name of ["splitch-marketing", "splitch-control-panel"]) {
+      expect(staticAssetSecurityPolicy(name).required).toMatchObject({
         "content-security-policy": "frame-ancestors 'none'",
         "x-frame-options": "DENY",
       });
     }
-    expect(staticAssetSecurityPolicy("splitch-control-panel")["x-robots-tag"]).toBe(
+    expect(staticAssetSecurityPolicy("splitch-control-panel").required["x-robots-tag"]).toBe(
       "noindex, nofollow",
     );
-    expect(staticAssetSecurityPolicy("splitch-marketing")).not.toHaveProperty("x-robots-tag");
+    expect(staticAssetSecurityPolicy("splitch-marketing").forbidden).toContain("x-robots-tag");
   });
 });
 
@@ -52,19 +56,16 @@ describe("static-asset header gate failures", () => {
     dir = undefined;
   });
 
-  function fixtureWorker(headers: string | undefined): HostedWorker {
+  function tempDir(): string {
     dir = mkdtempSync(join(tmpdir(), "static-asset-headers-"));
-    mkdirSync(join(dir, "public"));
-    if (headers !== undefined) writeFileSync(join(dir, "public", "_headers"), headers);
-    return {
-      configPath: join(dir, "wrangler.jsonc"),
-      name: "splitch-marketing",
-      mainPath: join(dir, "src/server.ts"),
-      source: "",
-      serviceNames: ["splitch-marketing"],
-      referencedEntrypoints: [],
-      servesStaticAssets: true,
-    };
+    return dir;
+  }
+
+  function fixtureWorker(headers: string | undefined): StaticAssetWorker {
+    const root = tempDir();
+    mkdirSync(join(root, "public"));
+    if (headers !== undefined) writeFileSync(join(root, "public", "_headers"), headers);
+    return { configPath: join(root, "wrangler.jsonc"), name: "splitch-marketing" };
   }
 
   const complete = [
@@ -108,28 +109,54 @@ describe("static-asset header gate failures", () => {
     ]);
   });
 
-  it("fails when a narrower rule detaches or repeats a policy header", () => {
+  it("fails on a repeated header that Cloudflare would comma-join", () => {
+    const failures = staticAssetHeaderFailures([
+      fixtureWorker(complete.replace("/*\n", "/*\n  Strict-Transport-Security: max-age=0\n")),
+    ]);
+    expect(failures).toEqual([expect.stringContaining('is "max-age=0, max-age=31536000"')]);
+  });
+
+  it("fails when a narrower rule detaches or repeats a policy header, indented or not", () => {
     const failures = staticAssetHeaderFailures([
       fixtureWorker(
-        `${complete}\n/brand/*\n  ! X-Frame-Options\n  X-Content-Type-Options: nosniff\n`,
+        `${complete}\n/brand/*\n! Strict-Transport-Security\n  X-Content-Type-Options: nosniff\n`,
       ),
     ]);
     expect(failures).toEqual([
       expect.stringContaining('"/brand/*" repeats x-content-type-options'),
-      expect.stringContaining('"/brand/*" detaches x-frame-options'),
+      expect.stringContaining('"/brand/*" detaches strict-transport-security'),
     ]);
   });
 
-  it("ignores workers that do not serve static assets", () => {
-    const worker = { ...fixtureWorker(undefined), servesStaticAssets: false };
-    expect(staticAssetHeaderFailures([worker])).toEqual([]);
+  it("fails when a public site sets a forbidden crawler opt-out", () => {
+    const failures = staticAssetHeaderFailures([
+      fixtureWorker(`${complete.trimEnd()}\n  X-Robots-Tag: noindex, nofollow\n`),
+    ]);
+    expect(failures).toEqual([expect.stringContaining('"/*" sets forbidden x-robots-tag')]);
   });
 
-  it("parses comments, patterns, set and detached headers", () => {
-    const [rule] = parseHeadersFile("# note\n/*\n  X-Test: a: b\n  ! Server\n");
+  it("discovers env-only assets without a Worker script and any Vite config extension", () => {
+    const root = tempDir();
+    const write = (path: string, text: string) => {
+      mkdirSync(join(root, path, ".."), { recursive: true });
+      writeFileSync(join(root, path), text);
+    };
+    write("site/wrangler.jsonc", '{ "name": "site", "env": { "production": { "assets": {} } } }');
+    write("app/wrangler.jsonc", '{ "name": "app", "main": "src/server.ts" }');
+    write("app/vite.config.mts", 'import { cloudflare } from "@cloudflare/vite-plugin";\n');
+    write("api/wrangler.jsonc", '{ "name": "api", "main": "src/index.ts" }');
+    write("site/fixtures/wrangler.jsonc", '{ "name": "fixture", "assets": {} }');
+    expect(discoverStaticAssetWorkers(root).map((worker) => worker.name)).toEqual(["app", "site"]);
+  });
+
+  it("parses rules the way Cloudflare does", () => {
+    const [rule, hosted] = parseHeadersFile(
+      "# note\n/*\nX-Test: a: b\n  ! Server\nhttps://splitch.dev/*\n  X-Test: c\n",
+    );
     expect(rule?.pattern).toBe("/*");
     expect(rule?.set.get("x-test")).toBe("a: b");
     expect(rule?.detached.has("server")).toBe(true);
+    expect(hosted?.pattern).toBe("https://splitch.dev/*");
     expect(() => parseHeadersFile("  X-Orphan: 1\n")).toThrow(/before any URL pattern/);
   });
 });
