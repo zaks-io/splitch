@@ -170,6 +170,29 @@ it("probes more than four unchanged Runs in one evidence batch while capping rec
   expect(fixture.current.calls).toEqual(["analysis_run_attention_evidence"]);
 });
 
+it("backs off exponentially when evidence probes fail repeatedly", async () => {
+  await read(APP_ID);
+  fixture.current.pauseEvidence = () => Promise.reject(new Error("Tinybird 503"));
+  let now = NOW;
+  try {
+    for (const expectedDelay of [30_000, 60_000, 120_000]) {
+      await runDurableObjectAlarm(stub());
+      await runInDurableObject(stub(), (_instance, state) => {
+        const row = state.storage.sql
+          .exec<{ next_attempt: number }>("SELECT next_attempt FROM runs")
+          .one();
+        expect(row.next_attempt).toBe(now + expectedDelay);
+      });
+      now += expectedDelay;
+      vi.setSystemTime(now);
+    }
+  } finally {
+    fixture.current.pauseEvidence = undefined;
+  }
+  await runDurableObjectAlarm(stub());
+  expect((await read(APP_ID))[0]?.reading.state).toBe("ready");
+});
+
 it("shares an undispatched probe for identical scope", async () => {
   await read(APP_ID);
   await runDurableObjectAlarm(stub());

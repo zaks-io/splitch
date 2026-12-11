@@ -16,7 +16,7 @@ model {
     }
     runs = table "runs" {
       #generated
-      summary "7 columns"
+      summary "8 columns"
       description """
         | Column | Type | Nullable | Default | Key |
         | --- | --- | --- | --- | --- |
@@ -24,6 +24,7 @@ model {
         | ticket | TEXT | no |  |  |
         | observed_until | INTEGER | no |  |  |
         | next_attempt | INTEGER | yes |  |  |
+        | retry_count | INTEGER | no | 0 |  |
         | evidence | TEXT | yes |  |  |
         | expires_at | INTEGER | yes |  |  |
         | summary | TEXT | yes |  |  |

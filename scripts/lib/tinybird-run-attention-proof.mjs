@@ -12,6 +12,8 @@ import {
   RUN,
 } from "./tinybird-run-attention-fixture.mjs";
 
+const QUEUED_ENTITY = `app-v1:${"3".repeat(64)}`;
+
 export async function proveRunAttentionEvidence(cwd, shiftMs) {
   const fixture = await createRunAttentionFixture(cwd, shiftMs);
   const isolatedApp = await fixture.versions(OTHER);
@@ -26,6 +28,7 @@ async function proveQueuedEvidence(fixture) {
   const {
     append,
     versions,
+    exposures,
     snapshot,
     exposureSnapshot,
     raw,
@@ -41,7 +44,12 @@ async function proveQueuedEvidence(fixture) {
     "unchanged evidence produces identical per-Run versions",
   );
 
-  await append("raw_events", { ...raw, ingest_ts: nextCutoff });
+  await append("raw_events", {
+    ...raw,
+    targeting_key_hash: QUEUED_ENTITY,
+    entity_family_hash: QUEUED_ENTITY,
+    ingest_ts: nextCutoff,
+  });
   assert.deepEqual(
     await versions(APP),
     initial,
@@ -62,7 +70,18 @@ async function proveQueuedEvidence(fixture) {
   );
   assert.equal(atCutoff[OTHER_RUN], initial[OTHER_RUN]);
 
-  await append("deduped_exposures", exposureSnapshot(APP, "run_not_requested", nextCutoff));
+  // Preserve ENTITY's __multiple__ conflict in the advanced snapshot so advancing the
+  // cutoff reveals QUEUED_ENTITY without altering ENTITY's canonical variant.
+  await append("deduped_exposures", {
+    ...exposureSnapshot(APP, RUN, nextCutoff, ENTITY),
+    variant: "__multiple__",
+  });
+  const revealedExposures = await exposures(APP);
+  assert.deepEqual(
+    Object.fromEntries(revealedExposures.map((row) => [row.targeting_key_hash, row.variant])),
+    { [ENTITY]: "__multiple__", [QUEUED_ENTITY]: "control" },
+    "advancing the cutoff keeps quarantined ENTITY and reveals the queued Exposure",
+  );
   const advanced = await versions(APP);
   assert.notEqual(advanced[RUN], atCutoff[RUN], "advancing the cutoff reveals the queued Exposure");
   assert.notEqual(
@@ -155,13 +174,15 @@ async function provePrivacyEvidence(fixture, configured, isolatedApp) {
     configured[RUN],
     "suppression changes evidence before physical deletion",
   );
-  assert.deepEqual(await exposures(APP), [], "suppressed Entity does not contribute to Results");
+  const entityExposures = async () =>
+    (await exposures(APP)).filter((row) => row.targeting_key_hash === ENTITY);
+  assert.deepEqual(await entityExposures(), [], "suppressed Entity does not contribute to Results");
   await append("raw_events", {
     ...raw,
     dedup_key: "attention-queued-after-suppression",
     ingest_ts: nextCutoff,
   });
-  assert.deepEqual(await exposures(APP), [], "late append cannot bypass Entity suppression");
+  assert.deepEqual(await entityExposures(), [], "late append cannot bypass Entity suppression");
 
   await output(
     "tb",
@@ -173,7 +194,7 @@ async function provePrivacyEvidence(fixture, configured, isolatedApp) {
       "--yes",
       "--wait",
       "--sql-condition",
-      `app_id = '${APP}' AND run_id = '${RUN}'`,
+      `app_id = '${APP}' AND run_id = '${RUN}' AND targeting_key_hash = '${ENTITY}'`,
     ],
     cwd,
   );
@@ -182,7 +203,7 @@ async function provePrivacyEvidence(fixture, configured, isolatedApp) {
     suppressed[RUN],
     "removing suppressed facts leaves this ungated Run’s canonical evidence unchanged",
   );
-  assert.deepEqual(await exposures(APP), []);
+  assert.deepEqual(await entityExposures(), []);
 
   const receipt = new Date((Date.parse(cutoff) + Date.parse(nextCutoff)) / 2).toISOString();
   await append("raw_events", {
@@ -191,7 +212,7 @@ async function provePrivacyEvidence(fixture, configured, isolatedApp) {
     server_received_at: receipt,
     ingest_ts: receipt,
   });
-  assert.equal((await exposures(APP)).length, 1);
+  assert.equal((await entityExposures()).length, 1);
   const beforeReset = await versions(APP);
   assert.notEqual(
     beforeReset[RUN],

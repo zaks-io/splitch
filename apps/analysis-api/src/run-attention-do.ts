@@ -168,8 +168,8 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
     const epoch = this.evidenceEpoch;
     const { app_id: appId } = this.sql.exec<{ app_id: string }>("SELECT app_id FROM app").one();
     const runs = jobs.map(({ run_key }) => refFromKey(run_key));
-    const before = await readRunAttentionEvidence(this.tinybird, appId, runs, readAt);
-    if (epoch !== this.evidenceEpoch) return;
+    const before = await this.probeForRefresh(appId, runs, readAt, jobs);
+    if (!before || epoch !== this.evidenceEpoch) return;
     const toCompute = this.planRefreshBatch(jobs, before);
     if (toCompute.length === 0) return;
 
@@ -185,14 +185,42 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
         ),
       })),
     );
-    const after = await readRunAttentionEvidence(
-      this.tinybird,
+    const completedJobs = completed.map(({ job }) => job);
+    const after = await this.probeForRefresh(
       appId,
-      completed.map(({ job }) => refFromKey(job.run_key)),
+      completedJobs.map(({ run_key }) => refFromKey(run_key)),
       Date.now(),
+      completedJobs,
     );
-    if (epoch !== this.evidenceEpoch) return;
+    if (!after || epoch !== this.evidenceEpoch) return;
     this.publishCompleted(completed, after);
+  }
+
+  private async probeForRefresh(
+    appId: string,
+    runs: RunAttentionRef[],
+    readAt: number,
+    jobs: StoredRun[],
+  ): Promise<Map<string, RunAttentionEvidence> | null> {
+    try {
+      return await readRunAttentionEvidence(this.tinybird, appId, runs, readAt);
+    } catch {
+      const failedAt = Date.now();
+      for (const job of jobs) {
+        const retryCount = job.retry_count + 1;
+        const nextAttempt = failedAt + retryDelayMs(retryCount);
+        this.sql.exec(
+          `UPDATE runs SET retry_count = ?, next_attempt = CASE WHEN observed_until > ? THEN ? END
+           WHERE ticket = ? AND observed_until > ?`,
+          retryCount,
+          nextAttempt,
+          nextAttempt,
+          job.ticket,
+          failedAt,
+        );
+      }
+      return null;
+    }
   }
 
   private planRefreshBatch(jobs: StoredRun[], before: Map<string, RunAttentionEvidence>) {
