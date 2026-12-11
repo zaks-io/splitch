@@ -43,12 +43,12 @@ Machine-checked architecture invariants enforcing these boundaries on every PR:
 - `packages/architecture/src/security.test.ts` verifies that all four views above stay reachable
   from System context, cover every deployed Worker and `#trust-boundary` element, match production
   Wrangler public/binding-only isolation, and stay in sync with the view IDs referenced here and in
-  [system-architecture.md](../../architecture/system-architecture.md).
-- `packages/architecture/src/wrangler-invariants.test.ts` enforces zero committed secrets in `vars`,
-  preview vs production cross-Worker binding isolation, `workers_dev: false` across hosted targets,
-  `observability.redact_query_string: true`, `auth-api` `global_fetch_strictly_public`, least-privilege
-  store isolation on `analysis-api`, `mcp-server`, and `marketing`, distinct hosted JWKS trust roots,
-  and dedicated per-target privacy export buckets.
+  [system-architecture.md](../../architecture/system-architecture.md). It also checks
+  `workers_dev: false` on hosted targets, `observability.redact_query_string: true`, and store
+  isolation on `analysis-api`, `mcp-server`, and `marketing`.
+- `packages/architecture/src/wrangler-invariants.test.ts` checks required secrets against
+  committed `vars`, cross-Worker bindings between preview and production, the Auth Worker's
+  `global_fetch_strictly_public` flag, hosted JWKS trust roots, and per-target privacy export buckets.
 - `packages/observability/src/hosted-worker-security-wiring.test.ts` verifies that every Worker
   default `fetch` handler and exported `WorkerEntrypoint` wraps requests with `wrapWorkerHandler`
   (production HTTPS 308 redirect, baseline security headers, HSTS, and Sentry `strictTraceContinuation`).
@@ -244,8 +244,8 @@ on live D1 membership and narrowed by token grants and Environment Policy.
 ### 5. Inter-Worker boundaries and service bindings
 
 Capability Workers are isolated trust boundaries (ADR-0017, ADR-0046, ADR-0065). All hosted targets
-set `workers_dev: false` and isolate preview vs production service and cross-script DO bindings
-(enforced by `wrangler-invariants.test.ts`).
+set `workers_dev: false`, verified by `security.test.ts`. The `wrangler-invariants.test.ts` suite
+checks that service and cross-script DO bindings point to the corresponding preview or production target.
 
 - **Signed, replay-guarded bindings:**
   - `control-panel` -> `control-plane-api.SignedControlPanelEntrypoint`: refuses caller
