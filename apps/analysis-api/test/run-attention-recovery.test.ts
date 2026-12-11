@@ -182,6 +182,30 @@ it("batches warm probes and bounds evidence reads when the entire warm backlog c
   expect((await read(APP_ID, runs)).every(({ reading }) => reading.state === "ready")).toBe(true);
 });
 
+it("keeps the reason and retry backoff for a failing Run waiting behind a full alarm", async () => {
+  const runs = Array.from({ length: 6 }, (_, index) => ({ ...RUN, runId: `failing_${index}` }));
+  for (const { runId } of runs) fixture.current.faults.set(runId, "analysis_unavailable");
+  await read(APP_ID, runs);
+  await runDurableObjectAlarm(stub());
+  await runDurableObjectAlarm(stub());
+
+  vi.setSystemTime(NOW + 30_000);
+  await runDurableObjectAlarm(stub());
+  const readings = await read(APP_ID, runs);
+  for (const { reading } of readings) {
+    expect(reading).toEqual({
+      state: "unavailable",
+      reason: "analysis_unavailable",
+      retryable: true,
+    });
+  }
+  await runDurableObjectAlarm(stub());
+  await runInDurableObject(stub(), (_instance, state) => {
+    const rows = state.storage.sql.exec("SELECT retry_count, next_attempt FROM runs").toArray();
+    expect(rows).toEqual(runs.map(() => ({ retry_count: 2, next_attempt: NOW + 90_000 })));
+  });
+});
+
 it("backs off exponentially when evidence probes fail repeatedly", async () => {
   await read(APP_ID);
   fixture.current.pauseEvidence = () => Promise.reject(new Error("Tinybird 503"));

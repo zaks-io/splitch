@@ -145,9 +145,11 @@ export class AppRunAttentionDurableObject extends DurableObject<AnalysisWorkerEn
         EVIDENCE_PROBE_BATCH_SIZE,
       )
       .toArray();
-    // Probe warm Runs together. A missing evidence key marks work already known
-    // to need computation, including overflow discovered by a periodic probe.
-    const firstPending = due.findIndex((job) => job.evidence === null);
+    // Probe warm Runs together. A missing key or retryable summary already needs
+    // a compute slot, so leave excess retries untouched until the next alarm.
+    const firstPending = due.findIndex(
+      (job) => job.evidence === null || retryableSummary(job.summary),
+    );
     const jobs = firstPending < 0 ? due : due.slice(0, Math.max(ALARM_BATCH_SIZE, firstPending));
     if (jobs.length > 0) {
       // Persist recovery before calling Tinybird. A canceled invocation or
