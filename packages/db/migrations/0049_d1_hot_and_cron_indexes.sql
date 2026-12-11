@@ -89,6 +89,16 @@ CREATE INDEX control_plane_audit_events_pending_idx
   ON control_plane_audit_events(seq)
   WHERE forwarded_at IS NULL;
 
+-- Non-partial scoped indexes keep all-state delivery queries (listPushInstallations,
+-- deleteAppCascade, provisional org reap) and old/new Worker nextDeliveryWakeAt
+-- (state IN ('pending', 'leased')) bounded to one App/Environment while every
+-- dispatch/lease index stays strictly partial.
+CREATE INDEX config_webhook_delivery_scope_idx
+  ON config_webhook_deliveries(app_id, environment_id, state);
+
+CREATE INDEX cloudflare_config_delivery_scope_idx
+  ON cloudflare_config_deliveries(app_id, environment_id, state);
+
 -- Active-delivery indexes exclude terminal/delivered/suppressed history.
 -- *_lease_idx keeps WHERE state IN ('pending', 'leased') so already-deployed
 -- Workers running INDEXED BY *_lease_idx with state IN ('pending', 'leased')
@@ -126,7 +136,7 @@ CREATE INDEX cloudflare_config_delivery_expiry_idx
 DROP INDEX IF EXISTS cloudflare_config_delivery_env_due_idx;
 CREATE INDEX cloudflare_config_delivery_env_due_idx
   ON cloudflare_config_deliveries(app_id, environment_id, state, next_attempt_at, lease_expires_at)
-  WHERE state = 'pending' OR state = 'leased';
+  WHERE state = 'pending';
 
 DROP INDEX IF EXISTS cloudflare_config_delivery_env_expiry_idx;
 CREATE INDEX cloudflare_config_delivery_env_expiry_idx

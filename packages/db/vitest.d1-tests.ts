@@ -22,6 +22,7 @@ export const D1_TEST_FILES = defineTestFileManifest(import.meta.url, [
   "src/repo/integration-delivery-lag.test.ts",
   "src/repo/integration-delivery-summary.test.ts",
   "src/repo/delivery-scheduler-query-plans.test.ts",
+  "src/repo/delivery-scope-query-plans.test.ts",
   "src/repo/integration-delivery-schedule.test.ts",
   "src/repo/cross-environment-reads.test.ts",
   "src/repo/experiment-conclusions-alarm-race.test.ts",

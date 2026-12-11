@@ -139,6 +139,7 @@ export const configWebhookDeliveries = sqliteTable(
       table.installationId,
       table.environmentVersion,
     ),
+    index("config_webhook_delivery_scope_idx").on(table.appId, table.environmentId, table.state),
     index("config_webhook_delivery_outstanding_idx")
       .on(table.installationId, table.environmentVersion)
       .where(sql`${table.state} IN ('pending', 'leased')`),
@@ -225,6 +226,7 @@ export const cloudflareConfigDeliveries = sqliteTable(
       table.installationId,
       table.environmentVersion,
     ),
+    index("cloudflare_config_delivery_scope_idx").on(table.appId, table.environmentId, table.state),
     index("cloudflare_config_delivery_outstanding_idx")
       .on(table.installationId, table.environmentVersion)
       .where(sql`${table.state} IN ('pending', 'leased')`),
@@ -233,7 +235,7 @@ export const cloudflareConfigDeliveries = sqliteTable(
       .where(sql`${table.state} = 'leased'`),
     index("cloudflare_config_delivery_env_due_idx")
       .on(table.appId, table.environmentId, table.state, table.nextAttemptAt, table.leaseExpiresAt)
-      .where(sql`${table.state} = 'pending' OR ${table.state} = 'leased'`),
+      .where(sql`${table.state} = 'pending'`),
     index("cloudflare_config_delivery_env_expiry_idx")
       .on(table.appId, table.environmentId, table.state, table.leaseExpiresAt)
       .where(sql`${table.state} = 'leased'`),

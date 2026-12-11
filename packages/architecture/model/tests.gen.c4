@@ -1624,6 +1624,7 @@ model {
         "packages/db/src/repo/delivery-claims.test.ts",
         "packages/db/src/repo/delivery-retention.test.ts",
         "packages/db/src/repo/delivery-scheduler-query-plans.test.ts",
+        "packages/db/src/repo/delivery-scope-query-plans.test.ts",
         "packages/db/src/repo/experiment-conclusions-alarm-race.test.ts",
         "packages/db/src/repo/experiment-conclusions.test.ts",
         "packages/db/src/repo/experiment-start-approval-landing.test.ts",
