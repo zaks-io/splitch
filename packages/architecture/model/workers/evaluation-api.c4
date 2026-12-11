@@ -190,9 +190,12 @@ model {
     }
 
     rate-limiter = rateLimiter "Evaluation rate limiter" {
-      description "A 3000-token budget per key every 10 seconds. Each request debits 300 divided by the credential's rate limit, so the default 100 rps debits 3 tokens and admits 1000 requests per window."
+      #bottleneck
+      description "3000 tokens per 10 seconds per key in each location. Each request debits 300 divided by the credential's rate limit via sequential limit() calls, so the default 100 rps debits 3 tokens and caps any credential at 100 rps per location."
       metadata {
         binding "EVALUATION_RATE_LIMITER"
+        limit "3000"
+        period "10"
       }
     }
 
@@ -208,6 +211,7 @@ model {
     }
 
     exposure-redemption-claims = durableObject "Exposure redemption claims" {
+      #bottleneck
       description "Strongly consistent single-use claim for each Exposure Ticket."
       metadata {
         class "ExposureRedemptionClaimDurableObject"
@@ -228,6 +232,7 @@ model {
     }
 
     holdover-write-app-inventory = durableObject "Holdover write App inventory" {
+      #bottleneck
       description "Per-App inventory of Entity outboxes, used to coordinate App deletion and identity reset."
       metadata {
         class "HoldoverWriteAppInventoryDurableObject"
@@ -256,11 +261,14 @@ model {
   // Resolution path
 
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.credential-auth "authorizes the key"
+  splitch.evaluation-api.evaluate -> splitch.evaluation-api.identity "admits App identity lease"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.rate-limiter "limits"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider "reads configuration"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.assignment "assigns, reads holdover"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "seals usage and Exposure"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.credential-auth "authorizes the key"
+  splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.identity "admits App identity lease"
+  splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.rate-limiter "charges the credential tier"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.provider "reads configuration"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.assignment "assigns"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.commit-sink "records usage"

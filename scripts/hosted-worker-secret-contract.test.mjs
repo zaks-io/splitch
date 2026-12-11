@@ -27,6 +27,12 @@ for (const [envName, workflowPath] of [
   });
 }
 
+test("production snapshot copy secret is scoped exclusively to analysis-api", () => {
+  const productionSecrets = hostedWorkerSecrets(repoRoot, "production");
+  assert.deepEqual(productionSecrets.get("TINYBIRD_SNAPSHOT_COPY_TOKEN"), ["analysis-api"]);
+  assert.deepEqual(productionSecrets.get("TINYBIRD_COPY_TOKEN"), ["event-ingest-api"]);
+});
+
 function deployJobEnv(workflow) {
   const lines = workflow.split("\n");
   const deployStart = lines.findIndex((line) => line === "  deploy:");

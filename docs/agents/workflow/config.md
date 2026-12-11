@@ -1,6 +1,6 @@
 # Agent Config
 
-Last updated: 2026-10-27
+Last updated: 2026-12-10
 
 The repo is a pnpm/Turborepo workspace with
 package scripts, Lefthook local gates, GitHub Actions config (standard `ubuntu-24.04` public-repo runners),
@@ -73,9 +73,11 @@ in this config; refresh them from Linear during each workflow run.
   stats simulation retains its one-worker limit. `test:scripts` runs at most two
   Node test files concurrently. Direct workspace Vitest commands should use
   `--maxWorkers=2`. The deprecated Turbo `--parallel` flag ignores its task limit.
-- Full local pre-push gate: `pnpm verify:push` (one parallel Turbo graph:
+- Lean local pre-push gate: `pnpm verify:push` (one parallel Turbo graph:
   `knip`, `format:check`, `lint`, `typecheck`, `secrets:range`,
-  `tinybird:local`, `d1:migrate:local`, `d1:migrate:populated`).
+  `tinybird:local`, `d1:migrate:local`, `d1:migrate:populated`; skips `test`,
+  `build`, `depcruise`, `spec:lint`, `docs:lint`, `check:cli-mcp-parity`, and
+  `smoke:local:api`).
 - CI gate: `.github/workflows/ci.yml` job `Verify` runs `pnpm secrets:range` and
   then affected `pnpm verify:ci` (`pnpm audit --audit-level=high`, then `format:check`,
   `lint`, `typecheck`, `knip`, `depcruise`, `spec:lint`, `docs:lint`,
@@ -170,6 +172,7 @@ real package API boundary.
 | `apps/event-ingest-api`      | `@splitch/event-ingest-api`  | Event Ingest Worker                         |
 | `apps/analysis-api`          | `@splitch/analysis-api`      | Analysis Worker                             |
 | `apps/auth-api`              | `@splitch/auth-api`          | Auth API Worker                             |
+| `packages/architecture`      | `@splitch/architecture`      | LikeC4 architecture model and site Worker   |
 | `packages/bounded-body`      | `@splitch/bounded-body`      | shared raw-body byte/content-type gate      |
 | `packages/contracts`         | `@splitch/contracts`         | shared Zod/platform contracts               |
 | `packages/control-plane-sdk` | `@splitch/control-plane-sdk` | shared Control Plane SDK transport          |

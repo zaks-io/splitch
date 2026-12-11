@@ -68,11 +68,6 @@ async function availableNames(envId: string): Promise<unknown> {
   return JSON.parse(config?.availableVariantNames ?? "[]");
 }
 
-async function configVersion(envId: string): Promise<number | undefined> {
-  const config = await h.repo.flags.getFlagConfig(envScope(ids.appId, envId), ids.flagId);
-  return config?.version;
-}
-
 beforeEach(async () => {
   h = await makePoolHarness();
   await seedDistinctEnvironments();
@@ -95,17 +90,6 @@ describe("ATTACK 1 — the direct PATCH renames a live Run's arm", () => {
       name: "treatment_pwned",
     });
 
-    console.log("ATTACK-1 RENAME RESPONSE:", JSON.stringify(renamed));
-    console.log(
-      "ATTACK-1 prod available:",
-      JSON.stringify(await availableNames(ids.environmentId)),
-    );
-    console.log(
-      "ATTACK-1 dev  available:",
-      JSON.stringify(await availableNames(ids.devEnvironmentId)),
-    );
-    console.log("ATTACK-1 prod version:", await configVersion(ids.environmentId));
-
     expect(renamed.status).toBe(409);
     expect(renamed.code).toBe("RUN_FROZEN");
     const variant = await h.repo.flags.getVariantById(appScope(ids.appId), ids.treatmentVariantId);
@@ -126,12 +110,6 @@ describe("ATTACK 2 — a proposal filed before Start, approved after", () => {
     await startSeededExperiment(h.d1);
 
     const applied = await reviewRequest(h, proposed.approvalRequestId as string, "spl267_late_r");
-    const body = await applied.json();
-    console.log("ATTACK-2 REVIEW STATUS:", applied.status, JSON.stringify(body));
-    console.log(
-      "ATTACK-2 prod available:",
-      JSON.stringify(await availableNames(ids.environmentId)),
-    );
 
     expect(applied.status).toBeGreaterThanOrEqual(400);
     const variant = await h.repo.flags.getVariantById(appScope(ids.appId), ids.treatmentVariantId);
@@ -158,7 +136,6 @@ describe("ATTACK 5 — the same mutation moves the VALUE instead of the name", (
     const revalued = await patchVariant(h, "treatment", "spl267_value_direct", {
       value: "PWNED_MID_RUN",
     });
-    console.log("ATTACK-5 direct PATCH while live:", JSON.stringify(revalued));
 
     expect(revalued.status).toBe(409);
     expect(revalued.code).toBe("RUN_FROZEN");
@@ -172,7 +149,6 @@ describe("ATTACK 5 — the same mutation moves the VALUE instead of the name", (
     const proposed = await patchVariant(h, "treatment", "spl267_value_late", {
       value: "PWNED_MID_RUN",
     });
-    console.log("ATTACK-5 propose:", JSON.stringify(proposed));
     expect(proposed.code).toBe("APPROVAL_REVIEW_REQUIRED");
 
     // The Run starts between the proposal and its Review.
@@ -183,11 +159,8 @@ describe("ATTACK 5 — the same mutation moves the VALUE instead of the name", (
       proposed.approvalRequestId as string,
       "spl267_value_late_r",
     );
-    const body = await applied.json();
-    console.log("ATTACK-5 REVIEW STATUS:", applied.status, JSON.stringify(body));
 
     const variant = await h.repo.flags.getVariantById(appScope(ids.appId), ids.treatmentVariantId);
-    console.log("ATTACK-5 variant value after review:", JSON.stringify(variant?.value));
 
     expect(applied.status).toBeGreaterThanOrEqual(400);
     expect(variant?.value).toBe(JSON.stringify("on"));
@@ -225,12 +198,11 @@ describe("published KV stays consistent with the frozen allocation", () => {
       environmentId: ids.environmentId,
       experimentId: ids.experimentId,
     });
-    console.log("BLAST sync:", JSON.stringify(synced.ok));
+    expect(synced.ok).toBe(true);
 
     const renamed = await patchVariant(h, "treatment", "spl267_blast", {
       name: "treatment_pwned",
     });
-    console.log("BLAST rename response:", JSON.stringify(renamed));
     expect(renamed.status).toBe(409);
 
     const flagBlob = (await kvJson(
@@ -243,9 +215,6 @@ describe("published KV stays consistent with the frozen allocation", () => {
     )) as { data: { allocation: Record<string, number> } };
 
     const catalog = flagBlob.data.variants.map((variant) => variant.name);
-    console.log("BLAST KV flag catalog:", JSON.stringify(catalog));
-    console.log("BLAST KV available:", JSON.stringify(flagBlob.data.availableVariantNames));
-    console.log("BLAST KV run allocation:", JSON.stringify(runBlob.data.allocation));
 
     // Every arm the frozen allocation can select must still resolve to a Variant
     // in the published catalog; an arm that does not is the 500.

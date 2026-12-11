@@ -36,15 +36,6 @@ describe("createSplitchClient: construction", () => {
     ).not.toThrow();
   });
 
-  it("accepts public Client Key material issued as pk_… (client-key get keyMaterial)", () => {
-    const transport = new FakeTransport([ok(true)]);
-    const client = createSplitchClient({
-      clientKey: "pk_test_client_key",
-      transport,
-    });
-    expect(client).toBeDefined();
-  });
-
   it("default timeout outlives a ~2s cold call (1000ms aborted the first real Exposure)", async () => {
     vi.useFakeTimers();
     try {
@@ -304,22 +295,31 @@ describe("createFetchTransport (real wire adapter): stub fetch, no network", () 
       reason: "SPLIT",
     });
   });
+});
 
-  it("end-to-end through createSplitchClient with an injected fetch fails loud on a 503", async () => {
+describe("cached Evaluation telemetry errors", () => {
+  it("logs a stable client code and remediation when cached telemetry fails", async () => {
     const logger = new FakeLogger();
     const client = createSplitchClient({
       clientKey: "pk_test",
-      fetch: stubFetch(new Response("", { status: 503 })),
       logger,
+      fetch: ((url: URL | RequestInfo) =>
+        Promise.resolve(
+          new URL(String(url)).pathname === "/api/sdk/evaluate"
+            ? new Response(JSON.stringify({ variant: true }), {
+                status: 200,
+                headers: { "x-run-id": "run-42", "x-variant-name": "on" },
+              })
+            : new Response("", { status: 503 }),
+        )) as typeof fetch,
     });
-    const details = await client.evaluateDetails("flag", {
-      targetingKey: "u1",
-      defaultValue: "x",
-      idempotencyKey: "eval-1",
-    });
-    expect(details.reason).toBe("ERROR");
-    expect(details.errorCode).toBe("SERVICE_UNAVAILABLE");
-    expect(details.value).toBe("x");
+
+    await client.evaluate("checkout", { targetingKey: "u1", idempotencyKey: "cache-fail-1" });
+    await client.evaluate("checkout", { targetingKey: "u1", idempotencyKey: "cache-fail-1" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
     expect(logger.errors).toHaveLength(1);
+    expect(logger.errors[0]?.message).toContain("SDK_CACHED_TELEMETRY_FAILED");
+    expect(logger.errors[0]?.message).toContain("Remediation:");
   });
 });

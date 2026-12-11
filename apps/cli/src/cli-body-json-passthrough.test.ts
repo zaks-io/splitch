@@ -1,7 +1,7 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runCli } from "./cli.js";
-import { EXIT_API, EXIT_OK, EXIT_USAGE } from "./exit-codes.js";
+import { EXIT_API, EXIT_OK } from "./exit-codes.js";
 import { scopeResolutionStubs } from "./scope-resolution-fixtures.js";
 import { FakeCliTransport, flagRecord, storedCredential } from "./test-fixtures.js";
 import { cleanupTempHomes, makeTempHome } from "./test-helpers.js";
@@ -17,12 +17,6 @@ afterEach(async () => {
  * it judged the body against its own bundled contract first. The Worker is the
  * only judge of a request body; these pin that an older CLI can always reach it.
  */
-const installedVersion = (
-  JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
-    version: string;
-  }
-).version;
-
 const newerApiBody = {
   key: "checkout",
   name: "Checkout",
@@ -118,43 +112,5 @@ describe("--body-json reaches the server unjudged", () => {
       outcome: expect.any(String),
     });
     expect(error).toHaveBeenCalledWith(expect.stringContaining("VALIDATION_ERROR"));
-  });
-});
-
-describe("an unrecognized flag names the version skew", () => {
-  it("gives the installed version, the upgrade command, and the --body-json route", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const fetch = vi.fn<typeof globalThis.fetch>();
-
-    const code = await runCli(
-      ["flags", "create", "--app", "app_1", "--retire-after", "30d", "--json"],
-      { fetch, env: {} },
-    );
-
-    expect(code).toBe(EXIT_USAGE);
-    expect(fetch).not.toHaveBeenCalled();
-    const refusal = JSON.parse(log.mock.calls.join("")) as { code: string; remediation: string };
-    expect(refusal.code).toBe("CLI_USAGE_INVALID");
-    expect(refusal.remediation).toBe(
-      "Drop --retire-after, or run splitch flags create --help to list the accepted flags. " +
-        `The installed CLI (${installedVersion}) may be older than the API: upgrade with ` +
-        "npm install --global @splitch/cli@latest. " +
-        "To send a field this version has no typed flag for, pass it in --body-json.",
-    );
-  });
-
-  it("omits the --body-json route for a command that takes no body", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
-
-    expect(await runCli(["health", "--retire-after", "30d", "--json"], { env: {} })).toBe(
-      EXIT_USAGE,
-    );
-
-    const refusal = JSON.parse(log.mock.calls.join("")) as { remediation: string };
-    expect(refusal.remediation).toContain(`The installed CLI (${installedVersion})`);
-    expect(refusal.remediation).toContain("npm install --global @splitch/cli@latest");
-    expect(refusal.remediation).not.toContain("--body-json");
   });
 });

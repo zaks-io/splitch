@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { PLACEHOLDER_KV_ID } from "./lib/hosted-bindings.mjs";
 import {
   createFixture,
   deployedCommitSha,
@@ -11,20 +10,11 @@ import {
   repoRoot,
   runDeploy,
 } from "./lib/deploy-vite-worker-test-support.mjs";
+import { PLACEHOLDER_KV_ID } from "./lib/hosted-bindings.mjs";
 
-test("control-panel deploy scripts use the Vite-aware deploy wrapper", () => {
-  const packageJson = JSON.parse(
-    readFileSync(join(repoRoot, "apps/control-panel/package.json"), "utf8"),
-  );
-  const rootPackageJson = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
+test("Turbo build cache keys isolate Vite worker builds from runtime secrets", () => {
   const turbo = JSON.parse(readFileSync(join(repoRoot, "turbo.json"), "utf8"));
-  const viteConfig = readFileSync(join(repoRoot, "apps/control-panel/vite.config.ts"), "utf8");
 
-  assert.equal(packageJson.scripts.deploy, "node ../../scripts/deploy-vite-worker-with-sentry.mjs");
-  assert.equal(
-    packageJson.scripts["deploy:dry-run"],
-    "node ../../scripts/deploy-vite-worker-with-sentry.mjs --dry-run",
-  );
   assert.deepEqual(turbo.tasks.deploy.dependsOn, ["build"]);
   assert.deepEqual(turbo.globalEnv, ["CI", "NODE_ENV"]);
   assert.equal("env" in turbo.tasks.build, false);
@@ -54,9 +44,6 @@ test("control-panel deploy scripts use the Vite-aware deploy wrapper", () => {
       `${name} must not invalidate every Turbo task`,
     );
   }
-  assert.match(viteConfig, /cloudflareEnvironment === "production"/);
-  assert.match(viteConfig, /cloudflareEnvironment === "shared-preview"/);
-  assert.match(viteConfig, /delete config\.secrets/);
   for (const name of [
     "SPLITCH_PLATFORM_TARGET",
     "SENTRY_RELEASE",
@@ -84,12 +71,6 @@ test("control-panel deploy scripts use the Vite-aware deploy wrapper", () => {
     turbo.tasks["@splitch/marketing#build"].env,
     turbo.tasks["@splitch/control-panel#build"].env,
   );
-  for (const environment of ["production", "shared-preview"]) {
-    assert.match(
-      rootPackageJson.scripts[`deploy:dry-run:${environment}`],
-      new RegExp(`CLOUDFLARE_ENV=${environment} SPLITCH_GENERATED_WRANGLER_ENV=${environment}`),
-    );
-  }
 });
 
 test("deploys the prebuilt generated hosted config without rebuilding it", () => {

@@ -22,6 +22,7 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkDeliveryAndInvariantMigration } from "./check-d1-populated-0048.mjs";
 import { checkPersonalAccessTokenMigration } from "./check-d1-populated-pat.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -308,14 +309,16 @@ try {
       "verifying populated migration state",
       true,
     ),
-  ).map((entry) => JSON.stringify(entry, null, 2));
+  );
 
   for (const [index, [, expectedValues, message]] of checks.entries()) {
-    const output = outputs[index];
+    const rows = outputs[index].results;
     if (expectedValues === null) {
-      if (output.includes("org_fk_probe")) fail(`${message}:\n${output}`);
+      // foreign_key_check reports table names and rowids, not the missing key.
+      if (rows.length > 0) fail(`${message}:\n${JSON.stringify(rows, null, 2)}`);
       continue;
     }
+    const output = JSON.stringify(rows, null, 2);
     for (const expected of expectedValues) {
       if (!output.includes(expected)) fail(`${message}:\n${output}`);
     }
@@ -354,3 +357,4 @@ try {
 }
 
 checkPersonalAccessTokenMigration(migrate);
+checkDeliveryAndInvariantMigration(migrate);

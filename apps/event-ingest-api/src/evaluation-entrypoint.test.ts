@@ -118,6 +118,7 @@ describe("Evaluation binding entrypoint", () => {
     );
 
     expect(response.status).toBe(401);
+    expect(JSON.stringify(await response.json())).not.toContain("wrong");
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -138,6 +139,7 @@ describe("Evaluation binding entrypoint", () => {
     );
 
     expect(response.status).toBe(401);
+    expect(JSON.stringify(await response.json())).not.toContain("wrong");
     expect(fetch).not.toHaveBeenCalled();
   });
 

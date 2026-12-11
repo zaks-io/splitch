@@ -64,3 +64,15 @@
   expected_http_status: 200
   expected_result: |
     {"app_id":"app_reset_generation","environment_id":"env_prod","id_type":"user","run_id":"run_reset","targeting_key_hash":"app-v2:replacement","variant":"treatment","first_exposure_ts":"2026-07-12 00:00:00.000","first_ingest_ts":"2026-07-12 00:00:00.000","window_anchor":"2026-07-12 00:00:00.000"}
+- name: reentry_rebuilds_from_receipts_behind_the_snapshot_watermark
+  description: An Entity reenters when a trusted adapter reports an earlier encounter after deletion. Its new Variant and encounter survive an older snapshot containing deleted facts.
+  parameters: "app_id=app_epoch_deleted_activation&environment_id=env_prod&experiment_id=exp_epoch_del&run_id=run_epoch_del"
+  expected_http_status: 200
+  expected_result: |
+    {"app_id":"app_epoch_deleted_activation","environment_id":"env_prod","id_type":"user","run_id":"run_epoch_del","targeting_key_hash":"app-v2:dddd-reentered","variant":"control","first_exposure_ts":"2026-07-02 02:58:00.000","first_ingest_ts":"2026-07-02 04:00:00.000","window_anchor":"2026-07-02 02:58:00.000"}
+- name: equal_first_touches_use_the_same_alias_across_snapshot_and_tail
+  description: Equal encounter times choose the smallest alias across the stored and retained raw observations.
+  parameters: "app_id=app_alias_tie&environment_id=env_prod&experiment_id=exp_tie&run_id=run_tie"
+  expected_http_status: 200
+  expected_result: |
+    {"app_id":"app_alias_tie","environment_id":"env_prod","id_type":"user","run_id":"run_tie","targeting_key_hash":"app-v2:tie","variant":"control","first_exposure_ts":"2026-07-02 01:00:00.000","first_ingest_ts":"2026-07-02 01:00:00.000","window_anchor":"2026-07-02 01:00:00.000"}

@@ -1,14 +1,13 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
-import type { FlagConfigApi } from "#lib/flags/flag-config-api";
 import { initControlPanelClientSentry } from "#lib/observability/panel-sentry-client";
 import { routeTree } from "./routeTree.gen";
 
 const QUERY_STALE_TIME_MS = 60_000;
 const PRELOAD_STALE_TIME_MS = 30_000;
 
-export async function getRouter(options: { flagConfigApi?: FlagConfigApi } = {}) {
+export async function getRouter() {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -18,7 +17,7 @@ export async function getRouter(options: { flagConfigApi?: FlagConfigApi } = {})
   });
   const router = createRouter({
     routeTree,
-    context: { queryClient, flagConfigApi: options.flagConfigApi },
+    context: { queryClient },
     defaultPreload: "intent",
     defaultPreloadStaleTime: PRELOAD_STALE_TIME_MS,
     scrollRestoration: true,

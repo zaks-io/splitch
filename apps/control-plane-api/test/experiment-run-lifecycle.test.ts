@@ -1,9 +1,4 @@
-import {
-  CURRENT_KV_SCHEMA_VERSION,
-  deriveMcpTools,
-  getRoute,
-  liveRunKey,
-} from "@splitch/contracts";
+import { CURRENT_KV_SCHEMA_VERSION, liveRunKey } from "@splitch/contracts";
 import { appScope, envScope } from "@splitch/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -247,18 +242,5 @@ describe("control-plane Experiment Run start-time validation", () => {
     expect(
       await ctx.h.bindings.kv.get(liveRunKey(fx.appId, fx.environmentId, experiment.id), "text"),
     ).toBe(null);
-  });
-});
-
-describe("Experiment Run MCP derivation", () => {
-  it("derives experiments_start and runs_end from the shared routes", () => {
-    const tools = deriveMcpTools();
-    for (const operationId of ["experiments_start", "runs_end"] as const) {
-      const route = getRoute(operationId);
-      const tool = tools.find((candidate) => candidate.name === operationId);
-      expect(route).toBeDefined();
-      expect(tool).toBeDefined();
-      expect(tool?.outputSchema).toBe(route?.output);
-    }
   });
 });

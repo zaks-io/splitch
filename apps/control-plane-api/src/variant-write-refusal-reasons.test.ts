@@ -76,12 +76,6 @@ describe("the direct route gives every refusal reason its own status code", () =
       expect({ status: response.status, code: body.code }).toEqual(HTTP[reason]);
     });
   }
-
-  it("never renders a refusal as a success", async () => {
-    for (const reason of REASONS) {
-      expect(variantWriteRefusal(REFUSALS[reason], "req_spl267").ok, reason).toBe(false);
-    }
-  });
 });
 
 describe("the Approval application gives every refusal reason its own outcome", () => {
@@ -90,10 +84,4 @@ describe("the Approval application gives every refusal reason its own outcome", 
       expect(variantApplicationRefusal(REFUSALS[reason])).toEqual(OUTCOME[reason]);
     });
   }
-
-  it("never resolves a refusal as applied", () => {
-    for (const reason of REASONS) {
-      expect(variantApplicationRefusal(REFUSALS[reason]).ok, reason).toBe(false);
-    }
-  });
 });

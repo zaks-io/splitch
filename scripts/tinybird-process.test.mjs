@@ -14,6 +14,7 @@ const stickyCopyModule = new URL("./lib/tinybird-sticky-copy-clocks-proof.mjs", 
 const SYNTHETIC_JWT = ["p", "eyJsyntheticHeader", "syntheticPayload", "syntheticSig"].join(".");
 const SYNTHETIC_USER_TOKEN = "synthetic-local-user-token-001";
 const SYNTHETIC_WORKSPACE_TOKEN = "synthetic-local-workspace-token-002";
+const SYNTHETIC_READ_TOKEN = "synthetic-local-read-token-003";
 
 function createFakeTb(context, source) {
   const dir = mkdtempSync(join(tmpdir(), "tinybird-process-test-"));
@@ -156,38 +157,78 @@ await output("tb", ["sql", "SELECT 1"], ${JSON.stringify(dir)});`,
 test("proveStickyCopyClocksAfterExpiry redacts localhost Copy Job API token URLs from tb copy run", (context) => {
   const earlyMs = Date.parse("2026-07-01T00:00:00Z");
   const activationMs = Date.parse("2026-07-05T00:00:00Z");
+  const activationRows = {
+    app_epoch_activation: {
+      targeting_key_hash: "v1:cccc-legacy",
+      activation_ingest_ts_ms: Date.parse("2026-07-02T06:00:00Z"),
+    },
+    app_epoch_deleted_activation: {
+      targeting_key_hash: "app-v2:dddd-reentered",
+      applied_delete_before_ts_ms: Date.parse("2026-07-02T03:00:00Z"),
+      activation_ingest_ts_ms: Date.parse("2026-07-02T05:00:00Z"),
+    },
+    app_epoch_stale_copy: {
+      targeting_key_hash: "v1:eeee-legacy",
+      activation_ingest_ts_ms: Date.parse("2026-07-02T02:00:00Z"),
+    },
+    app_alias_tie: {
+      targeting_key_hash: "app-v2:tie",
+      activation_ingest_ts_ms: 0,
+    },
+  };
   const { dir, bin } = createFakeTb(
     context,
     `const fs = require("node:fs");
 const path = require("node:path");
 const marker = path.join(process.cwd(), "copied.flag");
 const args = process.argv.slice(2);
+const activationRows = ${JSON.stringify(activationRows)};
+const respond = (payload) => {
+  process.stdout.write(JSON.stringify(payload));
+  process.exit(0);
+};
+if (args.includes("endpoint") && args.includes("ls")) {
+  respond({
+    pipes: [{ name: "app_audit_events", url: "http://127.0.0.1:7181/v0/pipes/app_audit_events.json?token=" + ${JSON.stringify(SYNTHETIC_READ_TOKEN)} }],
+  });
+}
+if (args.includes("info")) {
+  respond({ local: { user_token: ${JSON.stringify(SYNTHETIC_USER_TOKEN)} } });
+}
 if (args.includes("copy") && args.includes("run")) {
   fs.writeFileSync(marker, "done");
   process.stdout.write("** Copy job url: http://localhost:7181/v0/jobs/copy-job-123?token=" + ${JSON.stringify(SYNTHETIC_JWT)} + "\\n");
+  process.stdout.write("workspace_token=" + ${JSON.stringify(SYNTHETIC_WORKSPACE_TOKEN)} + "\\n");
   process.exit(0);
 }
 if (args.includes("sql")) {
   const query = args.at(-1) ?? "";
   if (query.includes("app_ttl_activation")) {
-    process.stdout.write(JSON.stringify({
+    respond({
       data: [{
         targeting_key_hash: "tk_ttl_repeat",
+        targeting_key_version: "tk_ttl_repeat",
         first_ingest_ts_ms: ${earlyMs},
         first_exposure_ts_ms: ${earlyMs},
+        first_server_received_at_ms: 0,
         activation_ingest_ts_ms: ${activationMs},
       }],
-    }));
-    process.exit(0);
+    });
+  }
+  if (query.includes("SELECT count() AS row_count")) {
+    respond({ data: [{ row_count: 0 }] });
+  }
+  const activationMatch = Object.entries(activationRows).find(([appId]) => query.includes(appId));
+  if (activationMatch) {
+    respond({ data: [activationMatch[1]] });
   }
   const copied = fs.existsSync(marker);
-  process.stdout.write(JSON.stringify({
+  respond({
     data: [
       { targeting_key_hash: "tk_straddle", variant: copied ? "__multiple__" : "control" },
       { targeting_key_hash: "tk_conflict", variant: "__multiple__" },
     ],
-  }));
-  process.exit(0);
+  });
 }
 process.exit(2);`,
   );
@@ -195,7 +236,20 @@ process.exit(2);`,
   const result = runModuleSnippet(
     bin,
     dir,
-    `import { proveStickyCopyClocksAfterExpiry } from ${JSON.stringify(stickyCopyModule)};
+    `import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { proveStickyCopyClocksAfterExpiry } from ${JSON.stringify(stickyCopyModule)};
+globalThis.fetch = async (input) => {
+  const { pathname } = new URL(input);
+  if (pathname === "/v1/workspace") return Response.json({ id: "ws_local" });
+  if (pathname === "/v1/user/workspaces") {
+    return Response.json({ workspaces: [{ id: "ws_local", token: ${JSON.stringify(SYNTHETIC_WORKSPACE_TOKEN)} }] });
+  }
+  if (pathname === "/v0/sql") {
+    return Response.json({ data: [{ rows: existsSync(join(${JSON.stringify(dir)}, "copied.flag")) ? 0 : 1 }] });
+  }
+  return new Response("unexpected", { status: 404 });
+};
 await proveStickyCopyClocksAfterExpiry(${JSON.stringify(dir)}, (ms) => ms, (message) => {
   console.error(message);
   process.exit(1);
@@ -204,13 +258,21 @@ await proveStickyCopyClocksAfterExpiry(${JSON.stringify(dir)}, (ms) => ms, (mess
 
   assert.equal(result.status, 0, result.stderr);
   const combined = `${result.stdout}\n${result.stderr}`;
-  assert.equal(combined.includes(SYNTHETIC_JWT), false);
+  for (const secret of [
+    SYNTHETIC_JWT,
+    SYNTHETIC_USER_TOKEN,
+    SYNTHETIC_WORKSPACE_TOKEN,
+    SYNTHETIC_READ_TOKEN,
+  ]) {
+    assert.equal(combined.includes(secret), false);
+  }
   assert.match(
     result.stdout,
     /\*\* Copy job url: http:\/\/localhost:7181\/v0\/jobs\/copy-job-123\?token=\[REDACTED\]/,
   );
+  assert.match(result.stdout, /workspace_token=\[REDACTED\]/);
   assert.match(
     result.stdout,
-    /✓ cp_deduped_exposures: Copy replace after raw TTL keeps sticky clocks and Variant quarantine/,
+    /✓ cp_deduped_exposures: Copy replace after raw TTL keeps sticky clocks, Variant quarantine, deletion cutoffs, and cross-epoch Activation eligibility/,
   );
 });

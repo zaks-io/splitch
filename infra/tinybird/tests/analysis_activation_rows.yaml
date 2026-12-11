@@ -5,13 +5,6 @@
   expected_result: |
     {"targeting_key_hash":"tk_control_snapshot","run_id":"run_1","activation_ts":"2026-07-02 00:00:00.000","activation_ingest_ts":"2026-07-04 12:00:00.000","counterfactual":0,"activated":1}
     {"targeting_key_hash":"tk_tail","run_id":"run_1","activation_ts":"2026-07-05 12:00:00.000","activation_ingest_ts":"2026-07-05 12:00:00.000","counterfactual":0,"activated":1}
-- name: activation_row_set_matches_main_membership
-  description: The activated Entity set for the existing run_1 fixtures is exactly main's membership (tk_control_snapshot, tk_tail). The eligibility clock is an additional column and must not change which Entities count as activated.
-  parameters: "app_id=app_1&environment_id=env_prod&experiment_id=exp_1&run_id=run_1"
-  expected_http_status: 200
-  expected_result: |
-    {"targeting_key_hash":"tk_control_snapshot","run_id":"run_1","activation_ts":"2026-07-02 00:00:00.000","activation_ingest_ts":"2026-07-04 12:00:00.000","counterfactual":0,"activated":1}
-    {"targeting_key_hash":"tk_tail","run_id":"run_1","activation_ts":"2026-07-05 12:00:00.000","activation_ingest_ts":"2026-07-05 12:00:00.000","counterfactual":0,"activated":1}
 - name: sibling_run_returns_only_its_own_entities
   description: The Run scope, not the Experiment, bounds the population.
   parameters: "app_id=app_1&environment_id=env_prod&experiment_id=exp_1&run_id=run_2"
@@ -48,8 +41,48 @@
   expected_http_status: 200
   expected_result: |
     {"targeting_key_hash":"tk_ttl_gap","run_id":"run_ttl_gap","activation_ts":"2026-07-05 00:00:00.000","activation_ingest_ts":"2026-07-05 00:00:00.000","counterfactual":0,"activated":1}
+- name: cross_epoch_activation_joins_by_entity_family_hash
+  description: A v1 Exposure and a later app-v2 Activation sharing the same entity_family_hash join across retained epochs, preserve the Exposure's canonical targeting_key_hash, and compute pairwise eligibility.
+  parameters: "app_id=app_epoch_activation&environment_id=env_prod&experiment_id=exp_epoch_activation&run_id=run_epoch_activation"
+  expected_http_status: 200
+  expected_result: |
+    {"targeting_key_hash":"v1:cccc-legacy","run_id":"run_epoch_activation","activation_ts":"2026-07-02 06:00:00.000","activation_ingest_ts":"2026-07-02 06:00:00.000","counterfactual":0,"activated":1}
+- name: deleted_cross_epoch_facts_cannot_backdate_activation_eligibility
+  description: Pre-deletion v1 Exposure/Activation rows before entity_deletions.delete_before_ts are excluded from pairwise eligibility so a re-entered post-deletion app-v2 Entity uses only its post-deletion eligibility clock, even when its encounter preceded the cutoff and its receipt preceded the invalidated snapshot watermark.
+  parameters: "app_id=app_epoch_deleted_activation&environment_id=env_prod&experiment_id=exp_epoch_del&run_id=run_epoch_del"
+  expected_http_status: 200
+  expected_result: |
+    {"targeting_key_hash":"app-v2:dddd-reentered","run_id":"run_epoch_del","activation_ts":"2026-07-02 05:00:00.000","activation_ingest_ts":"2026-07-02 05:00:00.000","counterfactual":0,"activated":1}
+- name: retained_cross_epoch_raw_pair_supersedes_later_persisted_copy_clock
+  description: When an older snapshot persisted a later same-epoch eligibility clock (04:00) and retained raw facts establish an earlier cross-epoch pair (01:00 Exposure + 02:00 Activation), the endpoint emits the earlier proven clock (02:00) so it agrees with the next Copy refresh.
+  parameters: "app_id=app_epoch_stale_copy&environment_id=env_prod&experiment_id=exp_epoch_stale&run_id=run_epoch_stale"
+  expected_http_status: 200
+  expected_result: |
+    {"targeting_key_hash":"v1:eeee-legacy","run_id":"run_epoch_stale","activation_ts":"2026-07-02 02:00:00.000","activation_ingest_ts":"2026-07-02 02:00:00.000","counterfactual":0,"activated":1}
+- name: deleted_future_skewed_snapshot_exposure_cannot_qualify_later_activation
+  description: A legacy snapshotted Exposure received at 12:00, inserted at 12:03 with a future-skewed encounter at 12:04, is excluded by a 12:02 deletion cutoff, so a 12:05 Activation with no post-deletion Exposure does not qualify.
+  parameters: "app_id=app_skewed_del_exposure&environment_id=env_prod&experiment_id=exp_skew_del&run_id=run_skew_del"
+  expected_http_status: 200
+  expected_result: ""
+- name: deleted_delayed_insert_snapshot_exposure_cannot_qualify_later_activation
+  description: A snapshotted Exposure received at 12:00 whose queue insert arrived at 12:03 is still excluded by a 12:02 deletion cutoff, so a 12:05 Activation with no post-deletion Exposure does not qualify.
+  parameters: "app_id=app_delayed_del_exposure&environment_id=env_prod&experiment_id=exp_delay_del&run_id=run_delay_del"
+  expected_http_status: 200
+  expected_result: ""
+- name: deleted_skewed_and_delayed_snapshot_exposure_cannot_qualify_later_activation
+  description: A snapshotted Exposure received at 12:00 with both a future-skewed encounter time (12:04) and delayed queue insert (12:03) is excluded by first_server_received_at <= 12:02, so a 12:05 Activation does not qualify.
+  parameters: "app_id=app_skewed_delayed_del_exposure&environment_id=env_prod&experiment_id=exp_skew_delay_del&run_id=run_skew_delay_del"
+  expected_http_status: 200
+  expected_result: ""
 - name: missing_environment_id_is_rejected
   description: A required scope parameter is never defaulted; the request fails loudly rather than reading across Environments.
   parameters: "app_id=app_1&experiment_id=exp_1&run_id=run_1"
   expected_http_status: 400
   expected_result: "environment_id is required"
+- name: known_surviving_receipt_preserves_membership_and_only_verified_eligibility
+  description: Both snapshot-only Exposures were received after deletion despite earlier encounters. One sticky clock predates asynchronous suppression and the other was computed with the current cutoff.
+  parameters: "app_id=app_received_after_delete&environment_id=env_prod&experiment_id=exp_return&run_id=run_return"
+  expected_http_status: 200
+  expected_result: |
+    {"targeting_key_hash":"v1:known-pending","run_id":"run_return","activation_ts":"2026-07-02 12:06:00.000","activation_ingest_ts":"2026-07-02 12:06:00.000","counterfactual":0,"activated":1}
+    {"targeting_key_hash":"v1:known-rebuilt","run_id":"run_return","activation_ts":"2026-07-02 12:06:00.000","activation_ingest_ts":"2026-07-02 12:04:00.000","counterfactual":0,"activated":1}

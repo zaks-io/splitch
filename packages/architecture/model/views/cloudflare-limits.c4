@@ -1,0 +1,1278 @@
+// Where Cloudflare and external services cap splitch's throughput. Node and edge text in these
+// views states the limit at that point instead of the behavior. Red marks a single Durable Object,
+// single primary database, platform-wide queue, or hard ceiling: growing past it takes sharding,
+// batching, caching, or a new partition key rather than a config tweak. Platform limits come from
+// the Cloudflare pages linked on each view. Configured limits come from Wrangler and the code;
+// limits.test.ts checks the Wrangler ones.
+
+// Queues are amber and stores are violet elsewhere; neutralize them here so red means only a
+// bottleneck.
+global {
+  styleGroup limitColors {
+    style element.kind = queue, element.kind = bucket, element.kind = kvNamespace, element.kind = database, element.kind = durableObject {
+      color neutral
+    }
+    style element.tag = #bottleneck {
+      color red
+    }
+  }
+}
+
+views "8 Cloudflare limits" {
+  global style limitColors
+
+  view cloudflare-limits {
+    title "Cloudflare limits"
+    order 1
+    description """
+      Every Cloudflare resource splitch runs on, labeled with the limit that caps it against the
+      scale target (5,000 Evaluations/s per Environment, 50,000/s platform-wide, 1M-Entity Results
+      in under 3 s). Red marks a single Durable Object, single primary database, platform-wide
+      queue, or hard cap where growing past it takes sharding, batching, caching, or a new
+      partition key. Drill into each plane for internal objects and rate limiters:
+      [[view:evaluation-limits]], [[view:event-ingest-limits]], [[view:control-plane-limits]], or
+      [[view:tinybird-and-external-limits]].
+
+      Each Workers isolate has 128 MB of memory shared by concurrent requests, 30 s default CPU
+      (up to 5 minutes), 6 concurrent outgoing connections waiting on response headers, and 10,000
+      subrequests per invocation on Workers Paid. `ctx.waitUntil` tasks cancel roughly 30 s after a
+      response ends. Workers Rate Limiting counters are approximate and count separately in each
+      Cloudflare location, not globally. Tinybird, WorkOS, and Turnstile sit outside Cloudflare;
+      see [[view:tinybird-and-external-limits]].
+    """
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/scale-envelope.md "Scale envelope"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/data-plane-scale.md "Data-plane scale"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/analysis-and-control-plane-scale.md "Analysis and control-plane scale"
+    link https://developers.cloudflare.com/workers/platform/limits/ "Workers limits"
+    link https://developers.cloudflare.com/durable-objects/platform/limits/ "Durable Objects limits"
+    link https://developers.cloudflare.com/d1/platform/limits/ "D1 limits"
+    link https://developers.cloudflare.com/d1/reference/faq/#concurrency-and-throughput "D1 throughput depends on query duration"
+    link https://developers.cloudflare.com/queues/platform/limits/ "Queues limits"
+    link https://developers.cloudflare.com/kv/platform/limits/ "Workers KV limits"
+    link https://developers.cloudflare.com/r2/platform/limits/ "R2 limits"
+    link https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/ "Rate Limiting binding"
+
+    group "Cloudflare" {
+      group "Data plane" {
+        include
+          splitch.evaluation-api with {
+            summary "EVALUATION_RATE_LIMITER allows 3000 tokens per 10 seconds per key in each location via a sequential debit loop, capping any credential at 100 rps. Flushes isolate Flag cache every 25 s on WebSocket re-pin (hitting Config Store DO and D1), serializes first-touch holdover in one App inventory DO, and routes redemptions through one DO per Environment"
+            color red
+            navigateTo evaluation-limits
+          }
+        include
+          splitch.event-ingest-api with {
+            summary "Ingest admission caps each (App, Environment, stream) at 100-300 rows/s. Privacy inventory is shared per App. Metric Events use a per-credential rate-limit DO only for explicit overrides. Each of the four queues allows one concurrent consumer."
+            color red
+            navigateTo event-ingest-limits
+          }
+        include
+          splitch.queues.raw-events with {
+            summary "Single platform-wide Exposure queue: 5,000 messages/s send cap, 128 KB max message, 25 GB backlog. Consumer pinned to max_concurrency 1 of 250"
+          }
+        include
+          splitch.queues.raw-events-dlq with {
+            summary "Manual repair only; no bound consumer. Receives Exposure rows after 7 retries or poison classification"
+          }
+        include
+          splitch.queues.raw-evaluations with {
+            summary "Single platform-wide Evaluation usage queue: 5,000 messages/s send cap, 128 KB max message, 25 GB backlog. Consumer pinned to max_concurrency 1 of 250"
+          }
+        include
+          splitch.queues.raw-evaluations-dlq with {
+            summary "Manual repair only; no bound consumer. Receives usage rows after 7 retries or poison classification"
+          }
+        include
+          splitch.queues.metric-events with {
+            summary "Single platform-wide Metric Event queue: 5,000 messages/s send cap, 128 KB max message, 25 GB backlog. Consumer pinned to max_concurrency 1 of 250"
+          }
+        include
+          splitch.queues.metric-events-dlq with {
+            summary "Manual repair only; no bound consumer. Receives Metric Event rows after 7 retries or poison classification"
+          }
+        include
+          splitch.queues.metric-events-reconciliation with {
+            summary "Indeterminate Tinybird deliveries reconciled serially: max_concurrency 1 of 250, batches of 10"
+          }
+        include
+          splitch.queues.metric-events-reconciliation-dlq with {
+            summary "Manual repair only; no bound consumer. Receives unresolved Metric Events after 7 retries"
+          }
+        include
+          splitch.kv.config-store with {
+            summary "Reads are unlimited (1,000 KV ops/invocation, 1,000 keys/list page). 1 write/s per key, 25 MiB max value; projected from Config Store DO"
+          }
+        include
+          splitch.kv.credential-store with {
+            summary "Read twice per data-plane request (credential + revocation) with no isolate cache yet; reads are unlimited. 1 write/s per key, serialized by CredentialCacheWriter DO"
+          }
+        include
+          splitch.kv.assignments with {
+            summary "Holdover read side; reads are unlimited. 1 write/s per Entity key, serialized by per-Entity AssignmentStoreDurableObjectV2"
+          }
+      }
+
+      group "Control plane, analysis, and identity" {
+        include
+          splitch.control-plane-api with {
+            summary "CONTROL_PLANE_ACTOR_RATE_LIMITER allows 600 requests per 60 seconds per actor in each location (unverified Personal Access Token attempts share a per-IP bucket). ConfigStoreDurableObject serves both per-Environment Flag writes/WebSockets and per-App 10 s identity leases. Smart Placement enabled; minute and daily crons share 10,000 subrequests"
+            color red
+            navigateTo control-plane-limits
+          }
+        include
+          splitch.d1 with {
+            summary "Single primary SQLite database (splitch-production-d1): 10 GB max size, one query at a time (at most 1,000 queries/s at 1 ms average before request overhead), 100 bound params/query. No D1 read-replication sessions wired yet; shared by Control Plane, Control Panel, Auth API, Config Store read misses, and crons"
+          }
+        include
+          splitch.analysis-api with {
+            summary "Holds per-Entity Tinybird rows inside one 128 MB isolate to compute stats with no results cache yet. Hourly cron triggers a full-history replace Copy Pipe across all raw_events"
+            color red
+            navigateTo tinybird-and-external-limits
+          }
+        include
+          splitch.control-panel with {
+            summary "Smart Placement enabled. Reads D1 primary and SESSION_STORE KV on navigation and upgrades live-update WebSockets into ConfigStoreDurableObject"
+            navigateTo control-plane-limits
+          }
+        include
+          splitch.auth-api with {
+            summary "Two global AuthAbuseRateLimit DOs enforce 10/hr per IP and 10,000/hr global on anonymous registration and device authorization. Writes D1 primary on sign-in and claim"
+            navigateTo control-plane-limits
+          }
+        include
+          splitch.mcp-server with {
+            summary "One McpSessionDurableObject per agent session (scales horizontally). Reads SESSION_STORE KV and calls Control Plane over McpEntrypoint"
+            navigateTo control-plane-limits
+          }
+        include
+          splitch.marketing with {
+            summary "Stateless TanStack Start Worker with Workers Static Assets. No D1, KV, Queues, or Durable Objects; scales with Cloudflare"
+          }
+        include
+          splitch.kv.session-store with {
+            summary "Session, revocation, and Personal Access Token cache; reads are unlimited. 1 write/s per key; polled every 60 s per open Control Panel WebSocket"
+          }
+        include
+          splitch.kv.jti-cache with {
+            summary "TTL-bounded replay markers for Auth API security events and assertions; reads unlimited, 1 write/s per unique key"
+          }
+        include
+          splitch.queues.privacy-jobs with {
+            summary "Low-volume GDPR export and delete queue: batches of 1, 7 retries, auto-scaled concurrency up to 250"
+          }
+        include
+          splitch.queues.privacy-jobs-dlq with {
+            summary "Manual repair only; no bound consumer. Receives failed privacy jobs after 7 retries"
+          }
+        include
+          splitch.r2.privacy-exports with {
+            summary "No documented per-bucket request limit; 1 write/s per key (unique key per attempt). Objects expire after 24 h via scheduled purge"
+          }
+      }
+
+      group "Customer Cloudflare integration" {
+        include
+          customer.cloudflare with {
+            summary "One SplitchState DO per customer installation handles every evaluateDetails() call, config push, assignment, claim, and Exposure outbox in SQLite (~1,000 req/s single-object cap)"
+            color red
+            navigateTo evaluation-limits
+          }
+      }
+    }
+
+    group "Outside Cloudflare" {
+      include
+        splitch.tinybird with {
+          summary "Managed ClickHouse: 100 req/s/datasource Events API cap (10 MB Free / 100 MB Paid body), hourly single-thread replace Copy Pipe over all raw_events, uncached per-Entity results reads, and full-history raw_evaluations usage scans"
+          navigateTo tinybird-and-external-limits
+        }
+    }
+
+    // Only edges that spend a limit or cross a bottleneck; path views show every call.
+    exclude * -> *
+
+    include
+      splitch.evaluation-api -> splitch.control-plane-api with {
+        title "25 s WebSocket re-pin + D1 Flag misses + 10 s App identity leases"
+        color red
+      }
+    include
+      splitch.evaluation-api -> splitch.event-ingest-api with {
+        title "synchronous commit / redemption / track hop sharing 6 connections"
+        color red
+      }
+    include
+      splitch.evaluation-api -> splitch.kv.credential-store with {
+        title "2 KV reads per request, no isolate cache yet"
+      }
+    include
+      splitch.evaluation-api -> splitch.kv.config-store with {
+        title "list() 1,000 keys/page on evaluate-all; read fallback"
+      }
+    include
+      splitch.evaluation-api -> splitch.kv.assignments with {
+        title "holdover reads + 1 write/s per Entity key"
+      }
+    include
+      splitch.event-ingest-api -> splitch.control-plane-api with {
+        title "10 s App identity leases on Metric Events"
+        color red
+      }
+    include
+      splitch.event-ingest-api -> splitch.queues.raw-events with {
+        title "one message per Exposure or Activation row (5,000 msg/s queue cap)"
+        color red
+      }
+    include
+      splitch.queues.raw-events -> splitch.event-ingest-api with {
+        title "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+        color red
+      }
+    include splitch.queues.raw-events -> splitch.queues.raw-events-dlq
+    include
+      splitch.event-ingest-api -> splitch.queues.raw-evaluations with {
+        title "one message per remote Evaluation (5,000 msg/s queue cap)"
+        color red
+      }
+    include
+      splitch.queues.raw-evaluations -> splitch.event-ingest-api with {
+        title "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+        color red
+      }
+    include splitch.queues.raw-evaluations -> splitch.queues.raw-evaluations-dlq
+    include
+      splitch.event-ingest-api -> splitch.queues.metric-events with {
+        title "one message per Metric Event (5,000 msg/s queue cap)"
+        color red
+      }
+    include
+      splitch.queues.metric-events -> splitch.event-ingest-api with {
+        title "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+        color red
+      }
+    include splitch.queues.metric-events -> splitch.queues.metric-events-dlq
+    include
+      splitch.event-ingest-api -> splitch.queues.metric-events-reconciliation with {
+        title "ambiguous Tinybird outcomes"
+      }
+    include
+      splitch.queues.metric-events-reconciliation -> splitch.event-ingest-api with {
+        title "batches of 10, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+        color red
+      }
+    include splitch.queues.metric-events-reconciliation -> splitch.queues.metric-events-reconciliation-dlq
+    include
+      splitch.event-ingest-api -> splitch.tinybird with {
+        title "gzipped NDJSON up to 5 MiB, wait=true, 15 s timeout, max_concurrency 1"
+        color red
+      }
+
+    include
+      splitch.control-plane-api -> splitch.d1 with {
+        title "all writes, auth reads, Config Store misses, and crons on single primary"
+        color red
+      }
+    include
+      splitch.control-panel -> splitch.d1 with {
+        title "navigation and session membership reads on single primary"
+        color red
+      }
+    include
+      splitch.auth-api -> splitch.d1 with {
+        title "registration, claim, device sessions, and trusted IdPs on single primary"
+      }
+    include
+      splitch.auth-api -> splitch.kv.session-store with {
+        title "refresh sessions and revocations"
+      }
+    include
+      splitch.auth-api -> splitch.kv.jti-cache with {
+        title "replay markers (1 write/s per unique key)"
+      }
+    include
+      splitch.control-panel -> splitch.control-plane-api with {
+        title "signed RPC + live-update WebSockets"
+      }
+    include
+      splitch.mcp-server -> splitch.control-plane-api with {
+        title "signed MCP delegations (16 replay shards)"
+      }
+    include
+      splitch.control-plane-api -> splitch.kv.config-store with {
+        title "Flag/Run projections (1 write/s per key)"
+      }
+    include
+      splitch.control-plane-api -> splitch.kv.credential-store with {
+        title "serialized via CredentialCacheWriter DO (1 write/s per key)"
+      }
+    include
+      splitch.control-plane-api -> splitch.kv.session-store with {
+        title "60 s Panel socket revalidation + PAT writes"
+      }
+    include
+      splitch.control-plane-api -> splitch.queues.privacy-jobs with {
+        title "1 message per GDPR export or delete request"
+      }
+    include
+      splitch.queues.privacy-jobs -> splitch.control-plane-api with {
+        title "batches of 1, 7 retries, auto-scaled concurrency"
+      }
+    include splitch.queues.privacy-jobs -> splitch.queues.privacy-jobs-dlq
+    include
+      splitch.control-plane-api -> splitch.r2.privacy-exports with {
+        title "1 object per export attempt, 24 h retention"
+      }
+    include
+      splitch.control-plane-api -> splitch.tinybird with {
+        title "Run Snapshots, 50/min audit rows, 100/day archive writes + read-back"
+      }
+    include
+      splitch.control-plane-api -> splitch.analysis-api with {
+        title "delegated results, usage, audit, and privacy RPC"
+      }
+    include
+      splitch.analysis-api -> splitch.tinybird with {
+        title "per-Entity results reads + hourly full-history replace Copy Pipe"
+        color red
+      }
+    include
+      splitch.control-plane-api -> customer.cloudflare with {
+        title "signed config pushes (batches of 6, 5 s timeout)"
+      }
+    include
+      customer.cloudflare -> splitch.evaluation-api with {
+        title "batched Exposure delivery into per-Environment claims DO"
+        color red
+      }
+
+    exclude splitch, splitch.kv, splitch.queues, splitch.r2, customer
+    autoLayout TopBottom 120 60
+  }
+
+  view evaluation-limits {
+    title "Evaluation hot-path limits"
+    order 2
+    description """
+      Where `evaluate`, `evaluate-all`, OFREP, Exposure Ticket redemption, and customer Cloudflare
+      Worker evaluation meet Cloudflare limits today versus the 5,000 rps/Environment target in
+      Data-plane scale. Red objects cap throughput for one credential, one Environment, one App,
+      or one customer installation. Back to [[view:cloudflare-limits]].
+    """
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/data-plane-scale.md "Data-plane scale"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/scale-envelope.md "Scale envelope"
+    link https://developers.cloudflare.com/durable-objects/platform/limits/ "Durable Objects limits"
+    link https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/ "Rate Limiting binding"
+    link https://developers.cloudflare.com/kv/platform/limits/ "Workers KV limits"
+
+    group "Callers and customer edge" {
+      include customer.server.server-sdk, customer.browser.browser-sdk
+      include
+        customer.cloudflare with {
+          summary "Customer Cloudflare Worker calls SPLITCH_STATE.getByName(SPLITCH_INSTALLATION_ID) on every evaluateDetails() and delivers Exposure batches back to splitch"
+          color red
+        }
+      include
+        customer.cloudflare.splitch-state with {
+          summary "One SplitchState DO per installation handles every evaluateDetails() call, snapshot push, holdover assignment, claim, and Exposure outbox in SQLite (~1,000 req/s cap until snapshot caching and 32-shard split)"
+        }
+    }
+
+    group "Evaluation Worker" {
+      include
+        splitch.evaluation-api.public-door with {
+          summary "edge.splitch.dev entrypoint routing evaluate, evaluate-all, OFREP, Exposure redemptions, and integration Exposure batches"
+        }
+      include
+        splitch.evaluation-api.evaluate with {
+          summary "Hot path for single-Flag resolution. Today hits credential KV, looped rate limiter, Config Store DO (every 25 s re-pin), App identity DO (every 10 s), synchronous Event Ingest commit, and per-App holdover inventory DO on first touch"
+        }
+      include
+        splitch.evaluation-api.evaluate-all with {
+          summary "Lists all Flag keys in CONFIG_STORE (1,000/page) and calls Config Store DO per uncached Flag after each 25 s re-pin. Posts synchronous usage commit to Event Ingest"
+        }
+      include
+        splitch.evaluation-api.integration-exposures with {
+          summary "Verifies batched Exposures from Convex and customer Cloudflare Workers and sends each through exposure-redemption"
+        }
+      include
+        splitch.evaluation-api.exposure-redemption with {
+          summary "Makes up to 3 RPCs (/claim, /markSealed, /acknowledge) to one per-Environment claims DO plus an Event Ingest Exposure post"
+        }
+      include
+        splitch.evaluation-api.credential-auth with {
+          summary "Reads 2 KV keys (revocation + credential) per request with no isolate memoization yet (ADR-0068 plans a 5 s isolate cache)"
+        }
+      include
+        splitch.evaluation-api.rate-limiter with {
+          summary "3000 tokens per 10 seconds per key in each location. Loops binding.limit() 300/rateLimitRps times per request (3 calls at default 100 rps, up to 300 calls at 1 rps) and hard-caps credentials at 100 rps per location"
+        }
+      include
+        splitch.evaluation-api.provider with {
+          summary "Re-pins its Config Store WebSocket every 25 s (below Cloudflare's ~30 s waitUntil cutoff) and invalidates the entire Environment cache on reconnect; misses call readFlagConfigForEvaluation() on Config Store DO, which queries D1"
+        }
+      include
+        splitch.evaluation-api.identity with {
+          summary "Caches App identity leases per isolate for only 10 s today (APP_IDENTITY_TRAFFIC_LEASE_MS = 10,000); ADR-0068 plans 60 s refresh-ahead leases"
+        }
+      include
+        splitch.evaluation-api.assignment with {
+          summary "Reads holdover from ASSIGNMENTS_KV (1 read per retained identity generation). Sends first-touch writes through the single per-App inventory DO"
+        }
+      include
+        splitch.evaluation-api.commit-sink with {
+          summary "Synchronously POSTs /api/internal/evaluation-commits to Event Ingest before returning, spending a shared 6-connection slot and hitting Event Ingest DOs inline"
+        }
+      include
+        splitch.evaluation-api.holdover-write-app-inventory with {
+          summary "One DO per App (appId). Wraps /put-assignment in a per-App promise lock (sagaSection) while awaiting ASSIGNMENT_STORE_WRITER, serializing every first-touch holdover write in the App (~1,000 req/s soft DO limit, lower with nested RPC)"
+        }
+      include
+        splitch.evaluation-api.assignment-store-writer with {
+          summary "One DO per (App, idType, targetingKeyHash): spreads horizontally across Entities. Uses blockConcurrencyWhile per Entity and writes ASSIGNMENTS_KV (1 write/s per key)"
+        }
+      include
+        splitch.evaluation-api.holdover-write-outbox with {
+          summary "One DO per Entity for failed inline holdover retries; spreads horizontally across Entities"
+        }
+      include
+        splitch.evaluation-api.exposure-redemption-claims with {
+          summary "One DO per (App, Environment). Up to 3 RPCs per Exposure Ticket or integration Exposure (~330 redemptions/s soft ceiling per Environment; ADR-0070 plans retirement)"
+        }
+    }
+
+    group "Shared dependencies" {
+      include
+        splitch.control-plane-api.config-store-writer with {
+          summary "Dual singleton: (1) per-(App, Environment) DO takes 25 s Evaluation WebSocket reconnects and builds Flag snapshots from D1 on miss; (2) per-App app-identity:{appId} DO runs a storage write transaction on every 10 s lease renewal"
+        }
+      include
+        splitch.d1 with {
+          summary "Single primary SQLite DB queried by ConfigStoreDurableObject.readFlagConfigForEvaluation() on every Evaluation Flag cache miss"
+        }
+      include
+        splitch.event-ingest-api with {
+          summary "Synchronous commit and Exposure intake target; see [[view:event-ingest-limits]] for its per-Environment and per-App DO bottlenecks"
+          color red
+          navigateTo event-ingest-limits
+        }
+      include
+        splitch.kv.credential-store with {
+          summary "Unlimited reads; 2 reads per request today"
+        }
+      include
+        splitch.kv.config-store with {
+          summary "Unlimited reads; list() pages at 1,000 keys per call on evaluate-all"
+        }
+      include
+        splitch.kv.assignments with {
+          summary "Unlimited reads; 1 write/s per Entity key"
+        }
+    }
+
+    exclude * -> *
+    include
+      customer.server.server-sdk -> splitch.evaluation-api.public-door with {
+        title "evaluate / evaluate-all / OFREP"
+      }
+    include
+      customer.browser.browser-sdk -> splitch.evaluation-api.public-door with {
+        title "evaluate-all / Exposure redemption"
+      }
+    include
+      customer.cloudflare -> splitch.evaluation-api.public-door with {
+        title "batched integration Exposures"
+        color red
+      }
+    include splitch.evaluation-api.public-door -> splitch.evaluation-api.evaluate
+    include splitch.evaluation-api.public-door -> splitch.evaluation-api.evaluate-all
+    include splitch.evaluation-api.public-door -> splitch.evaluation-api.exposure-redemption
+    include
+      splitch.evaluation-api.public-door -> splitch.evaluation-api.integration-exposures with {
+        title "verifies Cloudflare and Convex Exposure batches"
+      }
+    include
+      splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.exposure-redemption with {
+        title "claims each Exposure in Environment DO"
+        color red
+      }
+    include splitch.evaluation-api.evaluate -> splitch.evaluation-api.credential-auth
+    include
+      splitch.evaluation-api.evaluate -> splitch.evaluation-api.identity with {
+        title "10 s isolate lease"
+        color red
+      }
+    include
+      splitch.evaluation-api.evaluate -> splitch.evaluation-api.rate-limiter with {
+        title "300/rps sequential limit() calls; 100 rps max"
+        color red
+      }
+    include splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider
+    include splitch.evaluation-api.evaluate -> splitch.evaluation-api.assignment
+    include
+      splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink with {
+        title "every remote evaluate"
+        color red
+      }
+    include splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.credential-auth
+    include
+      splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.identity with {
+        title "10 s isolate lease"
+        color red
+      }
+    include
+      splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.rate-limiter with {
+        title "300/rps sequential limit() calls; 100 rps max"
+        color red
+      }
+    include
+      splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.assignment with {
+        title "memoized holdover read for Experiment-backed Flags"
+      }
+    include splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.provider
+    include
+      splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.commit-sink with {
+        title "every evaluate-all usage commit"
+        color red
+      }
+    include
+      splitch.evaluation-api.credential-auth -> splitch.kv.credential-store with {
+        title "2 KV reads per request"
+      }
+    include
+      splitch.evaluation-api.provider -> splitch.kv.config-store with {
+        title "list() 1,000 keys/page"
+      }
+    include
+      splitch.evaluation-api.provider -> splitch.control-plane-api.config-store-writer with {
+        title "25 s WebSocket re-pin + cache-miss snapshot RPC"
+        color red
+      }
+    include
+      splitch.evaluation-api.identity -> splitch.control-plane-api.config-store-writer with {
+        title "10 s storage-writing lease per isolate"
+        color red
+      }
+    include
+      splitch.control-plane-api.config-store-writer -> splitch.d1 with {
+        title "buildEvaluationSnapshotFromD1 on Flag miss"
+        color red
+      }
+    include
+      splitch.evaluation-api.assignment -> splitch.kv.assignments with {
+        title "holdover reads"
+      }
+    include
+      splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory with {
+        title "every first-touch write serializes per App"
+        color red
+      }
+    include
+      splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-outbox with {
+        title "failed inline retry"
+      }
+    include
+      splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer with {
+        title "awaited inside per-App sagaSection lock"
+        color red
+      }
+    include splitch.evaluation-api.holdover-write-outbox -> splitch.evaluation-api.holdover-write-app-inventory
+    include
+      splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments with {
+        title "1 write/s per Entity key"
+      }
+    include
+      splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims with {
+        title "up to 3 RPCs per redemption in one Environment DO"
+        color red
+      }
+    include
+      splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api with {
+        title "synchronous Exposure intake"
+        color red
+      }
+    include
+      splitch.evaluation-api.commit-sink -> splitch.event-ingest-api with {
+        title "synchronous commit seal + activation"
+        color red
+      }
+
+    exclude splitch, splitch.evaluation-api, splitch.control-plane-api, splitch.kv, customer
+    autoLayout LeftRight 100 50
+  }
+
+  view event-ingest-limits {
+    title "Event Ingest and queue limits"
+    order 3
+    description """
+      Where Exposures, Evaluation usage, and Metric Events meet Cloudflare limits inside Event
+      Ingest, from per-Environment admission gates and per-App privacy inventories to single-stream
+      queues with `max_concurrency: 1`. Red objects cap one credential, one Environment, one App,
+      or the entire platform's Tinybird drain. Back to [[view:cloudflare-limits]].
+    """
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/data-plane-scale.md "Data-plane scale"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/edge-ingest-contract.md "Edge ingest contract"
+    link https://developers.cloudflare.com/durable-objects/platform/limits/ "Durable Objects limits"
+    link https://developers.cloudflare.com/queues/platform/limits/ "Queues limits"
+
+    group "Callers" {
+      include
+        splitch.evaluation-api with {
+          summary "Delegates track/activate, submits Exposure redemptions, and seals Evaluation commits over the EVENT_INGEST service binding (sharing Evaluation's 6-connection budget)"
+          navigateTo evaluation-limits
+        }
+    }
+
+    group "Event Ingest Worker" {
+      include
+        splitch.event-ingest-api.evaluation-door with {
+          summary "EvaluationEntrypoint service-binding door receiving commits, Exposures, usage, and delegated Metric Events"
+        }
+      include
+        splitch.event-ingest-api.evaluation-commits with {
+          summary "Caps at 25 Exposures/commit. Per new commit: 3 RPCs to per-commit outbox (lookup, commit, activate), 1-2 RPCs to IngestAdmissionGate DO, and 2+ RPCs to per-App EntityMetricPrivacy inventory DO"
+        }
+      include
+        splitch.event-ingest-api.exposure-ingest with {
+          summary "Validates Run scope in CONFIG_STORE KV, charges IngestAdmissionGate DO, and enqueues 1 message per Exposure to splitch-raw-events"
+        }
+      include
+        splitch.event-ingest-api.evaluation-usage with {
+          summary "Claims 24 h replay identity in EvaluationUsageReplayWindow DO, charges IngestAdmissionGate DO, and enqueues 1 message to splitch-raw-evaluations"
+        }
+      include
+        splitch.event-ingest-api.credential-auth with {
+          summary "Validates delegated Client Key or API Key from CREDENTIAL_STORE KV before Metric Event intake"
+        }
+      include
+        splitch.event-ingest-api.metric-event-intake with {
+          summary "Checks the rate-limit DO for credentials with an explicit override, looks up per-dedupKey outbox, checks CONFIG_STORE, charges IngestAdmissionGate DO, and registers in per-App EntityMetricPrivacy inventory DO"
+        }
+      include
+        splitch.event-ingest-api.metric-identity with {
+          summary "Reads 10 s App identity leases from ConfigStoreDurableObject (app-identity:{appId})"
+        }
+      include
+        splitch.event-ingest-api.ingest-admission-gate with {
+          summary "One SQLite DO per (App, Environment, stream). Hardcoded launch caps: raw_evaluations 250 rows/s (2,500 burst, 256 KiB/s), raw_events 300 rows/s (3,000 burst, 512 KiB/s), metric_events 100 rows/s (1,000 burst, 512 KiB/s)"
+        }
+      include
+        splitch.event-ingest-api.entity-metric-privacy with {
+          summary "Per-Entity stubs spread across Entities, but every Evaluation commit (2+ RPCs), Metric Event, and queued raw delivery (admit + complete) funnels through ONE per-App {appId}:app-identity-inventory DO"
+        }
+      include
+        splitch.event-ingest-api.metric-event-rate-limit with {
+          summary "Only credentials with an explicit rateLimitRps use this per-credential DO for track() and activate(). Each check reads the one-second counter and each admission writes it. The default skips this DO."
+        }
+      include
+        splitch.event-ingest-api.evaluation-commit-outbox with {
+          summary "One DO per commit identity (spreads horizontally). Takes 3 synchronous RPCs per remote evaluate (lookup, commit, activate) and enqueues usage + Exposures"
+        }
+      include
+        splitch.event-ingest-api.evaluation-usage-replay-window with {
+          summary "One DO per hashed replay identity (spreads horizontally). Holds 24 h alarm for midnight-safe deduplication"
+        }
+      include
+        splitch.event-ingest-api.metric-event-outbox with {
+          summary "One DO per Metric Event dedupKey (spreads horizontally). Tracks write-ahead delivery attempts and 90-day retention alarms"
+        }
+      include
+        splitch.event-ingest-api.metric-event-claim-retention-backfill with {
+          summary "Single legacy-v1 DO paging 25 historical Metric Event claims every 1 s via alarm (resumed by daily cron)"
+        }
+      include
+        splitch.event-ingest-api.queue-consumers with {
+          summary "All 4 consumers run at max_concurrency 1. Each batch checks per-App privacy DO (2 RPCs/message) before sending gzipped NDJSON microbatches up to 5 MiB uncompressed to Tinybird (wait=true, 15 s timeout)"
+          color red
+        }
+    }
+
+    group "Queues and DLQs" {
+      include
+        splitch.queues.raw-events with {
+          summary "Platform-wide Exposure queue: 5,000 msg/s send cap, 128 KB max message, 25 GB backlog (ADR-0070 plans 16 sharded queues)"
+        }
+      include
+        splitch.queues.raw-events-dlq with {
+          summary "Manual repair only; no consumer bound"
+        }
+      include
+        splitch.queues.raw-evaluations with {
+          summary "Platform-wide Evaluation usage queue: 5,000 msg/s send cap, 128 KB max message, 25 GB backlog"
+        }
+      include
+        splitch.queues.raw-evaluations-dlq with {
+          summary "Manual repair only; no consumer bound"
+        }
+      include
+        splitch.queues.metric-events with {
+          summary "Platform-wide Metric Event queue: 5,000 msg/s send cap, 128 KB max message, 25 GB backlog"
+        }
+      include
+        splitch.queues.metric-events-dlq with {
+          summary "Manual repair only; no consumer bound"
+        }
+      include
+        splitch.queues.metric-events-reconciliation with {
+          summary "Indeterminate Metric Event outcomes checked one by one against Tinybird delivery state"
+        }
+      include
+        splitch.queues.metric-events-reconciliation-dlq with {
+          summary "Manual repair only; no consumer bound"
+        }
+    }
+
+    group "External and shared targets" {
+      include
+        splitch.control-plane-api.config-store-writer with {
+          summary "Per-App app-identity:{appId} DO takes 10 s storage-writing lease renewals from Metric Event isolates"
+        }
+      include
+        splitch.tinybird with {
+          summary "100 req/s/datasource Events API cap; 10 MB Free / 100 MB Paid body limit. Reconciliation also starts populate_metric_event_delivery_state Copy jobs"
+          navigateTo tinybird-and-external-limits
+        }
+    }
+
+    exclude * -> *
+    include
+      splitch.evaluation-api -> splitch.event-ingest-api.evaluation-door with {
+        title "synchronous commits, redemptions, usage, and delegated track/activate"
+        color red
+      }
+    include splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.evaluation-commits
+    include splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.exposure-ingest
+    include splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.evaluation-usage
+    include splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.credential-auth
+    include splitch.event-ingest-api.credential-auth -> splitch.event-ingest-api.metric-event-intake
+    include
+      splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.metric-identity with {
+        title "10 s isolate lease"
+        color red
+      }
+    include
+      splitch.event-ingest-api.evaluation-commits -> splitch.event-ingest-api.ingest-admission-gate with {
+        title "250-300 rows/s per Environment DO"
+        color red
+      }
+    include
+      splitch.event-ingest-api.evaluation-commits -> splitch.event-ingest-api.entity-metric-privacy with {
+        title "2+ RPCs to per-App inventory DO per commit"
+        color red
+      }
+    include
+      splitch.event-ingest-api.evaluation-commits -> splitch.event-ingest-api.evaluation-commit-outbox with {
+        title "3 RPCs per commit (lookup, commit, activate)"
+      }
+    include
+      splitch.event-ingest-api.exposure-ingest -> splitch.event-ingest-api.ingest-admission-gate with {
+        title "300 rows/s per Environment DO"
+        color red
+      }
+    include
+      splitch.event-ingest-api.exposure-ingest -> splitch.queues.raw-events with {
+        title "1 message per Exposure"
+        color red
+      }
+    include
+      splitch.event-ingest-api.evaluation-usage -> splitch.event-ingest-api.evaluation-usage-replay-window with {
+        title "per-identity 24 h claim"
+      }
+    include
+      splitch.event-ingest-api.evaluation-usage -> splitch.event-ingest-api.ingest-admission-gate with {
+        title "250 rows/s per Environment DO"
+        color red
+      }
+    include
+      splitch.event-ingest-api.evaluation-usage -> splitch.queues.raw-evaluations with {
+        title "1 message per usage row"
+        color red
+      }
+    include
+      splitch.event-ingest-api.evaluation-commit-outbox -> splitch.queues.raw-events with {
+        title "1 message per Exposure"
+        color red
+      }
+    include
+      splitch.event-ingest-api.evaluation-commit-outbox -> splitch.queues.raw-evaluations with {
+        title "1 message per usage row"
+        color red
+      }
+    include
+      splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.metric-event-rate-limit with {
+        title "explicit override only: read counter, write on admission"
+        color red
+      }
+    include
+      splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.ingest-admission-gate with {
+        title "100 rows/s per Environment DO"
+        color red
+      }
+    include
+      splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.entity-metric-privacy with {
+        title "registers in per-App inventory DO"
+        color red
+      }
+    include
+      splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.metric-event-outbox with {
+        title "lookup + claim per dedupKey"
+      }
+    include
+      splitch.event-ingest-api.metric-identity -> splitch.control-plane-api.config-store-writer with {
+        title "10 s storage-writing lease per isolate"
+        color red
+      }
+    include
+      splitch.event-ingest-api.metric-event-outbox -> splitch.queues.metric-events with {
+        title "1 message per Metric Event"
+        color red
+      }
+    include
+      splitch.event-ingest-api.metric-event-outbox -> splitch.queues.raw-events with {
+        title "Activation Exposures"
+      }
+    include
+      splitch.queues.raw-events -> splitch.event-ingest-api.queue-consumers with {
+        title "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+        color red
+      }
+    include splitch.queues.raw-events -> splitch.queues.raw-events-dlq
+    include
+      splitch.queues.raw-evaluations -> splitch.event-ingest-api.queue-consumers with {
+        title "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+        color red
+      }
+    include splitch.queues.raw-evaluations -> splitch.queues.raw-evaluations-dlq
+    include
+      splitch.queues.metric-events -> splitch.event-ingest-api.queue-consumers with {
+        title "batches of 100, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+        color red
+      }
+    include splitch.queues.metric-events -> splitch.queues.metric-events-dlq
+    include
+      splitch.queues.metric-events-reconciliation -> splitch.event-ingest-api.queue-consumers with {
+        title "batches of 10, 1 s wait, 1 concurrent consumer of 250, 7 retries"
+        color red
+      }
+    include splitch.queues.metric-events-reconciliation -> splitch.queues.metric-events-reconciliation-dlq
+    include
+      splitch.event-ingest-api.queue-consumers -> splitch.event-ingest-api.entity-metric-privacy with {
+        title "admit + complete per message on per-App DO"
+        color red
+      }
+    include
+      splitch.event-ingest-api.queue-consumers -> splitch.event-ingest-api.metric-event-outbox with {
+        title "write-ahead attempt + settle per dedupKey"
+      }
+    include
+      splitch.event-ingest-api.queue-consumers -> splitch.queues.metric-events-reconciliation with {
+        title "ambiguous outcomes"
+      }
+    include
+      splitch.event-ingest-api.queue-consumers -> splitch.tinybird with {
+        title "gzipped NDJSON up to 5 MiB, wait=true, 15 s timeout + Copy reconciliation"
+        color red
+      }
+    include
+      splitch.event-ingest-api.metric-event-claim-retention-backfill -> splitch.event-ingest-api.metric-event-outbox with {
+        title "restores 90 d retention alarms (25 rows/s)"
+      }
+    include
+      splitch.event-ingest-api.metric-event-claim-retention-backfill -> splitch.tinybird with {
+        title "25-row claim backfill pages"
+      }
+
+    exclude splitch, splitch.event-ingest-api, splitch.control-plane-api, splitch.queues
+    autoLayout LeftRight 100 50
+  }
+
+  view control-plane-limits {
+    title "Control Plane, Panel, Auth, and MCP limits"
+    order 4
+    description """
+      Where management traffic, live-update WebSockets, scheduled maintenance, authentication, and
+      GDPR privacy jobs meet Cloudflare limits. Target: 200 concurrent Panel viewers plus 1 Flag
+      edit/s per Organization with D1 p95 under 50 ms. Red nodes mark single-primary D1 and
+      ConfigStoreDurableObject contention; Personal Access Token per-IP pre-auth throttling is
+      noted on the actor rate limiter. Back to [[view:cloudflare-limits]].
+    """
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/analysis-and-control-plane-scale.md "Analysis and control-plane scale"
+    link https://developers.cloudflare.com/d1/platform/limits/ "D1 limits"
+    link https://developers.cloudflare.com/d1/reference/faq/#concurrency-and-throughput "D1 throughput depends on query duration"
+    link https://developers.cloudflare.com/d1/best-practices/read-replication/ "D1 read replication"
+    link https://developers.cloudflare.com/durable-objects/platform/limits/ "Durable Objects limits"
+    link https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/ "Rate Limiting binding"
+
+    group "Front doors" {
+      include
+        splitch.control-panel with {
+          summary "Smart Placement enabled. Reads D1 primary and SESSION_STORE KV on navigation; upgrades browser WebSockets directly to ConfigStoreDurableObject"
+        }
+      include
+        splitch.mcp-server.transport with {
+          summary "MCP transport routes authenticated tool calls to tool-dispatch and opens per-session DOs"
+        }
+      include
+        splitch.mcp-server.tool-dispatch with {
+          summary "Forwards every MCP tool call as a signed, operation-bound delegation over McpEntrypoint"
+        }
+      include
+        splitch.mcp-server.sessions with {
+          summary "One DO per MCP session ID; spreads horizontally across agent sessions"
+        }
+      include
+        splitch.auth-api.registration with {
+          summary "Anonymous agent identity creation: Turnstile + global AuthAbuseRateLimit DO + D1 primary write"
+        }
+      include
+        splitch.auth-api.device-login with {
+          summary "CLI device flow: global AuthAbuseRateLimit DO + WorkOS + D1 refresh session + SESSION_STORE KV"
+        }
+      include
+        splitch.auth-api.abuse-rate-limit with {
+          summary "Two global SQLite DOs (anonymous-create and device-authorization): 10 req/hr per IP, 10,000 req/hr global (~2.8 req/s steady vs ~1,000 req/s DO limit)"
+        }
+    }
+
+    group "Control Plane API" {
+      include
+        splitch.control-plane-api.public-door with {
+          summary "Public API and CLI requests enter here. Personal Access Token attempts spend an IP-keyed counter before credential verification."
+        }
+      include
+        splitch.control-plane-api.panel-door with {
+          summary "SignedControlPanelEntrypoint receiving Panel server-function RPC"
+        }
+      include
+        splitch.control-plane-api.mcp-door with {
+          summary "McpEntrypoint receiving operation-bound MCP delegations"
+        }
+      include
+        splitch.control-plane-api.authorization with {
+          summary "Reads D1 primary for live Org/App membership on every request and checks actor rate limit + 16-shard delegation replay DOs"
+        }
+      include
+        splitch.control-plane-api.actor-rate-limiter with {
+          summary "600 requests per 60 seconds per actor in each location (production only). Unverified Personal Access Token attempts spend a per-IP counter on this binding first, so teams behind one NAT or CI egress share 600 req/min"
+        }
+      include
+        splitch.control-plane-api.panel-delegation-replay with {
+          summary "16 fixed SQLite DO shards (~16,000 nonces/s combined ceiling)"
+        }
+      include
+        splitch.control-plane-api.mcp-delegation-replay with {
+          summary "16 fixed SQLite DO shards (~16,000 delegations/s combined ceiling)"
+        }
+      include
+        splitch.control-plane-api.flags with {
+          summary "Flag edits, Promotions, and bulk Environment operations (Temporary Environment Sync caps at 500 Flags, pushing 6 at a time serially through Config Store DO inside one request)"
+        }
+      include
+        splitch.control-plane-api.config-store-writer with {
+          summary "One DO per (App, Environment) for serialized Flag writes, KV projection, and WebSockets (32,768 max; O(N) expiry alarm scan on connect/close; 60 s KV revalidation per Panel socket) plus one per App (app-identity:{appId}) for 10 s identity leases"
+        }
+      include
+        splitch.control-plane-api.integration-delivery with {
+          summary "One DO per (App, Environment) running alarms in batches of 6 (6 concurrent sends, 5 s timeout, 30 s lease, 5,000-subrequest run cap)"
+        }
+      include
+        splitch.control-plane-api.credential-cache-writer with {
+          summary "One DO per KV credential key; serializes writes to stay inside KV's 1 write/s per key limit"
+        }
+      include
+        splitch.control-plane-api.scheduled-jobs with {
+          summary "Minute (* * * * *) and daily (0 8 * * * ) crons share 10,000 subrequests and 6 connections: due-work D1 probe, 50/min audit forwarding, 100/day Approval archives (120 s read-back budget), and 1,000-row retention batches"
+        }
+      include
+        splitch.control-plane-api.privacy-jobs-consumer with {
+          summary "Consumes 1 privacy request per batch, fanning out to Evaluation, Event Ingest, and Analysis before writing R2 export"
+        }
+    }
+
+    group "Backing stores" {
+      include
+        splitch.d1 with {
+          summary "Single primary SQLite DB (splitch-production-d1): 10 GB max size, one query at a time (at most 1,000 queries/s at 1 ms average before request overhead), 100 bound params/query. Read replication (withSession) not wired yet"
+        }
+      include
+        splitch.kv.config-store with {
+          summary "1 write/s per key, 25 MiB max value; bulk Environment syncs write one key per Flag"
+        }
+      include
+        splitch.kv.credential-store with {
+          summary "1 write/s per key, serialized by CredentialCacheWriter DO"
+        }
+      include
+        splitch.kv.session-store with {
+          summary "1 write/s per key; polled every 60 s per open Control Panel WebSocket"
+        }
+      include
+        splitch.queues.privacy-jobs with {
+          summary "Batches of 1, 7 retries, auto-scaled concurrency up to 250; 5,000 msg/s queue limit"
+        }
+      include
+        splitch.queues.privacy-jobs-dlq with {
+          summary "Manual repair only; no bound consumer"
+        }
+      include
+        splitch.r2.privacy-exports with {
+          summary "No documented per-bucket request limit; 1 write/s per unique attempt key; 24 h retention"
+        }
+    }
+
+    exclude * -> *
+    include
+      splitch.control-panel -> splitch.d1 with {
+        title "primary-only navigation reads"
+        color red
+      }
+    include
+      splitch.control-panel -> splitch.control-plane-api.panel-door with {
+        title "signed Panel RPC"
+      }
+    include
+      splitch.control-panel -> splitch.control-plane-api.config-store-writer with {
+        title "hibernating WebSockets (32,768 max/DO, O(N) alarm)"
+        color red
+      }
+    include
+      splitch.control-panel -> splitch.kv.session-store with {
+        title "session reads/writes"
+      }
+    include
+      splitch.mcp-server.transport -> splitch.mcp-server.sessions with {
+        title "1 DO per session"
+      }
+    include
+      splitch.mcp-server.transport -> splitch.mcp-server.tool-dispatch with {
+        title "dispatches tool calls"
+      }
+    include
+      splitch.mcp-server.tool-dispatch -> splitch.control-plane-api.mcp-door with {
+        title "signed MCP delegations (16 replay shards)"
+      }
+    include
+      splitch.auth-api.registration -> splitch.auth-api.abuse-rate-limit with {
+        title "global DO (10/hr IP, 10,000/hr global)"
+      }
+    include
+      splitch.auth-api.device-login -> splitch.auth-api.abuse-rate-limit with {
+        title "global DO (10/hr IP, 10,000/hr global)"
+      }
+    include
+      splitch.auth-api.registration -> splitch.d1 with {
+        title "provisional Org + App writes"
+      }
+    include
+      splitch.auth-api.device-login -> splitch.d1 with {
+        title "device refresh session writes"
+      }
+    include
+      splitch.auth-api.device-login -> splitch.kv.session-store with {
+        title "refresh session cache"
+      }
+    include
+      splitch.control-plane-api.public-door -> splitch.control-plane-api.authorization with {
+        title "public API and CLI: PAT attempts spend 600/60 s per IP before verification"
+      }
+    include
+      splitch.control-plane-api.panel-door -> splitch.control-plane-api.authorization with {
+        title "verifies signed Panel delegations"
+      }
+    include
+      splitch.control-plane-api.mcp-door -> splitch.control-plane-api.authorization with {
+        title "verifies operation-bound MCP delegations"
+      }
+    include
+      splitch.control-plane-api.authorization -> splitch.control-plane-api.actor-rate-limiter with {
+        title "600/60 s per actor; distinct IP counter for public PAT attempts"
+      }
+    include
+      splitch.control-plane-api.authorization -> splitch.control-plane-api.panel-delegation-replay with {
+        title "16 shards"
+      }
+    include
+      splitch.control-plane-api.authorization -> splitch.control-plane-api.mcp-delegation-replay with {
+        title "16 shards"
+      }
+    include
+      splitch.control-plane-api.authorization -> splitch.d1 with {
+        title "live membership read per request on primary"
+        color red
+      }
+    include splitch.control-plane-api.authorization -> splitch.control-plane-api.flags
+    include
+      splitch.control-plane-api.flags -> splitch.control-plane-api.config-store-writer with {
+        title "serialized writes; bulk sync up to 500 Flags in 6-wide batches"
+        color red
+      }
+    include
+      splitch.control-plane-api.config-store-writer -> splitch.d1 with {
+        title "authoritative writes + Evaluation read misses"
+        color red
+      }
+    include
+      splitch.control-plane-api.config-store-writer -> splitch.kv.config-store with {
+        title "1 write/s per key"
+      }
+    include
+      splitch.control-plane-api.config-store-writer -> splitch.kv.session-store with {
+        title "60 s session revalidation per Panel socket"
+      }
+    include
+      splitch.control-plane-api.credential-cache-writer -> splitch.d1 with {
+        title "reloads authoritative credential row"
+      }
+    include
+      splitch.control-plane-api.credential-cache-writer -> splitch.kv.credential-store with {
+        title "1 write/s per key"
+      }
+    include
+      splitch.control-plane-api.scheduled-jobs -> splitch.d1 with {
+        title "minute due-work probe + daily retention/reaper"
+        color red
+      }
+    include
+      splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.integration-delivery with {
+        title "wakes due Environment coordinators"
+      }
+    include
+      splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.credential-cache-writer with {
+        title "teardown revocations"
+      }
+    include
+      splitch.control-plane-api.integration-delivery -> splitch.d1 with {
+        title "claims batches of 6 within 5,000-subrequest budget"
+      }
+    include
+      splitch.queues.privacy-jobs -> splitch.control-plane-api.privacy-jobs-consumer with {
+        title "batches of 1, 7 retries, auto-scaled concurrency"
+      }
+    include splitch.queues.privacy-jobs -> splitch.queues.privacy-jobs-dlq
+    include
+      splitch.control-plane-api.privacy-jobs-consumer -> splitch.d1 with {
+        title "leases and updates job state"
+      }
+    include
+      splitch.control-plane-api.privacy-jobs-consumer -> splitch.r2.privacy-exports with {
+        title "1 JSON export per attempt"
+      }
+
+    exclude splitch, splitch.control-plane-api, splitch.mcp-server, splitch.auth-api, splitch.kv, splitch.queues, splitch.r2
+    autoLayout LeftRight 100 50
+  }
+
+  view tinybird-and-external-limits {
+    title "Tinybird and external limits"
+    order 5
+    description """
+      Hot-path coupling, memory ceilings, and upstream limits outside Cloudflare: Tinybird absorbs
+      all telemetry microbatches, serves uncached per-Entity Results into Analysis Worker's 128 MB
+      isolate, and runs an hourly single-thread global replace Copy Pipe over all `raw_events`.
+      WorkOS and Turnstile sit off the Evaluation hot path; customer Convex deployments manage
+      their own pull-sync and Exposure delivery. Back to [[view:cloudflare-limits]].
+    """
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/analysis-and-control-plane-scale.md "Analysis and control-plane scale"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/scale-envelope.md "Scale envelope"
+    link https://www.tinybird.co/docs "Tinybird documentation"
+    link https://workos.com/docs/authkit "WorkOS AuthKit docs"
+    link https://developers.cloudflare.com/turnstile/ "Cloudflare Turnstile docs"
+
+    group "Cloudflare Workers" {
+      include
+        splitch.event-ingest-api with {
+          summary "Sends gzipped NDJSON microbatches (<=5 MiB uncompressed, wait=true, 15 s timeout) at max_concurrency 1 per queue. Reconciliation triggers populate_metric_event_delivery_state Copy jobs"
+          color red
+          navigateTo event-ingest-limits
+        }
+      include
+        splitch.analysis-api with {
+          summary "128 MB isolate holds all per-Entity Exposure, Activation, and Metric rows in memory to run @splitch/stats with no results cache yet (target: 1M Entities in <3 s via sufficient statistics). Hourly cron runs cp_deduped_exposures in replace mode"
+          color red
+        }
+      include
+        splitch.control-plane-api with {
+          summary "Appends Run Snapshots at Start, forwards 50 audit rows/min, and archives up to 100 Approval Requests/day with read-back retries (up to 3.75 s/row, 120 s budget)"
+          navigateTo control-plane-limits
+        }
+      include
+        splitch.evaluation-api with {
+          summary "Receives pull-sync snapshot requests and Exposure batches from customer Convex deployments"
+          navigateTo evaluation-limits
+        }
+      include
+        splitch.auth-api with {
+          summary "Calls WorkOS for device flow, user provisioning, and security events, and Turnstile for anonymous identity creation. Off the Evaluation hot path"
+        }
+      include
+        splitch.control-panel with {
+          summary "Calls WorkOS AuthKit on sign-in, token refresh, and sign-out"
+        }
+      include
+        splitch.mcp-server with {
+          summary "Fetches WorkOS AuthKit JWKS (cached by Workers subrequest cache)"
+        }
+    }
+
+    group "External services and customer runtimes" {
+      include
+        splitch.tinybird with {
+          summary "Managed ClickHouse: 100 req/s/datasource Events API limit (10 MB Free / 100 MB Paid body); hourly cp_deduped_exposures replace Copy runs max_threads(1) over all raw_events with Entity deletion and identity-generation tombstone joins; analysis_evaluation_usage scans full raw_evaluations history per Org; concurrent Copy/delete jobs are plan-bounded"
+        }
+      include
+        workos with {
+          summary "External OAuth/AuthKit API. JWKS cached via Workers subrequest cache (ADR-0054); interactive sign-in and device login only"
+        }
+      include
+        turnstile with {
+          summary "External siteverify call on anonymous agent identity creation only"
+        }
+      include
+        customer.convex with {
+          summary "Customer-owned Convex deployment: pull-syncs configuration snapshots and sends batched Exposures into Evaluation Worker. Bounded by the customer's Convex plan"
+        }
+    }
+
+    exclude * -> *
+    include
+      splitch.event-ingest-api -> splitch.tinybird with {
+        title "5 MiB gzipped NDJSON (100 req/s/datasource cap) + reconciliation Copy jobs"
+        color red
+      }
+    include
+      splitch.analysis-api -> splitch.tinybird with {
+        title "uncached per-Entity Results + 90 d usage scan + hourly global replace Copy Pipe"
+        color red
+      }
+    include
+      splitch.control-plane-api -> splitch.tinybird with {
+        title "Run Snapshots + 50/min audit + 100/day Approval archives + archive reads"
+      }
+    include
+      splitch.auth-api -> workos with {
+        title "device flow, user creation, revocation"
+      }
+    include
+      splitch.auth-api -> turnstile with {
+        title "anonymous registration check"
+      }
+    include
+      splitch.control-panel -> workos with {
+        title "AuthKit sign-in and refresh"
+      }
+    include
+      splitch.mcp-server -> workos with {
+        title "cached AuthKit JWKS"
+      }
+    include
+      splitch.control-plane-api -> customer.convex with {
+        title "signed nudges (batches of 6, 5 s timeout) + daily reprobes"
+      }
+    include
+      customer.convex -> splitch.evaluation-api with {
+        title "pull-sync snapshot + batched Exposures"
+      }
+
+    exclude splitch, customer
+    autoLayout LeftRight 120 60
+  }
+}

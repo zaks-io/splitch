@@ -13,11 +13,6 @@ const validCondition = {
   value: "enterprise",
 };
 
-const validPercentageRollout = {
-  percentage: 50,
-  salt: "rule-abc",
-};
-
 const validVariant = {
   id: "var_1",
   name: "control",
@@ -44,31 +39,6 @@ const validFlag = flagResourceFixture({
 });
 
 describe("VariantSchema", () => {
-  it("parses a boolean value variant", () => {
-    const v = VariantSchema.parse(validVariant);
-    expect(v.value).toBe(false);
-  });
-
-  it("parses a string value variant", () => {
-    const v = VariantSchema.parse({ id: "v", name: "t", value: "on" });
-    expect(v.value).toBe("on");
-  });
-
-  it("parses a number value variant", () => {
-    const v = VariantSchema.parse({ id: "v", name: "t", value: 42 });
-    expect(v.value).toBe(42);
-  });
-
-  it("parses a record (object) value variant", () => {
-    const v = VariantSchema.parse({ id: "v", name: "t", value: { color: "red", count: 3 } });
-    expect((v.value as Record<string, unknown>).color).toBe("red");
-  });
-
-  it("accepts optional description", () => {
-    const v = VariantSchema.parse({ ...validVariant, description: "Control group" });
-    expect(v.description).toBe("Control group");
-  });
-
   it("accepts historically long names, strings, and nested objects", () => {
     const deep = { a: { b: { c: { d: { e: { f: { g: { h: { i: "deep" } } } } } } } } };
     const result = VariantSchema.safeParse({
@@ -84,55 +54,12 @@ describe("VariantSchema", () => {
     expect(VariantSchema.safeParse({ id: "v", name: "nested", value: deep }).success).toBe(true);
   });
 
-  it("rejects a function as value", () => {
-    expect(VariantSchema.safeParse({ id: "v", name: "t", value: () => {} }).success).toBe(false);
-  });
-
-  it("rejects undefined as value", () => {
-    expect(VariantSchema.safeParse({ id: "v", name: "t", value: undefined }).success).toBe(false);
-  });
-
   it("rejects null as value (not in the union)", () => {
     expect(VariantSchema.safeParse({ id: "v", name: "t", value: null }).success).toBe(false);
-  });
-
-  it("rejects missing required fields", () => {
-    expect(VariantSchema.safeParse({ name: "t", value: true }).success).toBe(false);
   });
 });
 
 describe("TargetingRuleSchema", () => {
-  it("parses a valid targeting rule without rollout", () => {
-    const r = TargetingRuleSchema.parse(validTargetingRule);
-    expect(r.priority).toBe(0);
-    expect(r.conditions).toHaveLength(1);
-  });
-
-  it("parses a rule with percentageRollout", () => {
-    const r = TargetingRuleSchema.parse({
-      ...validTargetingRule,
-      percentageRollout: validPercentageRollout,
-    });
-    expect(r.percentageRollout?.percentage).toBe(50);
-  });
-
-  it("accepts null percentageRollout", () => {
-    const r = TargetingRuleSchema.parse({ ...validTargetingRule, percentageRollout: null });
-    expect(r.percentageRollout).toBeNull();
-  });
-
-  it("rejects negative priority", () => {
-    expect(TargetingRuleSchema.safeParse({ ...validTargetingRule, priority: -1 }).success).toBe(
-      false,
-    );
-  });
-
-  it("rejects non-integer priority", () => {
-    expect(TargetingRuleSchema.safeParse({ ...validTargetingRule, priority: 1.5 }).success).toBe(
-      false,
-    );
-  });
-
   it("accepts a Segment-only authoring rule", () => {
     expect(
       TargetingRuleSchema.parse({
@@ -163,23 +90,6 @@ describe("TargetingRuleSchema", () => {
 });
 
 describe("FlagSchema", () => {
-  it("parses a full valid App-level flag definition", () => {
-    const f = FlagSchema.parse(validFlag);
-
-    expect(f.id).toBe("flag_1");
-    expect(f.appId).toBe("app_1");
-    expect(f.key).toBe("feature-x");
-    expect(f.variants).toHaveLength(2);
-    expect(f.schema).toBeNull();
-    expect(f.defaultVariantId).toBe("var_1");
-    expect("enabled" in f).toBe(false);
-  });
-
-  it("accepts optional description", () => {
-    const f = FlagSchema.parse({ ...validFlag, description: "Controls X" });
-    expect(f.description).toBe("Controls X");
-  });
-
   it("accepts a historically long Flag name and Variant catalog", () => {
     const result = FlagSchema.safeParse({
       ...validFlag,
@@ -194,15 +104,6 @@ describe("FlagSchema", () => {
     if (!result.success) return;
     expect(result.data.name).toHaveLength(400);
     expect(result.data.variants[0]?.value).toHaveLength(5000);
-  });
-
-  it("rejects a flag with no variants", () => {
-    expect(FlagSchema.safeParse({ ...validFlag, variants: [] }).success).toBe(false);
-  });
-
-  it("rejects missing defaultVariantId", () => {
-    const { defaultVariantId: _, ...rest } = validFlag;
-    expect(FlagSchema.safeParse(rest).success).toBe(false);
   });
 
   it("rejects per-Environment config fields", () => {

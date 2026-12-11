@@ -81,7 +81,7 @@ model {
 
     experiments = component "Experiments and Runs" {
       technology "Control Panel pages"
-      description "Creates Experiments, prepares Runs, and shows Run results and Conclusions."
+      description "Creates and updates Experiments, prepares Runs, and shows Run commitments, results, and Conclusions."
       metadata {
         routeIdPrefixes ["$orgSlug.$appSlug.$env.experiments", "$orgSlug.$appSlug.$env.experiments_"]
       }

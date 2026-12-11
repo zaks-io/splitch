@@ -15,6 +15,7 @@ export interface ModelLink {
 export interface ModelElement {
   fqn: string;
   kind: string;
+  title?: string;
   metadata: Metadata;
   /** Fixtures that don't exercise tags may leave this out. */
   tags?: readonly string[];
@@ -114,6 +115,7 @@ export async function loadModel(directory = architectureDir): Promise<ModelSnaps
     return {
       fqn: element.id,
       kind: element.kind,
+      title: element.title,
       metadata: element.getMetadata() as Metadata,
       tags: [...element.tags],
     };

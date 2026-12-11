@@ -177,7 +177,11 @@ async function staleAfterLostApply(
       deps,
       row,
       commit,
-      { code: "INTERNAL_SERVER_ERROR", details: {} },
+      // A Start can lose its Metric-definition guard while the draft still
+      // names the same Metric IDs. A fresh review can prepare those definitions again.
+      row.operation === "experiments_start"
+        ? { code: "SERVICE_UNAVAILABLE", details: { retryAfterMs: 0 } }
+        : { code: "INTERNAL_SERVER_ERROR", details: {} },
       // Not an inference: the target version was just re-read and still equals
       // the version the proposal was minted against, so the target did not move.
       "rolled_back",

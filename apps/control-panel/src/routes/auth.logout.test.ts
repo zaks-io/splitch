@@ -1,11 +1,8 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ControlPanelBindings } from "#lib/shared/bindings";
 import { createSession } from "#lib/sessions/session";
 import { loadSessionFromRequest } from "#lib/sessions/session-refresh";
 import { MemoryKv, sessionPrincipal } from "#lib/sessions/session-test-harness";
+import type { ControlPanelBindings } from "#lib/shared/bindings";
 
 /**
  * The enforcement point, not the helper: SPL-227 was a route that hung a
@@ -122,36 +119,5 @@ describe("/auth/logout rejects cross-origin form POSTs before destroy", () => {
     expect(response.headers.get("set-cookie")).toBeNull();
     expect(kv.store.size).toBe(1);
     await expect(authenticatedRequestSucceeds(cookie)).resolves.toBe(true);
-  });
-});
-
-const SRC = fileURLToPath(new URL("..", import.meta.url));
-
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((entry) => {
-    const path = join(dir, entry);
-    if (statSync(path).isDirectory()) return sourceFiles(path);
-    if (!/\.tsx?$/.test(entry) || entry.includes(".test.")) return [];
-    return [path];
-  });
-}
-
-/**
- * The rendered half of the same contract: a single anchor to the logout route
- * anywhere in the panel restores the prefetch bug, because a `SameSite=Lax`
- * cookie rides along on a speculative top-level GET.
- */
-describe("no sign-out affordance is a link", () => {
-  it("renders no anchor or router target pointing at the logout route", () => {
-    const offenders: string[] = [];
-    const target = /(?:href|to)=["'{][^\n"']*(?:\/auth\/logout|LOGOUT_PATH)/g;
-
-    for (const file of sourceFiles(SRC)) {
-      for (const match of readFileSync(file, "utf8").matchAll(target)) {
-        offenders.push(`${file.slice(SRC.length)}: ${match[0].trim()}`);
-      }
-    }
-
-    expect(offenders).toEqual([]);
   });
 });

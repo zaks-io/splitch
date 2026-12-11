@@ -19,8 +19,8 @@ SQL >
             dedup_key,
             min(server_received_at) AS first_server_received_at
         FROM metric_events
+        WHERE server_received_at >= {{DateTime64(retained_after)}}
         GROUP BY dedup_key
-        HAVING first_server_received_at >= {{DateTime64(retained_after)}}
     )
     WHERE 1
         {% if defined(after_server_received_at) %}

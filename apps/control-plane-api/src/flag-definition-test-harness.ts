@@ -38,6 +38,7 @@ export interface FlagDefinitionHarness {
   app: Hono;
   signer: FixtureSigner;
   bindings: LocalBindings;
+  nowIso?: () => string;
 }
 
 /**
@@ -74,7 +75,7 @@ export async function makeFlagDefinitionHarness(
 }
 
 export function makeAppForRepo(
-  h: Pick<FlagDefinitionHarness, "bindings" | "signer">,
+  h: Pick<FlagDefinitionHarness, "bindings" | "signer" | "nowIso">,
   repo: Repository,
   configStore?: ConfigStoreAccess,
   credentialStore: KVNamespace = h.bindings.credentialKv,
@@ -98,7 +99,7 @@ export function makeAppForRepo(
     exposureStatusCleanup: noOpExposureStatusCleanup,
     holdoverWriteOutboxCleanup: noOpHoldoverWriteOutboxCleanup,
     eventDefinitionStore,
-    nowIso: () => NOW_ISO,
+    nowIso: () => h.nowIso?.() ?? NOW_ISO,
   });
 }
 
@@ -147,26 +148,6 @@ export async function request(
       ...(typeof idempotencyKey === "string" ? { "idempotency-key": idempotencyKey } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
-  });
-}
-
-/** Send a JSON body that `JSON.stringify` would rewrite (for example `1e400`). */
-export async function requestRawJson(
-  h: FlagDefinitionHarness,
-  method: string,
-  path: string,
-  jwt: string,
-  body: string,
-  idempotencyKey?: string,
-): Promise<Response> {
-  return h.app.request(path, {
-    method,
-    headers: {
-      authorization: `Bearer ${jwt}`,
-      "content-type": "application/json",
-      ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
-    },
-    body,
   });
 }
 

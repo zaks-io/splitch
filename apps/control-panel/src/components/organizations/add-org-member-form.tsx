@@ -21,8 +21,7 @@ import { addControlPanelOrgMember } from "#lib/organizations/control-plane-org-m
 import { assignableRoles, organizationRoleLabel } from "#lib/organizations/org-members";
 import type { OrgRole } from "#lib/sessions/session";
 
-export const ADD_MEMBER_USER_ID_HELP =
-  "Shown on the Control Panel home screen after “Signed in as”.";
+const ADD_MEMBER_USER_ID_HELP = "Shown on the Control Panel home screen after “Signed in as”.";
 
 /**
  * Adding a member, not inviting one: the Control Plane's endpoint takes a

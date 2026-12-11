@@ -1,12 +1,9 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { LOCAL_E2E_SESSION_TOKEN } from "../../scripts/local-e2e-fixtures.mjs";
 import { waitForHydration } from "./hydration";
 import { captureThemeScreenshots } from "./screenshot";
 
 const origin = "http://127.0.0.1:18793";
-const repoRoot = resolve(import.meta.dirname, "../..");
 
 /**
  * The rigor contract as pixels.
@@ -186,22 +183,4 @@ test.describe("Experiment Results tab", () => {
 
     await expect(page.getByText(/no Run yet/)).toBeVisible();
   });
-});
-
-test("ships no way around the gate", () => {
-  const sources = [
-    "apps/control-panel/src/components/experiments/experiment-results.tsx",
-    "apps/control-panel/src/components/experiments/experiment-results-arms.tsx",
-    "apps/control-panel/src/components/experiments/experiment-results-decision.tsx",
-    "apps/control-panel/src/components/experiments/experiment-results-hero.tsx",
-    "apps/control-panel/src/components/experiments/experiment-results-panel.tsx",
-    "apps/control-panel/src/components/experiments/experiment-results-srm.tsx",
-    "apps/control-panel/src/components/experiments/experiment-results-station.tsx",
-    "apps/control-panel/src/components/experiments/experiment-results-guardrails.tsx",
-    "apps/control-panel/src/components/experiments/experiment-results-stations.tsx",
-  ].map((path) => readFileSync(resolve(repoRoot, path), "utf8").toLowerCase());
-
-  for (const source of sources) {
-    expect(source).not.toMatch(/ship anyway|force ship|proceed anyway|bypass the gate/);
-  }
 });

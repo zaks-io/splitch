@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, lt } from "drizzle-orm";
+import { and, isNotNull, lt, sql } from "drizzle-orm";
 import { organizations } from "../schema/index";
 import type { Db } from "./client";
 
@@ -27,7 +27,7 @@ export function makeDemoReaper(db: Db, d1: D1Database) {
 
 function expiredProvisionalOrgPredicate(nowIso: string) {
   return and(
-    eq(organizations.isProvisional, true),
+    sql`${organizations.isProvisional} = 1`,
     isNotNull(organizations.demoExpiresAt),
     lt(organizations.demoExpiresAt, nowIso),
   );

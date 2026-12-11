@@ -1,8 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  EXPOSURE_BATCH_MAX_BODY_BYTES,
-  EXPOSURE_BATCH_MAX_ITEMS,
-} from "../generated/contract-surface.js";
 import { createBrowserFetchTransport } from "./transport";
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -65,12 +61,5 @@ describe("createBrowserFetchTransport: exposure delivery", () => {
     expect(result.results).toBeNull();
     expect(result.status).toBe(400);
     expect(result.errorCode).toBe("VALIDATION_ERROR");
-  });
-});
-
-describe("exposure batch caps are imported into the browser transport path", () => {
-  it("exports match the Worker-facing ceilings", () => {
-    expect(EXPOSURE_BATCH_MAX_ITEMS).toBe(25);
-    expect(EXPOSURE_BATCH_MAX_BODY_BYTES).toBe(32 * 1024);
   });
 });

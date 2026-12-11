@@ -230,7 +230,7 @@ describe("Tinybird Copy Pipe transport", () => {
     const transport = createTinybirdCopyTransport(
       {
         TINYBIRD_API_URL: "https://tinybird.test",
-        TINYBIRD_COPY_TOKEN: "copy-token",
+        TINYBIRD_SNAPSHOT_COPY_TOKEN: "copy-token",
       },
       {
         fetchFn: async (input, init) => {
@@ -261,7 +261,7 @@ describe("Tinybird Copy Pipe transport", () => {
     const transport = createTinybirdCopyTransport(
       {
         TINYBIRD_API_URL: "https://tinybird.test",
-        TINYBIRD_COPY_TOKEN: "copy-token",
+        TINYBIRD_SNAPSHOT_COPY_TOKEN: "copy-token",
       },
       { fetchFn: async () => new Response("forbidden", { status: 403 }) },
     );
@@ -272,7 +272,7 @@ describe("Tinybird Copy Pipe transport", () => {
     expect((failure as TinybirdCopyError).httpStatus).toBe(403);
   });
 
-  it("requires a dedicated copy token", async () => {
+  it("requires a dedicated snapshot copy token", async () => {
     const transport = createTinybirdCopyTransport({
       TINYBIRD_API_URL: "https://tinybird.test",
       TINYBIRD_READ_TOKEN: "read-token",

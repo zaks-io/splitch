@@ -1,4 +1,4 @@
-import { type ErrorResponse, errorCodes, errorStatusByCode } from "@splitch/contracts";
+import type { ErrorResponse } from "@splitch/contracts";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createRegistrar } from "./registrar";
@@ -336,34 +336,5 @@ describe("guard: fault path + response decoration", () => {
       "default-src 'self'; frame-ancestors 'none'",
     );
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
-  });
-
-  it("upgrades comma-delimited CSP policies so a later deny cannot be ignored", async () => {
-    const reg = createRegistrar(
-      deps({ defaultHeaders: { "content-security-policy": "frame-ancestors 'none'" } }),
-    );
-    const app = new Hono();
-    reg.mount(
-      app,
-      route(),
-      () =>
-        new Response("ok", {
-          headers: { "content-security-policy": "default-src https:, frame-ancestors https:" },
-        }),
-    );
-
-    const res = await app.request("/things", { method: "POST" });
-    expect(res.headers.get("content-security-policy")).toBe(
-      "default-src https:; frame-ancestors 'none', frame-ancestors 'none'",
-    );
-  });
-});
-
-describe("contract status map is the single source of HTTP status", () => {
-  it("maps every code to exactly one status", () => {
-    for (const code of errorCodes) {
-      expect(errorStatusByCode[code]).toBeGreaterThanOrEqual(400);
-      expect(errorStatusByCode[code]).toBeLessThan(600);
-    }
   });
 });

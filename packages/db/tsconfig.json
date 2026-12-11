@@ -8,6 +8,9 @@
   "include": ["src/**/*.ts"],
   "exclude": [
     "src/**/*.test.ts",
+    "src/schema-migration-parity-diff.ts",
+    "src/schema-migration-parity-extract.ts",
+    "src/migration-hygiene-helpers.ts",
     "src/test-migrations.ts",
     "src/testing.ts",
     "src/repo/test-d1.ts",

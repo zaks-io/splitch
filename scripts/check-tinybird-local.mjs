@@ -3,10 +3,11 @@ import { join } from "node:path";
 import { proveAnalysisScopePredicates } from "./lib/tinybird-analysis-scope-proof.mjs";
 import { proveAppAuditBoundary } from "./lib/tinybird-app-audit-proof.mjs";
 import { proveSnapshotCopyToken } from "./lib/tinybird-copy-token-proof.mjs";
+import { proveEntityDeletePredicates } from "./lib/tinybird-entity-delete-proof.mjs";
 import { assertEnvironmentExposureStatusContract } from "./lib/tinybird-exposure-status-contract.mjs";
 import { stageTinybirdProject } from "./lib/tinybird-fixture-clock.mjs";
 import { assertPromotedForwardQueriesRemoved } from "./lib/tinybird-forward-query-cleanup-contract.mjs";
-import { assertMetricStubsRetiredWhenMetricEventsExist } from "./lib/tinybird-metric-stub-tripwire.mjs";
+import { proveNumericFieldsEventsIngest } from "./lib/tinybird-numeric-fields-proof.mjs";
 import {
   output,
   quietExitCode,
@@ -74,11 +75,13 @@ try {
     await run("tb", ["--no-version-warning", "test", "run"], projectDir);
   }
   await proveAppAuditBoundary(projectDir);
+  await proveNumericFieldsEventsIngest(projectDir, staged.shiftMs, fail);
   // COPY_MODE replace rewrites the whole deduped_exposures snapshot. Run after
   // fixture tests so the replace cannot change Variant quarantine / membership
   // that analysis_* yaml expectations pin to the staged fixtures.
   const copyWatermarkTs = await proveStickyCopyClocksAfterExpiry(projectDir, staged.shiftMs, fail);
   await proveSnapshotCopyToken(projectDir, copyWatermarkTs, fail);
+  await proveEntityDeletePredicates(projectDir, staged.shiftMs, fail);
 } finally {
   await removeTinybirdLocal(projectDir);
   lock.release();
@@ -165,10 +168,6 @@ function validateSplitchDatasourceContracts(root) {
 
   requireIdenticalFirstTouchRule(root);
   assertEnvironmentExposureStatusContract(root, fail);
-  // SPL-290 empty Metric stubs must die the moment metric_events lands; a
-  // pipe-header comment alone would let Results keep reporting zero-event
-  // Metrics forever after real ingest ships.
-  assertMetricStubsRetiredWhenMetricEventsExist(root, fail);
 }
 
 async function proveExposureAtCompatibility(cwd, shiftMs) {

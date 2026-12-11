@@ -7,7 +7,9 @@ views {
     title "1 Context / System context"
     description """
       Start with [[view:clients|customer runtimes]], [[view:management-clients|management clients]],
-      or [[view:containers|application Workers]]. [[view:stores]] leads to schemas.
+      or [[view:containers|application Workers]]. [[view:stores]] leads to schemas, and
+      [[view:cloudflare-limits|Cloudflare limits]] highlights current throughput bottlenecks across
+      Workers, Durable Objects, D1, Queues, KV, and Tinybird.
       To trace a result, open [[view:journey-monitor-run]] and follow the results request to Analysis.
     """
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/README.md "Platform index"

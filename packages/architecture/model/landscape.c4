@@ -118,6 +118,7 @@ model {
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0050-cloudflare-workers-use-a-customer-owned-durable-integration-worker.md "ADR-0050"
 
       splitch-state = durableObject "SplitchState" {
+        #bottleneck
         description "Holds the configuration snapshot, assignments, claims, and the Exposure outbox in SQLite."
         metadata {
           class "SplitchState"

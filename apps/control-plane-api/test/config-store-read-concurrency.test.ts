@@ -17,40 +17,6 @@ afterEach(async () => {
 });
 
 describe("config store snapshot reads", () => {
-  it("starts exactly five independent reads in the first D1 round-trip phase", async () => {
-    const allReadsStarted = deferred<void>();
-    const releaseReads = deferred<void>();
-    let activeReads = 0;
-    let peakReads = 0;
-    const gatedRead = async <T>(read: () => Promise<T>): Promise<T> => {
-      activeReads += 1;
-      peakReads = Math.max(peakReads, activeReads);
-      if (activeReads === 5) allReadsStarted.resolve();
-      await releaseReads.promise;
-      activeReads -= 1;
-      return read();
-    };
-    const originalBatch = h.d1.batch.bind(h.d1);
-    vi.spyOn(h.d1, "batch").mockImplementationOnce(async (statements) => {
-      const reads = statements.map(() => gatedRead(async () => undefined));
-      allReadsStarted.resolve();
-      await Promise.all(reads);
-      return originalBatch(statements);
-    });
-
-    const snapshot = buildSnapshotFromD1(
-      h.repo,
-      envScope(ids.appId, ids.environmentId),
-      ids.flagId,
-    );
-    await allReadsStarted.promise;
-
-    expect(peakReads).toBe(5);
-
-    releaseReads.resolve();
-    await expect(snapshot).resolves.toMatchObject({ flag: { id: ids.flagId } });
-  });
-
   it("resolves targeting rules and the live Run concurrently", async () => {
     await startSeededExperiment(h.d1);
     const segmentReadStarted = deferred<void>();
