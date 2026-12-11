@@ -296,6 +296,11 @@ specification {
   tag generated {
     color neutral
   }
+  // A single Durable Object, single primary database, platform-wide queue, or hard cap that
+  // limits throughput. Growing past it takes sharding, batching, caching, or a new partition key.
+  tag bottleneck {
+    color red
+  }
 
   deploymentNode wranglerTarget {
     notation "Wrangler target"

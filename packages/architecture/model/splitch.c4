@@ -155,6 +155,7 @@ model {
     }
 
     d1 = database "D1" {
+      #bottleneck
       technology "Cloudflare D1 (SQLite)"
       description """
         Identity, operational state, and authoritative configuration. The schema is Drizzle in
@@ -189,6 +190,7 @@ model {
     }
 
     tinybird = database "Tinybird workspace" {
+      #bottleneck
       technology "Tinybird Cloud"
       description """
         The append-only system of record for Exposures, Evaluation usage, Metric Events, Run
