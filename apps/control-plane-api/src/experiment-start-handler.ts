@@ -288,9 +288,9 @@ async function staleStartResponse(
   const blocker = await blockingRunningExperimentForStart(repo, scope, current);
   if (blocker)
     return experimentAlreadyRunningForFlag(blocker.experimentId, blocker.runId, requestId);
-  if (current.draftAllocation !== null) return experimentWriteConflict("start", requestId);
   if (current.status === "running" && current.liveRunId) {
     await syncExperimentConfigFromD1(configStore, scope, experimentId);
   }
+  if (current.draftAllocation !== null) return experimentWriteConflict("start", requestId);
   return experimentNoDraft(experimentId, current.liveRunId, requestId);
 }
