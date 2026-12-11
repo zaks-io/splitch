@@ -126,7 +126,7 @@ model {
           | key_id | text | no |  | PK |
           | app_id | text | no |  | FK apps.id |
           | environment_id | text | no |  | FK environments.id |
-          | key_hash | text | no |  |  |
+          | key_hash | text | no |  | unique |
           | scopes | text | no |  |  |
           | revoked_at | text | yes |  |  |
           | last_rotated_at | text | yes |  |  |

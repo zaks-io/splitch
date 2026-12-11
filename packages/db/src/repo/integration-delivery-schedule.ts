@@ -52,7 +52,7 @@ export function makeIntegrationDeliveryScheduleRepo(db: Db) {
               ON installation.installation_id = delivery.installation_id
             WHERE delivery.app_id = ${scope.appId}
               AND delivery.environment_id = ${scope.environmentId}
-              AND delivery.state IN ('pending', 'leased') AND installation.status = 'active'
+              AND (delivery.state = 'pending' OR delivery.state = 'leased') AND installation.status = 'active'
               AND NOT EXISTS (SELECT 1 FROM cloudflare_config_deliveries newer
                 INDEXED BY cloudflare_config_delivery_outstanding_idx
                 WHERE newer.installation_id = delivery.installation_id

@@ -1653,6 +1653,7 @@ model {
         "packages/db/src/repo/organization-create-quota.test.ts",
         "packages/db/src/repo/privacy-cascade-isolation.test.ts",
         "packages/db/src/repo/run-srm-alarms.test.ts",
+        "packages/db/src/repo/scheduled-query-plans.test.ts",
         "packages/db/src/repo/scope-tamper.test.ts",
         "packages/db/src/repo/sentry-due-installations.test.ts",
         "packages/db/src/repo/sentry-integrations.test.ts",

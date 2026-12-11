@@ -145,20 +145,18 @@ export const configWebhookDeliveries = sqliteTable(
     index("config_webhook_delivery_owner_idx")
       .on(table.leaseOwner)
       .where(sql`${table.state} = 'leased'`),
-    index("config_webhook_delivery_expiry_idx").on(table.state, table.leaseExpiresAt),
-    index("config_webhook_delivery_installation_lease_idx").on(
-      table.installationId,
-      table.state,
-      table.leaseExpiresAt,
-    ),
+    index("config_webhook_delivery_expiry_idx")
+      .on(table.state, table.leaseExpiresAt)
+      .where(sql`${table.state} = 'leased'`),
+    index("config_webhook_delivery_installation_lease_idx")
+      .on(table.installationId, table.state, table.leaseExpiresAt)
+      .where(sql`${table.state} = 'leased'`),
     index("config_webhook_delivery_completed_idx")
       .on(table.completedAt)
       .where(sql`${table.state} IN ('delivered', 'terminal', 'suppressed')`),
-    index("config_webhook_delivery_lease_idx").on(
-      table.state,
-      table.nextAttemptAt,
-      table.leaseExpiresAt,
-    ),
+    index("config_webhook_delivery_lease_idx")
+      .on(table.state, table.nextAttemptAt, table.leaseExpiresAt)
+      .where(sql`${table.state} IN ('pending', 'leased')`),
   ],
 );
 
@@ -233,33 +231,26 @@ export const cloudflareConfigDeliveries = sqliteTable(
     index("cloudflare_config_delivery_owner_idx")
       .on(table.leaseOwner)
       .where(sql`${table.state} = 'leased'`),
-    index("cloudflare_config_delivery_env_due_idx").on(
-      table.appId,
-      table.environmentId,
-      table.state,
-      table.nextAttemptAt,
-      table.leaseExpiresAt,
-    ),
-    index("cloudflare_config_delivery_env_expiry_idx").on(
-      table.appId,
-      table.environmentId,
-      table.state,
-      table.leaseExpiresAt,
-    ),
-    index("cloudflare_config_delivery_app_due_idx").on(
-      table.appId,
-      table.state,
-      table.nextAttemptAt,
-      table.leaseExpiresAt,
-    ),
-    index("cloudflare_config_delivery_expiry_idx").on(table.state, table.leaseExpiresAt),
+    index("cloudflare_config_delivery_env_due_idx")
+      .on(table.appId, table.environmentId, table.state, table.nextAttemptAt, table.leaseExpiresAt)
+      .where(sql`${table.state} = 'pending' OR ${table.state} = 'leased'`),
+    index("cloudflare_config_delivery_env_expiry_idx")
+      .on(table.appId, table.environmentId, table.state, table.leaseExpiresAt)
+      .where(sql`${table.state} = 'leased'`),
+    index("cloudflare_config_delivery_app_due_idx")
+      .on(table.appId, table.state, table.nextAttemptAt, table.leaseExpiresAt)
+      .where(sql`${table.state} = 'pending'`),
+    index("cloudflare_config_delivery_expiry_idx")
+      .on(table.state, table.leaseExpiresAt)
+      .where(sql`${table.state} = 'leased'`),
     index("cloudflare_config_delivery_completed_idx")
       .on(table.completedAt)
       .where(sql`${table.state} IN ('delivered', 'terminal', 'suppressed')`),
-    index("cloudflare_config_delivery_lease_idx").on(
-      table.state,
-      table.nextAttemptAt,
-      table.leaseExpiresAt,
-    ),
+    index("cloudflare_config_delivery_lease_idx")
+      .on(table.state, table.nextAttemptAt, table.leaseExpiresAt)
+      .where(sql`${table.state} IN ('pending', 'leased')`),
+    index("cloudflare_config_delivery_pending_idx")
+      .on(table.nextAttemptAt)
+      .where(sql`${table.state} = 'pending'`),
   ],
 );
