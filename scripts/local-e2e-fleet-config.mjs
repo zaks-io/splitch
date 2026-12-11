@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
+import { LOCAL_E2E_RUN_TIMELINE } from "./local-e2e-run-config.mjs";
 
 const repoRoot = resolve(import.meta.dirname, "..");
 const wranglerManifest = createRequire(import.meta.url).resolve("wrangler/package.json");
@@ -46,6 +47,7 @@ export function localE2eWorkers(persistPath, { full = false } = {}) {
       origin: "http://127.0.0.1:18788",
       command: "node",
       args: ["scripts/local-e2e-analysis-source.mjs"],
+      env: { SPLITCH_LOCAL_E2E_RUN_DAY: LOCAL_E2E_RUN_TIMELINE.fixtureDay },
     },
     {
       name: "analysis-api",
