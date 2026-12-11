@@ -77,6 +77,17 @@ describe("attention rollup Organization isolation", { timeout: ATTENTION_TEST_TI
     });
   });
 
+  it("rejects an unknown include value before reading Run summaries", async () => {
+    const read = vi.fn<RunAttentionReader["read"]>();
+    const app = harness({ read }, authFor(ids.appId, USER_ID));
+    const response = await app.request(`/apps/${ids.appId}/attention-rollup?include=unknown`, {
+      headers: { authorization: "Bearer valid" },
+    });
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(read).not.toHaveBeenCalled();
+  });
+
   // Layer consistency with Analysis Worker results.ts: a Run-provenance mismatch
   // is permanent. Emitting SERVICE_UNAVAILABLE would invite polling through a
   // fault that waiting never clears (ADR-0036).
@@ -190,6 +201,7 @@ it.each(["missing", "stale"] as const)(
     const path = `/apps/${ids.appId}/attention-rollup`;
     const legacy = await app.request(path, { headers: { authorization: "Bearer valid" } });
     expect(legacy.status).toBe(503);
+    expect(legacy.headers.get("retry-after")).toBe("30");
     await expect(legacy.json()).resolves.toMatchObject({
       code: "SERVICE_UNAVAILABLE",
       outcome: "retryable",

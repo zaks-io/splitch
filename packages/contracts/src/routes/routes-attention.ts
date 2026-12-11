@@ -19,7 +19,7 @@ export const attentionRoutes = [
           .literal("unavailableRuns")
           .optional()
           .describe(
-            "Return per-Run details for incomplete Environments. Omitting this option makes an incomplete rollup fail with HTTP 503 if every failure is retryable, or HTTP 500 otherwise.",
+            "Return per-Run details for incomplete Environments. The current SDK, CLI and MCP tool request these details automatically. For direct HTTP requests that omit this option, incomplete rollups return HTTP 503 if every failure is retryable, or HTTP 500 otherwise.",
           ),
       }),
     },
