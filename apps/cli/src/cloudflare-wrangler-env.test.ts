@@ -31,10 +31,10 @@ describe("cloudflare setup --wrangler-env", () => {
     ]);
 
     expect(result.exitCode).toBe(0);
-    expect(result.payload).toMatchObject({ workerName: "splitch-config-dev" });
+    expect(result.payload).toMatchObject({ workerName: "splitch-config-customer-app-dev" });
     const config = await appConfig(cwd);
     expect(config.env.preview.services).toEqual([
-      { binding: "SPLITCH", service: "splitch-config-dev" },
+      { binding: "SPLITCH", service: "splitch-config-customer-app-dev" },
     ]);
     expect(config.env).not.toHaveProperty("dev");
     expect(config.env.production).not.toHaveProperty("services");
@@ -56,7 +56,7 @@ describe("cloudflare setup --wrangler-env", () => {
     await setupCloudflare(cwd, runner, ["--env", "preview", "--wrangler-env", "preview"]);
 
     expect((await appConfig(cwd)).env.preview.services).toEqual([
-      { binding: "SPLITCH", service: "splitch-config-preview" },
+      { binding: "SPLITCH", service: "splitch-config-customer-app-preview" },
     ]);
     expect(wranglerTypesConfigs(runner)).toEqual([
       "wrangler.jsonc",
@@ -160,7 +160,10 @@ describe("cloudflare reruns against a recorded Wrangler environment", () => {
       },
     );
 
-    expect(result.payload).toMatchObject({ workerName: "splitch-config-dev", status: "active" });
+    expect(result.payload).toMatchObject({
+      workerName: "splitch-config-customer-app-dev",
+      status: "active",
+    });
   });
 
   it("binds a different Wrangler environment after remove, even once the old one is gone", async () => {
@@ -187,7 +190,7 @@ describe("cloudflare reruns against a recorded Wrangler environment", () => {
     ]);
 
     expect((await appConfig(cwd)).env.production.services).toEqual([
-      { binding: "SPLITCH", service: "splitch-config-dev" },
+      { binding: "SPLITCH", service: "splitch-config-customer-app-dev" },
     ]);
     expect(await recordedState(cwd, "dev")).toMatchObject({
       appBindingPath: ["env", "production", "services"],
@@ -195,18 +198,121 @@ describe("cloudflare reruns against a recorded Wrangler environment", () => {
     expect((await recordedState(cwd, "dev")).removedAt).toBeUndefined();
   });
 
-  it("rejects --wrangler-env on commands that use the recorded binding", async () => {
+  it("rejects --wrangler-env and --top-level on commands that use the recorded binding", async () => {
     const cwd = await appWithConfig(APP_CONFIG);
-    const errors: string[] = [];
+    for (const [command, flagArgs, rejected] of [
+      ["remove", ["--wrangler-env", "preview"], "--wrangler-env"],
+      ["remove", ["--top-level"], "--top-level"],
+      ["status", ["--top-level"], "--top-level"],
+    ] as const) {
+      const errors: string[] = [];
+      const result = await executeInvocation(
+        parseInvocation(["cloudflare", command, "--env", "dev", ...flagArgs]),
+        { cwd, io: { log: () => {}, error: (line) => errors.push(line) } },
+      );
 
-    const result = await executeInvocation(
-      parseInvocation(["cloudflare", "remove", "--env", "dev", "--wrangler-env", "preview"]),
-      { cwd, io: { log: () => {}, error: (line) => errors.push(line) } },
-    );
+      expect(result.exitCode).not.toBe(0);
+      expect(errors.join("\n")).toContain(
+        `${rejected} is not accepted by splitch cloudflare ${command}`,
+      );
+    }
+  });
+});
 
-    expect(result.exitCode).not.toBe(0);
-    expect(errors.join("\n")).toContain(
-      "--wrangler-env is not accepted by splitch cloudflare remove",
+describe("cloudflare setup --top-level with env blocks", () => {
+  const VITE_STYLE_CONFIG = { name: "honkfall-web", env: { preview: {} } };
+
+  it("binds top-level services when wrangler.jsonc also defines env", async () => {
+    const cwd = await appWithConfig(VITE_STYLE_CONFIG);
+    const runner = new RecordingRunner();
+
+    const result = await setupCloudflare(cwd, runner, ["--env", "production", "--top-level"]);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.payload).toMatchObject({
+      workerName: "splitch-config-honkfall-web-production",
+    });
+    const config = await appConfig(cwd);
+    expect(config.services).toEqual([
+      { binding: "SPLITCH", service: "splitch-config-honkfall-web-production" },
+    ]);
+    expect(config.env.preview).not.toHaveProperty("services");
+    expect((await recordedState(cwd, "production")).appBindingPath).toEqual(["services"]);
+    expect(wranglerTypesConfigs(runner)).toEqual([
+      "wrangler.jsonc",
+      ".splitch/cloudflare/production/wrangler.jsonc",
+    ]);
+  });
+
+  it("rejects combining --top-level with --wrangler-env before deploy", async () => {
+    const cwd = await appWithConfig(VITE_STYLE_CONFIG);
+    const runner = new RecordingRunner();
+
+    await expect(
+      setupCloudflare(cwd, runner, [
+        "--env",
+        "production",
+        "--top-level",
+        "--wrangler-env",
+        "preview",
+      ]),
+    ).rejects.toThrow(/--top-level cannot be combined with --wrangler-env/);
+    expect(runner.calls).toEqual([]);
+  });
+
+  it("allows status, exact reruns, and remove on a top-level binding when env is present", async () => {
+    const cwd = await appWithConfig(VITE_STYLE_CONFIG);
+    await setupCloudflare(cwd, new RecordingRunner(), ["--env", "production", "--top-level"]);
+    const installed = await recordedState(cwd, "production");
+
+    const statusResult = await runCloudflare(
+      cwd,
+      new RecordingRunner(),
+      ["cloudflare", "status", "--env", "production"],
+      { fetch: async () => Response.json(INSTALLATION_STATUS) },
     );
+    expect(statusResult.payload).toMatchObject({
+      workerName: "splitch-config-honkfall-web-production",
+      status: "active",
+    });
+
+    await setupCloudflare(cwd, new RecordingRunner(), ["--env", "production", "--top-level"]);
+    await setupCloudflare(cwd, new RecordingRunner(), ["--env", "production"]);
+    expect(await recordedState(cwd, "production")).toMatchObject({
+      installationId: installed.installationId,
+      appBindingPath: ["services"],
+    });
+
+    await expect(
+      setupCloudflare(cwd, new RecordingRunner(), [
+        "--env",
+        "production",
+        "--wrangler-env",
+        "preview",
+      ]),
+    ).rejects.toThrow(/binds SPLITCH at services, not Wrangler Environment "preview"/);
+
+    const removeRunner = new RecordingRunner();
+    await runCloudflare(cwd, removeRunner, ["cloudflare", "remove", "--env", "production"], {
+      fetch: async () => Response.json(null),
+    });
+    expect((await appConfig(cwd)).services).toEqual([]);
+    expect(wranglerTypesConfigs(removeRunner)).toEqual(["wrangler.jsonc"]);
+  });
+
+  it("refuses --top-level on rerun when the integration is bound to a named Wrangler environment", async () => {
+    const cwd = await appWithConfig(VITE_STYLE_CONFIG);
+    await setupCloudflare(cwd, new RecordingRunner(), [
+      "--env",
+      "dev",
+      "--wrangler-env",
+      "preview",
+    ]);
+    const runner = new RecordingRunner();
+
+    await expect(setupCloudflare(cwd, runner, ["--env", "dev", "--top-level"])).rejects.toThrow(
+      /binds SPLITCH at env\.preview\.services, not top-level services/,
+    );
+    expect(runner.calls).toEqual([]);
   });
 });

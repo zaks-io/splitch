@@ -76,8 +76,8 @@ it("awaits one actual Queue send, retries the same Exposure ID, and routes all 1
           ? sdkRouteInit(CLIENT_KEY, headers, { targetingKey })
           : ofrepInit(CLIENT_KEY, headers, { targetingKey, idType: "user" });
       let idOffset = attempted.length;
+      const key = assignmentKey(APP_ID, "user", targetingKeyHash);
       if (shard === 0) {
-        const key = assignmentKey(APP_ID, "user", targetingKeyHash);
         expect((await dispatch(runtime, path, init)).status).toBe(503);
         expect(attempted).toEqual([]);
         expect(await assignments.get(key)).toBeNull();
@@ -101,9 +101,9 @@ it("awaits one actual Queue send, retries the same Exposure ID, and routes all 1
         "/writer/reserve",
         "/writer/deliver",
       ]);
-      expect(await assignments.get(assignmentKey(APP_ID, "user", targetingKeyHash))).toContain(
-        "run-42",
-      );
+      await vi.waitFor(async () => {
+        expect(await assignments.get(key)).toContain("run-42");
+      });
       await vi.waitFor(() => expect(delivered).toContainEqual({ queue: expectedQueue, eventId }));
     }
     expect(delivered).toHaveLength(16);

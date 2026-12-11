@@ -6,6 +6,7 @@ model {
   extend splitch.queues {
 
     raw-events = queue "Raw events" {
+      #bottleneck
       description "Activation rows and legacy Exposures bound for the raw_events datasource."
       metadata {
         queue "splitch-raw-events"
@@ -20,6 +21,7 @@ model {
     }
 
     exposure-00 = queue "Exposure shard 00" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-00" }
     }
 
@@ -29,6 +31,7 @@ model {
     }
 
     exposure-01 = queue "Exposure shard 01" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-01" }
     }
 
@@ -38,6 +41,7 @@ model {
     }
 
     exposure-02 = queue "Exposure shard 02" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-02" }
     }
 
@@ -47,6 +51,7 @@ model {
     }
 
     exposure-03 = queue "Exposure shard 03" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-03" }
     }
 
@@ -56,6 +61,7 @@ model {
     }
 
     exposure-04 = queue "Exposure shard 04" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-04" }
     }
 
@@ -65,6 +71,7 @@ model {
     }
 
     exposure-05 = queue "Exposure shard 05" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-05" }
     }
 
@@ -74,6 +81,7 @@ model {
     }
 
     exposure-06 = queue "Exposure shard 06" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-06" }
     }
 
@@ -83,6 +91,7 @@ model {
     }
 
     exposure-07 = queue "Exposure shard 07" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-07" }
     }
 
@@ -92,6 +101,7 @@ model {
     }
 
     exposure-08 = queue "Exposure shard 08" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-08" }
     }
 
@@ -101,6 +111,7 @@ model {
     }
 
     exposure-09 = queue "Exposure shard 09" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-09" }
     }
 
@@ -110,6 +121,7 @@ model {
     }
 
     exposure-10 = queue "Exposure shard 10" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-10" }
     }
 
@@ -119,6 +131,7 @@ model {
     }
 
     exposure-11 = queue "Exposure shard 11" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-11" }
     }
 
@@ -128,6 +141,7 @@ model {
     }
 
     exposure-12 = queue "Exposure shard 12" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-12" }
     }
 
@@ -137,6 +151,7 @@ model {
     }
 
     exposure-13 = queue "Exposure shard 13" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-13" }
     }
 
@@ -146,6 +161,7 @@ model {
     }
 
     exposure-14 = queue "Exposure shard 14" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-14" }
     }
 
@@ -155,6 +171,7 @@ model {
     }
 
     exposure-15 = queue "Exposure shard 15" {
+      #exposure-shard
       metadata { queue "splitch-raw-events-15" }
     }
 
@@ -164,6 +181,7 @@ model {
     }
 
     raw-evaluations = queue "Raw evaluations" {
+      #bottleneck
       description "Packed counts and legacy rows bound for the raw_evaluations datasource."
       metadata {
         queue "splitch-raw-evaluations"
@@ -178,6 +196,7 @@ model {
     }
 
     metric-events = queue "Metric events" {
+      #bottleneck
       description "Metric Event rows bound for the metric_events datasource."
       metadata {
         queue "splitch-metric-events"
@@ -192,6 +211,7 @@ model {
     }
 
     metric-events-reconciliation = queue "Metric event reconciliation" {
+      #bottleneck
       description "Rows whose Tinybird delivery outcome is unknown, checked against delivery state."
       metadata {
         queue "splitch-metric-events-reconciliation"

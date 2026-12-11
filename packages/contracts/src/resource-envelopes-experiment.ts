@@ -157,10 +157,12 @@ export type LiveRunUnaffected = z.infer<typeof LiveRunUnaffectedSchema>;
 /**
  * Experiment PATCH response. Extends the Experiment leaf with an optional
  * `liveRunUnaffected` notice when `stageForNextRun` staged assignment fields
- * (including Targeting Rules) while a Run is live.
+ * (including Targeting Rules) while a Run is live, and `runSnapshotShipped`
+ * when a mid-Run measurement edit appended a recomputed Run Snapshot.
  */
 export const ExperimentUpdateResponseSchema = ExperimentSchema.extend({
   liveRunUnaffected: LiveRunUnaffectedSchema.optional(),
+  runSnapshotShipped: z.boolean().optional(),
 });
 export type ExperimentUpdateResponse = z.infer<typeof ExperimentUpdateResponseSchema>;
 
@@ -200,6 +202,11 @@ export const StartRunRequestSchema = z
      * desirability / MDE / ROPE, ship rule). Frozen immutably when present.
      */
     preRegistration: PreRegistrationIntentSchema.optional(),
+    /**
+     * Optional explicit analysis version pin. When supplied, it must name the
+     * deployment's CURRENT_ANALYSIS_VERSION; older or unknown versions fail loud.
+     */
+    analysisVersion: z.string().optional(),
     idempotency_key: IdempotencyKeySchema,
   })
   .strict();

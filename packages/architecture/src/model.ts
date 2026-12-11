@@ -1,20 +1,21 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { LikeC4 } from "likec4";
-import { architectureDir } from "./workspace";
+import { architectureDir, repoRoot } from "./workspace";
 
 export type Metadata = Readonly<Record<string, string | readonly string[]>>;
 
 export interface ModelLink {
   owner: string;
   url: string;
-  /** Absolute `file:` URL of a relative link, resolved from the file that declares it. */
+  /** Absolute file URL for checkout-relative links and links to this repository on GitHub. */
   resolved: string | null;
 }
 
 export interface ModelElement {
   fqn: string;
   kind: string;
+  title?: string;
   metadata: Metadata;
   /** Fixtures that don't exercise tags may leave this out. */
   tags?: readonly string[];
@@ -51,6 +52,17 @@ export interface ModelSnapshot {
   flows: ModelFlow[];
   /** Dynamic views in the "6 Journeys" folder. */
   journeys: ModelFlow[];
+  /** Scoped element views, which the viewer opens when someone drills into their element. */
+  scopedViews: ModelScopedView[];
+}
+
+interface ModelScopedView {
+  /** The element the view opens. */
+  of: string;
+  /** Every element the view shows. */
+  nodes: string[];
+  /** How many relationships the view draws. */
+  edges: number;
 }
 
 interface DynamicView {
@@ -85,19 +97,25 @@ export async function loadModel(directory = architectureDir): Promise<ModelSnaps
   const links: ModelLink[] = [];
   // LikeC4 gives a link outside the workspace as a file URL and one inside it as a path
   // relative to the workspace root; both become file URLs so the link checks see every file.
-  const resolve = (relative: string | undefined) => {
+  const repository = new URL("https://github.com/zaks-io/splitch/blob/main/");
+  const resolve = (url: string, relative: string | undefined) => {
+    if (url.startsWith(repository.href)) {
+      const path = new URL(url).pathname.slice(repository.pathname.length);
+      return pathToFileURL(join(repoRoot, decodeURIComponent(path))).href;
+    }
     if (relative === undefined) return null;
     return URL.canParse(relative) ? relative : pathToFileURL(join(directory, relative)).href;
   };
   const collect = (owner: string, found: ReadonlyArray<{ url: string; relative?: string }>) => {
     for (const link of found)
-      links.push({ owner, url: link.url, resolved: resolve(link.relative) });
+      links.push({ owner, url: link.url, resolved: resolve(link.url, link.relative) });
   };
   const elements = [...model.elements()].map((element) => {
     collect(element.id, element.links);
     return {
       fqn: element.id,
       kind: element.kind,
+      title: element.title,
       metadata: element.getMetadata() as Metadata,
       tags: [...element.tags],
     };
@@ -117,15 +135,30 @@ export async function loadModel(directory = architectureDir): Promise<ModelSnaps
   for (const relationship of model.deployment.relationships()) {
     collect(`${relationship.source.id} -> ${relationship.target.id}`, relationship.links);
   }
-  const flows: ModelFlow[] = [];
-  const journeys: ModelFlow[] = [];
-  for (const view of model.views()) {
-    collect(`view ${view.id}`, view.links);
-    if (!view.isDynamicView()) continue;
-    if (view.viewPath.startsWith("5 Flows/")) flows.push(dynamicFlow(view.$view));
-    if (view.viewPath.startsWith("6 Journeys/")) journeys.push(dynamicFlow(view.$view));
-  }
-  return { elements, relationships, links, flows, journeys };
+  const views = [...model.views()];
+  for (const view of views) collect(`view ${view.id}`, view.links);
+  const dynamicIn = (folder: string) =>
+    views.flatMap((view) =>
+      view.isDynamicView() && view.viewPath.startsWith(folder) ? [dynamicFlow(view.$view)] : [],
+    );
+  return {
+    elements,
+    relationships,
+    links,
+    flows: dynamicIn("5 Flows/"),
+    journeys: dynamicIn("6 Journeys/"),
+    scopedViews: views.flatMap((view) =>
+      view.isScopedElementView()
+        ? [
+            {
+              of: view.viewOf.id,
+              nodes: view.$view.nodes.map(({ id }) => String(id)),
+              edges: view.$view.edges.length,
+            },
+          ]
+        : [],
+    ),
+  };
 }
 
 export function metadataList(metadata: Metadata, key: string): string[] {
@@ -146,7 +179,9 @@ export function within(fqn: string, ancestor: string): boolean {
   return fqn === ancestor || fqn.startsWith(`${ancestor}.`);
 }
 
-/** A generated route module: one contract file's operations, nested under a Worker's public door. */
+export const parentOf = (fqn: string) => fqn.slice(0, fqn.lastIndexOf("."));
+
+/** One contract module on a public API. Client operation traces use the public address. */
 export function isRouteModule(fqn: string): boolean {
   return /\.public-door\.routes-[^.]+$/.test(fqn);
 }

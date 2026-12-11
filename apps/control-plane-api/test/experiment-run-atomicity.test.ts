@@ -1,6 +1,6 @@
 import { liveRunKey } from "@splitch/contracts";
 import { type EnvScope, envScope } from "@splitch/db";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createExperimentDraft,
   type ExperimentRunHarness,
@@ -62,50 +62,73 @@ describe("Experiment Run Start atomicity", () => {
     });
   });
 
-  it("repairs KV from D1 when retrying Start after sync failure", async () => {
-    await ctx.h.bindings.dispose();
-    const syncFailures = { remaining: 1 };
-    ctx = await makeExperimentRunHarness(makeLocalBindings, { syncFailures });
-    const fx = await experimentFixture(ctx);
-    const experiment = await createExperimentDraft(ctx, fx, {
-      key: "retry-repair-start",
-      allocation: { control: 50, treatment: 50 },
-      salt: "retry-repair-start-salt",
-    });
+  it.each(["consumed draft", "concurrent staged edit"] as const)(
+    "repairs KV from D1 when retrying Start after sync failure with a %s",
+    async (scenario) => {
+      await ctx.h.bindings.dispose();
+      const syncFailures = { remaining: 1 };
+      ctx = await makeExperimentRunHarness(makeLocalBindings, { syncFailures });
+      const fx = await experimentFixture(ctx);
+      const experiment = await createExperimentDraft(ctx, fx, {
+        key: "retry-repair-start",
+        allocation: { control: 50, treatment: 50 },
+        salt: "retry-repair-start-salt",
+      });
 
-    const failedStart = await startExperiment(ctx, fx, experiment.id);
-    expect(failedStart.status).toBe(500);
-    expect((await errorBody(failedStart)).code).toBe("INTERNAL_SERVER_ERROR");
-    expect(syncFailures.remaining).toBe(0);
+      const failedStart = await startExperiment(ctx, fx, experiment.id);
+      expect(failedStart.status).toBe(500);
+      expect((await errorBody(failedStart)).code).toBe("INTERNAL_SERVER_ERROR");
+      expect(syncFailures.remaining).toBe(0);
 
-    const scope = envScope(fx.appId, fx.environmentId);
-    const committed = await ctx.repo.experiments.getExperiment(scope, experiment.id);
-    if (!committed?.liveRunId) throw new Error("Start did not commit a live Run");
-    const runId = committed.liveRunId;
-    expect(committed).toMatchObject({
-      status: "running",
-      draftAllocation: null,
-      liveRunId: runId,
-    });
-    expect(
-      await ctx.h.bindings.kv.get(liveRunKey(fx.appId, fx.environmentId, experiment.id), "text"),
-    ).toBe(null);
+      const scope = envScope(fx.appId, fx.environmentId);
+      const committed = await ctx.repo.experiments.getExperiment(scope, experiment.id);
+      if (!committed?.liveRunId) throw new Error("Start did not commit a live Run");
+      const runId = committed.liveRunId;
+      expect(committed).toMatchObject({
+        status: "running",
+        draftAllocation: null,
+        liveRunId: runId,
+      });
+      expect(
+        await ctx.h.bindings.kv.get(liveRunKey(fx.appId, fx.environmentId, experiment.id), "text"),
+      ).toBe(null);
 
-    const retry = await startExperiment(ctx, fx, experiment.id);
-    expect(retry.status).toBe(409);
-    expect((await errorBody(retry)).code).toBe("EXPERIMENT_NO_DRAFT");
-    expect(await kvJson(ctx, liveRunKey(fx.appId, fx.environmentId, experiment.id))).toMatchObject({
-      data: { runId },
-    });
-    await expect(readEvaluationExperiment(ctx, fx, experiment.id)).resolves.toMatchObject({
-      liveRunId: runId,
-      liveRun: { id: runId },
-    });
-    await expect(readIngestLiveRun(ctx, fx, experiment.id, "user")).resolves.toEqual({
-      ok: true,
-      runId,
-    });
-  });
+      if (scenario === "concurrent staged edit") {
+        const stageSalt = (salt: string) =>
+          patchExperiment(ctx, fx, experiment.id, { stageForNextRun: true, salt });
+        expect((await stageSalt("next-salt")).status).toBe(200);
+        const commit = ctx.repo.experiments.startRun;
+        vi.spyOn(ctx.repo.experiments, "startRun").mockImplementationOnce(async (...args) => {
+          expect((await stageSalt("edited-salt")).status).toBe(200);
+          return commit(...args);
+        });
+        const retry = await startExperiment(ctx, fx, experiment.id);
+        expect(retry.status).toBe(503);
+        expect((await errorBody(retry)).code).toBe("SERVICE_UNAVAILABLE");
+        expect(await ctx.repo.experiments.getExperiment(scope, experiment.id)).toMatchObject({
+          draftSalt: "edited-salt",
+          liveRunId: runId,
+        });
+      } else {
+        const retry = await startExperiment(ctx, fx, experiment.id);
+        expect(retry.status).toBe(409);
+        expect((await errorBody(retry)).code).toBe("EXPERIMENT_NO_DRAFT");
+      }
+      expect(
+        await kvJson(ctx, liveRunKey(fx.appId, fx.environmentId, experiment.id)),
+      ).toMatchObject({
+        data: { runId },
+      });
+      await expect(readEvaluationExperiment(ctx, fx, experiment.id)).resolves.toMatchObject({
+        liveRunId: runId,
+        liveRun: { id: runId },
+      });
+      await expect(readIngestLiveRun(ctx, fx, experiment.id, "user")).resolves.toEqual({
+        ok: true,
+        runId,
+      });
+    },
+  );
 
   it("rolls back ending the current Run when the replacement Run insert fails", async () => {
     const fx = await experimentFixture(ctx);

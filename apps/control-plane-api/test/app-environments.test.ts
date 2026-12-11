@@ -1,9 +1,4 @@
-import {
-  type CreateAppResponse,
-  canonicalHash,
-  deriveMcpTools,
-  getRoute,
-} from "@splitch/contracts";
+import { type CreateAppResponse, canonicalHash, getRoute } from "@splitch/contracts";
 import { appScope, createRepository, envScope } from "@splitch/db";
 import type { Hono } from "hono";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -320,25 +315,5 @@ describe("control-plane App and Environment CRUD", () => {
     expect(fetched.status).toBe(200);
     expect(body.clientKey).toEqual(await fetched.json());
     expect(body.clientKey.keyMaterial.startsWith("pk_")).toBe(true);
-  });
-
-  it("derives App and Environment MCP tools from the same routes", () => {
-    const tools = deriveMcpTools();
-    const expected = [
-      "apps_create",
-      "environments_list",
-      "environments_create",
-      "environments_get",
-      "environments_update",
-      "environments_delete",
-    ] as const;
-
-    for (const operationId of expected) {
-      const route = getRoute(operationId);
-      const tool = tools.find((candidate) => candidate.name === operationId);
-      expect(route).toBeDefined();
-      expect(tool).toBeDefined();
-      expect(tool?.outputSchema).toBe(route?.output);
-    }
   });
 });

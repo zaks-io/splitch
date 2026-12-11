@@ -130,6 +130,18 @@ function operationFlags(command: CliCommandDefinition): HelpFlag[] {
         "--env value",
         "Application Wrangler environment that receives the SPLITCH binding; recorded for status, remove, and reruns.",
       ),
+      flag(
+        "--top-level",
+        "boolean",
+        "false",
+        "Bind SPLITCH into top-level services even when the application config also defines env; cannot be combined with --wrangler-env.",
+      ),
+      flag(
+        "--worker-name <name>",
+        "string",
+        "splitch-config-<app>-<env>",
+        "Cloudflare Worker name for this integration (must start with splitch-config-, max 63 chars); recorded for status, remove, and reruns.",
+      ),
     ];
   }
   if (command.kind === "flag_targeting_rules_add") {

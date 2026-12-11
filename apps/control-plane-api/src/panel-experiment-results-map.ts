@@ -41,6 +41,7 @@ export function panelFromProducer(
     ...(produced.recommendation !== undefined
       ? { recommendation: produced.recommendation }
       : { recommendationUnavailable: produced.recommendationUnavailable }),
+    ...(produced.run_commitments !== undefined ? { runCommitments: produced.run_commitments } : {}),
     stats: produced.stats,
     srm: experimentSrmDiagnostics(
       produced.stats,

@@ -9,8 +9,8 @@ rules:
     severity: ERROR
     message: >
       Potential secret logged. Never log API Keys, tokens, passwords, or raw
-      credentials. Redact before logging. See the never-leak-secrets rule in
-      CLAUDE.md and docs/spec/control-plane/credentials-and-keys.md.
+      credentials. Redact before logging. See AGENTS.md and
+      docs/spec/control-plane/credentials-and-keys.md.
     patterns:
       - pattern-either:
           - patterns:
@@ -76,7 +76,7 @@ rules:
           - pattern: "$DB.exec($SQL)"
       - metavariable-regex:
           metavariable: $SQL
-          regex: "\"?(?i)(select|update|delete).*where"
+          regex: '"?(?i)(select|update|delete).*where'
       - pattern-not-regex: "(?i)app_id"
     paths:
       exclude:
@@ -89,3 +89,67 @@ rules:
         # already keyed by App/Environment before their SQL can run.
         - "/apps/event-ingest-api/src/ingest-admission-gate.ts"
         - "/packages/cloudflare/src/state-storage.ts"
+
+  - id: splitch-control-panel-no-raw-set-cookie
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >
+      Control Panel cookies must be serialized through serializeHttpOnlyCookie
+      and written through appendHttpOnlyCookie (or the approved last-visited
+      cookie helpers) so HttpOnly, Secure, SameSite=Lax, host-only, and Max-Age
+      attributes cannot drift. See apps/control-panel/src/lib/sessions/session-cookie.ts.
+    pattern-either:
+      - patterns:
+          - pattern: setResponseHeader($NAME, ...)
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: '^[''"`](?i)set-cookie[''"`]$'
+      - patterns:
+          - pattern-either:
+              - pattern: $HEADERS.append($NAME, ...)
+              - pattern: $HEADERS.set($NAME, ...)
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: '^[''"`](?i)set-cookie[''"`]$'
+      - pattern-regex: "['\"`](?i)set-cookie['\"`]\\s*:"
+      - pattern-regex: "\\bas\\s+SerializedHttpOnlyCookie\\b"
+    paths:
+      include:
+        - "**/control-panel/src/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test.tsx"
+        - "**/control-panel/src/lib/sessions/session-cookie.ts"
+        - "**/control-panel/src/lib/sessions/last-visited-scope-cookie.ts"
+
+  - id: splitch-control-panel-route-write-handler-csrf
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >
+      Direct Control Panel route write handlers ride the __session cookie across
+      same-site *.splitch.dev siblings (where SameSite=Lax still attaches the
+      cookie). Prefer createServerFn (covered by panelServerFnCsrfMiddleware in
+      src/start.ts) or call rejectCrossOriginWrite(request) from
+      #lib/auth/panel-csrf, add behavioral cross-origin 403 tests, and register
+      the route in session-cookie.test.ts.
+    pattern-either:
+      - pattern: "{ ..., POST: $H, ... }"
+      - pattern: "{ ..., PUT: $H, ... }"
+      - pattern: "{ ..., PATCH: $H, ... }"
+      - pattern: "{ ..., DELETE: $H, ... }"
+      - pattern: "{ ..., POST, ... }"
+      - pattern: "{ ..., PUT, ... }"
+      - pattern: "{ ..., PATCH, ... }"
+      - pattern: "{ ..., DELETE, ... }"
+      - pattern: "{ ..., POST(...) { ... }, ... }"
+      - pattern: "{ ..., PUT(...) { ... }, ... }"
+      - pattern: "{ ..., PATCH(...) { ... }, ... }"
+      - pattern: "{ ..., DELETE(...) { ... }, ... }"
+    paths:
+      include:
+        - "**/control-panel/src/routes/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test.tsx"
+        - "**/control-panel/src/routes/auth.logout.ts"
+        - "**/control-panel/src/routes/claim.consent.$attemptId.tsx"

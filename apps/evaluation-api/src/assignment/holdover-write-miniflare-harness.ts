@@ -169,6 +169,7 @@ function failWriterPut(kv) {
     get: (key) => kv.get(key),
     delete: (key) => kv.delete(key),
     put: async (key, value) => {
+      globalThis.__writerPutAttempts += 1;
       if (globalThis.__writerPutFailsRemaining > 0) {
         globalThis.__writerPutFailsRemaining -= 1;
         throw new Error("forced assignment writer KV put failure");

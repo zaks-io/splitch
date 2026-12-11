@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: shared-preview-deploy
@@ -22,8 +23,10 @@ env:
 jobs:
   authorize:
     name: Authorize Shared Preview Ref
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      should_deploy: ${{ steps.freshness.outputs.should_deploy }}
     steps:
       - name: Require the default branch
         env:
@@ -38,14 +41,142 @@ jobs:
             exit 1
           fi
 
+      # Skip redundant nightly redeploys only when every public shared-preview
+      # Worker reports current main AND a prior workflow run completed the full
+      # deploy step (Tinybird, D1, internal analysis-api, and all Workers) for
+      # this exact SHA. Manual dispatches, mixed fleets, or lookup errors fail open.
+      - name: Check whether shared preview needs deploy
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGER_EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$TRIGGER_EVENT" != "schedule" ]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          routes=(
+            "splitch-marketing|https://preview.splitch.dev/health"
+            "splitch-control-panel|https://app.preview.splitch.dev/health"
+            "splitch-control-plane-api|https://api.preview.splitch.dev/health"
+            "splitch-auth-api|https://auth.preview.splitch.dev/health"
+            "splitch-evaluation-api|https://edge.preview.splitch.dev/health"
+            "splitch-event-ingest-api|https://ingest.preview.splitch.dev/health"
+            "splitch-mcp-server|https://mcp.preview.splitch.dev/health"
+          )
+
+          for entry in "${routes[@]}"; do
+            expected_service="${entry%%|*}"
+            health_url="${entry#*|}"
+            if ! health="$(curl --fail --silent --max-time 15 "$health_url")"; then
+              echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if ! matched="$(jq -r \
+              --arg service "$expected_service" \
+              --arg sha "$GITHUB_SHA" \
+              '(.ok == true and .service == $service and .platformTarget == "shared-preview" and .deployedCommitSha == $sha) | tostring' \
+              <<< "$health" 2>/dev/null)"; then
+              echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$matched" != "true" ]; then
+              echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+
+          # Bound the paginated lookup well below the 5-minute authorize job timeout
+          # so slow API responses fail open to should_deploy=true instead of timing out.
+          deadline="$(( $(date -u +%s) + 120 ))"
+          for page in $(seq 1 10); do
+            if [ "$(date -u +%s)" -ge "$deadline" ]; then
+              echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if ! runs="$(curl --fail --silent --max-time 15 \
+              --header "Accept: application/vnd.github+json" \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --header "X-GitHub-Api-Version: 2022-11-28" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/deploy-shared-preview.yml/runs?branch=main&head_sha=$GITHUB_SHA&status=success&per_page=100&page=$page")"; then
+              echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            if ! page_count="$(jq -r '
+              if (.workflow_runs | type) != "array" then error("invalid runs payload") else (.workflow_runs | length) end
+            ' <<< "$runs" 2>/dev/null)"; then
+              echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            if [ "$page_count" -eq 0 ]; then
+              break
+            fi
+
+            if ! run_ids="$(jq -r --arg sha "$GITHUB_SHA" --arg current_id "${GITHUB_RUN_ID:-}" '
+              .workflow_runs[]
+              | select(.head_sha == $sha and .conclusion == "success" and ((.id | tostring) != $current_id))
+              | .id
+            ' <<< "$runs" 2>/dev/null)"; then
+              echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            while IFS= read -r run_id; do
+              [[ "$run_id" =~ ^[0-9]+$ ]] || continue
+              if [ "$(date -u +%s)" -ge "$deadline" ]; then
+                echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              if ! jobs="$(curl --fail --silent --max-time 15 \
+                --header "Accept: application/vnd.github+json" \
+                --header "Authorization: Bearer $GH_TOKEN" \
+                --header "X-GitHub-Api-Version: 2022-11-28" \
+                "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100")"; then
+                echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              if ! completed_deploy="$(jq -r '
+                if (.jobs | type) != "array" then error("invalid jobs payload") else . end
+                | any(.jobs[].steps[]?; .name == "Deploy shared preview" and .conclusion == "success")
+              ' <<< "$jobs" 2>/dev/null)"; then
+                echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              if [ "$completed_deploy" = "true" ]; then
+                echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+                echo "::notice::Shared preview fleet already serves $GITHUB_SHA (verified by completed deploy run $run_id); skipping scheduled redeploy."
+                {
+                  echo "## Shared preview deploy skipped"
+                  echo
+                  echo "- Commit: \`$GITHUB_SHA\`"
+                  echo "- Verified completed deploy run: \`$run_id\`"
+                  echo "- Reason: every shared-preview Worker already serves current \`main\` after a completed deploy"
+                } >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            done <<< "$run_ids"
+
+            if [ "$page_count" -lt 100 ]; then
+              break
+            fi
+          done
+
+          echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+
   deploy:
     name: Deploy Shared Preview
     needs: authorize
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    if: needs.authorize.outputs.should_deploy == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: preview
     env:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      ASSIGNMENT_LEGACY_STATE: ${{ vars.ASSIGNMENT_LEGACY_STATE }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -81,7 +212,7 @@ jobs:
       SPLITCH_SMOKE_CLIENT_SECRET: ${{ secrets.SPLITCH_SMOKE_CLIENT_SECRET }}
     steps:
       - name: Harden runner
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
@@ -108,7 +239,7 @@ jobs:
           corepack prepare pnpm@11.8.0 --activate
 
       - name: Setup Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.17.0
           cache: pnpm
@@ -128,6 +259,9 @@ jobs:
 
       - name: Check Turbo remote cache inputs
         run: node scripts/check-turbo-remote-cache-env.mjs
+
+      - name: Verify Assignment snapshot readiness
+        run: node scripts/verify-assignment-legacy-readiness.mjs shared-preview
 
       - name: Install Tinybird CLI
         timeout-minutes: 5
@@ -215,7 +349,7 @@ jobs:
           steps.panel_seed.outcome == 'failure' ||
           steps.panel_smoke.outcome == 'failure')
         continue-on-error: true
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shared-preview-playwright-report
           path: |

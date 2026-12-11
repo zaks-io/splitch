@@ -13,9 +13,7 @@ type FlushScope = Pick<
   EvaluationUsageFlush,
   "organizationId" | "appId" | "environmentId" | "identityVersion" | "minuteMs"
 >;
-interface UsageQueue {
-  send(message: EvaluationUsageFlush, options: { contentType: "json" }): Promise<unknown>;
-}
+type UsageQueue = Pick<Queue<EvaluationUsageFlush>, "send">;
 
 type UsageFlushFaultReporter = (code: string, detail: Record<string, unknown>) => void;
 // Leave time for the fault reporter inside the request's 30-second waitUntil window.

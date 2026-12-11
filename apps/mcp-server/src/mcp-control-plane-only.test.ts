@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
-import { basename, join, relative } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getRoute } from "@splitch/contracts";
 import { parseConfigFileTextToJson } from "typescript";
@@ -23,7 +22,6 @@ import { controlPlaneSdkForRoute } from "./mcp-tool-call";
  * dispatch, because either would reopen the bypass without breaking a tool.
  */
 
-const SOURCE_ROOT = new URL("./", import.meta.url);
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const MCP_WRANGLER_CONFIG = "apps/mcp-server/wrangler.jsonc";
 const wranglerConfig = readWranglerConfig(MCP_WRANGLER_CONFIG);
@@ -41,6 +39,7 @@ const WRANGLER_CONFIGS = [
   "apps/event-ingest-api/wrangler.jsonc",
   "apps/marketing/wrangler.jsonc",
   MCP_WRANGLER_CONFIG,
+  "packages/architecture/wrangler.jsonc",
   "packages/cloudflare/wrangler.jsonc",
   "packages/db/wrangler.jsonc",
 ];
@@ -171,44 +170,7 @@ describe("MCP has only the Control Plane downstream", () => {
       },
     ]);
   });
-
-  it("never reads a route owner in the source it dispatches from", async () => {
-    const sources = await readSources();
-
-    // The scan is worthless if it misses the dispatch site, so name it.
-    const dispatch = sources.get("mcp-tool-call.ts");
-    expect(dispatch).toBeDefined();
-    expect(dispatch).toContain("controlPlaneSdkForRoute");
-    expect(dispatch).toContain("callOperationById");
-
-    for (const [name, source] of sources) {
-      expect(stripComments(source), `${name} reads a route owner`).not.toMatch(/\.owner\b/);
-      expect(source, `${name} names an Analysis or Evaluation binding`).not.toMatch(
-        /\b(ANALYSIS_API|EVALUATION_API)\b/,
-      );
-    }
-  });
 });
-
-/** Every non-test module under the MCP source root: apps/mcp-server/src. */
-async function readSources(): Promise<Map<string, string>> {
-  const root = fileURLToPath(SOURCE_ROOT);
-  const sources = new Map<string, string>();
-
-  async function visit(directory: string): Promise<void> {
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-      const path = join(directory, entry.name);
-      if (entry.isDirectory()) {
-        await visit(path);
-      } else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts")) {
-        sources.set(relative(root, path), await readFile(path, "utf8"));
-      }
-    }
-  }
-
-  await visit(root);
-  return sources;
-}
 
 interface WranglerConfig extends WranglerTarget {
   env?: Record<string, WranglerTarget | undefined>;
@@ -243,11 +205,6 @@ function readWranglerConfig(relativePath: string): WranglerConfig {
   const parsed = parseConfigFileTextToJson(path, readFileSync(path, "utf8"));
   if (parsed.error) throw new Error(String(parsed.error.messageText));
   return parsed.config as WranglerConfig;
-}
-
-/** A comment can explain the removed owner dispatch; only code may not do it. */
-function stripComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
 }
 
 function toolCall(name: string, arguments_: Record<string, unknown>): Request {

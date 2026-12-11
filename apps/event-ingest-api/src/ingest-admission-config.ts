@@ -1,9 +1,4 @@
-export const INGEST_STREAMS = [
-  "raw_evaluations",
-  "raw_events",
-  "metric_events",
-  "web_events",
-] as const;
+const INGEST_STREAMS = ["raw_evaluations", "raw_events", "metric_events", "web_events"] as const;
 
 export type IngestStream = (typeof INGEST_STREAMS)[number];
 

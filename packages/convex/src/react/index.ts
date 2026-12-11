@@ -28,6 +28,7 @@ export interface SplitchReactBindings {
 }
 
 export function createSplitchReact(query: SplitchReactQuery): SplitchReactBindings {
+  // biome-ignore lint/correctness/noComponentHookFactories: consumers call this factory once at module scope to bind the hooks to their query.
   function useFlagDetails(
     flagKey: string,
     defaultValue: ConvexVariantValue,
@@ -35,6 +36,7 @@ export function createSplitchReact(query: SplitchReactQuery): SplitchReactBindin
     return useQuery(query, { flagKey, defaultValue });
   }
 
+  // biome-ignore lint/correctness/noComponentHookFactories: bound by the same module-scope factory call as useFlagDetails.
   function useFlag(flagKey: string, defaultValue: ConvexVariantValue): VariantValue | undefined {
     return useFlagDetails(flagKey, defaultValue)?.value;
   }

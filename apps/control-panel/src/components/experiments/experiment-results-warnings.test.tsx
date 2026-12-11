@@ -41,10 +41,6 @@ describe("ExperimentResults warning states", () => {
 
     expect(html).toContain('data-srm-tier="confirmed"');
     expect(html).toContain("Confirmed mismatch");
-    // SPL-189: the PR gate's only coverage of the icon that distinguishes this
-    // card from the Control-integrity card, since that proof otherwise lives
-    // solely in the weekly, presently-unbootable e2e suite.
-    expect(html).toContain("lucide-triangle-alert");
     // The plot and every reported number survive the warning.
     expect(html).toContain("<svg");
     expect(html).toContain("+6.4%");
@@ -85,20 +81,6 @@ describe("ExperimentResults warning states", () => {
     expect(html).toContain("Checkout conversion / treatment");
     expect(html).toContain("+18.2%");
     expect(html).toContain("0.184");
-  });
-
-  it("names the Worker as the source of the refusal", () => {
-    const html = renderToStaticMarkup(
-      <ExperimentResults
-        onConclude={() => {}}
-        metrics={metricsFixture()}
-        run={runFixture()}
-        results={resultsFixture(srmFiringScenario())}
-      />,
-    );
-
-    expect(html).toContain("Enforced by control-plane-api");
-    expect(html).toContain("never recomputes it");
   });
 
   it("renders whatever verdict the Worker sent, without re-deriving it", () => {

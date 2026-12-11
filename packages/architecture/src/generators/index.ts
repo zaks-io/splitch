@@ -2,23 +2,27 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { dirname, join, relative } from "node:path";
 import { architectureDir } from "../workspace";
 import { apiGenerator, apiViewsGenerator } from "./api";
+import { clientAreasGenerator } from "./client-areas";
 import { convexGenerator } from "./convex";
 import { d1Generator } from "./d1";
 import { d1ViewsGenerator } from "./d1-views";
+import { deploymentGenerators } from "./deployment";
 import { durableObjectsGenerator } from "./durable-objects";
+import { entrypointGenerators } from "./entrypoints";
 import type { Generator } from "./generator";
 import { kvGenerator } from "./kv";
+import { loadGeneratorModel } from "./model";
+import { packagesGenerator } from "./packages";
+import { testsGenerator } from "./tests";
 import { tinybirdGenerator, tinybirdViewsGenerator } from "./tinybird";
 
-const generators: readonly Generator[] = [
+const codeGenerators: readonly Generator[] = [
   d1Generator,
   d1ViewsGenerator,
-  tinybirdGenerator,
   tinybirdViewsGenerator,
   durableObjectsGenerator,
   convexGenerator,
   kvGenerator,
-  apiGenerator,
   apiViewsGenerator,
 ];
 
@@ -57,7 +61,11 @@ export function orphanedOutputs(
 
 /** Regular files under `model/`. Symlinks are skipped so generation never reaches another tree. */
 function modelFiles(directory = join(architectureDir, "model")): ModelFile[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+  // Sorted, because readdir order varies by filesystem and generated output follows source order.
+  const entries = readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  return entries.flatMap((entry) => {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) return modelFiles(path);
     if (!entry.isFile()) return [];
@@ -71,6 +79,24 @@ function modelFiles(directory = join(architectureDir, "model")): ModelFile[] {
  * output has `next: null`: it should not exist, because LikeC4 would still publish its views.
  */
 export async function staleOutputs(): Promise<Array<{ output: string; next: string | null }>> {
+  const files = modelFiles().filter(({ path }) => !path.endsWith(".local.c4"));
+  const api = await apiGenerator.render();
+  const tinybird = await tinybirdGenerator.render();
+  const { elements, relationships, links } = await loadGeneratorModel([
+    ...files.filter(({ path }) => path.endsWith(".c4") && !path.endsWith(".gen.c4")),
+    { path: apiGenerator.output, text: api },
+    { path: tinybirdGenerator.output, text: tinybird },
+  ]);
+  const generators = [
+    ...codeGenerators,
+    { output: apiGenerator.output, render: () => api },
+    { output: tinybirdGenerator.output, render: () => tinybird },
+    ...entrypointGenerators(elements, relationships),
+    ...deploymentGenerators(elements),
+    packagesGenerator(elements),
+    clientAreasGenerator(elements),
+    testsGenerator(elements, links),
+  ];
   const stale: Array<{ output: string; next: string | null }> = [];
   for (const generator of generators) {
     const next = await generator.render();
@@ -78,10 +104,7 @@ export async function staleOutputs(): Promise<Array<{ output: string; next: stri
       stale.push({ output: generator.output, next });
   }
   const claimed = new Set(generators.map(({ output }) => output));
-  return [
-    ...stale,
-    ...orphanedOutputs(modelFiles(), claimed).map((output) => ({ output, next: null })),
-  ];
+  return [...stale, ...orphanedOutputs(files, claimed).map((output) => ({ output, next: null }))];
 }
 
 export async function writeOutputs(): Promise<string[]> {

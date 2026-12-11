@@ -125,6 +125,12 @@ export async function admitAppInventoryAssignment(
   return { status: "registered" };
 }
 
+export function currentInventoryIdentityVersion(
+  storage: HoldoverWriteAppInventoryStorage,
+): Promise<string | undefined> {
+  return storage.get<string>(ACTIVE_IDENTITY_VERSION_KEY);
+}
+
 /** Store the replacement generation while suppression is still held. */
 export async function activateAppInventoryIdentityVersion(
   storage: HoldoverWriteAppInventoryStorage,
@@ -198,36 +204,6 @@ export async function markAppInventoryEntityPurged(
 ): Promise<void> {
   requireEntityRef(ref);
   await storage.delete(entityInventoryKey(ref));
-}
-
-export async function completeAppInventoryDeletion(
-  storage: HoldoverWriteAppInventoryStorage,
-): Promise<void> {
-  const remaining = await listRegisteredEntities(storage);
-  if (remaining.length > 0) {
-    throw new Error(
-      `completeAppInventoryDeletion: ${String(remaining.length)} Entity outbox(es) still registered`,
-    );
-  }
-  await storage.put(SUPPRESSED_KEY, true);
-  await storage.put(DELETION_COMPLETE_KEY, true);
-  const prior = await storage.get<{
-    appId?: string;
-    generationId?: string;
-    deleteBeforeTsMs?: number;
-  }>("deletionSaga");
-  const deleteBefore =
-    typeof prior?.deleteBeforeTsMs === "number"
-      ? prior.deleteBeforeTsMs
-      : ((await storage.get<number>(DELETE_BEFORE_TS_KEY)) ?? 0);
-  await storage.put("deletionSaga", {
-    phase: "completed",
-    appId: typeof prior?.appId === "string" ? prior.appId : "",
-    generationId: typeof prior?.generationId === "string" ? prior.generationId : null,
-    deleteBeforeTsMs: deleteBefore,
-    cancelResumePending: [],
-    cancelKvCleared: true,
-  });
 }
 
 export async function appInventoryStatus(

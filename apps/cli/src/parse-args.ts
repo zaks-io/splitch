@@ -36,6 +36,8 @@ export interface ParsedGlobalFlags {
   readonly when: readonly string[];
   readonly serve?: string;
   readonly wranglerEnv?: string;
+  readonly topLevel: boolean;
+  readonly workerName?: string;
   /**
    * Route query params as kebab-case flag names → raw string values.
    * Validated against the command's OpenAPI query schema after resolution.
@@ -62,6 +64,7 @@ const BOOLEAN_FLAGS = new Set([
   "summary",
   "append",
   "temporary",
+  "topLevel",
 ]);
 
 /**
@@ -101,6 +104,7 @@ const KNOWN_FLAGS = new Set([
   "when",
   "serve",
   "wranglerEnv",
+  "workerName",
 ]);
 
 const REPEATABLE_FLAGS = new Set(["when", "grant"]);
@@ -280,6 +284,8 @@ function toParsedFlags(
     when: Array.isArray(flags.when) ? flags.when : [],
     serve: stringFlag(flags.serve),
     wranglerEnv: stringFlag(flags.wranglerEnv),
+    topLevel: Boolean(flags.topLevel),
+    workerName: stringFlag(flags.workerName),
     queryFlags: { ...queryFlags },
   };
 }

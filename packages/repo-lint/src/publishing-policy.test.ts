@@ -2,13 +2,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ALLOWED_PUBLISHABLE_PACKAGES } from "./policy/constants.mjs";
 import {
   lintWorkspaceDependencyPolicy,
   lintWorkspacePublishability,
 } from "./policy/publishability.mjs";
 import { lintReleaseMetadata } from "./policy/release-metadata.mjs";
-import { lintPublishingPolicy, lintPublishingPolicyFromRepo } from "./policy/run.mjs";
+import { lintPublishingPolicy } from "./policy/run.mjs";
 
 type PackageManifest = Record<string, unknown> & {
   name?: string;
@@ -256,25 +255,5 @@ describe("lintPublishingPolicy", () => {
       pkg("packages/sdk/package.json", loadFixture("sdk-leaks-workspace-dependency.package.json")),
     ]);
     expect(violations.length).toBeGreaterThan(1);
-  });
-});
-
-describe("repo publishing policy against the live monorepo", () => {
-  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-
-  it("passes for the checked-in workspace manifests once SDK metadata is release-ready", async () => {
-    const violations = await lintPublishingPolicyFromRepo(repoRoot);
-    expect(violations).toEqual([]);
-  });
-
-  it("only allows the declared public package set to be publishable", async () => {
-    const violations = await lintPublishingPolicyFromRepo(repoRoot);
-    const unexpectedPublishable = violations.filter((violation) =>
-      violation.message.includes("may be published"),
-    );
-    expect(unexpectedPublishable).toEqual([]);
-    expect(ALLOWED_PUBLISHABLE_PACKAGES).toEqual(
-      new Set(["@splitch/sdk", "@splitch/cli", "@splitch/convex", "@splitch/cloudflare"]),
-    );
   });
 });

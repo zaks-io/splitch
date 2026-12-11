@@ -178,4 +178,21 @@ describe("control plane sdk flags.get wire shape", () => {
       sdk.flags.get({ appId: "app_a", flagId: "flag_checkout", include: "config" }),
     ).rejects.toThrow("flags_get returned an invalid response body");
   });
+
+  it("sends an empty environmentId query parameter instead of omitting it", async () => {
+    let requestedUrl = "";
+    const sdk = createControlPlaneSdk({
+      baseUrl: "https://control-plane.test",
+      fetch: async (input) => {
+        requestedUrl = String(input);
+        return Response.json({ items: [], readTruncated: false, readLimit: 200, cursor: null });
+      },
+    });
+
+    await sdk.flags.list({ appId: "app_local", environmentId: "" });
+
+    const url = new URL(requestedUrl);
+    expect(url.searchParams.has("environmentId")).toBe(true);
+    expect(url.searchParams.get("environmentId")).toBe("");
+  });
 });

@@ -27,7 +27,7 @@ export function endRunningRunStatement(
   )`;
   return d1
     .prepare(
-      `UPDATE runs SET status = 'ended', ended_at = ?, end_reason = ?
+      `UPDATE runs SET status = 'ended', ended_at = ?, end_reason = ?, ended_by = ?
        WHERE app_id = ? AND environment_id = ? AND experiment_id = ? AND id = ?
          AND status = 'running' AND ${targetGuard}
          AND ${actorGuard}
@@ -40,6 +40,7 @@ export function endRunningRunStatement(
     .bind(
       conclusion.concludedAt,
       conclusion.reason ?? null,
+      conclusion.concludedBy,
       scope.appId,
       scope.environmentId,
       conclusion.experimentId,

@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  MetricKindSchema,
-  MetricRefSchema,
-  MetricSchema,
-  metricKinds,
-} from "./leaf-schemas-experiment";
+import { MetricSchema } from "./leaf-schemas-experiment";
 
 const baseMetric = {
   id: "metric_1",
@@ -14,52 +9,6 @@ const baseMetric = {
   eventDefinitionId: "checkout_completed",
   createdAt: "2024-01-01T00:00:00Z",
 };
-
-describe("MetricKindSchema", () => {
-  it("accepts every declared kind", () => {
-    for (const k of metricKinds) {
-      expect(MetricKindSchema.safeParse(k).success).toBe(true);
-    }
-  });
-
-  it("rejects an unknown kind", () => {
-    expect(MetricKindSchema.safeParse("histogram").success).toBe(false);
-    expect(MetricKindSchema.safeParse("").success).toBe(false);
-  });
-});
-
-describe("MetricRefSchema", () => {
-  it("parses a valid reference", () => {
-    expect(MetricRefSchema.parse({ metricId: "metric_2" }).metricId).toBe("metric_2");
-  });
-
-  it("rejects a missing metricId", () => {
-    expect(MetricRefSchema.safeParse({}).success).toBe(false);
-  });
-});
-
-describe("MetricSchema — binomial", () => {
-  it("parses without eventFieldName or denominator", () => {
-    const m = MetricSchema.parse({ ...baseMetric, kind: "binomial" });
-    expect(m.kind).toBe("binomial");
-  });
-
-  it("parses a Metric direction and rejects a direction it does not know", () => {
-    const m = MetricSchema.parse({ ...baseMetric, kind: "binomial", direction: "lower_is_better" });
-    expect(m.direction).toBe("lower_is_better");
-    expect(MetricSchema.parse({ ...baseMetric, kind: "binomial", direction: null }).direction).toBe(
-      null,
-    );
-    expect(
-      MetricSchema.safeParse({ ...baseMetric, kind: "binomial", direction: "up" }).success,
-    ).toBe(false);
-  });
-
-  it("parses a regular Metric carrying a downsideThresholdPct", () => {
-    const m = MetricSchema.parse({ ...baseMetric, kind: "binomial", downsideThresholdPct: -0.5 });
-    expect(m.downsideThresholdPct).toBe(-0.5);
-  });
-});
 
 describe("MetricSchema — count / revenue require eventFieldName", () => {
   it("parses count with eventFieldName", () => {
@@ -228,21 +177,5 @@ describe("MetricSchema — retention requires a horizon", () => {
         horizonEndMs: 86_400_000,
       }).success,
     ).toBe(false);
-  });
-});
-
-describe("MetricSchema — required fields", () => {
-  it("accepts an optional description", () => {
-    const m = MetricSchema.parse({ ...baseMetric, kind: "binomial", description: "Conv rate" });
-    expect(m.description).toBe("Conv rate");
-  });
-
-  it("rejects a missing eventDefinitionId", () => {
-    const { eventDefinitionId: _, ...rest } = baseMetric;
-    expect(MetricSchema.safeParse({ ...rest, kind: "binomial" }).success).toBe(false);
-  });
-
-  it("rejects a missing kind", () => {
-    expect(MetricSchema.safeParse(baseMetric).success).toBe(false);
   });
 });

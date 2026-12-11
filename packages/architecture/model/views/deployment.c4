@@ -17,6 +17,11 @@ views "7 Deployment" {
   deployment view deployment-production {
     title "Production"
     description "The production Wrangler target, with custom domains and production backing resources. Other Workers reach Analysis through its service binding."
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/backup-and-disaster-recovery.md "Recovery capabilities and planned backups"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0038-public-hostnames-are-a-fixed-human-owned-subdomain-map.md "ADR-0038 · Public hostnames"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/deployment-pipeline.md "Deployment pipeline"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/security-model.md "Security model"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0035-security-automation-and-supply-chain-integrity-are-an-enforced-ci-contract.md "ADR-0035 · Supply-chain checks"
     include production.cloudflare.workers.*, production.cloudflare.storage.*, production.cloudflare.queues.*
     include production.customer-side.*, production.managed.*
   }

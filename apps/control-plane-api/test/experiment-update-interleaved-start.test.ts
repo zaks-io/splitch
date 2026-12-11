@@ -7,8 +7,8 @@ import {
   type Fixture,
   makeExperimentRunHarness,
   patchExperiment,
-  startExperiment,
   type StartResponse,
+  startExperiment,
 } from "../src/experiment-run-test-fixture";
 import { errorBody } from "../src/flag-definition-test-harness";
 import { makePoolBindings as makeLocalBindings } from "./pool-bindings";
@@ -25,7 +25,7 @@ import { makePoolBindings as makeLocalBindings } from "./pool-bindings";
  * and ADR-0003 routes every assignment edit through a NEW Run, so there is no
  * legal path by which a running Run's bucketing changes underneath it.
  *
- * Every test here Starts the Run from inside `beforeExperimentUpdate`, i.e.
+ * The competing write lands from inside `beforeExperimentUpdate`, i.e.
  * strictly after the guard read and strictly before the write. Without that
  * control the interleaving never happens and the test proves nothing.
  */
@@ -192,5 +192,27 @@ describe("PATCH racing a concurrent Start", () => {
       draftAllocation: JSON.stringify({ control: 10, treatment: 90 }),
       liveRunId: started.runId,
     });
+  });
+});
+
+it("returns a retryable conflict when concurrent metadata edits win every guarded update", async () => {
+  const { fx, experimentId } = await draftExperiment("concurrent-metadata");
+  let wins = 0;
+  async function competingEdit() {
+    wins += 1;
+    const response = await patchExperiment(ctx, fx, experimentId, { name: `Edit ${wins}` });
+    expect(response.status).toBe(200);
+    interleaved = competingEdit;
+  }
+  interleaved = competingEdit;
+  const response = await patchExperiment(ctx, fx, experimentId, { description: "lost edit" });
+  expect(response.status).toBe(503);
+  expect(await errorBody(response)).toMatchObject({
+    code: "SERVICE_UNAVAILABLE",
+    details: { retryAfterMs: 0 },
+  });
+  expect(await liveRow(fx, experimentId)).toMatchObject({
+    name: `Edit ${wins}`,
+    description: null,
   });
 });

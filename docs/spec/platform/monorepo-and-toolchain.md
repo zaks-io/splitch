@@ -21,8 +21,7 @@ package contracts, and the toolchain/quality-gate stack.
 
 The root pins `pnpm@11.8.0` and requires Node `>=24` through `devEngines.runtime`; published
 packages also declare Node `>=24`. Workflows pin Node `24.17.0`; no `.nvmrc` is committed. The
-lockfile resolves Turbo `2.11.5`, Vite `8.3.4`, and the directly pinned Wrangler `4.145.0`
-(the lockfile also retains transitive Wrangler `4.124.0`).
+lockfile resolves Turbo `2.11.13`, Vite `8.4.1`, and the directly pinned Wrangler `4.171.0`.
 
 pnpm is also the supply-chain policy gate. Workspace installs require package versions to be at least
 3 days old, enforce that rule strictly for direct and transitive dependencies, fail when registry
@@ -82,8 +81,10 @@ Every build-affecting environment variable must be listed in `globalEnv` or task
 production builds cannot reuse the wrong cache entry.
 
 Cache-trust contract: per-PR/per-push runs replay cached results freely because the `nightly-verify`
-workflow re-executes the full `verify:ci` graph with `TURBO_FORCE=true` every day, rewriting fresh
-signed cache entries — a stale or wrong entry survives at most one day. Workflows that run Turbo
+workflow runs on a daily schedule and re-executes the full `verify:ci` graph with `TURBO_FORCE=true`
+whenever `main` has moved or more than 7 days have elapsed since the last completed forced run,
+rewriting fresh signed cache entries — a stale or wrong entry survives at most one day after a
+change to `main` (and at most 7 days on an idle `main`). Workflows that run Turbo
 tasks must (a) route builds through `turbo run` (never `pnpm --filter <pkg> build`, which bypasses
 the cache) and (b) set `SPLITCH_PLATFORM_TARGET: pr-ci` to match the `ci` Verify hash-space, unless
 they intentionally build for another platform target. The npm publish workflows (`sdk-publish`,

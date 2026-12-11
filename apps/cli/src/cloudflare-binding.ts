@@ -67,7 +67,7 @@ export async function assertServiceBindingsRemovable(state: CloudflareState): Pr
   const name = recordedWranglerEnvironment(state);
   if (name === undefined && !isTopLevelBinding(state))
     throw cloudflareUsage(`Cloudflare state points at an unexpected service binding`);
-  const document = await readConfig(state.appConfigPath);
+  const document = await readJsoncConfig(state.appConfigPath);
   const recorded = state.appBindingPath.join(".");
   const others = serviceLists(document).flatMap(({ path, services }) =>
     services
@@ -90,7 +90,7 @@ export async function assertServiceBindingsRemovable(state: CloudflareState): Pr
 
 /** Every Worker a service binding points at, across the top level and each Wrangler environment. */
 export async function boundServices(configPath: string): Promise<Set<string>> {
-  const document = await readConfig(configPath);
+  const document = await readJsoncConfig(configPath);
   return new Set(
     serviceLists(document).flatMap(({ services }) =>
       services.flatMap((entry) =>
@@ -111,21 +111,27 @@ function serviceLists(document: Record<string, unknown>) {
 }
 
 /**
- * Without an explicit `wranglerEnvironment` the splitch Environment key doubles
- * as the Wrangler environment name, and a config with no `env` block binds at
- * the top level. An explicit name must exist; it never falls back to the top level.
+ * Without an explicit target, the splitch Environment key doubles as the Wrangler environment name,
+ * and a config with no `env` block binds at the top level. Passing `topLevel: true` explicitly
+ * binds top-level `services` even when `env` is present. An explicit Wrangler environment name
+ * must exist; it never falls back to the top level.
  */
 export async function serviceBindingPath(
   configPath: string,
   environment: string,
-  wranglerEnvironment?: string,
+  target?: { readonly wranglerEnvironment?: string; readonly topLevel?: boolean },
 ): Promise<readonly string[]> {
-  const document = await readConfig(configPath);
-  if (!isRecord(document.env) && wranglerEnvironment === undefined) return ["services"];
+  const wranglerEnvironment = target?.wranglerEnvironment;
+  const topLevel = target?.topLevel ?? false;
+  if (topLevel && wranglerEnvironment !== undefined)
+    throw cloudflareUsage("--top-level cannot be combined with --wrangler-env");
+  const document = await readJsoncConfig(configPath);
+  if (topLevel || (!isRecord(document.env) && wranglerEnvironment === undefined))
+    return ["services"];
   const name = wranglerEnvironment ?? environment;
   if (hasWranglerEnvironment(document, name)) return ["env", name, "services"];
   throw cloudflareUsage(
-    `Wrangler Environment ${JSON.stringify(name)} does not exist in ${configPath}`,
+    `Wrangler Environment ${JSON.stringify(name)} does not exist in ${configPath}; pass --wrangler-env <name> to target a named environment or --top-level to bind top-level services`,
   );
 }
 
@@ -147,17 +153,15 @@ export function recordedWranglerEnvironment(state: CloudflareState): string | un
     : undefined;
 }
 
-function isTopLevelBinding(state: CloudflareState): boolean {
+export function isTopLevelBinding(state: CloudflareState): boolean {
   return state.appBindingPath.length === 1 && state.appBindingPath[0] === "services";
 }
 
 export async function assertRecordedBindingPath(state: CloudflareState): Promise<void> {
-  const document = await readConfig(state.appConfigPath);
+  const document = await readJsoncConfig(state.appConfigPath);
   const name = recordedWranglerEnvironment(state);
   const current =
-    name === undefined
-      ? isTopLevelBinding(state) && !isRecord(document.env)
-      : hasWranglerEnvironment(document, name);
+    name === undefined ? isTopLevelBinding(state) : hasWranglerEnvironment(document, name);
   if (current) return;
   throw cloudflareUsage(
     `The ${state.environment} integration binds ${SERVICE_BINDING} at ${state.appBindingPath.join(".")}, which no longer matches ${state.appConfigPath}; run splitch cloudflare remove --env ${state.environment}, then rerun setup`,
@@ -176,8 +180,10 @@ async function writeJsoncEdit(
   await writeFile(path, applyEdits(raw, edits));
 }
 
-async function readConfig(path: string): Promise<Record<string, unknown>> {
-  return parseJsonc(await readFile(path, "utf8"), path) as Record<string, unknown>;
+export async function readJsoncConfig(path: string): Promise<Record<string, unknown>> {
+  const parsed = parseJsonc(await readFile(path, "utf8"), path);
+  if (!isRecord(parsed)) throw cloudflareUsage(`${path} must contain a JSON object`);
+  return parsed;
 }
 
 function parseJsonc(raw: string, path: string): unknown {

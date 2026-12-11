@@ -19,13 +19,10 @@ updates:
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
-      # @cloudflare/vitest-pool-workers 0.22 (and its @cloudflare/vitest-plugin
-      # rename) peers vitest and @vitest/runner ^4.1, and its pool crashes on
-      # start under vitest 5. Lift this when cloudflare/workers-sdk#15618 ships.
-      - dependency-name: vitest
-        update-types:
-          - version-update:semver-major
-      - dependency-name: "@vitest/*"
+      # @sentry/cli 4 is the new `sentry` CLI, not a new sentry-cli: it drops the
+      # `sentry-cli` binary that scripts/lib/sentry-source-map-upload.mjs calls.
+      # Sentry still ships 3.x patches; move only with a deploy-script migration.
+      - dependency-name: "@sentry/cli"
         update-types:
           - version-update:semver-major
     groups:

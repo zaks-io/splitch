@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { sitemapXml } from "../docs/sitemap";
 
-export function sitemapResponse(): Response {
+function sitemapResponse(): Response {
   return new Response(sitemapXml(), {
     headers: {
       "content-type": "application/xml; charset=utf-8",

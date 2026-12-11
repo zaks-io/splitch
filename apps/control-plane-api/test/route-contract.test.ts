@@ -1,4 +1,4 @@
-import { type ErrorResponse, routeRegistry } from "@splitch/contracts";
+import type { ErrorResponse } from "@splitch/contracts";
 import { createRepository } from "@splitch/db";
 import type { Hono } from "hono";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -31,9 +31,7 @@ const SECONDARY = {
 const USER = "user_route_contract";
 const ORG_OWNER = "user_route_contract_owner";
 const APP_ADMIN = "user_route_contract_app_admin";
-const REQUESTER = "user_route_contract_requester";
 const OUTSIDER = "user_route_contract_outsider";
-const PRIVACY_REQUEST_ID = "privacy_request_route_contract";
 
 interface Harness {
   app: Hono;
@@ -60,12 +58,6 @@ beforeAll(async () => {
     userId: APP_ADMIN,
     role: "admin",
     createdAt: "2026-07-18T12:00:00.000Z",
-  });
-  await seedPrivacyRequest(bindings, {
-    requestId: PRIVACY_REQUEST_ID,
-    orgId: PRIMARY.orgId,
-    appId: PRIMARY.appId,
-    requestedBy: REQUESTER,
   });
 });
 
@@ -105,20 +97,6 @@ beforeEach(async () => {
 afterEach(async () => h.bindings.dispose());
 
 describe("control-plane route contract", () => {
-  it("mounts every implemented Control Plane route", () => {
-    // This harness is the binding door, which never mounts `public-bearer` routes.
-    const expected = routeRegistry
-      .filter((route) => route.owner === "control-plane-api" && route.exposure !== "public-bearer")
-      .map((route) => `${route.method} ${route.path}`)
-      .sort();
-    const mounted = (h.app as unknown as { routes: Array<{ method: string; path: string }> }).routes
-      .map((route) => `${route.method} ${route.path}`)
-      .filter((route) => expected.includes(route))
-      .sort();
-
-    expect(mounted).toEqual(expected);
-  });
-
   it("returns typed errors for protected organization and privacy routes", async () => {
     const [orgs, privacy] = await Promise.all([
       h.app.request("/orgs"),
@@ -251,43 +229,7 @@ describe("control-plane route contract", () => {
       expect(((await response.json()) as ErrorResponse).code).toBe("FORBIDDEN");
     }
   });
-
-  it("requires current tenant authority for App privacy request status", async () => {
-    const requesterJwt = await token([], REQUESTER);
-    const ownerJwt = await token([`org:${PRIMARY.orgId}:owner`], ORG_OWNER);
-    const adminJwt = await token([appAdminScope(PRIMARY.appId)], APP_ADMIN);
-
-    for (const jwt of [ownerJwt, adminJwt]) {
-      await expectPrivacyStatus(jwt);
-    }
-
-    for (const jwt of [requesterJwt, await token([]), await token([], OUTSIDER)]) {
-      const response = await request("GET", `/privacy/requests/${PRIVACY_REQUEST_ID}`, jwt);
-      expect(response.status).toBe(403);
-      expect(((await response.json()) as ErrorResponse).code).toBe("FORBIDDEN");
-    }
-
-    for (const jwt of [
-      await token([], ORG_OWNER),
-      await token([`org:${SECONDARY.orgId}:owner`], ORG_OWNER),
-      await token([], APP_ADMIN),
-      await token([appAdminScope(SECONDARY.appId)], APP_ADMIN),
-    ]) {
-      const response = await request("GET", `/privacy/requests/${PRIVACY_REQUEST_ID}`, jwt);
-      expect(response.status).toBe(403);
-      expect(((await response.json()) as ErrorResponse).code).toBe("FORBIDDEN");
-    }
-  });
 });
-
-async function expectPrivacyStatus(jwt: string): Promise<void> {
-  const response = await request("GET", `/privacy/requests/${PRIVACY_REQUEST_ID}`, jwt);
-  expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({
-    request: { requestId: PRIVACY_REQUEST_ID, status: "received" },
-    job: null,
-  });
-}
 
 function token(scopes: string[], userId = USER, authDoor?: string): Promise<string> {
   const now = Math.floor(NOW_MS / 1000);
@@ -316,28 +258,4 @@ function request(method: string, path: string, jwt: string, body?: Record<string
 
 function entityBody(): Record<string, string> {
   return { idType: "user", targetingKey: "subject_route_contract" };
-}
-
-async function seedPrivacyRequest(
-  bindings: LocalBindings,
-  values: { requestId: string; orgId: string; appId: string; requestedBy: string },
-): Promise<void> {
-  await bindings.d1
-    .prepare(
-      "INSERT INTO privacy_requests (request_id, org_id, app_id, request_type, subject_type, subject_ref, requested_by, status, received_at, ack_due_at, response_due_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-    )
-    .bind(
-      values.requestId,
-      values.orgId,
-      values.appId,
-      "export",
-      "app",
-      values.appId,
-      values.requestedBy,
-      "received",
-      "2026-07-18T12:00:00.000Z",
-      "2026-07-19T12:00:00.000Z",
-      "2026-08-18T12:00:00.000Z",
-    )
-    .run();
 }

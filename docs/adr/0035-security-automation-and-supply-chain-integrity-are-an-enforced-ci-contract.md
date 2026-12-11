@@ -68,8 +68,8 @@ _(Enforced today by different means than written above: a script test in `verify
 third-party Action ref that is not a full SHA with a version comment, and the repository's Actions
 policy requires SHA pinning at run time; `pinact -check` runs only on demand via `pnpm pins:check`.
 The pnpm install quarantine is on, and the same script test fails if it is loosened. Harden-Runner
-covers every job that checks out code except the production deploy, whose Blacksmith runner path
-does not support the per-job agent; see `docs/spec/platform/deployment-pipeline.md`.)_
+covers every job that checks out code, including production deploy jobs on GitHub-hosted
+`ubuntu-24.04`; see `docs/spec/platform/deployment-pipeline.md`.)_
 
 ### 5. Local gates mirror CI
 

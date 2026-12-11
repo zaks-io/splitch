@@ -14,7 +14,7 @@ export const PANEL_SMOKE_EMAIL = "panel-smoke@shared-preview.splitch.dev";
 const WORKOS_BASE_URL = "https://api.workos.com";
 
 /** 43 base64url characters of CSPRNG output; well past any AuthKit strength policy. */
-export function generatePanelPassword() {
+function generatePanelPassword() {
   return randomBytes(32).toString("base64url");
 }
 

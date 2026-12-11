@@ -3,6 +3,7 @@ import { createRepository } from "@splitch/db";
 import type { Principal } from "@splitch/worker-runtime";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ConfigStoreAccess } from "./config-store-access";
+import { countD1Prepares } from "./d1-prepare-count-fixture";
 import { makeTestApp as createApp } from "./test-app-fixture";
 import { allowLimiter } from "./test-constants";
 import {
@@ -26,7 +27,7 @@ describe("authenticated control-plane path selectors", () => {
       appId: APP_A,
       appKey: "neuron",
     });
-    const counting = countQueries(env.DB);
+    const counting = countD1Prepares(env.DB);
     const app = testApp(createRepository(counting.d1), principal(APP_A, [APP_A]));
 
     counting.reset();
@@ -157,7 +158,7 @@ describe("selector resolution failures and descendant selectors", () => {
     });
     await seedFlag(env.DB, APP_A, "flag_selector_checkout", "checkout");
 
-    const counting = countQueries(env.DB);
+    const counting = countD1Prepares(env.DB);
     const seen: Array<{ appId: string; environmentId: string; flagId: string }> = [];
     const app = testApp(
       createRepository(counting.d1),
@@ -275,22 +276,6 @@ async function seedFlag(d1: D1Database, appId: string, flagId: string, key: stri
     )
     .bind(flagId, appId, key, key, "2026-08-28T00:00:00.000Z", "2026-08-28T00:00:00.000Z", 1)
     .run();
-}
-
-function countQueries(d1: D1Database) {
-  let prepared = 0;
-  return {
-    d1: new Proxy(d1, {
-      get(target, property, receiver) {
-        if (property === "prepare") prepared += 1;
-        return Reflect.get(target, property, receiver);
-      },
-    }),
-    count: () => prepared,
-    reset: () => {
-      prepared = 0;
-    },
-  };
 }
 
 function configStore(

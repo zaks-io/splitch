@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "rootDir": "..",
+    "paths": {
+      "@splitch/contracts": ["../contracts/src/index.ts"]
+    }
+  },
+  "include": [
+    "src/**/*.ts",
+    "../contracts/src/error-code.ts",
+    "../contracts/src/leaves/resolution-reason.ts",
+    "../contracts/src/index.ts"
+  ],
+  "exclude": ["src/**/*.test.ts"]
+}

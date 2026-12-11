@@ -1,5 +1,4 @@
 import {
-  isRouteModule,
   type ModelElement,
   type ModelFlowStep,
   type ModelRelationship,
@@ -58,13 +57,6 @@ function requiredCoverage(element: ModelElement, tinybird: Set<string>): string[
   return categories;
 }
 
-function methodProblems(element: ModelElement, incoming: readonly ModelFlowStep[]): string[] {
-  if (element.kind !== "entrypoint") return [];
-  return metadataList(element.metadata, "methods")
-    .filter((method) => !incoming.some(({ label }) => label.split(/[^\w$]+/).includes(method)))
-    .map((method) => `${element.fqn}.${method}: RPC method has no incoming step in 5 Flows`);
-}
-
 function jobProblems(element: ModelElement, steps: readonly ModelFlowStep[]): string[] {
   const jobs = metadataList(element.metadata, "jobs");
   if (jobs.length === 0) return [];
@@ -84,26 +76,29 @@ function coverageProblems(model: ModelSnapshot): string[] {
   const tinybird = accessTargets(model);
   return model.elements.flatMap((element) => {
     const categories = requiredCoverage(element, tinybird);
-    const incoming = steps.filter(({ target, response }) => target === element.fqn && !response);
+    const method = element.metadata.method;
+    const methodMissing =
+      method !== undefined &&
+      !steps.some(
+        ({ source, target, response }) =>
+          !response && (source === element.fqn || target === element.fqn),
+      );
     const missing = [...participants].some((participant) => within(participant, element.fqn))
       ? []
       : categories.map((category) => `${element.fqn}: ${category} has no step in 5 Flows`);
-    return [...missing, ...methodProblems(element, incoming), ...jobProblems(element, steps)];
+    return [
+      ...missing,
+      ...(methodMissing ? [`${element.fqn}: RPC method has no forward step in 5 Flows`] : []),
+      ...jobProblems(element, steps),
+    ];
   });
 }
 
-/**
- * A relationship backs a step when it sits at the step's level or inside both ends. Route modules
- * are generated partitions of their door, so the door's own relationships also carry their
- * outgoing steps; a sibling route module's relationships never do.
- */
 function backs(
   relationship: Pick<ModelRelationship, "source" | "target">,
   { source, target }: Pick<ModelFlowStep, "source" | "target">,
 ): boolean {
-  if (!within(relationship.target, target)) return false;
-  if (within(relationship.source, source)) return true;
-  return isRouteModule(source) && relationship.source === source.slice(0, source.lastIndexOf("."));
+  return within(relationship.source, source) && within(relationship.target, target);
 }
 
 /** Tinybird deletion jobs target the workspace and name the datasources they delete in metadata. */

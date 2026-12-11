@@ -262,4 +262,30 @@ describe("ExposureQueue: rejecting transport re-queues (R2)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("second close() after a failed close does not re-redeem", async () => {
+    const redeemCalls: number[] = [];
+    const queue = new ExposureQueue({
+      transport: {
+        async redeemExposures(exposures) {
+          redeemCalls.push(exposures.length);
+          return {
+            ok: false,
+            error: {
+              code: "SERVICE_UNAVAILABLE",
+              message: "try later",
+              details: {},
+              httpStatus: 503,
+            },
+          };
+        },
+      },
+      logger: new FakeLogger(),
+      now: () => Date.parse("2026-08-08T00:00:00.000Z"),
+    });
+    queue.enqueue("a", "ticket-a");
+    await expect(queue.close()).rejects.toThrow(/SERVICE_UNAVAILABLE/);
+    await expect(queue.close()).rejects.toThrow(/SERVICE_UNAVAILABLE/);
+    expect(redeemCalls).toEqual([1]);
+  });
 });

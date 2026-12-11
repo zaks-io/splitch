@@ -1,0 +1,52 @@
+model {
+  extend splitch.event-ingest-api.public-door {
+    health = component "Health endpoints" {
+      description "GET / and GET /health are handled by the Worker wrapper."
+    }
+  }
+
+  extend splitch.event-ingest-api.evaluation-door {
+    routes-exposure-intake = component "Exposure intake route" {
+      description "POST /api/internal/exposures accepts sealed Exposure rows."
+    }
+    routes-exposure-admission = component "Exposure admission route" {
+      description "POST /api/internal/exposure-admission validates the frozen Run and charges admission before the Evaluation Worker enqueues an Exposure."
+    }
+    routes-reserved-exposures = component "Reserved Exposure route" {
+      description "POST /api/internal/reserved-exposures accepts winning first Exposures reserved by the Entity writer."
+    }
+    routes-evaluation-usage = component "Evaluation usage route" {
+      description "POST /api/internal/evaluations accepts Evaluation usage."
+    }
+    routes-evaluation-commits = component "Evaluation commits route" {
+      description "POST /api/internal/evaluation-commits accepts sealed usage and Exposure rows together."
+    }
+  }
+
+  extend splitch.event-ingest-api {
+    health-response = component "Health response" {
+      description "Checks required bindings and returns the service name, platform target, and deployed commit."
+      link ../../../../../apps/event-ingest-api/src/index.ts#healthResponse "Source"
+    }
+
+    claim-retention-adoption = component "Claim retention adoption" {
+      description "Starts one page of the Metric Event claim retention backfill or resumes a halted backfill."
+      link ../../../../../apps/event-ingest-api/src/metric-event-claim-retention-backfill.ts#adoptMetricEventClaimRetention "Source"
+    }
+  }
+
+  splitch.event-ingest-api.public-door.health -> splitch.event-ingest-api.health-response "Builds the health response"
+  splitch.event-ingest-api.evaluation-door.routes-exposure-intake -> splitch.event-ingest-api.exposure-ingest "Accepts Exposures"
+  splitch.event-ingest-api.evaluation-door.routes-exposure-admission -> splitch.event-ingest-api.exposure-ingest "Admits Exposures"
+  splitch.event-ingest-api.evaluation-door.routes-reserved-exposures -> splitch.event-ingest-api.exposure-ingest "Accepts reserved Exposures"
+  splitch.event-ingest-api.evaluation-door.routes-evaluation-usage -> splitch.event-ingest-api.evaluation-usage "Accepts Evaluation usage"
+  splitch.event-ingest-api.evaluation-door.routes-evaluation-commits -> splitch.event-ingest-api.evaluation-commits "Accepts sealed Evaluation commits"
+  splitch.event-ingest-api.evaluation-door.routes-data-plane -> splitch.event-ingest-api.credential-auth "Authorizes track and activate"
+  splitch.event-ingest-api.control-plane-door.routes-analysis -> splitch.event-ingest-api.privacy "Exports, suppresses, or deletes Entity delivery records"
+  splitch.event-ingest-api.control-plane-door.purgeAppIdentityDelivery -> splitch.event-ingest-api.privacy "Purges event delivery for retired App identities"
+  splitch.event-ingest-api.control-plane-door.completeAppIdentityReset -> splitch.event-ingest-api.privacy "Reopens event delivery after reset"
+  splitch.event-ingest-api.control-plane-door.adoptMetricEventClaimRetention -> splitch.event-ingest-api.claim-retention-adoption "Starts or resumes the backfill"
+  splitch.event-ingest-api.claim-retention-adoption -[rpc]-> splitch.event-ingest-api.metric-event-claim-retention-backfill "Requests the next backfill page" {
+    metadata { binding "METRIC_EVENT_CLAIM_RETENTION_BACKFILL" }
+  }
+}

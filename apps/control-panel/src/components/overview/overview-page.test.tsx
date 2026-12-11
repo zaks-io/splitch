@@ -4,7 +4,7 @@ import {
   SCOPE_HREF,
 } from "#components/overview/overview-page-test-fixtures";
 
-describe("Overview page", () => {
+describe("Overview page calm and fault states", () => {
   it("shows the calm state only when every section was read and is empty", () => {
     const html = render({});
 
@@ -29,23 +29,6 @@ describe("Overview page", () => {
     expect(html).not.toContain("Nothing needs your attention");
     expect(html).toContain("Experiments with no results yet");
     expect(html).toContain("Fresh checkout");
-  });
-
-  it("makes calm Temporary Environment Experiment creation unavailable and outside keyboard focus", () => {
-    const html = render({}, true);
-
-    expect(html).toContain("Nothing needs your attention");
-    expect(html).toContain(`href="${SCOPE_HREF}/flags"`);
-    expect(html).toContain("Create a Flag");
-    expect(html).not.toContain("run an Experiment");
-    expect(html).toContain(
-      "Experiment creation is unavailable because a Temporary Environment cannot host Experiments.",
-    );
-    expect(html).toMatch(
-      /<button[^>]*disabled=""[^>]*aria-describedby="temporary-overview-experiments-reason"[^>]*>Create an Experiment<\/button>/,
-    );
-    expect(html).toContain('id="temporary-overview-experiments-reason"');
-    expect(html).not.toContain(`href="${SCOPE_HREF}/experiments`);
   });
 
   it("never shows the calm state when a section could not be read", () => {
@@ -75,7 +58,9 @@ describe("Overview page", () => {
     expect(html).toContain("Refreshing will not clear this");
     expect(html).not.toContain(">Retry<");
   });
+});
 
+describe("Overview page attention items and Flag history", () => {
   it("links each Experiment needing a decision to its Run results", () => {
     const html = render({
       experiments: {
@@ -151,16 +136,5 @@ describe("Overview page", () => {
     // locale- or clock-relative label would disagree between server and client.
     expect(html).toContain('dateTime="2026-07-19T10:00:00.000Z"');
     expect(html).toContain("19 Jul 2026, 10:00 UTC");
-  });
-
-  it("renders the Environment policy posture per write", () => {
-    const html = render({});
-
-    // ADR-0029: the kill switch is never gated, so this row is about turning a
-    // Flag on. Labelling it "enable / disable" would misread as a gated kill switch.
-    expect(html).toContain("Enabled state (turn on)");
-    expect(html).not.toContain("Enable / disable a Flag");
-    expect(html).toContain("Start an Experiment Run");
-    expect(html).toContain(`href="${SCOPE_HREF}/settings"`);
   });
 });

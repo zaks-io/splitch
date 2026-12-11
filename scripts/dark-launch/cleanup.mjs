@@ -148,7 +148,7 @@ function requireForbidden(result, label) {
   return code;
 }
 
-export async function assertStructuredAuthFailure(action, expectedErrorCode, label) {
+async function assertStructuredAuthFailure(action, expectedErrorCode, label) {
   let details;
   try {
     details = await action();

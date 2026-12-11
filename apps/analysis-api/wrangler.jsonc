@@ -9,7 +9,7 @@
     "redact_query_string": true,
     "traces": {
       "enabled": true,
-      "destinations": ["axiom-traces", "sentry-splitch-traces"],
+      "destinations": ["axiom-traces"],
       "persist": false,
       "head_sampling_rate": 1
     },
@@ -27,7 +27,7 @@
     "required": [
       "SENTRY_DSN",
       "TINYBIRD_READ_TOKEN",
-      "TINYBIRD_COPY_TOKEN",
+      "TINYBIRD_SNAPSHOT_COPY_TOKEN",
       "TINYBIRD_DELETE_TOKEN"
     ]
   },
@@ -54,7 +54,7 @@
         "redact_query_string": true,
         "traces": {
           "enabled": true,
-          "destinations": ["axiom-traces", "sentry-splitch-traces"],
+          "destinations": ["axiom-traces"],
           "persist": false,
           "head_sampling_rate": 1
         },
@@ -94,7 +94,7 @@
         "redact_query_string": true,
         "traces": {
           "enabled": true,
-          "destinations": ["axiom-traces", "sentry-splitch-traces"],
+          "destinations": ["axiom-traces"],
           "persist": false,
           "head_sampling_rate": 1
         },
@@ -112,7 +112,7 @@
         "required": [
           "SENTRY_DSN",
           "TINYBIRD_READ_TOKEN",
-          "TINYBIRD_COPY_TOKEN",
+          "TINYBIRD_SNAPSHOT_COPY_TOKEN",
           "TINYBIRD_DELETE_TOKEN"
         ]
       },

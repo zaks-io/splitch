@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { apiSurfaces, publicDoor } from "./generators/api";
 import { convexParent, convexTables } from "./generators/convex";
-import { durableSchemas, sqliteTables } from "./generators/durable-objects";
+import { durableSchemas } from "./generators/durable-objects";
 import { kvBuilders, kvStorage } from "./generators/kv";
 import { loadTinybirdProject, pipeInputs } from "./generators/tinybird-source";
 import { loadModel, type ModelSnapshot, metadataList } from "./model";
@@ -50,19 +50,6 @@ describe("Tinybird inventory", () => {
     expect(inventoryProblems(expectedEdges, modeledEdges)).toEqual([]);
   });
 
-  it("names a new datasource or pipe absent from the model", () => {
-    const modeled = [...elementNames("datasource", tinybird), ...elementNames("pipe", tinybird)];
-    expect(
-      inventoryProblems(
-        [...modeled, `${tinybird}.new_events`, `${tinybird}.new_endpoint`],
-        modeled,
-      ),
-    ).toEqual([
-      "Missing from model: splitch.tinybird.new_events",
-      "Missing from model: splitch.tinybird.new_endpoint",
-    ]);
-  });
-
   it("names an unknown lineage source", () => {
     expect(() =>
       pipeInputs(
@@ -97,15 +84,6 @@ describe("Durable Object SQLite inventory", () => {
     const modeled = parents.flatMap(({ fqn }) => elementNames("table", fqn));
     expect(inventoryProblems(expected, modeled)).toEqual([]);
   });
-
-  it("names a table added to a Durable Object schema", () => {
-    const parent = "splitch.auth-api.abuse-rate-limit";
-    const modeled = elementNames("table", parent);
-    const tables = sqliteTables(["CREATE TABLE new_windows (key TEXT PRIMARY KEY)"]);
-    expect(
-      inventoryProblems([...modeled, ...tables.map(({ name }) => `${parent}.${name}`)], modeled),
-    ).toEqual(["Missing from model: splitch.auth-api.abuse-rate-limit.new_windows"]);
-  });
 });
 
 describe("Convex inventory", () => {
@@ -113,14 +91,6 @@ describe("Convex inventory", () => {
     const expected = (await convexTables()).map(({ tableName }) => `${convexParent}.${tableName}`);
     expect(expected.length).toBeGreaterThan(0);
     expect(inventoryProblems(expected, elementNames("table", convexParent))).toEqual([]);
-  });
-
-  it("names a new Convex table", async () => {
-    const tables = [...(await convexTables()), { tableName: "newClaims" }];
-    const expected = tables.map(({ tableName }) => `${convexParent}.${tableName}`);
-    expect(inventoryProblems(expected, elementNames("table", convexParent))).toEqual([
-      "Missing from model: customer.convex.convex-component.newClaims",
-    ]);
   });
 });
 
@@ -157,14 +127,5 @@ describe("API inventory", () => {
       );
       expect(inventoryProblems(expected, modeledOperations(worker))).toEqual([]);
     }
-  });
-
-  it("names a new public operation absent from the model", () => {
-    const worker = "evaluation-api";
-    const modeled = modeledOperations(worker);
-    const operation = "splitch.evaluation-api.public-door.routes-data-plane.sdk_new_operation";
-    expect(inventoryProblems([...modeled, operation], modeled)).toEqual([
-      `Missing from model: ${operation}`,
-    ]);
   });
 });

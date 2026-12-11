@@ -197,6 +197,21 @@ describe("the Segment approval write is App-scoped", () => {
       conditions: JSON.stringify([{ attribute: "plan", operator: "eq", value: "paid" }]),
     });
   });
+
+  it("enforces same-App Segment ownership and restrictive deletion at write time", async () => {
+    await expect(
+      local.d1
+        .prepare(
+          "INSERT INTO targeting_rules (id, app_id, environment_id, flag_id, priority, conditions, segment_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind("rule_cross_app_fk", TA.appId, TA.envId, TA.flagId, 1, "[]", TB.segmentId, NOW, NOW)
+        .run(),
+    ).rejects.toThrow(/FOREIGN KEY constraint failed/u);
+
+    await expect(
+      local.d1.prepare("DELETE FROM segments WHERE id = ?").bind(TA.segmentId).run(),
+    ).rejects.toThrow(/FOREIGN KEY constraint failed/u);
+  });
 });
 
 /**

@@ -75,10 +75,14 @@ tracking-wide text-arm-control` (see marketing `SectionEyebrow`). Prose stays
 `BrandMark` (`packages/ui/src/components/brand-mark.tsx`) is the whole lockup:
 glyph plus wordmark. It is the only logo treatment; the header, the footer, and
 the panel sidebar all render the same component and scale it with `text-*`.
+The architecture site's LikeC4 bundle has no Tailwind, so
+`packages/architecture/src/site/` repeats the same lockup in plain CSS; change
+both together.
 
 The glyph is raster, not a component: `assets/brand/splitch-mark.png` is the
 master, and `pnpm brand:assets` derives every served size from it into each
-app's `public/`:
+app's `public/`. The architecture site gets only the first three, since its
+LikeC4 page links no manifest:
 
 | Output                   | Purpose                                                                       |
 | ------------------------ | ----------------------------------------------------------------------------- |

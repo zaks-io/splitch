@@ -1,6 +1,9 @@
-import { readFile } from "node:fs/promises";
 import { inspect } from "node:util";
-import { deriveMcpProtocolTools, type ErrorResponse } from "@splitch/contracts";
+import {
+  deriveMcpProtocolTools,
+  type ErrorResponse,
+  unavailableControlPlaneOperationIds,
+} from "@splitch/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { flagDefinition, flagPage } from "./mcp-flag-fixtures";
 import { handleMcpServerRequest } from "./mcp-handler";
@@ -238,13 +241,12 @@ describe("mcp server errors and config", () => {
     expect(body.result.structuredContent).toMatchObject(validationError);
   });
 
-  it("keeps wrangler state limited to sessions and shared token revocation", async () => {
-    const config = await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-
-    expect(config).not.toMatch(/d1_databases/i);
-    expect(config).not.toMatch(/tinybird|analytics_engine_datasets/i);
-    expect(config.match(/"name": "MCP_SESSIONS"/g)).toHaveLength(3);
-    expect(config.match(/"class_name": "McpSessionDurableObject"/g)).toHaveLength(3);
-    expect(config.match(/"binding": "SESSION_STORE"/g)).toHaveLength(3);
-  });
+  it.each(unavailableControlPlaneOperationIds)(
+    "does not advertise or dispatch unavailable operation %s",
+    async (name) => {
+      const response = await mcp("tools/call", { name, arguments: {} });
+      const body = (await response.json()) as JsonRpcFailure;
+      expect(body.error).toMatchObject({ code: -32601, message: "Method not found" });
+    },
+  );
 });

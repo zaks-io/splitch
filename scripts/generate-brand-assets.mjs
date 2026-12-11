@@ -42,10 +42,11 @@ const HEADER_MARK_HEIGHT = 156;
 const MASKABLE_SIZE = 512;
 const MASKABLE_CONTENT = Math.round(MASKABLE_SIZE * 0.6);
 
-// Both apps deploy as separate Workers with their own asset bundle, so each
+// Each site deploys as a separate Worker with its own asset bundle, so each
 // needs its own copy at the well-known paths browsers probe without a <link>.
 // Only the marketing site gets a social card, because the panel is behind
-// auth and a card for it would never be unfurled.
+// auth and a card for it would never be unfurled. The architecture site is a
+// LikeC4 build that links no manifest, so it skips the installable icons.
 const apps = [
   {
     publicDir: "apps/marketing/public",
@@ -53,12 +54,19 @@ const apps = [
     // Launchers label a home-screen icon with short_name, and the two apps ship
     // the same glyph, so this is the only thing telling them apart.
     manifestShortName: "splitch",
+    installable: true,
     ogCard: true,
   },
   {
     publicDir: "apps/control-panel/public",
     manifestName: "splitch Control Panel",
     manifestShortName: "splitch Panel",
+    installable: true,
+    ogCard: false,
+  },
+  {
+    publicDir: "packages/architecture/public",
+    installable: false,
     ogCard: false,
   },
 ];
@@ -198,18 +206,20 @@ for (const app of apps) {
     "-strip",
   ]);
 
-  writeFromMaster(`${app.publicDir}/icon-192.png`, squareIcon(192));
-  writeFromMaster(`${app.publicDir}/icon-512.png`, squareIcon(512));
-  writeFromMaster(
-    `${app.publicDir}/icon-maskable-512.png`,
-    insetOnWhite(MASKABLE_SIZE, MASKABLE_CONTENT),
-    { quantise: false },
-  );
+  if (app.installable) {
+    writeFromMaster(`${app.publicDir}/icon-192.png`, squareIcon(192));
+    writeFromMaster(`${app.publicDir}/icon-512.png`, squareIcon(512));
+    writeFromMaster(
+      `${app.publicDir}/icon-maskable-512.png`,
+      insetOnWhite(MASKABLE_SIZE, MASKABLE_CONTENT),
+      { quantise: false },
+    );
 
-  writeFileSync(
-    absoluteOutput(`${app.publicDir}/site.webmanifest`),
-    `${JSON.stringify(manifest(app.manifestName, app.manifestShortName), null, 2)}\n`,
-  );
+    writeFileSync(
+      absoluteOutput(`${app.publicDir}/site.webmanifest`),
+      `${JSON.stringify(manifest(app.manifestName, app.manifestShortName), null, 2)}\n`,
+    );
+  }
 
   if (app.ogCard) {
     const card = absoluteOutput(`${app.publicDir}/og-card.png`);

@@ -172,10 +172,6 @@ export function createNudgeRefetchFailureHandler({
   };
 }
 
-export function boundaryLevel(tier: BoundaryTier): SentryLevel {
-  return BOUNDARY_LEVELS[tier];
-}
-
 function expectedDomainStatus(error: unknown): ExpectedDomainStatus | null {
   if (typeof error !== "object" || error === null) {
     return null;

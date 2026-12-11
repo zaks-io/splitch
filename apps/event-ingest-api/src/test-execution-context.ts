@@ -10,6 +10,10 @@ export class TestExecutionContext implements ExecutionContext {
 
   passThroughOnException(): void {}
 
+  mapVirtualHost(): never {
+    throw new Error("TestExecutionContext does not map virtual hosts");
+  }
+
   abort(reason?: unknown): never {
     throw reason instanceof Error
       ? reason
