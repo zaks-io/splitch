@@ -17,6 +17,7 @@ test-results/
 .claude/*
 !.claude/skills/
 .codex/
+/.ziw/
 agent/
 # Local Splitch integration artifacts and generated deployment configuration.
 .splitch/
