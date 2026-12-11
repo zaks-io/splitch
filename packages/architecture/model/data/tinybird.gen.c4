@@ -54,7 +54,7 @@ model {
     }
     deduped_exposures = datasource "deduped_exposures" {
       #generated
-      summary "13 columns"
+      summary "14 columns"
       description """
         | Column | Type |
         | --- | --- |
@@ -71,6 +71,7 @@ model {
         | activation_ingest_ts | DateTime64(3) |
         | snapshot_ts | DateTime64(3) |
         | watermark_ts | DateTime64(3) |
+        | applied_delete_before_ts | DateTime64(3) |
 
         - Engine `MergeTree`
         - Sorting key `app_id, environment_id, experiment_id, run_id, variant, entity_family_hash`

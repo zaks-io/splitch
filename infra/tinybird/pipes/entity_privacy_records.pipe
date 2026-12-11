@@ -106,7 +106,11 @@ SQL >
         AND exposures.id_type = {{String(id_type)}}
         AND exposures.entity_family_hash = {{String(entity_family_hash)}}
         AND generation_tombstones.app_id = ''
-        AND (deletions.delete_before_ts IS NULL OR exposures.first_exposure_ts > deletions.delete_before_ts)
+        AND (
+            deletions.app_id = ''
+            OR deletions.delete_before_ts IS NULL
+            OR exposures.applied_delete_before_ts >= deletions.delete_before_ts
+        )
     UNION ALL
     SELECT
         'deduped_metric_events_state' AS store,

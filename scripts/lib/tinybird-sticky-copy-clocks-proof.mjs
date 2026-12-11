@@ -55,7 +55,8 @@ export async function proveStickyCopyClocksAfterExpiry(cwd, shiftMs, fail) {
 
   const after = await queryDedupedTtlEntity(cwd, fail);
   if (
-    after?.first_ingest_ts_ms !== earlyIngestMs ||
+    after?.targeting_key_hash !== "tk_ttl_repeat" ||
+    after.first_ingest_ts_ms !== earlyIngestMs ||
     after?.first_exposure_ts_ms !== earlyExposureMs ||
     after?.activation_ingest_ts_ms !== activationIngestMs
   ) {
@@ -89,6 +90,7 @@ export async function proveStickyCopyClocksAfterExpiry(cwd, shiftMs, fail) {
     runId: "run_epoch_del",
     entityFamilyHash: "v1:dddd-del",
     expectedTargetingKeyHash: "app-v2:dddd-reentered",
+    expectedCutoffMs: shiftMs(Date.parse("2026-07-02T03:00:00Z")),
     expectedActivationMs: shiftMs(Date.parse("2026-07-02T05:00:00Z")),
     label: "post-deletion Activation eligibility without pre-deletion backdating",
   });
@@ -99,6 +101,14 @@ export async function proveStickyCopyClocksAfterExpiry(cwd, shiftMs, fail) {
     expectedTargetingKeyHash: "v1:eeee-legacy",
     expectedActivationMs: shiftMs(Date.parse("2026-07-02T02:00:00Z")),
     label: "earlier cross-epoch raw pair improving a later persisted Copy clock",
+  });
+  await assertActivationClock(cwd, fail, {
+    appId: "app_alias_tie",
+    runId: "run_tie",
+    entityFamilyHash: "v1:tie",
+    expectedTargetingKeyHash: "app-v2:tie",
+    expectedActivationMs: 0,
+    label: "the smallest representative alias at a tied encounter time",
   });
   await assertDeletedSnapshotsDropped(cwd, fail);
 
@@ -124,7 +134,7 @@ async function queryDedupedTtlEntity(cwd, fail) {
       FROM deduped_exposures
       WHERE app_id = 'app_ttl_activation'
         AND run_id = 'run_ttl'
-        AND targeting_key_hash = 'tk_ttl_repeat'
+        AND entity_family_hash = 'tk_ttl_repeat'
       LIMIT 1`,
     ],
     cwd,
@@ -164,7 +174,9 @@ async function assertActivationClock(cwd, fail, spec) {
   const row = await queryEntityActivationClock(cwd, fail, spec);
   if (
     row?.targeting_key_hash !== spec.expectedTargetingKeyHash ||
-    row?.activation_ingest_ts_ms !== spec.expectedActivationMs
+    row?.activation_ingest_ts_ms !== spec.expectedActivationMs ||
+    (spec.expectedCutoffMs !== undefined &&
+      row.applied_delete_before_ts_ms !== spec.expectedCutoffMs)
   ) {
     fail(
       `Copy replace must preserve ${spec.label}; got targeting_key_hash=${row?.targeting_key_hash}, activation_ingest_ts_ms=${row?.activation_ingest_ts_ms}`,
@@ -182,6 +194,7 @@ async function queryEntityActivationClock(cwd, fail, { appId, runId, entityFamil
       "sql",
       `SELECT
         targeting_key_hash,
+        toUnixTimestamp64Milli(applied_delete_before_ts) AS applied_delete_before_ts_ms,
         toUnixTimestamp64Milli(activation_ingest_ts) AS activation_ingest_ts_ms
       FROM deduped_exposures
       WHERE app_id = '${appId}'
@@ -204,13 +217,13 @@ async function assertDeletedSnapshotsDropped(cwd, fail) {
       appId: "app_skewed_del_exposure",
       runId: "run_skew_del",
       entityFamilyHash: "v1:ffff-skew",
-      label: "first_ingest_ts <= delete_before_ts with skewed first_exposure_ts",
+      label: "legacy snapshot with future encounter and delayed insert",
     },
     {
       appId: "app_delayed_del_exposure",
       runId: "run_delay_del",
       entityFamilyHash: "v1:gggg-delay",
-      label: "first_exposure_ts <= delete_before_ts with delayed first_ingest_ts",
+      label: "snapshot built under an older Entity cutoff",
     },
   ];
   for (const deleted of cases) {

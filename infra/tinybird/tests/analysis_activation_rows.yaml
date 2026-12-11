@@ -55,7 +55,7 @@
   expected_result: |
     {"targeting_key_hash":"v1:cccc-legacy","run_id":"run_epoch_activation","activation_ts":"2026-07-02 06:00:00.000","activation_ingest_ts":"2026-07-02 06:00:00.000","counterfactual":0,"activated":1}
 - name: deleted_cross_epoch_facts_cannot_backdate_activation_eligibility
-  description: Pre-deletion v1 Exposure/Activation rows before entity_deletions.delete_before_ts are excluded from pairwise eligibility so a re-entered post-deletion app-v2 Entity uses only its post-deletion eligibility clock.
+  description: Pre-deletion v1 Exposure/Activation rows before entity_deletions.delete_before_ts are excluded from pairwise eligibility so a re-entered post-deletion app-v2 Entity uses only its post-deletion eligibility clock, even when its encounter preceded the cutoff and its receipt preceded the invalidated snapshot watermark.
   parameters: "app_id=app_epoch_deleted_activation&environment_id=env_prod&experiment_id=exp_epoch_del&run_id=run_epoch_del"
   expected_http_status: 200
   expected_result: |
@@ -67,7 +67,7 @@
   expected_result: |
     {"targeting_key_hash":"v1:eeee-legacy","run_id":"run_epoch_stale","activation_ts":"2026-07-02 02:00:00.000","activation_ingest_ts":"2026-07-02 02:00:00.000","counterfactual":0,"activated":1}
 - name: deleted_future_skewed_snapshot_exposure_cannot_qualify_later_activation
-  description: A snapshotted Exposure received at 12:00 with a future-skewed encounter time of 12:04 is excluded by a 12:02 deletion cutoff, so a 12:05 Activation with no post-deletion Exposure does not qualify.
+  description: A legacy snapshotted Exposure received at 12:00, inserted at 12:03 with a future-skewed encounter at 12:04, is excluded by a 12:02 deletion cutoff, so a 12:05 Activation with no post-deletion Exposure does not qualify.
   parameters: "app_id=app_skewed_del_exposure&environment_id=env_prod&experiment_id=exp_skew_del&run_id=run_skew_del"
   expected_http_status: 200
   expected_result: ""

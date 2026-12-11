@@ -310,6 +310,12 @@ describe("Tinybird Entity privacy deletion", () => {
       `${API_URL}/v0/events?name=entity_deletions&wait=true`,
     );
     expect(String(suppressionCall?.[1]?.body)).not.toContain("targetingKey");
+    const snapshotDelete = fetchFn.mock.calls.find(([url]) =>
+      String(url).endsWith("/datasources/deduped_exposures/delete"),
+    );
+    expect(new URLSearchParams(String(snapshotDelete?.[1]?.body)).get("delete_condition")).toBe(
+      `app_id = 'app_1' AND id_type = 'user' AND entity_family_hash = '${hashA}' AND applied_delete_before_ts < parseDateTime64BestEffort('${scope.deleteBeforeTs}')`,
+    );
     expect(fetchFn).toHaveBeenCalledTimes(5);
   });
 });

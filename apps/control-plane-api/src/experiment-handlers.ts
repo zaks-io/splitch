@@ -9,9 +9,9 @@ import type { HandlerArgs } from "@splitch/worker-runtime";
 import { appNotFound, nowIso } from "./app-environment-model";
 import { randomHex } from "./credential-cache";
 import {
-  experimentDeleteConflict,
   experimentKeyConflict,
   experimentNotFound,
+  experimentWriteConflict,
 } from "./experiment-errors";
 import {
   draftPatch,
@@ -24,18 +24,18 @@ import {
   withNormalizedDraftTargetingRules,
 } from "./experiment-handler-shared";
 import {
+  expectedExperimentState,
+  prepareLiveMeasurementSnapshot,
+  shipMeasurementRunSnapshot,
+  stampExperimentUpdate,
+} from "./experiment-measurement-snapshot";
+import {
   experimentResponse,
   experimentUpdateResponse,
   json,
   jsonArray,
   jsonArrayOrNull,
 } from "./experiment-model";
-import {
-  expectedExperimentState,
-  prepareLiveMeasurementSnapshot,
-  shipMeasurementRunSnapshot,
-  stampExperimentUpdate,
-} from "./experiment-measurement-snapshot";
 import { planExperimentHandler } from "./experiment-plan-handler";
 import { makeRunHandlers } from "./experiment-run-handlers";
 import { startExperiment } from "./experiment-start-handler";
@@ -156,11 +156,7 @@ async function updateExperiment(
     const response = await attemptExperimentUpdate(deps, scope, body, args);
     if (response) return response;
   }
-  // Losing the compare-and-set this many times in a row is not contention, it is
-  // an Experiment whose Run state is being rewritten in a loop. Fail loud.
-  throw new Error(
-    `updateExperiment: live-Run compare-and-set lost ${MAX_UPDATE_ATTEMPTS} times in a row`,
-  );
+  return experimentWriteConflict("update", args.requestId);
 }
 
 /**
@@ -322,7 +318,7 @@ async function resolveArchiveRace(
       requestId,
     );
   }
-  return experimentDeleteConflict(requestId);
+  return experimentWriteConflict("archive", requestId);
 }
 
 async function temporaryExperimentRefusal(

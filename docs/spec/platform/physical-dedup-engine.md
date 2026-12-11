@@ -30,7 +30,7 @@ result.
 ```sql
 SELECT
   app_id, environment_id, experiment_id, run_id, id_type, entity_family_hash,
-  argMin(targeting_key_hash, exposure_at) AS targeting_key_hash,
+  argMin(targeting_key_hash, (exposure_at, targeting_key_hash)) AS targeting_key_hash,
   MIN(exposure_at) AS first_exposure_ts,
   if(countIf(isNull(variant)) > 0 OR countDistinct(variant) > 1,
      '__multiple__', max(assumeNotNull(variant))) AS variant
@@ -72,6 +72,7 @@ ExposureSnapshot {
   first_exposure_ts: datetime  // required, sticky earliest encounter
   first_ingest_ts: datetime    // required, sticky earliest ingestion for SRM ordering
   activation_ingest_ts: datetime // required, sticky eligibility clock; epoch means unset
+  applied_delete_before_ts: datetime // Entity deletion cutoff used by this Copy; epoch when absent
   snapshot_ts: datetime        // required, copy execution time
   watermark_ts:     datetime  // required — inclusive ingest boundary captured at snapshot start
 }

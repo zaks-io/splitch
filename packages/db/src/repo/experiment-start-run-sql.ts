@@ -6,12 +6,15 @@
  * have to be read side by side to be checked at all.
  */
 
+import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import type { experiments } from "../schema/index";
-import type { ApprovalCommit } from "./approval-types";
 import { approvalGuardParams, approvalGuardSql } from "./experiment-start-approval";
 // Type-only, so it is erased at compile and no runtime cycle exists.
 import type { StartRunExpectedDraft, StartRunInput } from "./experiment-start-run";
+import { metricsMatchPreparedSnapshots } from "./metric-run-lock";
 import type { EnvScope } from "./scope";
+
+type StartGuard = { sql: string; params: unknown[] };
 
 type ExperimentRow = typeof experiments.$inferSelect;
 
@@ -19,7 +22,7 @@ export function endCurrentRunStatement(
   d1: D1Database,
   scope: EnvScope,
   input: StartRunInput,
-  guardParams: readonly unknown[],
+  guard: StartGuard,
 ) {
   return d1
     .prepare(
@@ -27,18 +30,18 @@ export function endCurrentRunStatement(
       UPDATE runs
       SET status = 'ended', ended_at = ?
       WHERE app_id = ? AND environment_id = ? AND experiment_id = ? AND status = 'running'
-        AND EXISTS (SELECT 1 FROM experiments WHERE ${startGuardSql(input.approval)})
+        AND EXISTS (SELECT 1 FROM experiments WHERE ${guard.sql})
       RETURNING id
     `,
     )
-    .bind(input.endedAt, scope.appId, scope.environmentId, input.experimentId, ...guardParams);
+    .bind(input.endedAt, scope.appId, scope.environmentId, input.experimentId, ...guard.params);
 }
 
 export function insertRunStatement(
   d1: D1Database,
   scope: EnvScope,
   input: StartRunInput,
-  guardParams: readonly unknown[],
+  guard: StartGuard,
 ) {
   return d1
     .prepare(
@@ -67,17 +70,17 @@ export function insertRunStatement(
         ?, ?, ?,
         ?, ?, ?, ?,
         ?, ?, ?, ?
-      WHERE EXISTS (SELECT 1 FROM experiments WHERE ${startGuardSql(input.approval)})
+      WHERE EXISTS (SELECT 1 FROM experiments WHERE ${guard.sql})
       RETURNING id
     `,
     )
-    .bind(...insertRunParams(scope, input), ...guardParams);
+    .bind(...insertRunParams(scope, input), ...guard.params);
 }
 
 export function updateExperimentStartedStatement(
   d1: D1Database,
   input: StartRunInput,
-  guardParams: readonly unknown[],
+  guard: StartGuard,
 ) {
   return d1
     .prepare(
@@ -92,11 +95,11 @@ export function updateExperimentStartedStatement(
         draft_segment_ids = NULL,
         updated_at = ?,
         updated_by = ?
-      WHERE ${startGuardSql(input.approval)}
+      WHERE ${guard.sql}
       RETURNING id
     `,
     )
-    .bind(input.run.id, input.updatedAt, input.updatedBy ?? null, ...guardParams);
+    .bind(input.run.id, input.updatedAt, input.updatedBy ?? null, ...guard.params);
 }
 
 export function hasExpectedDraft(
@@ -134,9 +137,16 @@ const DRAFT_GUARD_SQL = `
   AND (? IS NULL OR conversion_window_ms = ?)
 `;
 
-function startGuardSql(approval?: ApprovalCommit): string {
-  return `
+export function startGuard(scope: EnvScope, input: StartRunInput): StartGuard {
+  const metrics = new SQLiteSyncDialect().sqlToQuery(
+    metricsMatchPreparedSnapshots(scope, input.expectedDraft.metricSnapshots),
+  );
+  const approval = input.approval;
+  const sql = `
   ${DRAFT_GUARD_SQL}
+  AND flag_id = ? AND targeting_key_field = ? AND targeting_key_type = ?
+  AND activation_metric_id IS ? AND confidence_level = ?
+  AND ${metrics.sql}
   AND NOT EXISTS (
     SELECT 1
     FROM experiments AS blocker
@@ -148,17 +158,21 @@ function startGuardSql(approval?: ApprovalCommit): string {
   )
   ${approval ? approvalGuardSql(approval) : ""}
 `;
-}
-
-export function startGuardParams(scope: EnvScope, input: StartRunInput): unknown[] {
-  return [
+  const params = [
     ...draftGuardParams(scope, input.experimentId, input.expectedDraft),
+    input.flagId,
+    input.run.targetingKeyField,
+    input.run.targetingKeyType,
+    input.run.activationMetricId ?? null,
+    input.run.confidenceLevel,
+    ...metrics.params,
     scope.appId,
     scope.environmentId,
     input.flagId,
     input.experimentId,
-    ...(input.approval ? approvalGuardParams(scope.appId, input.approval) : []),
+    ...(approval ? approvalGuardParams(scope.appId, approval) : []),
   ];
+  return { sql, params };
 }
 
 function draftGuardParams(

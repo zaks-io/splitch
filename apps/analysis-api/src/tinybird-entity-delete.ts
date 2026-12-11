@@ -9,10 +9,10 @@ import {
 
 const ENTITY_DELETION_DATASOURCE = "entity_deletions";
 const ENTITY_STORES = [
-  ["raw_events", "server_received_at"],
-  ["metric_events", "server_received_at"],
-  ["deduped_exposures", "first_exposure_ts"],
-  ["deduped_metric_events_state", "server_received_at"],
+  ["raw_events", "server_received_at <="],
+  ["metric_events", "server_received_at <="],
+  ["deduped_exposures", "applied_delete_before_ts <"],
+  ["deduped_metric_events_state", "server_received_at <="],
 ] as const;
 
 interface EntityDeleteOptions {
@@ -54,10 +54,10 @@ async function suppressEntity(scope: EntityTinybirdPrivacyScope, options: Entity
 async function deleteEntity(scope: EntityTinybirdPrivacyScope, options: EntityDeleteOptions) {
   const normalized = normalizedEntityScope(scope);
   return Promise.all(
-    ENTITY_STORES.map(async ([datasource, timestampColumn]) => {
+    ENTITY_STORES.map(async ([datasource, cutoffPredicate]) => {
       const endpoint = new URL(`/v0/datasources/${datasource}/delete`, options.apiUrl);
       const body = new URLSearchParams({
-        delete_condition: entityDeleteCondition(normalized, timestampColumn),
+        delete_condition: entityDeleteCondition(normalized, cutoffPredicate),
       });
       const initial = await requestJob(
         options.fetchFn,
@@ -129,12 +129,12 @@ function normalizedEntityScope(scope: EntityTinybirdPrivacyScope): EntityTinybir
   };
 }
 
-function entityDeleteCondition(scope: EntityTinybirdPrivacyScope, timestampColumn: string): string {
+function entityDeleteCondition(scope: EntityTinybirdPrivacyScope, cutoffPredicate: string): string {
   return [
     `app_id = '${scope.appId}'`,
     `id_type = '${scope.idType}'`,
     `entity_family_hash = '${scope.entityFamilyHash}'`,
-    `${timestampColumn} <= parseDateTime64BestEffort('${scope.deleteBeforeTs}')`,
+    `${cutoffPredicate} parseDateTime64BestEffort('${scope.deleteBeforeTs}')`,
   ].join(" AND ");
 }
 

@@ -70,10 +70,13 @@ pnpm arch status                                       # summary across all test
 pnpm arch status splitch.evaluation-api.evaluate --json
 pnpm arch verify splitch.evaluation-api.evaluate --json
 pnpm arch verify splitch.evaluation-api.evaluate --with-dependents
-pnpm arch record path/to/vitest-report.json            # ingest CI or manual Vitest JSON output
+pnpm arch record path/to/vitest-report.json            # ingest Vitest JSON output from this checkout
 pnpm arch mcp-overlay                                  # write gitignored model/test-status.local.c4 for `likec4 mcp`
 pnpm arch mcp-overlay --clear                          # remove the local MCP overlay
 ```
+
+Recording keeps the newest run for each file and checks its inputs against the run start time.
+Rerun the tests if a watched file changed before import. A suite that ran no assertions stays stale.
 
 When `.architecture/test-status.json` is present during `dev` or `build`, the custom `LikeC4Diagram`
 wrapper in `src/site/test-status-overlay.tsx` renders passing, failing, stale, and untested pills on

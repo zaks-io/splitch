@@ -18,7 +18,7 @@ COPY_SCHEDULE: @on-demand              -- freshness/cost dial; not a correctness
 RAW-LAYER QUERY (condensed; snapshot merge and privacy predicates described below):
   SELECT
     app_id, environment_id, experiment_id, run_id, id_type, entity_family_hash,
-    argMin(targeting_key_hash, exposure_at) AS targeting_key_hash,
+    argMin(targeting_key_hash, (exposure_at, targeting_key_hash)) AS targeting_key_hash,
     MIN(exposure_at)                                               AS first_exposure_ts,
     CASE WHEN countIf(isNull(variant)) > 0 OR COUNT(DISTINCT variant) > 1 THEN '__multiple__'
          ELSE MAX(variant) END                           AS variant,
@@ -39,6 +39,14 @@ The Worker cron invokes this on-demand Copy Pipe hourly in local and production 
 not an event-time watermark. The Copy also records `first_ingest_ts` and
 `activation_ingest_ts`, merging their earliest non-epoch values with the previous snapshot.
 Previous-only membership, earliest Exposure time, and `__multiple__` quarantine survive raw TTL.
+The Copy filters raw rows by their server receipt against the Entity deletion cutoff and records
+that cutoff in `applied_delete_before_ts`. A newer cutoff invalidates the whole previous row,
+including its Variant and Activation clocks. Serving and Entity export immediately exclude it.
+The serving tail reads retained post-cutoff receipts for the family even behind the prior watermark.
+The next Copy rebuilds its snapshot from those receipts. Physical purge removes snapshots whose
+applied cutoff predates the job's cutoff. Legacy rows default to epoch and remain usable until
+their family has a cutoff. If all post-cutoff raw receipts have already expired, a legacy
+snapshot cannot establish that its Variant, clocks and first touch came from surviving receipts.
 Identity-generation tombstones exclude destroyed generations from raw and snapshot layers.
 `exposure_at` remains the analysis clock; `ingest_ts` sets the snapshot insertion boundary and
 the analysis-v2 SRM arrival order. Equality also stays
@@ -66,7 +74,7 @@ NODE tail_layer:
   -- dedup query applied only to raw rows since the last snapshot
   SELECT
     app_id, environment_id, experiment_id, run_id, id_type, entity_family_hash,
-    argMin(targeting_key_hash, exposure_at) AS targeting_key_hash,
+    argMin(targeting_key_hash, (exposure_at, targeting_key_hash)) AS targeting_key_hash,
     CASE WHEN countIf(isNull(variant)) > 0 OR COUNT(DISTINCT variant) > 1 THEN '__multiple__'
          ELSE MAX(variant) END                           AS variant,
     MIN(exposure_at)                                               AS first_exposure_ts
@@ -89,7 +97,7 @@ NODE union_and_final_dedup:
   -- UNION ALL, then re-dedup to handle rows straddling the snapshot boundary
   SELECT
     app_id, environment_id, experiment_id, run_id, id_type, entity_family_hash,
-    argMin(targeting_key_hash, first_exposure_ts) AS targeting_key_hash,
+    argMin(targeting_key_hash, (first_exposure_ts, targeting_key_hash)) AS targeting_key_hash,
     MIN(first_exposure_ts)                                AS first_exposure_ts,
     CASE WHEN countIf(isNull(variant)) > 0 OR COUNT(DISTINCT variant) > 1 THEN '__multiple__'
          ELSE MAX(variant) END                           AS variant
@@ -103,8 +111,8 @@ NODE union_and_final_dedup:
 
 These abbreviated queries omit mandatory Experiment/Run predicates, sticky ingestion clocks,
 Entity deletion cutoffs, and identity-generation tombstones implemented by
-`serve_deduped_exposures.pipe`. Final serving chooses `argMin(targeting_key_hash, encounter_ts)`
-within the identity family.
+`serve_deduped_exposures.pipe`. Final serving chooses `argMin(targeting_key_hash, (encounter_ts, targeting_key_hash))`
+within the identity family. Equal encounter times use the smallest alias, including across a Copy refresh.
 
 The snapshot uses `ingest_ts <= watermark`; the tail uses `ingest_ts >= watermark`. These ranges
 deliberately overlap at the exact watermark instant so a concurrent insertion cannot fall between the

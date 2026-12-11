@@ -63,10 +63,7 @@ SQL >
         AND (
             deletions.app_id = ''
             OR deletions.delete_before_ts IS NULL
-            OR (
-                exposures.first_exposure_ts > deletions.delete_before_ts
-                AND exposures.first_ingest_ts > deletions.delete_before_ts
-            )
+            OR exposures.applied_delete_before_ts >= deletions.delete_before_ts
         )
 
 NODE tail_layer
@@ -78,7 +75,7 @@ SQL >
         events.experiment_id AS experiment_id,
         events.run_id AS run_id,
         events.id_type AS id_type,
-        argMin(targeting_key_hash, exposure_at) AS targeting_key_hash,
+        argMin(events.targeting_key_hash, (events.exposure_at, events.targeting_key_hash)) AS targeting_key_hash,
         events.entity_family_hash AS entity_family_hash,
         if(
             countIf(isNull(variant)) > 0 OR countDistinct(variant) > 1,
@@ -109,17 +106,22 @@ SQL >
         -- `ingest_ts <= copy_watermark`, so a row landing exactly on the boundary
         -- after that snapshot ran would be lost by a strict `>`. Overlap is safe
         -- because the union re-reduces with the same first-touch rule.
-        AND events.ingest_ts >= (
-            SELECT coalesce(
-                max(watermark_ts),
-                toDateTime64('1970-01-01 00:00:00', 3, 'UTC')
+        -- An invalidated or purged snapshot can contain post-cutoff receipts already
+        -- behind the watermark. Rebuild these families from their surviving raw rows.
+        AND (
+            deletions.app_id != ''
+            OR events.ingest_ts >= (
+                SELECT coalesce(
+                    max(watermark_ts),
+                    toDateTime64('1970-01-01 00:00:00', 3, 'UTC')
+                )
+                FROM deduped_exposures
+                WHERE app_id = {{String(app_id)}}
+                    AND environment_id = {{String(environment_id)}}
+                    {% if defined(ingest_watermark_ts) %}
+                    AND watermark_ts <= {{DateTime64(ingest_watermark_ts)}}
+                    {% end %}
             )
-            FROM deduped_exposures
-            WHERE app_id = {{String(app_id)}}
-                AND environment_id = {{String(environment_id)}}
-                {% if defined(ingest_watermark_ts) %}
-                AND watermark_ts <= {{DateTime64(ingest_watermark_ts)}}
-                {% end %}
         )
         {% if defined(ingest_watermark_ts) %}
         -- The Copy Pipe includes the boundary row. Re-analysis must use the
@@ -144,7 +146,7 @@ SQL >
         run_id,
         id_type,
         entity_family_hash,
-        argMin(targeting_key_hash, encounter_ts) AS targeting_key_hash,
+        argMin(targeting_key_hash, (encounter_ts, targeting_key_hash)) AS targeting_key_hash,
         if(countDistinct(variant) > 1, '__multiple__', max(variant)) AS variant,
         min(encounter_ts) AS first_exposure_ts,
         -- Earliest ingest across snapshot and tail layers. analysis-v2 SRM orders

@@ -120,6 +120,7 @@ export async function startExperiment(
       draftSegmentIds: experiment.draftSegmentIds,
       defaultVariantId: prepared.value.controlVariantId,
       liveRunId: experiment.liveRunId,
+      metricSnapshots: prepared.value.metricSnapshots,
       metrics: experiment.metrics,
       guardrailMetrics: experiment.guardrailMetrics,
       conversionWindowMs: experiment.conversionWindowMs,

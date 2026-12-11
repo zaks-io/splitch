@@ -22,9 +22,8 @@ jobs:
     # 16 GB RAM at $0 for both same-repo and fork runs. Fork PRs still receive no
     # repository secrets and fall back to uncached verification.
     runs-on: ubuntu-24.04
-    # The validators run serially inside this job, so the ceiling covers a
-    # worst-case run that triggers both on top of a large affected graph.
-    timeout-minutes: 25
+    # Allow a cold full verification followed by the serial D1 and Tinybird validators.
+    timeout-minutes: 75
     env:
       # Fit the 4-vCPU standard runner without oversubscribing parallel Vitest
       # pools (2 Turbo tasks x 2 Vitest workers = 4); local sandboxes keep the
@@ -103,7 +102,8 @@ jobs:
         run: pnpm secrets:range
 
       - name: Verify
-        timeout-minutes: 15
+        # Forks and global input changes can execute the same cold graph as nightly-verify.
+        timeout-minutes: 45
         env:
           USE_AFFECTED: ${{ steps.plan.outputs.use_affected }}
         run: |

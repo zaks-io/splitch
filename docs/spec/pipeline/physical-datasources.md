@@ -78,6 +78,7 @@ SCHEMA:
   first_exposure_ts  DateTime64(3)
   first_ingest_ts    DateTime64(3)        -- sticky earliest Exposure ingest; epoch DEFAULT for old rows
   activation_ingest_ts DateTime64(3)      -- sticky activated-SRM eligibility; epoch when unset
+  applied_delete_before_ts DateTime64(3) -- Entity deletion cutoff used by this Copy; epoch when absent
   snapshot_ts     DateTime64(3)        -- when this snapshot was written; metadata only
   watermark_ts    DateTime64(3)        -- inclusive ingest boundary captured at snapshot start
 ```

@@ -19,7 +19,9 @@ SCHEMA >
     -- analysis_activation_rows then falls back to a live pairwise compute.
     `activation_ingest_ts` DateTime64(3) `json:$.activation_ingest_ts` DEFAULT toDateTime64('1970-01-01 00:00:00', 3, 'UTC'),
     `snapshot_ts` DateTime64(3) `json:$.snapshot_ts`,
-    `watermark_ts` DateTime64(3) `json:$.watermark_ts`
+    `watermark_ts` DateTime64(3) `json:$.watermark_ts`,
+    -- Epoch also covers snapshots written before the Copy recorded the Entity deletion cutoff.
+    `applied_delete_before_ts` DateTime64(3) `json:$.applied_delete_before_ts` DEFAULT toDateTime64('1970-01-01 00:00:00', 3, 'UTC')
 
 ENGINE "MergeTree"
 ENGINE_SORTING_KEY "app_id, environment_id, experiment_id, run_id, variant, entity_family_hash"

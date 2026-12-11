@@ -77,7 +77,7 @@ export interface ExpectedMetricSnapshot {
  * unreferenced Metric is mutated or deleted between snapshot preparation and
  * Experiment commit.
  */
-function metricsMatchPreparedSnapshots(
+export function metricsMatchPreparedSnapshots(
   scope: TenantScope,
   expected: readonly ExpectedMetricSnapshot[],
 ) {
