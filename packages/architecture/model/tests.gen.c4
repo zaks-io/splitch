@@ -1448,6 +1448,7 @@ model {
         "packages/observability/src/fault-serialization-wiring.test.ts",
         "packages/observability/src/golden-leak-surfaces.test.ts",
         "packages/observability/src/hosted-worker-security-wiring.test.ts",
+        "packages/observability/src/hosted-worker-static-asset-headers.test.ts",
         "packages/observability/src/performance-spans.test.ts",
         "packages/observability/src/request-error-sentry.test.ts",
         "packages/observability/src/sentry-span-links.test.ts",
