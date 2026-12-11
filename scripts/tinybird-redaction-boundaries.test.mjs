@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+const processModule = new URL("./lib/tinybird-process.mjs", import.meta.url).href;
 const workspaceModule = new URL("./lib/tinybird-local-workspace.mjs", import.meta.url).href;
 const deleteProofModule = new URL("./lib/tinybird-entity-delete-proof.mjs", import.meta.url).href;
 const numericProofModule = new URL("./lib/tinybird-numeric-fields-proof.mjs", import.meta.url).href;
@@ -180,4 +181,77 @@ await proveEntityDeletePredicates(${JSON.stringify(dir)}, (ms) => ms, (msg) => {
     assert.equal(combined.includes(secret), false);
   }
   assert.match(combined, /delete job failed \(status=failed\)/);
+});
+
+test("run() drains 256 KiB of redacted stdout under a slow reader before exiting on failure and keeps streams open on success", async (context) => {
+  const line = `${"x".repeat(1023)}\n`;
+  const expectedPrefixBytes = 256 * 1024;
+  const { dir, bin } = createFakeTb(
+    context,
+    `const args = process.argv.slice(2);
+if (args.includes("ok")) {
+  process.stdout.write("ok-line\\n");
+  process.exit(0);
+}
+const chunk = ${JSON.stringify(line)}.repeat(256);
+process.stdout.write(chunk);
+process.stdout.write("tail?token=" + ${JSON.stringify(SYNTHETIC_JWT)});
+process.exitCode = 1;`,
+  );
+
+  const ok = runSnippet(
+    bin,
+    dir,
+    `import { run } from ${JSON.stringify(processModule)};
+await run("tb", ["ok"], ${JSON.stringify(dir)});
+process.stdout.write("after-ok\\n");`,
+  );
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.stdout, "ok-line\nafter-ok\n");
+
+  const failed = await new Promise((resolve, reject) => {
+    const child = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `import { run } from ${JSON.stringify(processModule)};
+await run("tb", ["fail"], ${JSON.stringify(dir)});`,
+      ],
+      {
+        cwd: dir,
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    const stdoutChunks = [];
+    const stderrChunks = [];
+    child.stdout.pause();
+    child.stderr.on("data", (chunk) => stderrChunks.push(chunk));
+    const timer = setTimeout(() => {
+      child.stdout.on("data", (chunk) => stdoutChunks.push(chunk));
+      child.stdout.resume();
+    }, 100);
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on("close", (status) => {
+      clearTimeout(timer);
+      resolve({
+        status,
+        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+        stderr: Buffer.concat(stderrChunks).toString("utf8"),
+      });
+    });
+  });
+
+  assert.equal(failed.status, 1);
+  assert.equal(failed.stdout.includes(SYNTHETIC_JWT), false);
+  assert.equal(failed.stdout.endsWith("tail?token=[REDACTED]"), true);
+  assert.equal(
+    Buffer.byteLength(failed.stdout, "utf8"),
+    expectedPrefixBytes + Buffer.byteLength("tail?token=[REDACTED]", "utf8"),
+  );
+  assert.match(failed.stderr, /tinybird:local: tb fail failed with exit code 1/);
 });

@@ -69,27 +69,55 @@ export function redactTinybirdOutput(text, extraSecrets = []) {
   return scrubbed;
 }
 
+function writeChunk(target, text) {
+  if (text.length === 0 || target.destroyed || target.writableEnded) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    target.write(text, () => resolve());
+  });
+}
+
 function pipeRedacted(stream, target, extraSecrets) {
   const decoder = new StringDecoder("utf8");
   let buffered = "";
+  let pending = Promise.resolve();
+  let settled = false;
 
-  stream.on("data", (chunk) => {
-    buffered += decoder.write(chunk);
-    const lastNewline = buffered.lastIndexOf("\n");
-    if (lastNewline === -1) {
+  const enqueue = (text) => {
+    if (text.length === 0) {
       return;
     }
-    const complete = buffered.slice(0, lastNewline + 1);
-    buffered = buffered.slice(lastNewline + 1);
-    target.write(redactTinybirdOutput(complete, extraSecrets));
-  });
+    const redacted = redactTinybirdOutput(text, extraSecrets);
+    pending = pending.then(() => writeChunk(target, redacted));
+  };
 
-  stream.on("end", () => {
-    const tail = buffered + decoder.end();
-    buffered = "";
-    if (tail.length > 0) {
-      target.write(redactTinybirdOutput(tail, extraSecrets));
-    }
+  return new Promise((resolve) => {
+    const finish = () => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      const tail = buffered + decoder.end();
+      buffered = "";
+      enqueue(tail);
+      pending.then(resolve, resolve);
+    };
+
+    stream.on("data", (chunk) => {
+      buffered += decoder.write(chunk);
+      const lastNewline = buffered.lastIndexOf("\n");
+      if (lastNewline === -1) {
+        return;
+      }
+      const complete = buffered.slice(0, lastNewline + 1);
+      buffered = buffered.slice(lastNewline + 1);
+      enqueue(complete);
+    });
+
+    stream.on("end", finish);
+    stream.on("close", finish);
+    stream.on("error", finish);
   });
 }
 
@@ -118,32 +146,44 @@ function exitFailureMessage(command, args, code, signal) {
 
 export async function run(command, args, cwd, options = {}) {
   const extraSecrets = options.redact ?? [];
-  await new Promise((resolve, reject) => {
-    const child = tbSpawn(command, args, cwd, {
-      env: options.env,
-      stdio: [options.input ? "pipe" : "inherit", "pipe", "pipe"],
-    });
-
-    pipeRedacted(child.stdout, process.stdout, extraSecrets);
-    pipeRedacted(child.stderr, process.stderr, extraSecrets);
-
-    if (options.input) {
-      child.stdin.on("error", () => {});
-      child.stdin.end(options.input);
-    }
-
-    child.on("error", reject);
-    child.on("close", (code, signal) => {
-      if (code === 0) {
-        resolve();
-        return;
-      }
-      reject(new Error(exitFailureMessage(command, args, code, signal)));
-    });
-  }).catch((error) => {
-    console.error(`tinybird:local: ${redactTinybirdOutput(error.message, extraSecrets)}`);
-    process.exit(1);
+  const child = tbSpawn(command, args, cwd, {
+    env: options.env,
+    stdio: [options.input ? "pipe" : "inherit", "pipe", "pipe"],
   });
+
+  const stdoutDone = pipeRedacted(child.stdout, process.stdout, extraSecrets);
+  const stderrDone = pipeRedacted(child.stderr, process.stderr, extraSecrets);
+
+  if (options.input) {
+    child.stdin.on("error", () => {});
+    child.stdin.end(options.input);
+  }
+
+  let exitError = null;
+  try {
+    await new Promise((resolve, reject) => {
+      child.on("error", reject);
+      child.on("close", (code, signal) => {
+        if (code === 0) {
+          resolve();
+          return;
+        }
+        reject(new Error(exitFailureMessage(command, args, code, signal)));
+      });
+    });
+  } catch (error) {
+    exitError = error;
+  }
+
+  await Promise.all([stdoutDone, stderrDone]);
+
+  if (exitError !== null) {
+    await writeChunk(
+      process.stderr,
+      `tinybird:local: ${redactTinybirdOutput(exitError.message, extraSecrets)}\n`,
+    );
+    process.exit(1);
+  }
 }
 
 export async function output(command, args, cwd, options = {}) {
@@ -174,8 +214,11 @@ export async function output(command, args, cwd, options = {}) {
       }
       reject(new Error(`${exitFailureMessage(command, args, code, signal)}: ${stderr}`));
     });
-  }).catch((error) => {
-    console.error(`tinybird:local: ${redactTinybirdOutput(error.message, extraSecrets)}`);
+  }).catch(async (error) => {
+    await writeChunk(
+      process.stderr,
+      `tinybird:local: ${redactTinybirdOutput(error.message, extraSecrets)}\n`,
+    );
     process.exit(1);
   });
 }
