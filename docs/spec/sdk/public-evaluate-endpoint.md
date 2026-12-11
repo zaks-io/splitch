@@ -245,7 +245,7 @@ construction:
 | `timeoutMs`      | `5000`                                                              | Sized for a cold call, not a warm one: a first evaluation against healthy production measures ~2s. On timeout the SDK fails loud to the Default Variant (`reason: ERROR`). |
 | `retries`        | `0` automatic retries; any other value throws `SDK_RETRIES_INVALID` | An application-managed retry supplies and reuses the same logical Evaluation idempotency key.                                                                              |
 | `idType`         | `'user'`                                                            | Overridable per call.                                                                                                                                                      |
-| `idempotencyKey` | a UUID generated with `crypto.randomUUID()` for each call           | Supply a non-empty key when the application manages retries. The wire header remains required.                                                                             |
+| `idempotencyKey` | a UUID generated with `crypto.randomUUID()` for each call           | Reuse one non-empty key for the first-touch Exposure when the application manages retries.                                                                                 |
 
 ```ts
 import { createSplitchClient } from "@splitch/sdk";
@@ -276,12 +276,9 @@ else render(d.value);
   Default Variant with `reason: ERROR`; Provider unreachable → 503 + Default Variant with
   `reason: ERROR`. Every failure-fallback carries `reason: ERROR` + `errorCode` and is
   logged loudly — never a silent default. The Assignment writer retains its Exposure across Queue handoff and KV publication failures.
-- **Logical Evaluation identity:** `Idempotency-Key` is required on this Exposure-bearing route.
-  The SDK generates its value when the caller omits `idempotencyKey`. Applications that retry an
-  uncertain request supply and reuse the same value for every attempt of the same logical
-  Evaluation. The pipeline deduplicates usage rows by a scoped hash of that key for one UTC 24-hour
-  replay window. The server does not infer retries from `requestId`, Targeting Key, or request shape;
-  a new key is a new billable Evaluation.
+- The SDK sends `Idempotency-Key` on each request. Direct HTTP callers can omit the header.
+  Applications can reuse a key across attempts to preserve the first-touch Exposure receipt.
+  Each successful remote response counts as one Evaluation, even when it uses the same key.
 
 ## Sources
 

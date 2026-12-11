@@ -73,11 +73,9 @@ export interface VerifyTransportResult extends TransportFailure {
 }
 
 /**
- * Request for the bulk Precomputed Evaluations fetch. It carries no `flagKey`:
- * the Flag set is every Flag in the credential's App and Environment, so there
- * is nothing per-Flag to name. `idempotencyKey` is required rather than optional
- * because the route bills N Evaluations for N resolved Flags and uses the key as
- * the billing replay identity (ADR-0033).
+ * The bulk fetch resolves the Flags in the credential's App and Environment.
+ * The SDK supplies an idempotency key for compatibility with older Workers.
+ * Each fresh 200 response counts the Flags it resolves (ADR-0069).
  */
 export interface EvaluateAllTransportRequest {
   readonly targetingKey: string;

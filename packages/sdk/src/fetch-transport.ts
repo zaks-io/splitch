@@ -139,8 +139,6 @@ export function createFetchTransport(config: FetchTransportConfig): Transport {
     });
   }
 
-  // Separate from `post`: the bulk route takes no `flagKey`, and its
-  // Idempotency-Key is required rather than caller-optional.
   async function postEvaluateAll(
     request: EvaluateAllTransportRequest,
     signal: AbortSignal,
