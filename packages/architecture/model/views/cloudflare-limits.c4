@@ -1220,7 +1220,7 @@ views "8 Cloudflare limits" {
     group "External services and customer runtimes" {
       include
         splitch.tinybird with {
-          summary "Managed ClickHouse: 100 req/s/datasource Events API limit (10 MB Free / 100 MB Paid body); hourly cp_deduped_exposures replace Copy runs max_threads(1) over all raw_events with splitByChar tombstone joins; analysis_evaluation_usage scans full raw_evaluations history per Org; concurrent Copy/delete jobs are plan-bounded"
+          summary "Managed ClickHouse: 100 req/s/datasource Events API limit (10 MB Free / 100 MB Paid body); hourly cp_deduped_exposures replace Copy runs max_threads(1) over all raw_events with Entity deletion and identity-generation tombstone joins; analysis_evaluation_usage scans full raw_evaluations history per Org; concurrent Copy/delete jobs are plan-bounded"
         }
       include
         workos with {
