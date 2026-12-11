@@ -49,8 +49,7 @@ model {
         "apps/analysis-api/src/results-run-commitments.test.ts",
         "apps/analysis-api/src/results-run-input.test.ts",
         "apps/analysis-api/src/route-surface-mounting.test.ts",
-        "apps/analysis-api/src/tinybird.test.ts",
-        "apps/analysis-api/src/wrangler-config.test.ts"
+        "apps/analysis-api/src/tinybird.test.ts"
       ]
     }
   }
@@ -130,8 +129,7 @@ model {
         "apps/auth-api/src/trusted-idp-crud.test.ts",
         "apps/auth-api/src/turnstile.test.ts",
         "apps/auth-api/src/workos-access-token.test.ts",
-        "apps/auth-api/src/workos.test.ts",
-        "apps/auth-api/src/wrangler-config.test.ts"
+        "apps/auth-api/src/workos.test.ts"
       ]
     }
   }
@@ -327,16 +325,12 @@ model {
         "apps/control-panel/src/lib/shared/api.test.ts",
         "apps/control-panel/src/lib/shared/control-plane-apps-redirect.test.ts",
         "apps/control-panel/src/lib/shared/control-plane-apps.test.ts",
-        "apps/control-panel/src/lib/shared/control-plane-binding.test.ts",
         "apps/control-panel/src/lib/shared/control-plane-error-message.test.ts",
         "apps/control-panel/src/lib/shared/control-plane-trace-propagation.test.ts",
         "apps/control-panel/src/lib/shared/loader-context.test.ts",
         "apps/control-panel/src/lib/shell/app-shell-navigation.test.ts",
         "apps/control-panel/src/lib/shell/command-palette-items.test.ts",
         "apps/control-panel/src/lib/shell/palette-index.test.ts",
-        "apps/control-panel/src/lib/testing/cookie-header-write-test-helpers.test.ts",
-        "apps/control-panel/src/lib/testing/form-post-surface-test-helpers.test.ts",
-        "apps/control-panel/src/lib/testing/server-fn-surface-test-helpers.test.ts",
         "apps/control-panel/src/routes/$orgSlug.$appSlug.index.test.ts",
         "apps/control-panel/src/server.test.ts",
         "apps/control-panel/src/start.test.ts"
@@ -538,7 +532,6 @@ model {
         "apps/control-plane-api/src/path-selector-live-membership.test.ts",
         "apps/control-plane-api/src/path-selector-resolution.test.ts",
         "apps/control-plane-api/src/privacy-export-download.test.ts",
-        "apps/control-plane-api/src/privacy-wrangler-config.test.ts",
         "apps/control-plane-api/src/rate-limit.test.ts",
         "apps/control-plane-api/src/resolved-environment.test.ts",
         "apps/control-plane-api/src/route-surface-mounting.test.ts",
@@ -555,7 +548,6 @@ model {
         "apps/control-plane-api/src/temporary-environment-recovery.test.ts",
         "apps/control-plane-api/src/temporary-environment-safeguards.test.ts",
         "apps/control-plane-api/src/token-membership.test.ts",
-        "apps/control-plane-api/src/wrangler-config.test.ts",
         "apps/control-plane-api/test/app-audit-approval.test.ts",
         "apps/control-plane-api/test/app-audit-conclusion.test.ts",
         "apps/control-plane-api/test/app-audit-promotion.test.ts",
@@ -902,8 +894,7 @@ model {
         "apps/evaluation-api/src/provider/resolve.test.ts",
         "apps/evaluation-api/src/reason-parity.test.ts",
         "apps/evaluation-api/src/route-surface-mounting.test.ts",
-        "apps/evaluation-api/src/verify-concurrency.test.ts",
-        "apps/evaluation-api/src/wrangler-config.test.ts"
+        "apps/evaluation-api/src/verify-concurrency.test.ts"
       ]
     }
   }
@@ -1146,8 +1137,7 @@ model {
         "apps/event-ingest-api/src/metric-event-queue.test.ts",
         "apps/event-ingest-api/src/metric-event-reconciliation.test.ts",
         "apps/event-ingest-api/src/queue-fault-diagnostics.test.ts",
-        "apps/event-ingest-api/src/raw-event-queue.test.ts",
-        "apps/event-ingest-api/src/wrangler-config.test.ts"
+        "apps/event-ingest-api/src/raw-event-queue.test.ts"
       ]
     }
   }
@@ -1191,7 +1181,6 @@ model {
       integrationTests [
         "apps/mcp-server/src/mcp-access-token.test.ts",
         "apps/mcp-server/src/mcp-capabilities-pat.test.ts",
-        "apps/mcp-server/src/mcp-config.test.ts",
         "apps/mcp-server/src/mcp-control-plane-dispatch.test.ts",
         "apps/mcp-server/src/mcp-error-vocabulary.test.ts",
         "apps/mcp-server/src/mcp-handler.test.ts",
