@@ -5,7 +5,8 @@ useDefault = true
 
 # generic-api-key reads `api` in an element path such as `splitch.control-plane-api.scheduled-jobs`
 # as a keyword and the LikeC4 `->` arrow as an assignment, so it flags the dotted target element as
-# a secret. Skip only matches in .c4 files that are a bare element-to-element arrow.
+# a secret. Skip only matches in .c4 files that end in an arrow to an element under one of the
+# model's top-level namespaces (splitch, customer, managed); add a namespace here if the model grows one.
 # https://github.com/gitleaks/gitleaks#configuration
 [[allowlists]]
 description = "LikeC4 relationship arrows between element paths"
@@ -14,5 +15,5 @@ condition = "AND"
 paths = ['''\.c4$''']
 regexTarget = "match"
 regexes = [
-  '''^[\w-]+(?:\.[\w-]+)*\s*->\s*[A-Za-z_][\w-]*(?:\.[\w-]+)+\s*$''',
+  '''^[\w-]+(?:\.[\w-]+)*\s*->\s*(?:splitch|customer|managed)(?:\.[\w-]+)+\s*$''',
 ]
