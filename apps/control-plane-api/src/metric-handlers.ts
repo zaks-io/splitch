@@ -5,16 +5,19 @@ import { randomHex } from "./credential-cache";
 import { runningExperimentError, validationError } from "./flag-definition-errors";
 import { objectBody, pathParam } from "./handler-input";
 import { listMetrics } from "./metric-list-handler";
-import { metricPatch, prepareMetricWrite } from "./metric-write";
 import {
   decisionLockedError,
   type MetricSegmentDeps,
   metricFromPath,
   metricNotFound,
   metricResponse,
+  metricWriteConflict,
   requireWritableApp,
   runningMetricReference,
 } from "./metric-segment-shared";
+import { metricPatch, prepareMetricWrite } from "./metric-write";
+
+const MAX_METRIC_WRITE_ATTEMPTS = 3;
 
 export function makeMetricHandlers(deps: MetricSegmentDeps) {
   return {
@@ -76,26 +79,46 @@ async function updateMetric(
   args: HandlerArgs<unknown>,
 ): Promise<Response> {
   const appId = pathParam(args.input, "appId");
+  const body = objectBody(args.input);
+  for (let attempt = 0; attempt < MAX_METRIC_WRITE_ATTEMPTS; attempt += 1) {
+    const response = await attemptUpdateMetric(deps, appId, body, args, attempt === 0);
+    if (response) return response;
+  }
+  return metricWriteConflict("update", args.requestId);
+}
+
+async function attemptUpdateMetric(
+  deps: MetricSegmentDeps,
+  appId: string,
+  body: Record<string, unknown>,
+  args: HandlerArgs<unknown>,
+  checkAuth: boolean,
+): Promise<Response | null> {
   const metric = await metricFromPath(deps, args.input);
   if (!metric) return metricNotFound(args.requestId);
 
-  const writeError = await requireWritableApp(deps, appId, args.principal, args.requestId);
-  if (writeError) return writeError;
+  if (checkAuth) {
+    const writeError = await requireWritableApp(deps, appId, args.principal, args.requestId);
+    if (writeError) return writeError;
+  }
 
-  const body = objectBody(args.input);
   const blocker = await runningMetricReference(deps, appId, metric.id);
   if (blocker) return decisionLockedError(blocker, Object.keys(body), args.requestId);
 
-  const prepared = await prepareMetricWrite(deps, appScope(appId), metric, body, args.requestId);
+  const scope = appScope(appId);
+  const prepared = await prepareMetricWrite(deps, scope, metric, body, args.requestId);
   if (!prepared.ok) return prepared.response;
 
   const patch = metricPatch(body, prepared.value, metric);
   const updated =
     Object.keys(patch).length === 0
       ? metric
-      : await deps.repo.experiments.updateMetric(appScope(appId), metric.id, patch);
-  if (!updated) return metricNotFound(args.requestId);
-  return Response.json(metricResponse(updated));
+      : await deps.repo.experiments.updateMetric(scope, metric.id, patch);
+  if (updated) return Response.json(metricResponse(updated));
+
+  const racedBlocker = await runningMetricReference(deps, appId, metric.id);
+  if (racedBlocker) return decisionLockedError(racedBlocker, Object.keys(body), args.requestId);
+  return null;
 }
 
 async function deleteMetric(
@@ -103,15 +126,36 @@ async function deleteMetric(
   args: HandlerArgs<unknown>,
 ): Promise<Response> {
   const appId = pathParam(args.input, "appId");
-  const metric = await metricFromPath(deps, args.input);
-  if (!metric) return metricNotFound(args.requestId);
+  for (let attempt = 0; attempt < MAX_METRIC_WRITE_ATTEMPTS; attempt += 1) {
+    const response = await attemptDeleteMetric(deps, appId, args, attempt === 0);
+    if (response) return response;
+  }
+  return metricWriteConflict("delete", args.requestId);
+}
 
-  const writeError = await requireWritableApp(deps, appId, args.principal, args.requestId);
-  if (writeError) return writeError;
+async function attemptDeleteMetric(
+  deps: MetricSegmentDeps,
+  appId: string,
+  args: HandlerArgs<unknown>,
+  firstAttempt: boolean,
+): Promise<Response | null> {
+  const metric = await metricFromPath(deps, args.input);
+  if (!metric) {
+    return firstAttempt ? metricNotFound(args.requestId) : Response.json({ deleted: true });
+  }
+
+  if (firstAttempt) {
+    const writeError = await requireWritableApp(deps, appId, args.principal, args.requestId);
+    if (writeError) return writeError;
+  }
 
   const blocker = await runningMetricReference(deps, appId, metric.id);
   if (blocker) return runningExperimentError(blocker, "DELETE_METRIC", args.requestId);
 
-  await deps.repo.experiments.removeMetric(appScope(appId), metric.id);
-  return Response.json({ deleted: true });
+  const removed = await deps.repo.experiments.removeMetric(appScope(appId), metric.id);
+  if (removed > 0) return Response.json({ deleted: true });
+
+  const racedBlocker = await runningMetricReference(deps, appId, metric.id);
+  if (racedBlocker) return runningExperimentError(racedBlocker, "DELETE_METRIC", args.requestId);
+  return null;
 }

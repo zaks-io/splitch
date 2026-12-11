@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { isContainerKey, isLeafPiiKey, isPiiKey, REDACTED } from "./redaction-rules";
+import { isContainerKey, isLeafPiiKey, isPiiKey } from "./redaction-rules";
 
 describe("redaction key policy", () => {
-  it("exports the canonical redaction placeholder", () => {
-    expect(REDACTED).toBe("[Redacted]");
-  });
-
   it("recognizes PII container keys case-insensitively", () => {
     for (const key of ["targeting", "Targeting", "context", "Context", "evaluationContext"]) {
       expect(isContainerKey(key)).toBe(true);

@@ -1,4 +1,4 @@
-import { type ModelSnapshot, metadataList, metadataValue, within } from "../model";
+import { type ModelSnapshot, metadataList, metadataValue, parentOf, within } from "../model";
 import type { WorkerName } from "../workspace";
 import { bindingProblems, containerOf } from "./bindings";
 import type { CodeEntrypoint } from "./entrypoints";
@@ -46,7 +46,13 @@ function modeledEntrypoints(scope: string, model: ModelSnapshot) {
     if (!within(element.fqn, scope) || element.kind !== "entrypoint") continue;
     const name = metadataValue(element.metadata, "entrypoint");
     if (name === null) problems.push(`${element.fqn} has no metadata entrypoint`);
-    else entrypoints.set(name, sorted(metadataList(element.metadata, "methods")));
+    else
+      entrypoints.set(
+        name,
+        model.elements
+          .filter(({ fqn }) => parentOf(fqn) === element.fqn)
+          .flatMap(({ metadata }) => metadataList(metadata, "method")),
+      );
   }
   return { entrypoints, problems };
 }

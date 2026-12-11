@@ -3,6 +3,8 @@ model {
 
     shared-packages = library "Shared workspace packages" {
       description "Workspace libraries used by more than one Worker or exposed through the public SDK."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/sdk-release.md "Package release runbook"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/monorepo-and-toolchain.md "Monorepo and toolchain"
       link ../../../pnpm-workspace.yaml "Workspace"
 
       sdk = library "@splitch/sdk" {
@@ -12,16 +14,29 @@ model {
 
       control-plane-sdk = library "@splitch/control-plane-sdk" {
         description "Typed client adapters for public requests, signed Control Panel calls, and MCP delegations."
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/mcp-and-cli-surfaces.md "MCP and CLI parity"
         link ../../control-plane-sdk/package.json "Workspace package"
       }
 
       evaluation-core = library "@splitch/evaluation-core" {
         description "Shared Flag resolution, targeting, and deterministic Assignment."
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/assign-pure-function.md "Pure Assignment function"
+        link https://github.com/zaks-io/splitch/blob/main/docs/adr/0001-assignment-is-pure-not-an-event.md "ADR-0001 · Pure Assignment"
         link ../../evaluation-core/package.json "Workspace package"
       }
 
       contracts = library "@splitch/contracts" {
         description "Route contracts, validation schemas, and shared storage formats."
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/mcp-tool-derivation.md "MCP tool derivation"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/result-contracts.md "Stats engine result contracts"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/README.md "Contracts index"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/two-packages-topology.md "Contracts and Control Plane SDK packages"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/validation-policy.md "Validation policy"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/error-responses.md "Error responses"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/request-response-envelopes-conventions.md "Request and response conventions"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/zod-contract-architecture.md "Zod contract architecture"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/contracts-and-validation.md "Contracts and validation"
+        link https://github.com/zaks-io/splitch/blob/main/docs/adr/0025-zod-first-contract-hono-openapi-hc-client-derived-everywhere.md "ADR-0025 · Deriving API contracts from Zod"
         link ../../contracts/package.json "Workspace package"
       }
 
@@ -32,6 +47,7 @@ model {
 
       ui = library "@splitch/ui" {
         description "Shared React components and visual treatments for the Control Panel and marketing site."
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/package-boundaries-ui-component-layer.md "Shared UI components"
         link ../../ui/package.json "Workspace package"
       }
 
@@ -42,70 +58,33 @@ model {
 
       privacy = library "@splitch/privacy" {
         description "Shared identity pseudonymization and telemetry privacy helpers."
+        link https://github.com/zaks-io/splitch/blob/main/docs/adr/0041-splitch-does-not-store-entity-profiles.md "ADR-0041 · Entity data without stored profiles"
         link ../../privacy/package.json "Workspace package"
       }
 
       stats = library "@splitch/stats" {
         description "Statistical computations for Experiment planning and Run results."
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/data-contracts.md "Stats engine input contract"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/result-contracts.md "Stats engine result contracts"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/srm-and-health.md "SRM and health metrics"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/experiment-power-planner.md "Experiment power planner"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/inference-engine.md "Inference engine"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/variance-reduction.md "Variance reduction"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/sequential-testing-mechanics.md "Sequential testing mechanics"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/multiple-comparisons-fdr.md "False discovery rate across comparisons"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/stats/statistical-rigor-verification.md "Statistical rigor verification"
+        link https://github.com/zaks-io/splitch/blob/main/docs/adr/0014-stats-engine-sequential-always-valid-frequentist-by-default.md "ADR-0014 · Sequential inference"
+        link https://github.com/zaks-io/splitch/blob/main/docs/adr/0015-variance-delta-method-aggregate-to-randomization-unit.md "ADR-0015 · Delta-method variance"
+        link https://github.com/zaks-io/splitch/blob/main/docs/adr/0016-cuped-and-winsorization-default-on-but-conditional.md "ADR-0016 · CUPED and winsorization"
+        link https://github.com/zaks-io/splitch/blob/main/docs/adr/0030-statistical-rigor-is-an-enforced-product-contract.md "ADR-0030 · Statistical rigor requirements"
         link ../../stats/package.json "Workspace package"
       }
 
       worker-runtime = library "@splitch/worker-runtime" {
         description "Shared Worker request handling, authorization, and service binding helpers."
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/worker-runtime.md "Worker runtime"
         link ../../worker-runtime/package.json "Workspace package"
       }
     }
   }
-
-  splitch.analysis-api -[uses]-> splitch.shared-packages.contracts
-  splitch.analysis-api -[uses]-> splitch.shared-packages.observability
-  splitch.analysis-api -[uses]-> splitch.shared-packages.privacy
-  splitch.analysis-api -[uses]-> splitch.shared-packages.stats
-  splitch.analysis-api -[uses]-> splitch.shared-packages.worker-runtime
-
-  splitch.auth-api -[uses]-> splitch.shared-packages.contracts
-  splitch.auth-api -[uses]-> splitch.shared-packages.db
-  splitch.auth-api -[uses]-> splitch.shared-packages.observability
-  splitch.auth-api -[uses]-> splitch.shared-packages.worker-runtime
-
-  splitch.cli -[uses]-> splitch.shared-packages.sdk
-
-  splitch.control-panel -[uses]-> splitch.shared-packages.contracts
-  splitch.control-panel -[uses]-> splitch.shared-packages.control-plane-sdk
-  splitch.control-panel -[uses]-> splitch.shared-packages.db
-  splitch.control-panel -[uses]-> splitch.shared-packages.observability
-  splitch.control-panel -[uses]-> splitch.shared-packages.sdk
-  splitch.control-panel -[uses]-> splitch.shared-packages.ui
-  splitch.control-panel -[uses]-> splitch.shared-packages.worker-runtime
-
-  splitch.control-plane-api -[uses]-> splitch.shared-packages.contracts
-  splitch.control-plane-api -[uses]-> splitch.shared-packages.control-plane-sdk
-  splitch.control-plane-api -[uses]-> splitch.shared-packages.db
-  splitch.control-plane-api -[uses]-> splitch.shared-packages.evaluation-core
-  splitch.control-plane-api -[uses]-> splitch.shared-packages.observability
-  splitch.control-plane-api -[uses]-> splitch.shared-packages.privacy
-  splitch.control-plane-api -[uses]-> splitch.shared-packages.stats
-  splitch.control-plane-api -[uses]-> splitch.shared-packages.worker-runtime
-
-  splitch.evaluation-api -[uses]-> splitch.shared-packages.contracts
-  splitch.evaluation-api -[uses]-> splitch.shared-packages.evaluation-core
-  splitch.evaluation-api -[uses]-> splitch.shared-packages.observability
-  splitch.evaluation-api -[uses]-> splitch.shared-packages.privacy
-  splitch.evaluation-api -[uses]-> splitch.shared-packages.worker-runtime
-
-  splitch.event-ingest-api -[uses]-> splitch.shared-packages.contracts
-  splitch.event-ingest-api -[uses]-> splitch.shared-packages.observability
-  splitch.event-ingest-api -[uses]-> splitch.shared-packages.privacy
-  splitch.event-ingest-api -[uses]-> splitch.shared-packages.worker-runtime
-
-  splitch.marketing -[uses]-> splitch.cli "builds CLI documentation from the command registry"
-  splitch.marketing -[uses]-> splitch.shared-packages.contracts
-  splitch.marketing -[uses]-> splitch.shared-packages.observability
-  splitch.marketing -[uses]-> splitch.shared-packages.ui
-
-  splitch.mcp-server -[uses]-> splitch.shared-packages.contracts
-  splitch.mcp-server -[uses]-> splitch.shared-packages.control-plane-sdk
-  splitch.mcp-server -[uses]-> splitch.shared-packages.observability
-  splitch.mcp-server -[uses]-> splitch.shared-packages.privacy
-  splitch.mcp-server -[uses]-> splitch.shared-packages.worker-runtime
 }

@@ -91,7 +91,7 @@ function schemaFiles(): string[] {
     .sort();
 }
 
-export function sqliteTables(statements: readonly string[]): Table[] {
+function sqliteTables(statements: readonly string[]): Table[] {
   using db = new DatabaseSync(":memory:");
   for (const statement of statements) db.exec(statement);
   const names = db

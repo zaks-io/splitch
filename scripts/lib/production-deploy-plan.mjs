@@ -95,6 +95,10 @@ function isControlPlaneDeployHelper(path) {
   ].includes(path);
 }
 
+// The architecture site depends on every Worker app only so turbo reruns its conformance checks;
+// it builds from its own model, so a change to an app never redeploys it.
+const SELF_CONTAINED_DEPLOYABLES = new Set(["@splitch/architecture"]);
+
 function affectedWorkers(changedPackageName, workspacePackages) {
   const affected = new Set([changedPackageName]);
   let previousSize = -1;
@@ -102,6 +106,7 @@ function affectedWorkers(changedPackageName, workspacePackages) {
   while (previousSize !== affected.size) {
     previousSize = affected.size;
     for (const workspacePackage of workspacePackages) {
+      if (SELF_CONTAINED_DEPLOYABLES.has(workspacePackage.name)) continue;
       if (workspacePackage.dependencies.some((dependency) => affected.has(dependency))) {
         affected.add(workspacePackage.name);
       }

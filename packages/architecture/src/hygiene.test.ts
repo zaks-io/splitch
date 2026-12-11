@@ -1,10 +1,16 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { brokenLinks, handWrittenSources, reservedTermProblems, uncachedLinks } from "./hygiene";
+import {
+  brokenLinks,
+  handWrittenSources,
+  ownedPages,
+  reservedTermProblems,
+  uncachedLinks,
+} from "./hygiene";
 import { loadModel } from "./model";
-import { architectureDir } from "./workspace";
+import { architectureDir, repoRoot } from "./workspace";
 
 function testInputs(): string[] {
   const turbo = JSON.parse(readFileSync(join(architectureDir, "../../turbo.json"), "utf8"));
@@ -19,6 +25,26 @@ describe("model hygiene", () => {
     const { links } = await loadModel();
     expect(links.length).toBeGreaterThan(20);
     expect(brokenLinks(links)).toEqual([]);
+  });
+
+  it("links every specification and ADR from the diagram to its readable GitHub page", async () => {
+    const pages = ownedPages((await loadModel()).links);
+    const missing = ["docs/spec", "docs/adr"].flatMap((directory) =>
+      readdirSync(join(repoRoot, directory), { recursive: true, encoding: "utf8" })
+        .filter((file) => file.endsWith(".md"))
+        .map((file) => `${directory}/${file}`)
+        .filter((path) => !pages.has(`https://github.com/zaks-io/splitch/blob/main/${path}`)),
+    );
+    expect(missing.sort()).toEqual([]);
+  });
+
+  it("does not count a link from a view as owning a page", () => {
+    const page = "https://github.com/zaks-io/splitch/blob/main/docs/spec/a.md";
+    const owned = ownedPages([
+      { owner: "view journey-a", url: page, resolved: null },
+      { owner: "splitch.cli", url: `${page.replace("a.md", "b.md")}#usage`, resolved: null },
+    ]);
+    expect([...owned]).toEqual([page.replace("a.md", "b.md")]);
   });
 
   it("checks links declared on deployment nodes", async () => {

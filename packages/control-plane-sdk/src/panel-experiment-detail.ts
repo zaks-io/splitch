@@ -1,4 +1,8 @@
 import { type Metric, MetricSchema, VariantSchema } from "@splitch/contracts";
+import {
+  type PanelRunCommitmentFields,
+  parsePanelRunCommitments,
+} from "./panel-experiment-run-commitments";
 
 export interface PanelExperimentDetailInput {
   appId: string;
@@ -6,7 +10,7 @@ export interface PanelExperimentDetailInput {
   experimentId: string;
 }
 
-export interface PanelExperimentRun {
+export interface PanelExperimentRun extends PanelRunCommitmentFields {
   id: string;
   experimentId: string;
   environmentId: string;
@@ -156,6 +160,8 @@ function parsePanelExperimentRun(input: unknown): PanelExperimentRun | null {
   ) {
     return null;
   }
+  const commitments = parsePanelRunCommitments(input);
+  if (!commitments.ok) return null;
   return {
     id: input.id,
     experimentId: input.experimentId,
@@ -171,6 +177,7 @@ function parsePanelExperimentRun(input: unknown): PanelExperimentRun | null {
     variantsJson: input.variantsJson,
     targetingRulesJson: input.targetingRulesJson,
     targetN: input.targetN === null ? null : Number(input.targetN),
+    ...commitments.value,
     decisionFamilyJson: input.decisionFamilyJson,
     guardrailDecisionsJson: input.guardrailDecisionsJson,
     metricVarianceConfigJson: input.metricVarianceConfigJson,

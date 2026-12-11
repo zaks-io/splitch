@@ -108,3 +108,36 @@ views "3 Components" {
     autoLayout LeftRight
   }
 }
+
+views "3 Components / API surfaces" {
+  view auth-api-api-surface of splitch.auth-api.public-door {
+    title "Auth API routes"
+    description "OAuth, agent identity, claim, and trusted IdP routes, with their callers and the components that serve them."
+    include *
+  }
+
+  view control-panel-public-door of splitch.control-panel.public-door {
+    title "Control Panel request dispatch"
+    include * -> splitch.control-panel.public-door
+    include splitch.control-panel.public-door -> splitch.control-panel.*
+  }
+
+  view marketing-public-door of splitch.marketing.public-door {
+    title "Marketing request dispatch"
+    include * -> splitch.marketing.public-door
+    include splitch.marketing.public-door -> splitch.marketing.*
+  }
+
+  view mcp-server-public-door of splitch.mcp-server.public-door {
+    title "MCP request dispatch"
+    include * -> splitch.mcp-server.public-door
+    include splitch.mcp-server.public-door -> splitch.mcp-server.*
+    include splitch.mcp-server.transport -> splitch.mcp-server.*
+    include splitch.mcp-server.tool-dispatch -> splitch.mcp-server.*
+  }
+
+  view event-ingest-api-public-door of splitch.event-ingest-api.public-door {
+    title "Event Ingest health routes"
+    include *
+  }
+}

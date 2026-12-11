@@ -33,24 +33,39 @@ model {
 
   customer = system "Customer product" {
     #customer-owned
+    style {
+      color ink
+    }
     description """
       Software the customer owns and deploys. It runs splitch client code to evaluate Flags,
       report Exposures, and send Metric Events.
     """
 
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/README.md "SDK specifications"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/five-runtimes.md "SDK runtime invariants"
     server = component "Customer server" {
       #customer-owned
-      description "Server-side code that holds an API Key."
+      style {
+        color ink
+      }
+      description "Server-side code that can hold an API Key or use an Environment Client Key."
 
       server-sdk = library "Server SDK" {
         technology "@splitch/sdk"
         description "Evaluate, peek, verify, evaluate-all, track, and activate over HTTPS."
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/credentials.md "Credentials"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/exposure-accessor.md "Exposure accessor"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/seen-set.md "SDK seen-set specification"
+        link https://github.com/zaks-io/splitch/blob/main/docs/adr/0071-server-sdks-evaluate-locally-from-the-environment-snapshot.md "ADR-0071 · Server SDK local evaluation"
         link ../../sdk/README.md "SDK README"
       }
     }
 
     browser = component "Customer web client" {
       #customer-owned
+      style {
+        color ink
+      }
       description """
         Browser code that holds a Client Key, optionally hydrated from server-rendered Precomputed
         Evaluations.
@@ -59,12 +74,18 @@ model {
       browser-sdk = library "Browser SDK and React bindings" {
         technology "@splitch/sdk/browser, @splitch/sdk/react"
         description "Holds Precomputed Evaluations and redeems Exposure Tickets on first local read."
-        link ../../../docs/spec/sdk/browser-client.md "Browser client spec"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/react-bindings.md "React bindings"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/web-analytics-capture.md "Web Analytics capture (planned)"
+        link https://github.com/zaks-io/splitch/blob/main/docs/adr/0055-web-page-context-and-visitor-pseudonym-are-envelope-telemetry.md "ADR-0055 · Web page context (planned)"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/browser-client.md "Browser client spec"
       }
     }
 
     convex = component "Customer Convex deployment" {
       #customer-owned
+      style {
+        color ink
+      }
       technology "Convex"
       description "The customer's Convex deployment."
 
@@ -73,24 +94,31 @@ model {
         description """
           Evaluates locally from a pulled configuration snapshot, keeps holdover assignments, and
           enqueues Exposures in the caller's Convex transaction. Metric Events skip the component
-          and go from @splitch/sdk to the Event Ingest API.
+          and go through the public Evaluation API to Event Ingest.
         """
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/convex-component.md "Convex Component"
+        link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/convex-metric-event-delivery.md "Metric Events from Convex applications"
         link ../../convex/src/component/schema.ts "Component schema"
-        link ../../../docs/adr/0049-convex-local-evaluation-uses-nudge-pull-sync-and-transactional-exposure-delivery.md "ADR-0049"
+        link https://github.com/zaks-io/splitch/blob/main/docs/adr/0049-convex-local-evaluation-uses-nudge-pull-sync-and-transactional-exposure-delivery.md "ADR-0049"
       }
     }
 
     cloudflare = component "Customer Cloudflare Worker" {
       #customer-owned
+      style {
+        color ink
+      }
       technology "Cloudflare Workers, @splitch/cloudflare"
       description """
         The customer-owned durable integration Worker. It receives signed configuration pushes,
         evaluates locally, and delivers Exposures back to splitch.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/cloudflare-worker.md "Cloudflare integration Worker"
       link ../../cloudflare/src/worker.ts "Worker source"
-      link ../../../docs/adr/0050-cloudflare-workers-use-a-customer-owned-durable-integration-worker.md "ADR-0050"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0050-cloudflare-workers-use-a-customer-owned-durable-integration-worker.md "ADR-0050"
 
       splitch-state = durableObject "SplitchState" {
+        #bottleneck
         description "Holds the configuration snapshot, assignments, claims, and the Exposure outbox in SQLite."
         metadata {
           class "SplitchState"

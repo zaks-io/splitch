@@ -70,30 +70,17 @@ export function makeEnvironmentSnapshotPublicationRepo(db: Db) {
     },
     // The cron fallback only visits Environments with committed work.
     listDue(now: number, limit: number) {
-      const due = db.$with("due_publications").as(
-        db
-          .select({
-            appId: publications.appId,
-            environmentId: publications.environmentId,
-          })
-          .from(publications)
-          .where(dueEnvironmentSnapshotPublications(now))
-          .orderBy(publications.dueAt, publications.appId, publications.environmentId)
-          .limit(limit),
-      );
-      return db
-        .with(due)
-        .selectDistinct({
-          appId: due.appId,
-          environmentId: due.environmentId,
-          version: environments.configVersion,
-        })
-        .from(due)
-        .innerJoin(
-          environments,
-          and(eq(environments.id, due.environmentId), eq(environments.appId, due.appId)),
+      return db.all<{ appId: string; environmentId: string; version: number }>(sql`
+        WITH due AS (
+          SELECT app_id, environment_id FROM ${publications}
+          WHERE ${dueEnvironmentSnapshotPublications(now)}
+          ORDER BY due_at, app_id, environment_id LIMIT ${limit}
         )
-        .all();
+        SELECT DISTINCT due.app_id AS appId, due.environment_id AS environmentId,
+          e.config_version AS version
+        FROM due JOIN ${environments} AS e
+          ON e.id = due.environment_id AND e.app_id = due.app_id
+      `);
     },
     async defer(scope: EnvScope, version: number, dueAt: number) {
       await db

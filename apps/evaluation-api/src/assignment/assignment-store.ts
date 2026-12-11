@@ -157,7 +157,7 @@ export function serializeAssignmentValue(value: AssignmentStoreValue): string {
   return JSON.stringify({ schemaVersion: CURRENT_KV_SCHEMA_VERSION, data: value });
 }
 
-function parseAssignmentValue(raw: string, key: string): AssignmentStoreValue {
+export function parseAssignmentValue(raw: string, key: string): AssignmentStoreValue {
   let json: unknown;
   try {
     json = JSON.parse(raw);

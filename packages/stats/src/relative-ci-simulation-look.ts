@@ -38,11 +38,8 @@ export function classifyLook(
   return classifyEvaluatedLook(evaluateLook(config, draw, look), truth, method, look);
 }
 
-/**
- * Classifies one look after estimation. Exported so regression tests can feed a
- * missing relative estimate or CI error without rewriting the variance path.
- */
-export function classifyEvaluatedLook(
+/** Classifies one look after estimation. */
+function classifyEvaluatedLook(
   evaluated: { comparison: MetricComparisonEstimate; decision: CIResult } | null,
   truth: number | null,
   method: IntervalMethod,

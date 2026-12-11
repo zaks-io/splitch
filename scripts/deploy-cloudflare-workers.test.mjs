@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { deploymentCommands } from "./deploy-cloudflare-workers.mjs";
-import { readWorkspacePackages } from "./lib/production-deploy-plan.mjs";
+import { classifyProductionChanges, readWorkspacePackages } from "./lib/production-deploy-plan.mjs";
 
 const workspacePackages = readWorkspacePackages(new URL("..", import.meta.url).pathname);
 
@@ -102,4 +102,26 @@ test("rejects empty and unknown Worker plans", () => {
     () => deploymentCommands("production", ["@splitch/not-real"], workspacePackages),
     /unknown deployable/u,
   );
+});
+
+test("deploys the architecture site for its own changes through its package deploy task", () => {
+  assert.deepEqual(
+    classifyProductionChanges(["packages/architecture/model/landscape.c4"]).workerPackages,
+    ["@splitch/architecture"],
+  );
+  assert.deepEqual(classifyProductionChanges(["apps/marketing/src/index.ts"]).workerPackages, [
+    "@splitch/marketing",
+  ]);
+  assert.deepEqual(deploymentCommands("production", ["@splitch/architecture"], workspacePackages), [
+    [
+      "turbo",
+      "run",
+      "deploy",
+      "--filter=@splitch/architecture",
+      "--",
+      "--env",
+      "production",
+      "--strict",
+    ],
+  ]);
 });

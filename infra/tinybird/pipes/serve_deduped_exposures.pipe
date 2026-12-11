@@ -43,7 +43,13 @@ SQL >
         exposures.first_ingest_ts AS first_ingest_ts,
         -- Sticky activated-SRM eligibility clock persisted at Copy time. Epoch
         -- means unset; analysis_activation_rows falls back to live pairwise.
-        exposures.activation_ingest_ts AS activation_ingest_ts
+        if(
+            exposures.applied_delete_before_ts < deletions.delete_before_ts
+            AND exposures.first_exposure_ts < deletions.delete_before_ts,
+            toDateTime64('1970-01-01 00:00:00', 3, 'UTC'),
+            exposures.activation_ingest_ts
+        ) AS activation_ingest_ts,
+        deletions.app_id != '' AS has_entity_cutoff
     FROM deduped_exposures AS exposures
     LEFT JOIN entity_deletion_cutoffs AS deletions
         ON deletions.app_id = exposures.app_id
@@ -51,7 +57,7 @@ SQL >
         AND deletions.entity_family_hash = exposures.entity_family_hash
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = exposures.app_id
-        AND generation_tombstones.targeting_key_version = splitByChar(':', exposures.targeting_key_hash)[1]
+        AND generation_tombstones.targeting_key_version = exposures.targeting_key_version
     WHERE exposures.app_id = {{String(app_id)}}
         AND exposures.environment_id = {{String(environment_id)}}
         AND exposures.experiment_id = {{String(experiment_id)}}
@@ -60,7 +66,21 @@ SQL >
         AND exposures.watermark_ts <= {{DateTime64(ingest_watermark_ts)}}
         {% end %}
         AND generation_tombstones.app_id = ''
-        AND (deletions.delete_before_ts IS NULL OR exposures.first_exposure_ts > deletions.delete_before_ts)
+        AND (
+            deletions.app_id = ''
+            OR deletions.delete_before_ts IS NULL
+            OR exposures.first_server_received_at > deletions.delete_before_ts
+        )
+
+NODE families_pending_rebuild
+SQL >
+    SELECT id_type, entity_family_hash
+    FROM entity_deletion_cutoffs
+    WHERE (id_type, entity_family_hash) NOT IN (
+        SELECT id_type, entity_family_hash
+        FROM snapshot_layer
+        WHERE has_entity_cutoff
+    )
 
 NODE tail_layer
 SQL >
@@ -71,7 +91,7 @@ SQL >
         events.experiment_id AS experiment_id,
         events.run_id AS run_id,
         events.id_type AS id_type,
-        argMin(targeting_key_hash, exposure_at) AS targeting_key_hash,
+        argMin(events.targeting_key_hash, (events.exposure_at, events.targeting_key_hash)) AS targeting_key_hash,
         events.entity_family_hash AS entity_family_hash,
         if(
             countIf(isNull(variant)) > 0 OR countDistinct(variant) > 1,
@@ -90,7 +110,7 @@ SQL >
         AND deletions.entity_family_hash = events.entity_family_hash
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = events.app_id
-        AND generation_tombstones.targeting_key_version = splitByChar(':', events.targeting_key_hash)[1]
+        AND generation_tombstones.targeting_key_version = events.targeting_key_version
     WHERE events.type = 'exposure'
         AND events.app_id = {{String(app_id)}}
         AND events.environment_id = {{String(environment_id)}}
@@ -102,17 +122,24 @@ SQL >
         -- `ingest_ts <= copy_watermark`, so a row landing exactly on the boundary
         -- after that snapshot ran would be lost by a strict `>`. Overlap is safe
         -- because the union re-reduces with the same first-touch rule.
-        AND events.ingest_ts >= (
-            SELECT coalesce(
-                max(watermark_ts),
-                toDateTime64('1970-01-01 00:00:00', 3, 'UTC')
+        -- An invalidated or purged snapshot can contain post-cutoff receipts already
+        -- behind the watermark. Rebuild these families from their surviving raw rows.
+        AND (
+            (events.id_type, events.entity_family_hash) IN (
+                SELECT id_type, entity_family_hash FROM families_pending_rebuild
             )
-            FROM deduped_exposures
-            WHERE app_id = {{String(app_id)}}
-                AND environment_id = {{String(environment_id)}}
-                {% if defined(ingest_watermark_ts) %}
-                AND watermark_ts <= {{DateTime64(ingest_watermark_ts)}}
-                {% end %}
+            OR events.ingest_ts >= (
+                SELECT coalesce(
+                    max(watermark_ts),
+                    toDateTime64('1970-01-01 00:00:00', 3, 'UTC')
+                )
+                FROM deduped_exposures
+                WHERE app_id = {{String(app_id)}}
+                    AND environment_id = {{String(environment_id)}}
+                    {% if defined(ingest_watermark_ts) %}
+                    AND watermark_ts <= {{DateTime64(ingest_watermark_ts)}}
+                    {% end %}
+            )
         )
         {% if defined(ingest_watermark_ts) %}
         -- The Copy Pipe includes the boundary row. Re-analysis must use the
@@ -137,7 +164,7 @@ SQL >
         run_id,
         id_type,
         entity_family_hash,
-        argMin(targeting_key_hash, encounter_ts) AS targeting_key_hash,
+        argMin(targeting_key_hash, (encounter_ts, targeting_key_hash)) AS targeting_key_hash,
         if(countDistinct(variant) > 1, '__multiple__', max(variant)) AS variant,
         min(encounter_ts) AS first_exposure_ts,
         -- Earliest ingest across snapshot and tail layers. analysis-v2 SRM orders
@@ -150,7 +177,7 @@ SQL >
             toDateTime64('1970-01-01 00:00:00', 3, 'UTC')
         ) AS activation_ingest_ts
     FROM (
-        SELECT * FROM snapshot_layer
+        SELECT * EXCEPT has_entity_cutoff FROM snapshot_layer
         UNION ALL
         SELECT * FROM tail_layer
     )

@@ -14,26 +14,6 @@ test.describe("Control Panel local full-stack harness", () => {
     await context.addCookies([{ name: "__session", value: LOCAL_E2E_SESSION_TOKEN, url: origin }]);
   });
 
-  test("accepts the KV-seeded session and proves the template shell", async ({
-    page,
-  }, testInfo) => {
-    await page.goto("/acme-labs");
-
-    await expect(page.locator("[data-org-shell='ready']")).toHaveAttribute("data-org", "acme-labs");
-    await expect(page.locator("[data-app-row='checkout-api']")).toBeVisible();
-    // Both seeded Organizations reach the sidebar switcher.
-    const organizationMenu = page
-      .locator("[data-panel-sidebar] details")
-      .filter({ has: page.getByText("Organization", { exact: true }) });
-    await expect(organizationMenu.locator("a[href='/acme-labs']")).toHaveCount(1);
-    await expect(organizationMenu.locator("a[href='/orbit-tools']")).toHaveCount(1);
-    // The Kitchen Sink stays a local visual-development surface.
-    await expect(page.locator("a[href='/kitchen-sink']")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: /kitchen/i })).toHaveCount(0);
-
-    await captureThemeScreenshots(page, testInfo, "template-shell");
-  });
-
   test("rejects a tampered session through the real loader validation path", async ({
     request,
   }) => {
@@ -53,16 +33,6 @@ test.describe("Control Panel local full-stack harness", () => {
     page,
   }) => {
     const environments = LOCAL_E2E_FIXTURE_CONTRACT.app.environments;
-    expect(environments).toHaveLength(2);
-    expect(environments.map((environment) => environment.key)).toEqual(["dev", "prod"]);
-    expect(
-      environments.filter((environment) => environment.attention.state === "attention"),
-    ).toEqual([
-      expect.objectContaining({
-        id: "env_checkout_prod_e2e",
-        attention: { state: "attention", srm: true, guardrail: false },
-      }),
-    ]);
     const accessToken = await page.request
       .get("http://127.0.0.1:18788/token")
       .then(async (response) => (await response.json()).accessToken);

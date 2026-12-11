@@ -1,0 +1,53 @@
+// These components operate on the generated customer-side schemas.
+model {
+  extend customer.convex.convex-component {
+    sync = component "Configuration sync" {
+      link ../../../convex/src/component/integration_sync.ts "Snapshot and webhook mutations"
+    }
+    evaluate = component "Local evaluation" {
+      link ../../../convex/src/component/evaluation.ts "Query and mutation entrypoints"
+      link ../../../convex/src/component/evaluation_state.ts "Assignment and Exposure writes"
+    }
+    exposure-delivery = component "Exposure delivery" {
+      link ../../../convex/src/component/exposure_delivery.ts "Delivery and recovery"
+    }
+    metric-delivery = component "Internal Metric Event delivery" {
+      description "Internal handlers for Metric Event claims and queued rows. New application code sends Metric Events with the server SDK."
+      link ../../../convex/src/component/metric_event.ts "Internal functions"
+    }
+
+    sync -[writes]-> snapshots "install the pulled snapshot"
+    sync -[writes]-> integrations "advance the Environment version"
+    sync -[writes]-> webhookClaims "claim the signed delivery"
+    evaluate -[reads]-> snapshots "load the installed configuration"
+    evaluate -[reads]-> entityDeletions "check suppression before recording an Exposure"
+    evaluate -[writes]-> assignments "store first-touch holdover"
+    evaluate -[writes]-> evaluationClaims "record the idempotent result"
+    evaluate -[writes]-> exposureOutbox "enqueue the Exposure in the mutation"
+    exposure-delivery -[writes]-> exposureOutbox "record the delivery outcome"
+    metric-delivery -[writes]-> metricEventClaims "claim the Event ID"
+    metric-delivery -[writes]-> metricEventOutbox "track pending delivery"
+  }
+
+  extend customer.cloudflare.splitch-state {
+    config = component "Configuration pushes" {
+      link ../../../cloudflare/src/state.ts "SplitchState.applySnapshot"
+    }
+    evaluation = component "Local evaluation" {
+      link ../../../cloudflare/src/state.ts "SplitchState evaluation methods"
+    }
+    storage = component "SQLite storage and alarm recovery" {
+      link ../../../cloudflare/src/state-storage.ts "StateStorage"
+    }
+
+    config -[writes]-> snapshot "apply the signed configuration"
+    config -[writes]-> integration "advance the installed version"
+    config -[writes]-> push_claims "record the delivery ID"
+    evaluation -[reads]-> snapshot "resolve the Flag"
+    evaluation -[writes]-> assignments "commit the Assignment"
+    evaluation -[writes]-> evaluation_claims "record the result for retries"
+    evaluation -[writes]-> exposure_outbox "enqueue the Exposure"
+    storage -[writes]-> exposure_outbox "reschedule, retire, or remove the delivery"
+    storage -[writes]-> _sql_schema_migrations "record the applied schema migration"
+  }
+}

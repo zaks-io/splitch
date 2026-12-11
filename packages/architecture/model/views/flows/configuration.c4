@@ -5,13 +5,13 @@ views "5 Flows / Configuration" {
     description """
       The Control Panel sends an operation-bound request to the Control Plane. When the Environment Policy allows a direct write, the Config Store writer persists the change, updates the KV snapshot, and broadcasts a nudge.
     """
-    link ../../../../../docs/spec/frontend/mutation-data-flow.md "Panel mutation flow"
-    link ../../../../../docs/spec/platform/config-store.md "Config Store"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/mutation-data-flow.md "Panel mutation flow"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/config-store.md "Config Store"
 
     human -> splitch.control-panel.public-door "Submit Flag Configuration"
     splitch.control-panel.public-door -> splitch.control-panel.flags "updateControlPanelFlagConfig()"
-    splitch.control-panel.flags -> splitch.control-plane-api.panel-door "PATCH /apps/:appId/envs/:environmentId/flags/:flagId/config"
-    splitch.control-plane-api.panel-door -> splitch.control-plane-api.authorization "Verify signed delegation and App access" {
+    splitch.control-panel.flags -> splitch.control-plane-api.panel-door.routes-flags "PATCH /apps/:appId/envs/:environmentId/flags/:flagId/config"
+    splitch.control-plane-api.panel-door.routes-flags -> splitch.control-plane-api.authorization "Verify signed delegation and App access" {
       navigateTo flow-panel-delegation
     }
     splitch.control-plane-api.authorization -> splitch.control-plane-api.flags "flag_config_update"
@@ -20,7 +20,7 @@ views "5 Flows / Configuration" {
         splitch.control-plane-api.flags -> splitch.control-plane-api.approvals "Create an Approval Request" {
           navigateTo flow-approval-review
         }
-        splitch.control-panel.flags <- splitch.control-plane-api.panel-door "409 APPROVAL_REVIEW_REQUIRED with the pending Approval Request"
+        splitch.control-panel.flags <- splitch.control-plane-api.panel-door.routes-flags "409 APPROVAL_REVIEW_REQUIRED with the pending Approval Request"
       }
       else "Direct change allowed" {
         splitch.control-plane-api.flags -> splitch.control-plane-api.config-store-writer "writeFlagConfig()"
@@ -34,7 +34,7 @@ views "5 Flows / Configuration" {
         splitch.control-plane-api.config-store-writer -> splitch.evaluation-api.provider "Announce the Environment version" {
           navigateTo flow-evaluation-snapshot
         }
-        splitch.control-panel.flags <- splitch.control-plane-api.panel-door "Updated Flag Configuration"
+        splitch.control-panel.flags <- splitch.control-plane-api.panel-door.routes-flags "Updated Flag Configuration"
       }
     }
   }
@@ -45,8 +45,8 @@ views "5 Flows / Configuration" {
     description """
       The Control Plane checks the source Flag Configuration and the target Environment Policy. The Config Store writer serializes an allowed Promotion in the target Environment and updates its serving snapshot.
     """
-    link ../../../../../docs/spec/frontend/environments-and-promotion.md "Environments and Promotion"
-    link ../../../../../docs/spec/control-plane/endpoints-flag-segment.md "Flag endpoints"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/environments-and-promotion.md "Environments and Promotion"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-flag-segment.md "Flag endpoints"
 
     splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flags "POST /apps/:appId/envs/:targetEnvironmentId/flags/:flagId/promote"
     splitch.control-plane-api.public-door.routes-flags -> splitch.control-plane-api.authorization "Check the actor and target Environment"
@@ -75,8 +75,8 @@ views "5 Flows / Configuration" {
     description """
       A gated mutation stores an Approval Request with its target and expected state. A Review rechecks Policy and the target version before applying the proposed change or recording a decline.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-flag-segment.md "Approval-gated writes"
-    link ../../../../../docs/spec/control-plane/access-control-matrix.md "Review authority"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-flag-segment.md "Approval-gated writes"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/access-control-matrix.md "Review authority"
 
     splitch.control-plane-api.flags -> splitch.control-plane-api.approvals "Create a Flag Configuration Approval Request"
     splitch.control-plane-api.approvals -> splitch.d1.approvals.approval_requests "Store the proposal and expected version"
@@ -105,8 +105,8 @@ views "5 Flows / Configuration" {
     description """
       Key mutations update authoritative D1 state before the credential cache writer projects validity to KV. Client Key rotation revokes the old key and creates a replacement, while API Key issue returns the secret at creation.
     """
-    link ../../../../../docs/spec/control-plane/credentials-and-keys.md "Credential model"
-    link ../../../../../docs/spec/control-plane/endpoints-credentials.md "Credential endpoints"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/credentials-and-keys.md "Credential model"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-credentials.md "Credential endpoints"
 
     alt {
       when "Client Key rotation" {
@@ -136,8 +136,8 @@ views "5 Flows / Configuration" {
     description """
       The Control Panel upgrades a same-origin WebSocket and forwards its session scope to the target Environment's Config Store writer. The writer sends configuration nudges over open sockets and revalidates them on messages and expiry alarms.
     """
-    link ../../../../../docs/spec/frontend/websocket-lifecycle.md "WebSocket lifecycle"
-    link ../../../../../docs/spec/platform/live-updates-do.md "Config Store socket"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/websocket-lifecycle.md "WebSocket lifecycle"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/live-updates-do.md "Config Store socket"
 
     human -> splitch.control-panel.public-door "GET /:orgSlug/:appSlug/:env/live"
     splitch.control-panel.public-door -> splitch.control-panel.live-updates "handleLiveUpdateUpgrade()"
@@ -157,13 +157,21 @@ views "5 Flows / Configuration" {
     }
   }
 
+  dynamic view flow-api-live-updates {
+    title "Control Plane API live-update socket"
+
+    splitch.control-plane-api.public-door.routes-live-updates -> splitch.control-plane-api.live-update-upgrade "Handle GET /apps/:appId/envs/:environmentId/live"
+    splitch.control-plane-api.live-update-upgrade -> splitch.control-plane-api.config-store-writer "Forward the authorized WebSocket upgrade"
+  }
+
   dynamic view flow-temporary-environment-teardown {
     title "Temporary Environment teardown"
     order 6
     description """
       Deletion can start through the API or when the minute cron finds an expired Temporary Environment. Teardown fences writes, removes credentials and projections, and clears Exposure status before deleting the Environment data.
     """
-    link ../../../../../docs/spec/control-plane/temporary-environments.md "Temporary Environment lifecycle"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0060-temporary-environments-are-expiring-scratch-environments-with-their-own-permission.md "ADR-0060 · Temporary Environment expiry and permissions"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/temporary-environments.md "Temporary Environment lifecycle"
 
     alt {
       when "Expired Environment" {
@@ -181,8 +189,8 @@ views "5 Flows / Configuration" {
     splitch.control-plane-api.credential-cache-writer -> splitch.kv.credential-store "Delete credential entries"
     splitch.control-plane-api.organization-apps -> splitch.control-plane-api.config-store-writer "teardownTemporaryEnvironment()"
     splitch.control-plane-api.config-store-writer -> splitch.kv.config-store "Delete projections recorded in the journal"
-    splitch.control-plane-api.organization-apps -> splitch.analysis-api.control-plane-door "Delete Environment Exposure status"
-    splitch.analysis-api.control-plane-door -> splitch.analysis-api.exposure-status "Clear the first Exposure status"
+    splitch.control-plane-api.organization-apps -> splitch.analysis-api.control-plane-door.routes-analysis "Delete Environment Exposure status"
+    splitch.analysis-api.control-plane-door.routes-analysis -> splitch.analysis-api.exposure-status "Clear the first Exposure status"
     splitch.analysis-api.exposure-status -> splitch.tinybird.environment_exposure_status_deletions "Append status tombstone"
     splitch.analysis-api.exposure-status -> splitch.tinybird.environment_exposure_status_state "Delete the scoped status rows and wait"
     splitch.control-plane-api.organization-apps -> splitch.d1.identity.environments "Delete Temporary Environment data"
@@ -194,8 +202,8 @@ views "5 Flows / Configuration" {
     description """
       The Control Plane validates the next immutable Event Definition Version and persists it in D1. Its KV projection gives Event Ingest the schema needed to validate new events.
     """
-    link ../../../../../docs/spec/pipeline/metric-event-contract.md "Metric Event definition"
-    link ../../../../../docs/spec/contracts/storage-schemas-kv.md "KV schema"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/metric-event-contract.md "Metric Event definition"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/storage-schemas-kv.md "KV schema"
 
     splitch.cli.measurement -> splitch.control-plane-api.public-door.routes-event-definitions "POST /apps/:appId/event-definitions/:eventDefinitionId/versions"
     splitch.control-plane-api.public-door.routes-event-definitions -> splitch.control-plane-api.authorization "Check App write access"
@@ -212,8 +220,8 @@ views "5 Flows / Configuration" {
     description """
       The Control Plane checks the Flags that use a Segment before updating it. A gated update creates an Approval Request, while an applied change refreshes the dependent Flag Configurations.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-flag-segment.md "Segment endpoints"
-    link ../../../../../docs/spec/platform/config-store.md "Config Store"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-flag-segment.md "Segment endpoints"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/config-store.md "Config Store"
 
     splitch.cli.measurement -> splitch.control-plane-api.public-door.routes-segments "PATCH /apps/:appId/segments/:segmentId"
     splitch.control-plane-api.public-door.routes-segments -> splitch.control-plane-api.authorization "Check App write access"

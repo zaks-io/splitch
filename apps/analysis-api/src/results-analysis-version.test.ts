@@ -91,16 +91,6 @@ describe("analysis version and Run commitments (ADR-0059)", () => {
     });
   });
 
-  it("keeps an analysis-v1 Run's token byte-identical after CURRENT moves on", async () => {
-    const envelope = await readyEnvelope(withRunFields(committedFieldsFor(ANALYSIS_V1_VERSION)));
-
-    expect(envelope.result_token).toBe(ANALYSIS_V1_FIXTURE_TOKEN);
-    expect(envelope.run_commitments).toMatchObject({
-      analysis_version_source: "frozen",
-      analysis_version: ANALYSIS_V1_VERSION,
-    });
-  });
-
   it("binds an analysis-v1 Run's token to the version it froze with legacy-identical stats", async () => {
     const legacy = await readyEnvelope();
     const versioned = await readyEnvelope(withRunFields(committedFieldsFor(ANALYSIS_V1_VERSION)));

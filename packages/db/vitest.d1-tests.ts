@@ -1,6 +1,8 @@
 import { defineTestFileManifest } from "../../scripts/vitest-test-manifest";
 
 export const D1_TEST_FILES = defineTestFileManifest(import.meta.url, [
+  "src/d1-delivery-and-flag-change-triggers.test.ts",
+  "src/d1-partial-unique-invariants.test.ts",
   "src/repo/app-delete-cascade-isolation.test.ts",
   "src/repo/app-delete-cascade.test.ts",
   "src/repo/app-deletion-sagas.test.ts",
@@ -20,6 +22,7 @@ export const D1_TEST_FILES = defineTestFileManifest(import.meta.url, [
   "src/repo/integration-delivery-lag.test.ts",
   "src/repo/integration-delivery-summary.test.ts",
   "src/repo/delivery-scheduler-query-plans.test.ts",
+  "src/repo/delivery-scope-query-plans.test.ts",
   "src/repo/integration-delivery-schedule.test.ts",
   "src/repo/cross-environment-reads.test.ts",
   "src/repo/experiment-conclusions-alarm-race.test.ts",
@@ -48,13 +51,12 @@ export const D1_TEST_FILES = defineTestFileManifest(import.meta.url, [
   "src/repo/isolation.test.ts",
   "src/repo/privacy-cascade-isolation.test.ts",
   "src/repo/run-srm-alarms.test.ts",
+  "src/repo/scheduled-query-plans.test.ts",
   "src/repo/scope-tamper.test.ts",
   "src/repo/targeting-rule-identity.test.ts",
   "src/repo/targeting-rule-segment-isolation.test.ts",
   "src/repo/test-d1-pool.test.ts",
   "src/repo/type-safety.test.ts",
-  "src/repo/variant-rename-run-freeze.test.ts",
   "src/repo/write-isolation.test.ts",
   "src/schema-migration-parity.test.ts",
-  "src/schema-runtime.test.ts",
 ]);

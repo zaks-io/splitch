@@ -3,7 +3,7 @@ import { readBoundedRequestBody } from "@splitch/worker-runtime";
 import { validationError } from "./errors";
 import type { Outcome, Payload } from "./types";
 
-export const EVENT_INGEST_MAX_BODY_BYTES = DEFAULT_MUTATING_JSON_BODY_MAX_BYTES;
+const EVENT_INGEST_MAX_BODY_BYTES = DEFAULT_MUTATING_JSON_BODY_MAX_BYTES;
 
 export async function readJsonObject(request: Request): Promise<Outcome<Payload>> {
   const bounded = await readBoundedRequestBody(request, {

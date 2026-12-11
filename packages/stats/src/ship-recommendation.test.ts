@@ -87,7 +87,7 @@ describe("computeShipRecommendation precedence", () => {
 });
 
 describe("computeShipRecommendation ship and guardrails", () => {
-  it("returns do_not_ship when any Guardrail is breached", () => {
+  it("returns do_not_ship when any locked Guardrail is breached", () => {
     const output = stats({
       arm_results: [beneficialArm()],
       guardrail_results: [breachedGuardrail()],
@@ -95,6 +95,22 @@ describe("computeShipRecommendation ship and guardrails", () => {
     const result = recommend(output);
     expect(result.recommendation?.verdict).toBe("do_not_ship");
     expect(result.recommendation?.because).toMatch(/Guardrail/);
+  });
+
+  it("does not let a post-start exploratory Guardrail breach overturn a locked ship recommendation", () => {
+    const output = stats({
+      arm_results: [beneficialArm()],
+      guardrail_results: [
+        breachedGuardrail({
+          exploratory: true,
+          decision_valid: false,
+        }),
+      ],
+    });
+    const result = recommend(output);
+    expect(result.recommendation?.verdict).toBe("ship");
+    expect(result.recommendation?.because).toMatch(/no locked Guardrail breach/);
+    expect(result.recommendation?.because).not.toMatch(/with no Guardrail breach/);
   });
 
   it("honors a known Guardrail breach before missing absolute intervals", () => {
@@ -124,6 +140,6 @@ describe("computeShipRecommendation ship and guardrails", () => {
     const result = recommend(output);
     expect(result.recommendation?.verdict).toBe("ship");
     expect(result.recommendation?.because).toMatch(/clears the required/);
-    expect(result.recommendation?.because).toMatch(/no Guardrail breach/);
+    expect(result.recommendation?.because).toMatch(/no locked Guardrail breach/);
   });
 });

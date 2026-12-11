@@ -91,7 +91,10 @@ const StageAndStartRunInputSchema = ExperimentMutationScopeSchema.extend({
   start: StartRunRequestSchema,
 });
 
-type ExperimentMutationResult = ControlPlaneOperationResult<{ experimentId: string }>;
+type ExperimentMutationResult = ControlPlaneOperationResult<{
+  experimentId: string;
+  runSnapshotShipped?: boolean;
+}>;
 type RunStartResult = ControlPlaneOperationResult<{
   experimentId: string;
   previousRunId: string | null;
@@ -137,7 +140,12 @@ export const updateControlPanelExperiment = createServerFn({ method: "POST" })
       ? {
           ok: true,
           status: result.status,
-          data: { experimentId: result.data.id },
+          data: {
+            experimentId: result.data.id,
+            ...(result.data.runSnapshotShipped !== undefined
+              ? { runSnapshotShipped: result.data.runSnapshotShipped }
+              : {}),
+          },
         }
       : result;
   });

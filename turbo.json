@@ -64,6 +64,16 @@
       "outputs": ["dist/**"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/release/**"]
     },
+    "@splitch/architecture#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.architecture/test-status.json",
+        "public/test-status.json",
+        "model/*.local.c4"
+      ]
+    },
     "@splitch/cli#test": {
       "dependsOn": ["^build"],
       "inputs": [
@@ -75,7 +85,7 @@
       "outputs": []
     },
     "@splitch/architecture#test": {
-      "dependsOn": [],
+      "dependsOn": ["@splitch/mcp-server#generate"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/*/wrangler.jsonc",
@@ -84,9 +94,17 @@
         "$TURBO_ROOT$/apps/*/CONTEXT.md",
         "$TURBO_ROOT$/apps/*/package.json",
         "$TURBO_ROOT$/apps/*/src/**",
+        "$TURBO_ROOT$/apps/*/test/**",
+        "!$TURBO_ROOT$/apps/mcp-server/src/mcp-resource-files.generated.ts",
+        "$TURBO_ROOT$/apps/*/tsconfig.json",
+        "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/packages/*/package.json",
         "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/packages/*/test/**",
+        "!$TURBO_ROOT$/packages/sdk/src/generated/**",
+        "!$TURBO_ROOT$/packages/sdk/scripts/generated/**",
         "$TURBO_ROOT$/packages/*/README.md",
+        "$TURBO_ROOT$/packages/db/migrations/**",
         "$TURBO_ROOT$/pnpm-workspace.yaml",
         "$TURBO_ROOT$/infra/tinybird/**",
         "$TURBO_ROOT$/docs/**",
@@ -103,6 +121,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.github/workflows/cli-*.yml",
+        "$TURBO_ROOT$/.github/workflows/cloudflare-*.yml",
         "$TURBO_ROOT$/.github/workflows/convex-*.yml",
         "$TURBO_ROOT$/.github/workflows/sdk-*.yml",
         "$TURBO_ROOT$/apps/cli/LICENSE.md",
@@ -315,6 +334,7 @@
         "MCP_CONTROL_PLANE_DELEGATION_SECRET",
         "PRIVACY_EXPORT_URL_SECRET",
         "TINYBIRD_COPY_TOKEN",
+        "TINYBIRD_SNAPSHOT_COPY_TOKEN",
         "TINYBIRD_DELETE_TOKEN",
         "TINYBIRD_INGEST_TOKEN",
         "TINYBIRD_RUN_SNAPSHOT_TOKEN",
@@ -334,6 +354,7 @@
       "cache": false,
       "outputs": [],
       "passThroughEnv": [
+        "ASSIGNMENT_LEGACY_STATE",
         "CLOUDFLARE_API_TOKEN",
         "CLOUDFLARE_ACCOUNT_ID",
         "SENTRY_AUTH_TOKEN",
@@ -357,6 +378,7 @@
         "MCP_CONTROL_PLANE_DELEGATION_SECRET",
         "PRIVACY_EXPORT_URL_SECRET",
         "TINYBIRD_COPY_TOKEN",
+        "TINYBIRD_SNAPSHOT_COPY_TOKEN",
         "TINYBIRD_DELETE_TOKEN",
         "TINYBIRD_INGEST_TOKEN",
         "TINYBIRD_RUN_SNAPSHOT_TOKEN",
@@ -399,6 +421,7 @@
         "MCP_CONTROL_PLANE_DELEGATION_SECRET",
         "PRIVACY_EXPORT_URL_SECRET",
         "TINYBIRD_COPY_TOKEN",
+        "TINYBIRD_SNAPSHOT_COPY_TOKEN",
         "TINYBIRD_DELETE_TOKEN",
         "TINYBIRD_INGEST_TOKEN",
         "TINYBIRD_RUN_SNAPSHOT_TOKEN",
@@ -441,6 +464,7 @@
         "MCP_CONTROL_PLANE_DELEGATION_SECRET",
         "PRIVACY_EXPORT_URL_SECRET",
         "TINYBIRD_COPY_TOKEN",
+        "TINYBIRD_SNAPSHOT_COPY_TOKEN",
         "TINYBIRD_DELETE_TOKEN",
         "TINYBIRD_INGEST_TOKEN",
         "TINYBIRD_RUN_SNAPSHOT_TOKEN",

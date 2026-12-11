@@ -2,7 +2,7 @@ import { env as workerEnv } from "cloudflare:workers";
 import { createRepository } from "@splitch/db";
 import { createPerformanceSpanRecorder } from "@splitch/observability/performance-spans";
 import { createServerFn } from "@tanstack/react-start";
-import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
+import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { readPendingResync } from "#lib/live-updates/pending-resync";
 import {
@@ -13,8 +13,10 @@ import {
   recordVisit,
   serializeLastVisitedCookie,
 } from "#lib/sessions/last-visited-scope";
+import { setHttpOnlyResponseCookie } from "#lib/sessions/last-visited-scope-cookie";
 import { createEnvironmentResolver, rehydrateLegacySession } from "#lib/sessions/membership";
 import { publicSession, type SessionPrincipal } from "#lib/sessions/session";
+import type { SerializedHttpOnlyCookie } from "#lib/sessions/session-cookie";
 import { loadSessionFromRequest } from "#lib/sessions/session-refresh";
 import { retryPendingResync } from "#lib/sessions/session-resync";
 import type { StaleSession } from "#lib/sessions/stale-session";
@@ -211,7 +213,7 @@ export const loadScopedSession = createServerFn({ method: "GET" })
       data,
     );
     const cookie = scopedVisitCookie(result, request, data);
-    if (cookie) setResponseHeader("set-cookie", cookie);
+    if (cookie) setHttpOnlyResponseCookie(cookie);
     return result;
   });
 
@@ -229,7 +231,7 @@ function scopedVisitCookie(
   result: ScopedSessionResult,
   request: Request,
   data: ScopedSessionInput,
-): string | null {
+): SerializedHttpOnlyCookie | null {
   if (
     result.kind !== "ok" ||
     data.visitPath === null ||
@@ -270,7 +272,7 @@ export const loadAppScopedSession = createServerFn({ method: "GET" })
       data,
     );
     const cookie = appScopedVisitCookie(result, request, data);
-    if (cookie) setResponseHeader("set-cookie", cookie);
+    if (cookie) setHttpOnlyResponseCookie(cookie);
     return result;
   });
 
@@ -288,7 +290,7 @@ export function appScopedVisitCookie(
   result: AppScopedSessionResult,
   request: Request,
   data: AppScopedSessionInput,
-): string | null {
+): SerializedHttpOnlyCookie | null {
   if (result.kind !== "ok" || data.visitPath === null) return null;
 
   const { scope, session } = result.context;

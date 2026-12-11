@@ -1,15 +1,12 @@
 import type {
   Condition,
-  GuardrailDecision,
-  MetricQueryConfig,
   MetricRef,
-  MetricVarianceConfig,
   ResolvedTargetingRule,
   TargetingRule,
   Variant,
 } from "@splitch/contracts";
-import { renderError } from "@splitch/worker-runtime";
 import { appScope, type EnvScope, type Repository } from "@splitch/db";
+import { renderError } from "@splitch/worker-runtime";
 import { randomHex } from "./credential-cache";
 import {
   allocationInvalid,
@@ -24,13 +21,13 @@ import {
   jsonObject,
   runConfigHash,
 } from "./experiment-model";
-import { frozenAnalysisConfig } from "./experiment-start-analysis";
+import { type FrozenAnalysisConfig, frozenAnalysisConfig } from "./experiment-start-analysis";
 import { flagNotFound } from "./flag-definition-errors";
 import { resolveTargetingRules } from "./targeting-rule-resolution";
 
 type Result<T> = { ok: true; value: T } | { ok: false; response: Response };
 
-export interface PreparedStart {
+export interface PreparedStart extends FrozenAnalysisConfig {
   resetId: string | null;
   allocation: Record<string, number>;
   salt: string;
@@ -39,9 +36,6 @@ export interface PreparedStart {
   targetingRules: ResolvedTargetingRule[];
   configHash: string;
   decisionFamily: MetricRef[];
-  guardrailDecisions: GuardrailDecision[];
-  metricQueryConfig: MetricQueryConfig[];
-  metricVarianceConfig: MetricVarianceConfig[];
 }
 
 export function startResetUnavailable(requestId: string): Response {
@@ -117,9 +111,7 @@ export async function prepareStart(
       targetingRules,
       configHash,
       decisionFamily: metricsReady.value.metrics,
-      guardrailDecisions: analysis.value.guardrailDecisions,
-      metricQueryConfig: analysis.value.metricQueryConfig,
-      metricVarianceConfig: analysis.value.metricVarianceConfig,
+      ...analysis.value,
     },
   };
 }

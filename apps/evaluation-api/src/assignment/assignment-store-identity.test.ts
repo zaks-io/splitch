@@ -159,7 +159,7 @@ describe("KvAssignmentStore retained epoch merge", () => {
     );
   });
 
-  it("writes a new Experiment under the active epoch only", async () => {
+  it("replays a retained Experiment without calling the DO and writes a new Experiment under the active epoch only", async () => {
     const saltStore = hostedIdentitySaltStore();
     const historicalHash = await computeTargetingKeyHash(saltStore, {
       appId: basePut.appId,
@@ -167,8 +167,19 @@ describe("KvAssignmentStore retained epoch merge", () => {
       targetingKey: basePut.targetingKey,
       keyVersion: "v1",
     });
+    const kv = new RecordingKv();
+    kv.putRaw(
+      assignmentKey(basePut.appId, basePut.idType, historicalHash),
+      serializeAssignmentValue({ "exp-retained": { runId: "run-old", variant: "control" } }),
+    );
     const writer = new RecordingWriterNamespace();
-    const store = new KvAssignmentStore(new RecordingKv(), writer, saltStore);
+    const store = new KvAssignmentStore(kv, writer, saltStore);
+    await expect(store.put({ ...basePut, experimentId: "exp-retained" })).resolves.toEqual({
+      status: "existing",
+      assignment: { runId: "run-old", variant: "control" },
+    });
+    expect(writer.names).toEqual([]);
+
     await store.put({ ...basePut, experimentId: "exp-new" });
     const current = await hashedAssignmentIdentity(saltStore, basePut);
     expect(writer.names[0]).toContain(current.targetingKeyHash);

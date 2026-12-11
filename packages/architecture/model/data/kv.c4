@@ -13,8 +13,8 @@ model {
       metadata {
         binding "CONFIG_STORE"
       }
-      link ../../../../docs/spec/platform/config-store.md "Config Store spec"
-      link ../../../../docs/adr/0052-control-plane-flag-configuration-reads-accept-workers-kv-propagation-lag.md "ADR-0052"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/config-store.md "Config Store spec"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0052-control-plane-flag-configuration-reads-accept-workers-kv-propagation-lag.md "ADR-0052"
     }
 
     credential-store = kvNamespace "Credential Store" {
@@ -22,7 +22,7 @@ model {
       metadata {
         binding "CREDENTIAL_STORE"
       }
-      link ../../../../docs/spec/control-plane/credentials-and-keys.md "Credentials spec"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/credentials-and-keys.md "Credentials spec"
     }
 
     session-store = kvNamespace "Session Store" {
@@ -41,8 +41,8 @@ model {
       metadata {
         binding "ASSIGNMENTS_KV"
       }
-      link ../../../../docs/spec/platform/assignment-store-substrate.md "Assignment Store substrate"
-      link ../../../../docs/adr/0009-assignment-store-substrate-kv-read-do-write.md "ADR-0009"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/assignment-store-substrate.md "Assignment Store substrate"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0009-assignment-store-substrate-kv-read-do-write.md "ADR-0009"
     }
 
     jti-cache = kvNamespace "JTI cache" {

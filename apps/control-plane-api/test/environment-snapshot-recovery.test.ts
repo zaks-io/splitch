@@ -2,8 +2,9 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { configSnapshotKey } from "@splitch/contracts";
 import { createRepository } from "@splitch/db";
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import { EnvironmentSnapshots } from "../src/config-store-environment-snapshot";
+import { durableEnvironmentSnapshotAccess } from "../src/config-store-environment-snapshot-rpc";
 import { ids, seedConfigGraph } from "../src/config-store-fixture-data";
 import { LIVE_UPDATE_CONTEXT_HEADER } from "../src/config-store-live-update-context";
 
@@ -104,6 +105,20 @@ it("recovers intervening bulk revisions once and nudges the connected Evaluation
       });
       expect(result.ok).toBe(true);
     }
+    const logger = { warn: vi.fn() };
+    const access = durableEnvironmentSnapshotAccess(
+      {
+        getByName() {
+          throw new Error("final refresh unavailable");
+        },
+      },
+      logger,
+    );
+    await expect(
+      access.refreshEnvironmentSnapshot(scope.appId, scope.environmentId),
+    ).resolves.toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledOnce();
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
     const finalVersion = await stub.readEnvironmentVersion(scope);
     expect(finalVersion).toBe(initialVersion + 6);
     expect(await message).toMatchObject({

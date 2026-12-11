@@ -6,7 +6,7 @@ views "5 Flows / Identity / Account" {
     description """
       The public Control Plane reads current Organization membership for the CLI session. It loads each accessible Organization and drops missing records before returning the list.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-org-app.md "Organization endpoints"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-org-app.md "Organization endpoints"
 
     splitch.cli.organization-apps -> splitch.control-plane-api.public-door.routes-account "GET /orgs"
     splitch.control-plane-api.public-door.routes-account -> splitch.control-plane-api.authorization "Authenticate the session"

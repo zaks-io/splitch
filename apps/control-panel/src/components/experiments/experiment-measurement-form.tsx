@@ -27,6 +27,14 @@ import { Spinner } from "@splitch/ui/components/spinner";
 import { type FormEvent, useState } from "react";
 import { updateControlPanelExperiment } from "#lib/experiments/control-plane-experiment-functions";
 import { useExperimentDetailRefresh } from "#lib/experiments/use-experiment-detail-refresh";
+import {
+  applyMeasurementSaveOutcome,
+  buildMeasurementPatch,
+  type MeasurementFormState,
+  type MeasurementSyncState,
+  saveMeasurementUpdate,
+  selectMeasurementPatch,
+} from "./experiment-measurement-patch";
 
 type MetricOption = { id: string; name: string };
 
@@ -46,45 +54,62 @@ export function ExperimentMeasurementForm({
   const refresh = useExperimentDetailRefresh({ appId, environmentId }, experiment.id);
   const decisionMetrics = new Set(liveRun?.decisionMetricIds ?? []);
   const decisionGuardrails = new Set(liveRun?.decisionGuardrailMetricIds ?? []);
-  const [conversionHours, setConversionHours] = useState(experiment.conversionWindowMs / 3_600_000);
-  const [secondary, setSecondary] = useState(() =>
-    experiment.metricIds.filter((id) => !decisionMetrics.has(id)),
+  const initialSecondary = experiment.metricIds.filter((id) => !decisionMetrics.has(id));
+  const initialGuardrails = experiment.guardrailMetricIds.filter(
+    (id) => !decisionGuardrails.has(id),
   );
-  const [guardrails, setGuardrails] = useState(() =>
-    experiment.guardrailMetricIds.filter((id) => !decisionGuardrails.has(id)),
+  const [sync, setSync] = useState<MeasurementSyncState>(() => ({
+    baseline: {
+      conversionWindowMs: experiment.conversionWindowMs,
+      secondary: initialSecondary,
+      guardrails: initialGuardrails,
+    },
+    pendingSnapshotPatch: null,
+  }));
+  const [conversionHours, setConversionHours] = useState(
+    sync.baseline.conversionWindowMs / 3_600_000,
   );
-  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [secondary, setSecondary] = useState<string[]>(() => [...sync.baseline.secondary]);
+  const [guardrails, setGuardrails] = useState<string[]>(() => [...sync.baseline.guardrails]);
+  const [state, setState] = useState<MeasurementFormState>("idle");
   const hoursError =
     !Number.isFinite(conversionHours) || conversionHours < 0
       ? "Conversion Window must be zero or greater."
       : null;
+  const draft = { conversionHours, secondary, guardrails };
+  const changedPatch = hoursError
+    ? {}
+    : buildMeasurementPatch({
+        initial: sync.baseline,
+        current: draft,
+        decisionMetrics: [...decisionMetrics],
+        decisionGuardrails: [...decisionGuardrails],
+      });
+  const patchToSubmit = hoursError
+    ? null
+    : selectMeasurementPatch(changedPatch, sync.pendingSnapshotPatch);
+  const canSubmit = patchToSubmit !== null;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (hoursError) return;
-    setState("saving");
-    try {
-      const result = await updateControlPanelExperiment({
-        data: {
-          appId,
-          environmentId,
-          experimentId: experiment.id,
-          patch: {
-            conversionWindowMs: Math.round(conversionHours * 3_600_000),
-            metrics: metricRefs([...decisionMetrics, ...secondary]),
-            guardrailMetrics: metricRefs([...decisionGuardrails, ...guardrails]),
+    if (hoursError || !patchToSubmit) return;
+    await saveMeasurementUpdate(
+      () =>
+        updateControlPanelExperiment({
+          data: {
+            appId,
+            environmentId,
+            experimentId: experiment.id,
+            patch: patchToSubmit,
           },
-        },
-      });
-      if (!result.ok) {
-        setState("error");
-        return;
-      }
-      setState("saved");
-      await refresh();
-    } catch {
-      setState("error");
-    }
+        }),
+      async () => {
+        await refresh();
+      },
+      setState,
+      (committed) =>
+        setSync((prev) => applyMeasurementSaveOutcome(prev, draft, patchToSubmit, committed)),
+    );
   }
 
   return (
@@ -135,26 +160,11 @@ export function ExperimentMeasurementForm({
               }}
               selected={guardrails}
             />
-            {state === "error" ? (
-              <Alert variant="destructive">
-                <AlertTitle>Measurement not saved</AlertTitle>
-                <AlertDescription>
-                  The Worker refused the edit. Check the fields and retry.
-                </AlertDescription>
-              </Alert>
-            ) : null}
-            {state === "saved" ? (
-              <Alert>
-                <AlertTitle>Measurement saved</AlertTitle>
-                <AlertDescription>
-                  Existing Run history is unchanged. Analysis will recompute from the raw log.
-                </AlertDescription>
-              </Alert>
-            ) : null}
+            <MeasurementStatusAlert state={state} />
           </FieldGroup>
         </CardContent>
         <CardFooter className="justify-end">
-          <Button disabled={state === "saving" || Boolean(hoursError)} type="submit">
+          <Button disabled={state === "saving" || Boolean(hoursError) || !canSubmit} type="submit">
             {state === "saving" ? <Spinner data-icon="inline-start" /> : null}
             {state === "saving" ? "Saving…" : "Save measurement"}
           </Button>
@@ -162,6 +172,52 @@ export function ExperimentMeasurementForm({
       </Card>
     </form>
   );
+}
+
+export function MeasurementStatusAlert({ state }: { state: MeasurementFormState }) {
+  if (state === "error") {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>Measurement not saved</AlertTitle>
+        <AlertDescription>
+          The Worker refused the edit. Check the fields and retry.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "snapshot_failed") {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>Measurement saved, but recompute snapshot failed</AlertTitle>
+        <AlertDescription>
+          The Experiment updated, but the Run Snapshot did not reach the analytics store. Live Run
+          results will stay on the previous measurement config until retried.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "saved_refresh_failed") {
+    return (
+      <Alert>
+        <AlertTitle>Measurement saved</AlertTitle>
+        <AlertDescription>
+          The edit was saved, but refreshing this view failed. Reload to verify the latest Run
+          state.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "saved") {
+    return (
+      <Alert>
+        <AlertTitle>Measurement saved</AlertTitle>
+        <AlertDescription>
+          Existing Run history is unchanged. Analysis will recompute from the raw log.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  return null;
 }
 
 function MetricChoices({
@@ -205,10 +261,6 @@ function MetricChoices({
       </FieldGroup>
     </FieldSet>
   );
-}
-
-function metricRefs(ids: string[]) {
-  return [...new Set(ids)].map((metricId) => ({ metricId }));
 }
 
 function slug(value: string): string {

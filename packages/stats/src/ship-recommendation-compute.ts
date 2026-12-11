@@ -17,14 +17,14 @@ import { combineEffects, goalEffects, resolvePrimaryEffect } from "./ship-recomm
  * | 1 | No pre-registration | unavailable (`no_pre_registration`) |
  * | 2 | Trust/health gate fail (SRM, activation, engine, Control, decision family) | invalid |
  * | 3 | Gate not ready (underpowered, planned duration) | keep_running |
- * | 4 | Any Guardrail breached | do_not_ship (before interval availability) |
+ * | 4 | Any locked Guardrail breached | do_not_ship (before interval availability) |
  * | 5 | Sequential Run + relative ship rule | unavailable (`relative_sequential_coverage_unproven`) |
  * | 6 | Relative rule with non-positive Control mean | unavailable (`relative_control_mean_non_positive`) |
  * | 7 | Combining goals with a locked goal missing desirability | unavailable (`locked_goal_desirability_missing`) |
  * | 8 | Primary / goal interval unavailable | unavailable |
  * | 9 | Combined goal harmful | do_not_ship |
  * | 10 | Combined goal undecided | keep_running |
- * | 11 | Combined goal beneficial, no Guardrail breach | ship |
+ * | 11 | Combined goal beneficial, no locked Guardrail breach | ship |
  */
 
 const INVALID_CHECK_IDS = new Set([
@@ -106,7 +106,12 @@ export function computeShipRecommendation(input: {
     return { recommendationUnavailable: primary.reason };
   }
 
-  const guardrailMetricIds = new Set(input.stats.guardrail_results.map((row) => row.metric_id));
+  // Only locked (decision-valid) Guardrail Metrics are excluded from goal
+  // combination; a post-start exploratory Guardrail must not alter the locked
+  // decision family (ADR-0003).
+  const guardrailMetricIds = new Set(
+    input.stats.guardrail_results.filter((row) => row.decision_valid).map((row) => row.metric_id),
+  );
   const goals = goalEffects(
     input.preRegistration,
     input.stats.arm_results,
@@ -145,7 +150,7 @@ export function computeShipRecommendation(input: {
   return {
     recommendation: {
       verdict: "ship",
-      because: `${combined.because.replace(/\.$/, "")} with no Guardrail breach.`,
+      because: `${combined.because.replace(/\.$/, "")} with no locked Guardrail breach.`,
     },
   };
 }
@@ -159,5 +164,8 @@ function firstFailedCheck(
 }
 
 function firstBreachedGuardrail(rows: readonly GuardrailResult[]): GuardrailResult | undefined {
-  return rows.find((row) => row.is_breached === true);
+  // Post-start exploratory Guardrails stay visible in guardrail_results, but
+  // only Guardrails locked at Run Start (decision_valid) can change the locked
+  // ship recommendation (ADR-0003).
+  return rows.find((row) => row.is_breached === true && row.decision_valid);
 }

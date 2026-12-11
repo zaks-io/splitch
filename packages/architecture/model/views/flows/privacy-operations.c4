@@ -5,8 +5,8 @@ views "5 Flows / Privacy and operations" {
     description """
       The Control Plane resolves the Entity's identity through Evaluation, then records the request and job together under the current App identity. Queue delivery starts background work. Either cron can requeue a job that still needs work.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-privacy-data.md "Privacy endpoints"
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Privacy lifecycle"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-privacy-data.md "Privacy endpoints"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Privacy lifecycle"
 
     human -> splitch.control-plane-api.public-door.routes-privacy "POST /apps/:appId/privacy/entities/export or /delete" {
       notes """
@@ -15,8 +15,8 @@ views "5 Flows / Privacy and operations" {
     }
     splitch.control-plane-api.public-door.routes-privacy -> splitch.control-plane-api.authorization "Require App write access"
     splitch.control-plane-api.authorization -> splitch.control-plane-api.privacy-requests "Start the Entity privacy request"
-    splitch.control-plane-api.privacy-requests -> splitch.evaluation-api.control-plane-door "Resolve the Entity's identity with entity_assignment_privacy_export"
-    splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.entity-privacy "Hash the Targeting Keys and find the Entity family"
+    splitch.control-plane-api.privacy-requests -> splitch.evaluation-api.control-plane-door.routes-analysis "Resolve the Entity's identity with entity_assignment_privacy_export"
+    splitch.evaluation-api.control-plane-door.routes-analysis -> splitch.evaluation-api.entity-privacy "Hash the Targeting Keys and find the Entity family"
     splitch.control-plane-api.privacy-requests -> splitch.control-plane-api.config-store-writer "beginEntityPrivacy() and recordEntityPrivacyRequest()"
     splitch.control-plane-api.config-store-writer -> splitch.d1.privacy.privacy_requests "Record the privacy request"
     splitch.control-plane-api.config-store-writer -> splitch.d1.privacy.privacy_jobs "Create its job in the same transaction"
@@ -24,7 +24,7 @@ views "5 Flows / Privacy and operations" {
     human <- splitch.control-plane-api.public-door.routes-privacy "Request ID and queued job status"
     opt "A job is due for reconciliation" {
       splitch.control-plane-api.scheduled-jobs -[reads]-> splitch.d1.privacy.privacy_jobs "reconcilePrivacyJobs(): list jobs due for reconciliation"
-      splitch.control-plane-api.scheduled-jobs -> splitch.queues.privacy-jobs "Requeue the request id"
+      splitch.control-plane-api.privacy-jobs-consumer -> splitch.queues.privacy-jobs "Requeue the request id"
     }
     try {
       splitch.queues.privacy-jobs -> splitch.control-plane-api.privacy-jobs-consumer "Deliver one request" {
@@ -42,20 +42,20 @@ views "5 Flows / Privacy and operations" {
     description """
       The queue consumer leases the job and streams paged records from Evaluation, Analysis, and Event Ingest into one R2 artifact. A completed request can issue a signed download URL.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-privacy-data.md "Export and download"
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Privacy lifecycle"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-privacy-data.md "Export and download"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Privacy lifecycle"
 
     splitch.queues.privacy-jobs -> splitch.control-plane-api.privacy-jobs-consumer "Deliver export job"
     splitch.control-plane-api.privacy-jobs-consumer -> splitch.d1.privacy.privacy_jobs "Claim the lease and stage the artifact"
     splitch.control-plane-api.privacy-jobs-consumer -> splitch.r2.privacy-exports "Create a multipart upload"
     loop "For each store and its pages" {
-      splitch.control-plane-api.privacy-jobs-consumer -> splitch.evaluation-api.control-plane-door "Export Assignment records"
-      splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.entity-privacy "Read the Entity's Assignment pages"
-      splitch.control-plane-api.privacy-jobs-consumer -> splitch.analysis-api.control-plane-door "Export analytics records"
-      splitch.analysis-api.control-plane-door -> splitch.analysis-api.entity-privacy "Read scoped Entity analytics"
+      splitch.control-plane-api.privacy-jobs-consumer -> splitch.evaluation-api.control-plane-door.routes-analysis "Export Assignment records"
+      splitch.evaluation-api.control-plane-door.routes-analysis -> splitch.evaluation-api.entity-privacy "Read the Entity's Assignment pages"
+      splitch.control-plane-api.privacy-jobs-consumer -> splitch.analysis-api.control-plane-door.routes-analysis "Export analytics records"
+      splitch.analysis-api.control-plane-door.routes-analysis -> splitch.analysis-api.entity-privacy "Read scoped Entity analytics"
       splitch.analysis-api.entity-privacy -> splitch.tinybird.entity_privacy_records "Read the Entity's analytics page"
-      splitch.control-plane-api.privacy-jobs-consumer -> splitch.event-ingest-api.control-plane-door "Export Metric Event records"
-      splitch.event-ingest-api.control-plane-door -> splitch.event-ingest-api.privacy "Read the Entity's delivery records"
+      splitch.control-plane-api.privacy-jobs-consumer -> splitch.event-ingest-api.control-plane-door.routes-analysis "Export Metric Event records"
+      splitch.event-ingest-api.control-plane-door.routes-analysis -> splitch.event-ingest-api.privacy "Read the Entity's delivery records"
       splitch.event-ingest-api.privacy -> splitch.event-ingest-api.entity-metric-privacy "Page the Entity inventory"
       splitch.control-plane-api.privacy-jobs-consumer -> splitch.r2.privacy-exports "Write artifact parts"
     }
@@ -63,6 +63,8 @@ views "5 Flows / Privacy and operations" {
     splitch.control-plane-api.privacy-jobs-consumer -> splitch.d1.privacy.privacy_requests "Complete the request with the artifact reference"
     human -> splitch.control-plane-api.public-door.routes-privacy "GET /privacy/requests/:requestId"
     human <- splitch.control-plane-api.public-door.routes-privacy "Completed status and signed download URL"
+    human -> splitch.control-plane-api.public-door.routes-privacy-download "GET /privacy/requests/:requestId/download"
+    splitch.control-plane-api.public-door.routes-privacy-download -> splitch.control-plane-api.privacy-requests "Verify the signed download URL"
     splitch.control-plane-api.privacy-requests -> splitch.r2.privacy-exports "Get the artifact for a verified download"
   }
 
@@ -72,27 +74,27 @@ views "5 Flows / Privacy and operations" {
     description """
       The consumer records suppression before removing scoped records, so newly delivered events cannot restore data behind the cutoff. It checkpoints the ordered store operations and completes the job after all stores report success.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-privacy-data.md "Entity delete"
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Suppression and purge"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-privacy-data.md "Entity delete"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Suppression and purge"
 
     splitch.queues.privacy-jobs -> splitch.control-plane-api.privacy-jobs-consumer "Deliver delete job"
     splitch.control-plane-api.privacy-jobs-consumer -> splitch.d1.privacy.privacy_jobs "Claim the job and renew its lease between stages"
-    splitch.control-plane-api.privacy-jobs-consumer -> splitch.analysis-api.control-plane-door "Suppress Entity analytics"
-    splitch.analysis-api.control-plane-door -> splitch.analysis-api.entity-privacy "Apply the analytics cutoff"
+    splitch.control-plane-api.privacy-jobs-consumer -> splitch.analysis-api.control-plane-door.routes-analysis "Suppress Entity analytics"
+    splitch.analysis-api.control-plane-door.routes-analysis -> splitch.analysis-api.entity-privacy "Apply the analytics cutoff"
     splitch.analysis-api.entity-privacy -> splitch.tinybird.entity_deletions "Append deletion cutoff"
-    splitch.control-plane-api.privacy-jobs-consumer -> splitch.event-ingest-api.control-plane-door "Suppress Metric Event delivery"
-    splitch.event-ingest-api.control-plane-door -> splitch.event-ingest-api.privacy "Apply the ingest cutoff"
+    splitch.control-plane-api.privacy-jobs-consumer -> splitch.event-ingest-api.control-plane-door.routes-analysis "Suppress Metric Event delivery"
+    splitch.event-ingest-api.control-plane-door.routes-analysis -> splitch.event-ingest-api.privacy "Apply the ingest cutoff"
     splitch.event-ingest-api.privacy -> splitch.event-ingest-api.entity-metric-privacy "Write suppression and wait for outstanding permits"
     splitch.control-plane-api.privacy-jobs-consumer -> splitch.control-plane-api.config-store-writer "recordEntityDeletionSuppression()"
     splitch.control-plane-api.config-store-writer -> splitch.d1.privacy.entity_deletions "Persist the App-scoped Entity tombstone"
-    splitch.control-plane-api.privacy-jobs-consumer -> splitch.evaluation-api.control-plane-door "Delete Assignments before the cutoff"
-    splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.entity-privacy "Remove the Entity Assignment state"
+    splitch.control-plane-api.privacy-jobs-consumer -> splitch.evaluation-api.control-plane-door.routes-analysis "Delete Assignments before the cutoff"
+    splitch.evaluation-api.control-plane-door.routes-analysis -> splitch.evaluation-api.entity-privacy "Remove the Entity Assignment state"
     splitch.evaluation-api.entity-privacy -> splitch.evaluation-api.assignment-store-writer "Delete scoped Assignment records"
     splitch.evaluation-api.entity-privacy -> splitch.evaluation-api.holdover-write-outbox "Drop pending holdover writes"
-    splitch.control-plane-api.privacy-jobs-consumer -> splitch.analysis-api.control-plane-door "Delete scoped analytics in Tinybird" {
+    splitch.control-plane-api.privacy-jobs-consumer -> splitch.analysis-api.control-plane-door.routes-analysis "Delete scoped analytics in Tinybird" {
       navigateTo flow-tinybird-entity-purge
     }
-    splitch.control-plane-api.privacy-jobs-consumer -> splitch.event-ingest-api.control-plane-door "Delete Event Ingest delivery records"
+    splitch.control-plane-api.privacy-jobs-consumer -> splitch.event-ingest-api.control-plane-door.routes-analysis "Delete Event Ingest delivery records"
     splitch.control-plane-api.privacy-jobs-consumer -> splitch.d1.privacy.privacy_jobs "Checkpoint the stores and complete the job"
   }
 
@@ -102,33 +104,34 @@ views "5 Flows / Privacy and operations" {
     description """
       The reset handler serializes the process in the App's Config Store writer. The writer records a proof for each of the seven purge stages, activates a new identity version, then releases Evaluation and Event Ingest. The last two stages remove the App's Entity tombstones and redact the subject references and results of its Entity privacy requests. App-scoped privacy requests keep their App reference and evidence.
     """
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "App identity lifecycle"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "App identity lifecycle"
 
-    splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.config-store-writer "Start or resume the reset"
+    splitch.control-plane-api.evaluation-door.resetCompromisedAppIdentity -> splitch.control-plane-api.config-store-writer "Start or resume the reset"
     splitch.control-plane-api.config-store-writer -> splitch.control-plane-api.app-identity-reset "Fence the App, persist reset progress, and run each stage"
     splitch.control-plane-api.app-identity-reset -> splitch.d1.experiments.runs "End live Runs for the App"
     splitch.control-plane-api.app-identity-reset -> splitch.d1.run-snapshot-deliveries.run_snapshot_deliveries "Clear outstanding Run Snapshot payloads"
-    splitch.control-plane-api.app-identity-reset -> splitch.control-plane-api.credential-cache-writer "Revoke Environment credentials"
+    splitch.control-plane-api.app-identity-reset -> splitch.control-plane-api.credentials "Revoke Environment credentials"
+    splitch.control-plane-api.credentials -> splitch.control-plane-api.credential-cache-writer "Apply revocations to the credential cache"
     splitch.control-plane-api.app-identity-reset -> splitch.kv.config-store "Delete serving keys for retired identity"
-    splitch.control-plane-api.app-identity-reset -> splitch.event-ingest-api.control-plane-door "purgeAppIdentityDelivery()"
-    splitch.event-ingest-api.control-plane-door -> splitch.event-ingest-api.privacy "Fence and purge delivery"
+    splitch.control-plane-api.app-identity-reset -> splitch.event-ingest-api.control-plane-door.purgeAppIdentityDelivery "purgeAppIdentityDelivery()"
+    splitch.event-ingest-api.control-plane-door.purgeAppIdentityDelivery -> splitch.event-ingest-api.privacy "Fence and purge delivery"
     splitch.event-ingest-api.privacy -> splitch.event-ingest-api.entity-metric-privacy "Reset App delivery inventory"
-    splitch.control-plane-api.app-identity-reset -> splitch.evaluation-api.control-plane-door "purgeAppIdentityAssignments()"
-    splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.app-identity-reset "Purge App Assignments"
+    splitch.control-plane-api.app-identity-reset -> splitch.evaluation-api.control-plane-door.purgeAppIdentityAssignments "purgeAppIdentityAssignments()"
+    splitch.evaluation-api.control-plane-door.purgeAppIdentityAssignments -> splitch.evaluation-api.app-identity-reset "Purge App Assignments"
     splitch.evaluation-api.app-identity-reset -> splitch.evaluation-api.holdover-write-app-inventory "Fence and enumerate Entity outboxes"
     splitch.evaluation-api.app-identity-reset -> splitch.kv.assignments "Delete the App's Assignment mirror"
-    splitch.control-plane-api.app-identity-reset -> splitch.analysis-api.control-plane-door "purgeAppIdentityAnalytics()" {
+    splitch.control-plane-api.app-identity-reset -> splitch.analysis-api.control-plane-door.purgeAppIdentityAnalytics "purgeAppIdentityAnalytics()" {
       navigateTo flow-tinybird-app-identity-purge
     }
-    splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-identity-reset "Purge retired identity versions"
+    splitch.analysis-api.control-plane-door.purgeAppIdentityAnalytics -> splitch.analysis-api.app-identity-reset "Purge retired identity versions"
     splitch.analysis-api.app-identity-reset -> splitch.tinybird.app_identity_generation_tombstones "Append tombstones before deleting analytics"
-    splitch.control-plane-api.app-identity-reset -> splitch.evaluation-api.control-plane-door "purgeAppIdentityRetryClaims()"
+    splitch.control-plane-api.app-identity-reset -> splitch.evaluation-api.control-plane-door.purgeAppIdentityRetryClaims "purgeAppIdentityRetryClaims()"
     splitch.control-plane-api.app-identity-reset -> splitch.d1.privacy.entity_deletions "Delete the App's Entity tombstones"
     splitch.control-plane-api.app-identity-reset -> splitch.d1.privacy.privacy_jobs "Force-complete in-flight jobs as APP_IDENTITY_RESET"
     splitch.control-plane-api.app-identity-reset -> splitch.d1.privacy.privacy_requests "Redact Entity subject references and results"
     splitch.control-plane-api.app-identity-reset -> splitch.r2.privacy-exports "Delete the App's export artifacts"
-    splitch.control-plane-api.app-identity-reset -> splitch.evaluation-api.control-plane-door "completeAppIdentityReset()"
-    splitch.control-plane-api.app-identity-reset -> splitch.event-ingest-api.control-plane-door "completeAppIdentityReset()"
+    splitch.control-plane-api.app-identity-reset -> splitch.evaluation-api.control-plane-door.completeAppIdentityReset "completeAppIdentityReset()"
+    splitch.control-plane-api.app-identity-reset -> splitch.event-ingest-api.control-plane-door.completeAppIdentityReset "completeAppIdentityReset()"
   }
 
   dynamic view flow-audit-forwarding {
@@ -138,7 +141,7 @@ views "5 Flows / Privacy and operations" {
     description """
       Run and Review changes record audit events in D1. The minute cron forwards pending events to Tinybird and marks them forwarded after the append succeeds.
     """
-    link ../../../../../docs/spec/control-plane/d1-and-tinybird-data-access.md "Audit data access"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/d1-and-tinybird-data-access.md "Audit data access"
 
     splitch.control-plane-api.experiments -> splitch.d1.control-plane-audit-events.control_plane_audit_events "Record Run change and audit event"
     splitch.control-plane-api.approvals -> splitch.d1.control-plane-audit-events.control_plane_audit_events "Record Review audit event"
@@ -156,8 +159,8 @@ views "5 Flows / Privacy and operations" {
     description """
       The daily job archives decided Approval Requests and their Reviews to Tinybird. It reads back the stored payload and verifies the checksum before finalizing the D1 archive.
     """
-    link ../../../../../docs/spec/control-plane/d1-and-tinybird-data-access.md "Archive data access"
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Retention"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/d1-and-tinybird-data-access.md "Archive data access"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Retention"
 
     splitch.control-plane-api.scheduled-jobs -> splitch.d1.approvals.approval_requests "runApprovalArchive(): list decided archive candidates"
     splitch.control-plane-api.scheduled-jobs -> splitch.d1.approvals.approval_reviews "Read Reviews"
@@ -183,21 +186,21 @@ views "5 Flows / Privacy and operations" {
     description """
       The Control Plane checks for child resources before deleting an App. App teardown uses a durable checkpoint for holdover cleanup and removes private export artifacts after the D1 deletion boundary. The checkpoint completes only after Analysis clears the App's Exposure status.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-org-app.md "App and Organization deletion"
-    link ../../../../../docs/spec/platform/privacy-data-lifecycle.md "Data lifecycle"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-org-app.md "App and Organization deletion"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Data lifecycle"
 
     splitch.cli.organization-apps -> splitch.control-plane-api.public-door.routes-app-environment "DELETE /apps/:appId"
     splitch.control-plane-api.public-door.routes-app-environment -> splitch.control-plane-api.authorization "Check deletion authority"
     splitch.control-plane-api.authorization -> splitch.control-plane-api.organization-apps "Collect blockers and resolve deletion scope"
     opt "App teardown proceeds" {
       splitch.control-plane-api.organization-apps -> splitch.d1.identity.app_deletion_sagas "Begin the App deletion checkpoint"
-      splitch.control-plane-api.organization-apps -> splitch.evaluation-api.control-plane-door "Prepare the holdover cleanup"
+      splitch.control-plane-api.organization-apps -> splitch.evaluation-api.control-plane-door.routes-analysis "Prepare the holdover cleanup"
       splitch.control-plane-api.organization-apps -> splitch.control-plane-api.credential-cache-writer "Revoke Environment credentials"
       splitch.control-plane-api.organization-apps -> splitch.d1.identity.apps "Delete App data and cross the D1 boundary"
       splitch.control-plane-api.organization-apps -> splitch.r2.privacy-exports "Delete App export artifacts"
-      splitch.control-plane-api.organization-apps -> splitch.evaluation-api.control-plane-door "Mark D1 deletion and finalize holdover cleanup"
-      splitch.control-plane-api.organization-apps -> splitch.analysis-api.control-plane-door "Delete the App's Exposure status"
-      splitch.analysis-api.control-plane-door -> splitch.analysis-api.exposure-status "Clear the first Exposure status"
+      splitch.control-plane-api.organization-apps -> splitch.evaluation-api.control-plane-door.routes-analysis "Mark D1 deletion and finalize holdover cleanup"
+      splitch.control-plane-api.organization-apps -> splitch.analysis-api.control-plane-door.routes-analysis "Delete the App's Exposure status"
+      splitch.analysis-api.control-plane-door.routes-analysis -> splitch.analysis-api.exposure-status "Clear the first Exposure status"
       splitch.analysis-api.exposure-status -> splitch.tinybird.environment_exposure_status_deletions "Append status tombstone"
       splitch.analysis-api.exposure-status -> splitch.tinybird.environment_exposure_status_state "Delete the scoped status rows and wait"
       splitch.control-plane-api.organization-apps -> splitch.d1.identity.app_deletion_sagas "Complete the checkpoint"
@@ -211,17 +214,18 @@ views "5 Flows / Privacy and operations" {
     description """
       The daily Control Plane job invokes Event Ingest to adopt the claim retention policy. Event Ingest reads bounded pages from Tinybird and checkpoints the adoption in its Durable Object.
     """
-    link ../../../../../docs/spec/pipeline/metric-event-contract.md "Metric Event deduplication"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/metric-event-contract.md "Metric Event deduplication"
 
-    splitch.control-plane-api.scheduled-jobs -> splitch.event-ingest-api.control-plane-door "runMetricEventClaimRetentionAdoption(): adoptMetricEventClaimRetention()"
-    splitch.event-ingest-api.control-plane-door -> splitch.event-ingest-api.metric-event-claim-retention-backfill "Start or resume the backfill"
+    splitch.control-plane-api.scheduled-jobs -> splitch.event-ingest-api.control-plane-door.adoptMetricEventClaimRetention "runMetricEventClaimRetentionAdoption(): adoptMetricEventClaimRetention()"
+    splitch.event-ingest-api.control-plane-door.adoptMetricEventClaimRetention -> splitch.event-ingest-api.claim-retention-adoption "Start or resume the backfill"
+    splitch.event-ingest-api.claim-retention-adoption -> splitch.event-ingest-api.metric-event-claim-retention-backfill "Request the next backfill page"
     loop "While a page remains" {
       splitch.event-ingest-api.metric-event-claim-retention-backfill -> splitch.tinybird.metric_event_claim_retention_backfill "Read the next claim page"
       splitch.event-ingest-api.metric-event-claim-retention-backfill <- splitch.tinybird.metric_event_claim_retention_backfill "Ordered claim candidates"
       splitch.event-ingest-api.metric-event-claim-retention-backfill -> splitch.event-ingest-api.metric-event-outbox "Hydrate claims for retained events"
 
     }
-    splitch.control-plane-api.scheduled-jobs <- splitch.event-ingest-api.control-plane-door "Adoption checkpoint or retryable failure"
+    splitch.control-plane-api.scheduled-jobs <- splitch.event-ingest-api.control-plane-door.adoptMetricEventClaimRetention "Adoption checkpoint or retryable failure"
   }
 
   dynamic view flow-app-audit-read {
@@ -231,13 +235,13 @@ views "5 Flows / Privacy and operations" {
     description """
       The Control Plane authorizes the App request and delegates the audit page to Analysis. Analysis scopes the Tinybird query and returns a cursor when another page exists.
     """
-    link ../../../../../docs/spec/control-plane/d1-and-tinybird-data-access.md "Audit reads"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/d1-and-tinybird-data-access.md "Audit reads"
 
     splitch.cli.results -> splitch.control-plane-api.public-door.routes-app-audit "GET /apps/:appId/audit"
     splitch.control-plane-api.public-door.routes-app-audit -> splitch.control-plane-api.authorization "Require App owner or admin"
     splitch.control-plane-api.authorization -> splitch.control-plane-api.analysis-requests "app_audit_list"
-    splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door "GET /apps/:appId/audit through ANALYSIS_API"
-    splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-audit "Read the App audit page"
+    splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door.routes-app-audit "GET /apps/:appId/audit through ANALYSIS_API"
+    splitch.analysis-api.control-plane-door.routes-app-audit -> splitch.analysis-api.app-audit "Read the App audit page"
     splitch.analysis-api.app-audit -> splitch.tinybird.app_audit_events "Read scoped audit events"
     splitch.cli.results <- splitch.control-plane-api.public-door.routes-app-audit "Audit page and next cursor"
   }
@@ -249,23 +253,23 @@ views "5 Flows / Privacy and operations" {
     description """
       The Control Plane checks access at Organization or Environment scope. Analysis supplies the validated scope to the corresponding Tinybird pipe.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-test-eval-analytics.md "Usage and Exposure status"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-test-eval-analytics.md "Usage and Exposure status"
 
     alt {
       when "Organization usage" {
         splitch.cli.results -> splitch.control-plane-api.public-door.routes-analysis "GET /orgs/:orgId/usage"
         splitch.control-plane-api.public-door.routes-analysis -> splitch.control-plane-api.authorization "Check Organization membership"
         splitch.control-plane-api.authorization -> splitch.control-plane-api.analysis-requests "organization_usage_get"
-        splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door "GET /orgs/:orgId/usage through ANALYSIS_API"
-        splitch.analysis-api.control-plane-door -> splitch.analysis-api.usage "Read Evaluation usage"
+        splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door.routes-analysis "GET /orgs/:orgId/usage through ANALYSIS_API"
+        splitch.analysis-api.control-plane-door.routes-analysis -> splitch.analysis-api.usage "Read Evaluation usage"
         splitch.analysis-api.usage -> splitch.tinybird.analysis_evaluation_usage "Read the Organization's usage breakdown"
       }
       else "Environment Exposure status" {
         splitch.cli.results -> splitch.control-plane-api.public-door.routes-analysis "GET /apps/:appId/envs/:environmentId/exposure-status"
         splitch.control-plane-api.public-door.routes-analysis -> splitch.control-plane-api.authorization "Check App and Environment access"
         splitch.control-plane-api.authorization -> splitch.control-plane-api.analysis-requests "environment_exposure_status_get"
-        splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door "GET Environment Exposure status through ANALYSIS_API"
-        splitch.analysis-api.control-plane-door -> splitch.analysis-api.exposure-status "Read first Exposure"
+        splitch.control-plane-api.analysis-requests -> splitch.analysis-api.control-plane-door.routes-analysis "GET Environment Exposure status through ANALYSIS_API"
+        splitch.analysis-api.control-plane-door.routes-analysis -> splitch.analysis-api.exposure-status "Read first Exposure"
         splitch.analysis-api.exposure-status -> splitch.tinybird.environment_exposure_status "Read the scoped first Exposure timestamp"
       }
     }

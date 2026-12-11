@@ -1,4 +1,8 @@
-import type { MetricQueryConfig } from "@splitch/contracts";
+import type {
+  GuardrailDecision,
+  MetricQueryConfig,
+  MetricVarianceConfig,
+} from "@splitch/contracts";
 import type { EnvScope } from "@splitch/db";
 import type { RunRow } from "./experiment-model";
 
@@ -31,6 +35,11 @@ export interface RunSnapshotRow {
   config_hash: string;
 }
 
+export interface RunSnapshotOverrides {
+  guardrailDecisions?: GuardrailDecision[];
+  metricVarianceConfig?: MetricVarianceConfig[];
+}
+
 export function runSnapshotRow(
   run: Pick<
     RunRow,
@@ -58,6 +67,7 @@ export function runSnapshotRow(
   scope: EnvScope,
   metricQueryConfig: MetricQueryConfig[],
   snapshotAt: string,
+  overrides?: RunSnapshotOverrides,
 ): RunSnapshotRow {
   const variants = parseVariantSet(run.variantSet);
   const controlVariant = variants.find((variant) => variant.id === run.controlVariantId);
@@ -94,9 +104,15 @@ export function runSnapshotRow(
     decision_family: analysisDecisionFamily(run.decisionFamily, allocation, controlVariant.name),
     // Start freezes GuardrailDecision[] directly (thresholds and all), so this
     // only has to reject the pre-freeze MetricRef shape rather than convert it.
-    guardrail_decisions: analysisGuardrailDecisions(run.guardrailDecisions),
+    // Mid-Run measurement edits pass overrides that preserve locked guardrails
+    // and variance rules while appending exploratory metrics/guardrails.
+    guardrail_decisions: overrides?.guardrailDecisions
+      ? JSON.stringify(overrides.guardrailDecisions)
+      : analysisGuardrailDecisions(run.guardrailDecisions),
     metric_query_config: JSON.stringify(metricQueryConfig),
-    metric_variance_config: run.metricVarianceConfig,
+    metric_variance_config: overrides?.metricVarianceConfig
+      ? JSON.stringify(overrides.metricVarianceConfig)
+      : run.metricVarianceConfig,
     // Dimension config has no backing data until SPL-183 lands.
     dimensions: "[]",
     config_hash: run.configHash,

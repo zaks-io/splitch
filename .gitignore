@@ -20,3 +20,7 @@ test-results/
 agent/
 # Local Splitch integration artifacts and generated deployment configuration.
 .splitch/
+# Local architecture test-status snapshots and MCP overlays (ephemeral, never committed).
+.architecture/
+packages/architecture/model/*.local.c4
+packages/architecture/public/test-status.json

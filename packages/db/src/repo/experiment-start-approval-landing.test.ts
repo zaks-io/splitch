@@ -95,6 +95,7 @@ function startInput(approval: ApprovalCommit, startedAt: string) {
     experimentId: seed.a.experimentId,
     flagId: seed.a.flagId,
     expectedDraft: {
+      metricSnapshots: [],
       draftAllocation: '{"control":100}',
       draftSalt: "salt_start",
       draftTargetingRules: "[]",

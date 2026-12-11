@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
  * field is Run-frozen, so a refusal that silently attached or dropped an
  * Experiment would be invisible to assertTargetUnchanged if we projected it away.
  */
-export function projectFieldGroups(config) {
+function projectFieldGroups(config) {
   return {
     availability: [...(config.availableVariantNames ?? [])].sort(),
     targeting: config.targetingRules ?? [],

@@ -57,10 +57,12 @@ export function checkPersonalAccessTokenMigration(migrate) {
     assert.deepEqual(rows(), migrated, "re-applying must leave every PAT column unchanged");
 
     // The previous Worker can create and update legacy grants after the first rewrite.
-    run.execSql(seed[0].replaceAll("pat_legacy_read", "pat_late_create"), "late legacy create");
-    run.execSql(
-      `UPDATE personal_access_tokens SET grants = '[{"target":"app:app_read","role":"member","access":"read"}]' WHERE id = 'pat_legacy_read'`,
-      "late legacy update",
+    run.execSqlBatch(
+      [
+        seed[0].replaceAll("pat_legacy_read", "pat_late_create"),
+        `UPDATE personal_access_tokens SET grants = '[{"target":"app:app_read","role":"member","access":"read"}]' WHERE id = 'pat_legacy_read'`,
+      ],
+      "late legacy create and update",
     );
     const legacyCount = () =>
       JSON.parse(

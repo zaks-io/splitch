@@ -12,11 +12,11 @@ live Runs, including their Run numbers. Readers accept earlier snapshots without
 The version is the scoped D1 `environments.config_version`. The snapshot builder
 checks that the version holds across its D1 reads. The Config Store keeps the latest bytes in
 SQLite chunks of at most 1 MiB and removes superseded KV keys after one hour. The snapshot
-limit is 20 MiB of UTF-8 JSON. D1 tracks the serialized size of each Flag's portion and
-maintains the Environment total in the authoring transaction. Each Flag reserves the width of
+limit is 20 MiB of UTF-8 JSON. Before a configuration write, the Control Plane measures the serialized candidate
+Environment snapshot. Each Flag reserves the width of
 `"enabled":false` so a kill-switch disable can commit at capacity. The limit applies to direct and
-Approval-applied changes, including catalog writes, Segment Conditions, and Run Start. A refusal
-rolls back the configuration write and any accompanying audit or delivery rows. Temporary
+Approval-applied changes, including catalog writes, Segment Conditions, and Run Start. A size refusal
+precedes the configuration write and its accompanying audit or delivery rows. Temporary
 Environment Sync applies the same guard to each Flag Configuration in its existing retryable
 copy operation. These bounds fit within the
 [Durable Object SQL limits](https://developers.cloudflare.com/durable-objects/platform/limits/)
@@ -90,7 +90,8 @@ per Run.
 Worker validates input
   → calls DO(appId, environmentId).write(configDelta)
     → DO validates invariants and records publication intent
-    → D1 enforces the snapshot byte limit before committing config and delivery rows
+    → DO checks the size of the proposed Environment snapshot
+    → D1 commits config and delivery rows
     → DO projects per-Flag configuration and sends compatibility nudges
     → DO persists the new Environment snapshot in SQLite and publishes it to KV
     → DO sends the versioned Evaluation nudge
@@ -128,9 +129,8 @@ when their original requests are gone.
 - Convex delivery retries independently from its durable delivery row. Installation health
   surfaces the latest bounded `DeliveryErrorEnvelope`.
 
-Apply D1 migrations 0049 and 0050 before the Worker rollout. Migration 0049 measures existing Environments and
-stops if any exceeds 20 MiB. Reduce an oversized Environment using the existing Workers
-before retrying the migration. Deploy the Control Plane Worker to 100% with `wrangler deploy` before deploying Evaluation.
+Apply D1 migrations 0050 through 0052 before the Worker rollout.
+Deploy the Control Plane Worker to 100% with `wrangler deploy` before deploying Evaluation.
 Flag Create and Run Start require the new publication RPC on every Config Store writer.
 A gradual Control Plane rollout can route these calls to a writer on the previous version.
 New Evaluation Workers require a valid Environment version in the upgrade response.

@@ -3,14 +3,14 @@ import {
   DEFAULT_CUPED_COVERAGE_THRESHOLD_PCT,
   DEFAULT_WINSORIZE,
   DEFAULT_WINSORIZE_PCT,
+  type GuardrailDecision,
   isPresenceMetric,
   MetricKindSchema,
-  type GuardrailDecision,
   type MetricQueryConfig,
   type MetricRef,
   type MetricVarianceConfig,
 } from "@splitch/contracts";
-import { appScope, type Repository } from "@splitch/db";
+import { appScope, type ExpectedMetricSnapshot, type Repository } from "@splitch/db";
 import { experimentStartInvalid } from "./experiment-errors";
 import { frozenMetricQueryConfig } from "./experiment-start-metric-query";
 
@@ -18,6 +18,7 @@ type MetricRow = NonNullable<Awaited<ReturnType<Repository["experiments"]["getMe
 type Result<T> = { ok: true; value: T } | { ok: false; response: Response };
 
 export interface FrozenAnalysisConfig {
+  metricSnapshots: ExpectedMetricSnapshot[];
   guardrailDecisions: GuardrailDecision[];
   // Query inputs travel with the replaceable Tinybird snapshot. They are not
   // persisted on the Run because measurement edits keep the same Run id.
@@ -119,6 +120,7 @@ export async function frozenAnalysisConfig(
   return {
     ok: true,
     value: {
+      metricSnapshots: [...rows.values()],
       guardrailDecisions: bounded.flatMap(({ metricId, threshold }) =>
         treatments.map((variant) => ({
           metric_id: metricId,
@@ -129,7 +131,9 @@ export async function frozenAnalysisConfig(
         })),
       ),
       metricQueryConfig: metricQueryConfig.value,
-      metricVarianceConfig: analyzedIds.map((metricId) => varianceConfig(rows, metricId)),
+      metricVarianceConfig: analyzedIds.map((metricId) =>
+        resolveMetricVarianceConfig(rows, metricId),
+      ),
     },
   };
 }
@@ -150,7 +154,10 @@ async function loadMetrics(
  * original numbers without consulting a Metric row that may have been edited
  * since, and "unset" would resolve against whatever the engine defaults to then.
  */
-function varianceConfig(rows: Map<string, MetricRow>, metricId: string): MetricVarianceConfig {
+export function resolveMetricVarianceConfig(
+  rows: Map<string, MetricRow>,
+  metricId: string,
+): MetricVarianceConfig {
   const row = rows.get(metricId);
   if (!row) throw new Error(`prepareStart: Metric ${metricId} was not loaded`);
   return {

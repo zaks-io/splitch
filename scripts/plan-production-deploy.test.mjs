@@ -234,7 +234,7 @@ test("Cloudflare toolchain changes select D1 and Workers", () => {
   assert.equal(plan.tinybird, false);
   assert.equal(plan.d1, true);
   assert.equal(plan.workers, true);
-  assert.equal(plan.workerPackages.length, 8);
+  assert.equal(plan.workerPackages.length, 9);
 });
 
 test("unclassified paths fail closed to a full deployment", () => {
@@ -244,7 +244,7 @@ test("unclassified paths fail closed to a full deployment", () => {
   assert.equal(plan.tinybird, true);
   assert.equal(plan.d1, true);
   assert.equal(plan.workers, true);
-  assert.equal(plan.workerPackages.length, 8);
+  assert.equal(plan.workerPackages.length, 9);
   assert.deepEqual(plan.unknownPaths, ["infrastructure/unknown.tf"]);
   assert.match(plan.reason, /fail closed/u);
 });
@@ -350,5 +350,5 @@ test("manual force bypasses baseline lookup and selects the full fleet", async (
   assert.equal(plan.reason, "manual full deployment requested");
   assert.equal(plan.tinybird, true);
   assert.equal(plan.d1, true);
-  assert.equal(plan.workerPackages.length, 8);
+  assert.equal(plan.workerPackages.length, 9);
 });

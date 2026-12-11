@@ -32,9 +32,11 @@ it.each([
     let activeProbes = 0;
     let maxProbes = 0;
     let leaseExpiresAt = 0;
-    let firstStarted!: () => void;
-    const firstCallback = new Promise<void>((resolve) => {
-      firstStarted = resolve;
+    // Every callback is in the first send wave (concurrency equals the claim limit). Decrypting and
+    // signing settle on real time, so fake time must not move until each callback has started.
+    let allStarted!: () => void;
+    const allCallbacks = new Promise<void>((resolve) => {
+      allStarted = resolve;
     });
     const repo = {
       convex: {
@@ -58,7 +60,7 @@ it.each([
       fetcher: async (url) => {
         if (String(url).endsWith("/configuration")) {
           started.push(Date.now());
-          firstStarted();
+          if (started.length === limit) allStarted();
           await new Promise((resolve) => setTimeout(resolve, 4_900));
           return new Response(null, { status: 404 });
         }
@@ -70,7 +72,7 @@ it.each([
         throw new DOMException("timeout", "TimeoutError");
       },
     });
-    await firstCallback;
+    await allCallbacks;
     await vi.advanceTimersByTimeAsync(60_000);
     expect(await sending).toBe(limit);
     expect(started).toHaveLength(limit);

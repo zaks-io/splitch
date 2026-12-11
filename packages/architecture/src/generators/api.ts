@@ -1,23 +1,17 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { pathToFileURL } from "node:url";
 import ts from "typescript";
+import type { ApiRouteContract as Route } from "../../../contracts/src/openapi-route";
+import { publicSurfaces } from "../../../contracts/src/route-contract";
+import { routesSurfacedBy } from "../../../contracts/src/route-registry";
 import { cell, counted, generatedHeader, identifier, markdown, quoted } from "../c4";
 import { architectureDir } from "../workspace";
 import { moduleTitle } from "./d1";
 import type { Generator } from "./generator";
+import { panelTable, type renderPanelViews } from "./panel-routes";
 
 const registryPath = "packages/contracts/src/route-registry.ts";
 const contractsDir = join(architectureDir, "../contracts/src");
-
-interface Route {
-  operationId: string;
-  owner: string;
-  method: string;
-  path: string;
-  auth: string;
-  permission?: string;
-}
 
 interface RouteModule {
   name: string;
@@ -82,19 +76,11 @@ function groupRoutes(
     .map(([name, routes]) => ({ name, routes }));
 }
 
-export async function apiSurfaces(): Promise<ApiSurface[]> {
-  const contractUrl = (name: string) => pathToFileURL(join(contractsDir, name)).href;
-  const [registry, contract]: [
-    { routesSurfacedBy(worker: string): readonly Route[] },
-    { publicSurfaces: readonly string[] },
-  ] = await Promise.all([
-    import(contractUrl("route-registry.ts")),
-    import(contractUrl("route-contract.ts")),
-  ]);
+export function apiSurfaces(): ApiSurface[] {
   const modules = routeDeclarations();
-  return contract.publicSurfaces.map((worker) => ({
+  return publicSurfaces.map((worker) => ({
     worker,
-    modules: groupRoutes(registry.routesSurfacedBy(worker), modules),
+    modules: groupRoutes(routesSurfacedBy(worker), modules),
   }));
 }
 
@@ -125,11 +111,11 @@ function renderModule({ name, routes }: RouteModule, worker: string) {
 
 export const apiGenerator: Generator = {
   output: "model/data/api.gen.c4",
-  async render() {
+  render() {
     return [
       generatedHeader(registryPath),
       "model {",
-      ...(await apiSurfaces()).flatMap(({ worker, modules }) => [
+      ...apiSurfaces().flatMap(({ worker, modules }) => [
         `  extend ${publicDoor(worker)} {`,
         ...modules.flatMap((module) => renderModule(module, worker)),
         "  }",
@@ -142,14 +128,14 @@ export const apiGenerator: Generator = {
 
 export const apiViewsGenerator: Generator = {
   output: "model/views/data/api.gen.c4",
-  async render() {
+  render() {
     return [
       generatedHeader(registryPath),
       'views "3 Components / API surfaces" {',
-      ...(await apiSurfaces()).flatMap(({ worker }) => [
+      ...apiSurfaces().flatMap(({ worker }) => [
         `  view ${identifier(worker)}-api-surface of ${publicDoor(worker)} {`,
         `    title ${quoted(`${moduleTitle(worker.replace(/-api$/, ""))} API routes`)}`,
-        `    include ${publicDoor(worker)}.*`,
+        "    include *",
         "  }",
       ]),
       "}",
@@ -157,3 +143,36 @@ export const apiViewsGenerator: Generator = {
     ].join("\n");
   },
 };
+
+export interface BindingDoorModules {
+  fqn: string;
+  modules: RouteModule[];
+  panelViews?: ReturnType<typeof renderPanelViews>;
+}
+
+export function bindingDoorModules(
+  fqn: string,
+  routes: readonly Route[],
+  panelViews?: ReturnType<typeof renderPanelViews>,
+): BindingDoorModules {
+  return { fqn, modules: groupRoutes(routes, routeDeclarations()), panelViews };
+}
+
+export function bindingApiGenerator(doors: readonly BindingDoorModules[]): Generator {
+  return {
+    output: "model/data/binding-api.gen.c4",
+    render: () =>
+      [
+        generatedHeader(`${registryPath}, production Wrangler bindings, and ${panelTable}`),
+        "model {",
+        ...doors.flatMap(({ fqn, modules, panelViews }) => [
+          `  extend ${fqn} {`,
+          ...modules.flatMap((module) => renderModule(module, fqn.split(".")[1] ?? "")),
+          ...(panelViews ?? []),
+          "  }",
+        ]),
+        "}",
+        "",
+      ].join("\n"),
+  };
+}

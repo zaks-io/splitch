@@ -124,10 +124,10 @@ describe("flags_delete codeRemoval claim (Approval apply path)", () => {
            BEGIN
              INSERT INTO flag_change_events (
                app_id, environment_id, flag_id, flag_key, action, target_type,
-               actor_ref, actor_via, changed_at, diff_json
+               actor_ref, actor_via, changed_at, diff_json, temporary_environment
              ) VALUES (
                OLD.app_id, NULL, OLD.id, OLD.key, 'deleted', 'flag',
-               OLD.updated_by, NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), NULL
+               NULL, NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), NULL, 0
              );
            END`,
         )

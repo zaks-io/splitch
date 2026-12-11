@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 
 export const architectureDir = fileURLToPath(new URL("..", import.meta.url));
-const repoRoot = resolve(architectureDir, "../..");
+export const repoRoot = resolve(architectureDir, "../..");
 
 /**
  * The Worker apps this model is checked against. Each is a workspace devDependency so that

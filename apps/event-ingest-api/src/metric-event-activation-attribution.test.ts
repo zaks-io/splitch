@@ -277,7 +277,7 @@ describe("Activation resolution failures", () => {
 
   it("keeps infrastructure failures retryable", async () => {
     const fixture = await trustedFixture();
-    fixture.env.ASSIGNMENTS_KV = undefined;
+    fixture.env.ASSIGNMENT_STORE_WRITER = undefined;
     fixture.config.set(
       activationConfigKey(METRIC_APP_ID, METRIC_ENVIRONMENT_ID),
       activationConfig(),

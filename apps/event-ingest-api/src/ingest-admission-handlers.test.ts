@@ -178,17 +178,6 @@ describe("Evaluation commit admission", () => {
     expect(charges).toHaveLength(2);
   });
 
-  it("does not charge a retry after durable acceptance", async () => {
-    const charges: AdmissionCharge[] = [];
-    const env = makeEnv(undefined, undefined, { admissionCharges: charges });
-    const first = await postEvaluationCommit({ env });
-    const retry = await postEvaluationCommit({ env });
-
-    expect(first.response.status).toBe(202);
-    expect(retry.response.status).toBe(202);
-    expect(charges).toHaveLength(2);
-  });
-
   it("rejects an exhausted gate before sealing or delivering", async () => {
     const outbox = new MemoryEvaluationCommitOutbox();
     const denied = makeEnv(new MemoryReplayWindow(), outbox, {

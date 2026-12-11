@@ -42,7 +42,9 @@ Wrangler session, or the Cloudflare account is unavailable. Once past that gate 
 
 1. writes `.splitch/cloudflare/production/{wrangler.jsonc,worker.ts,state.json}` and appends
    `.splitch/cloudflare/*/state.json` to your `.gitignore`,
-2. deploys the integration Worker as `splitch-config-production`,
+2. deploys the integration Worker as `splitch-config-<app>-production` (namespaced by your
+   application `wrangler.jsonc` `name`, or `--worker-name`), refusing if an existing Worker belongs
+   to a different installation,
 3. stores `SPLITCH_API_KEY` and `SPLITCH_PUSH_SECRET` as Wrangler secrets on that Worker,
 4. registers the deployment with splitch and waits (up to 12 minutes, printing progress) until the
    pushed configuration version is applied,
@@ -66,15 +68,25 @@ block. When the names differ, pass `--wrangler-env`:
 splitch cloudflare setup --env dev --wrangler-env preview
 ```
 
-That deploys `splitch-config-dev` and binds it in `env.preview`. A named Wrangler environment must
-exist; setup never falls back to top-level `services`. The state file records the binding, so
-`status`, `remove`, and reruns use it, and a rerun with a different `--wrangler-env` fails instead of
-moving the binding.
+That deploys `splitch-config-<app>-dev` and binds it in `env.preview`. A named Wrangler environment
+must exist; setup never falls back to top-level `services`. If your `wrangler.jsonc` keeps
+production at top-level `services` alongside named `env` blocks (such as `env.preview`), pass
+`--top-level`:
+
+```bash
+splitch cloudflare setup --env production --top-level
+```
+
+`--top-level` cannot be combined with `--wrangler-env`. Pass `--worker-name <name>` (starting with
+`splitch-config-`, max 63 characters) to override the default Worker name. The state file records
+the binding and Worker name, so `status`, `remove`, and reruns use them, and a rerun with a
+different `--wrangler-env`, `--top-level`, or `--worker-name` fails instead of moving the binding
+or switching Workers.
 
 `remove` still works after that Wrangler environment is deleted or the config gains an `env` block.
 It refuses, naming each location, while any other binding still points at the integration Worker.
-When the recorded binding no longer matches the config, `setup` and `status` fail and tell you to
-run `remove` first.
+When a recorded named Wrangler environment no longer exists in the config, `setup` and `status` fail
+and tell you to run `remove` first.
 
 The state file is written mode `0600`. An exact rerun discovers and repairs the existing
 installation. Reusing the Environment name with a different API Key, account, endpoint, or secret

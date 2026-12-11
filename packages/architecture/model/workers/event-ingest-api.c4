@@ -18,25 +18,33 @@ model {
         entrypoint "EvaluationEntrypoint"
       }
       link ../../../../apps/event-ingest-api/src/index.ts "Entry"
+      link ../../../../apps/event-ingest-api/src/index.ts#EvaluationEntrypoint "Source"
     }
 
     control-plane-door = entrypoint "ControlPlaneEntrypoint" {
       description "Binding door for the Control Plane: Entity Metric Event privacy, App identity reset, and claim retention."
       metadata {
         entrypoint "ControlPlaneEntrypoint"
-        methods ["purgeAppIdentityDelivery", "completeAppIdentityReset", "adoptMetricEventClaimRetention"]
       }
       link ../../../../apps/event-ingest-api/src/index.ts "Entry"
+      link ../../../../apps/event-ingest-api/src/index.ts#ControlPlaneEntrypoint "Source"
     }
 
     exposure-ingest = component "Exposure intake" {
       description "Validates Exposure rows against the Experiment Run, reserves delivery capacity, and queues accepted rows."
-      link ../../../../apps/event-ingest-api/src/ingest.ts "Source"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/edge-ingest-contract.md "Edge ingest contract"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/contracts/leaf-schemas-runtime.md "Runtime schema types"
+      link https://github.com/zaks-io/splitch/blob/main/docs/architecture/exposure-pipeline-seam.md "Exposure pipeline design"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/exposure-pipeline.md "Exposure pipeline"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0010-exposure-pipeline-is-a-raw-append-only-log-deduped-at-query-time.md "ADR-0010 · Raw Exposure log"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0070-exposures-take-one-queue-send-and-dedup-downstream.md "ADR-0070 · One-send sharded Exposures"
+      link ../../../../apps/event-ingest-api/src/ingest.ts#handleIngest "Source"
+      link ../../../../apps/event-ingest-api/src/ingest.ts#credentialScope "Source"
     }
 
     evaluation-usage = component "Evaluation usage intake" {
       description "Validates usage rows and removes replays before queueing."
-      link ../../../../apps/event-ingest-api/src/ingest.ts "Source"
+      link ../../../../apps/event-ingest-api/src/ingest.ts#handleEvaluationIngest "Source"
       link ../../../../apps/event-ingest-api/src/evaluation-usage-replay.ts "Replay check"
     }
 
@@ -52,23 +60,44 @@ model {
 
     metric-event-intake = component "Metric Event intake" {
       description "Validates tracked events against Event Definitions, pseudonymizes the Entity, and submits rows for durable delivery."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/metric-event-contract.md "Metric Event contract"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0042-event-ingest-is-strictly-defined-ahead-of-time.md "ADR-0042 · Event Definitions before intake"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0040-client-keys-can-write-public-event-ingest.md "ADR-0040 · Client Key event permissions"
       link ../../../../apps/event-ingest-api/src/metric-event-ingest.ts "Source"
     }
 
     activation = component "Activation" {
       description "Uses Activation bindings and the Entity's Assignment to resolve Activation Exposures for a Metric Event."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/activation-event.md "Activation Metric semantics"
+      link https://github.com/zaks-io/splitch/blob/main/docs/architecture/activation-gate-seam.md "Activation gate design"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0013-activation-is-a-first-class-event-counterfactual-triggering-is-additive.md "ADR-0013 · Activation as a logged event"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0058-activation-not-available-is-coarse-and-non-retryable.md "ADR-0058 · Activation failure semantics"
       link ../../../../apps/event-ingest-api/src/metric-event-activation.ts "Source"
     }
 
     metric-identity = component "Metric Event identity" {
       description "Resolves the App identity and legacy salt used to pseudonymize Targeting Keys."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/web-event-identity.md "Web Event identity (planned)"
       link ../../../../apps/event-ingest-api/src/metric-event-salt-store.ts "Source"
+      link ../../../../apps/event-ingest-api/src/metric-event-identity.ts#resolveMetricEventIdentityMaterial "Pseudonymization"
+      link ../../../../packages/privacy/src/app-identity-store.ts#makeKvAppIdentityStore "Local App identity store"
+      link ../../../../packages/privacy/src/app-identity-store.ts#putWrappedAppIdentityIfAbsent "Persist local App identity"
+      link ../../../../packages/privacy/src/app-identity-coordinator.ts#makeAppIdentityCoordinator "App identity RPC"
+      link ../../../../packages/privacy/src/app-identity-coordinator.ts#loadDurableAppIdentity "App identity leases"
+      link ../../../../packages/privacy/src/app-identity-coordinator.ts#coordinatorFor "App identity coordinator lookup"
     }
 
     privacy = component "Entity privacy and App identity reset" {
       description "Coordinates export, suppression, deletion, and reset for Event Ingest data."
       link ../../../../apps/event-ingest-api/src/entity-metric-privacy-handler.ts "Source"
       link ../../../../apps/event-ingest-api/src/app-identity-event-inventory.ts "App identity reset"
+      link ../../../../apps/event-ingest-api/src/index.ts#purgeAppIdentityDelivery "Source"
+      link ../../../../apps/event-ingest-api/src/index.ts#completeAppIdentityReset "Source"
+    }
+
+    delivery-permits = component "App identity delivery permits" {
+      description "Checks the App's identity before a queued row can be delivered."
+      link ../../../../apps/event-ingest-api/src/app-identity-delivery-permit.ts "Source"
     }
 
     queue-consumers = component "Queue consumers" {
@@ -76,6 +105,7 @@ model {
         Consumes the raw events, raw evaluations, Metric Event, and reconciliation queues and
         delivers gzip-compressed NDJSON microbatches to Tinybird.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/edge-ingest-contract.md "Edge ingest contract"
       link ../../../../apps/event-ingest-api/src/raw-event-queue.ts "Raw events and evaluations"
       link ../../../../apps/event-ingest-api/src/metric-event-queue.ts "Metric Events"
       link ../../../../apps/event-ingest-api/src/metric-event-reconciliation.ts "Reconciliation"
@@ -88,7 +118,7 @@ model {
         class "EvaluationUsageReplayWindowDurableObject"
         binding "EVALUATION_USAGE_REPLAY_WINDOW"
       }
-      link ../../../../apps/event-ingest-api/src/evaluation-usage-replay-window.ts "Source"
+      link ../../../../apps/event-ingest-api/src/evaluation-usage-replay-window.ts#EvaluationUsageReplayWindowDurableObject "Source"
     }
 
     evaluation-commit-outbox = durableObject "Evaluation commit outbox" {
@@ -119,43 +149,38 @@ model {
     }
 
     metric-event-rate-limit = durableObject "Metric Event rate limit" {
-      description "Per-scope Metric Event rate limiting."
+      #bottleneck
+      description "Enforces explicit per-credential Metric Event rate limits. Credentials without an override skip this object."
       metadata {
         class "MetricEventRateLimitDurableObject"
         binding "METRIC_EVENT_RATE_LIMIT"
       }
-      link ../../../../apps/event-ingest-api/src/metric-event-rate-limit.ts "Source"
+      link ../../../../apps/event-ingest-api/src/metric-event-rate-limit.ts#MetricEventRateLimitDurableObject "Source"
     }
 
     ingest-admission-gate = durableObject "Ingest admission gate" {
+      #bottleneck
       description "One per App, Environment, and ingest stream. Atomically charges row and byte capacity, in SQLite."
       metadata {
         class "IngestAdmissionGateDurableObject"
         binding "INGEST_ADMISSION_GATE"
       }
-      link ../../../../apps/event-ingest-api/src/ingest-admission-gate.ts "Source"
+      link ../../../../apps/event-ingest-api/src/ingest-admission-gate.ts#IngestAdmissionGateDurableObject "Source"
     }
 
     entity-metric-privacy = durableObject "Entity Metric privacy" {
-      #entity-data
+      #entity-data, #bottleneck
       description "Exports, suppresses, and deletes one Entity's Metric Events and evaluation commits."
       metadata {
         class "EntityMetricPrivacyDurableObject"
         binding "ENTITY_METRIC_PRIVACY"
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0056-privacy-durable-objects-exclude-reset-from-delivery-not-delivery-from-itself.md "ADR-0056 · Identity reset and concurrent delivery"
       link ../../../../apps/event-ingest-api/src/entity-metric-privacy-store.ts "Source"
     }
   }
 
-  splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.exposure-ingest "accepts Exposures"
-  splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.evaluation-usage "accepts Evaluation usage"
-  splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.evaluation-commits "accepts sealed Evaluation commits"
-  splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.credential-auth "authorizes track and activate"
   splitch.event-ingest-api.credential-auth -> splitch.event-ingest-api.metric-event-intake "passes the authorized Metric Event"
-  splitch.event-ingest-api.control-plane-door -> splitch.event-ingest-api.privacy "routes privacy and reset requests"
-  splitch.event-ingest-api.control-plane-door -[rpc]-> splitch.event-ingest-api.metric-event-claim-retention-backfill "adopts claim retention" {
-    metadata { binding "METRIC_EVENT_CLAIM_RETENTION_BACKFILL" }
-  }
   splitch.event-ingest-api.exposure-ingest -[rpc]-> splitch.event-ingest-api.ingest-admission-gate "reserves Exposure capacity" {
     metadata { binding "INGEST_ADMISSION_GATE" }
   }
@@ -195,25 +220,19 @@ model {
   splitch.event-ingest-api.credential-auth -[reads]-> splitch.kv.credential-store "credential cache" {
     metadata { binding "CREDENTIAL_STORE" }
   }
-  splitch.event-ingest-api.metric-event-intake -> splitch.kv.config-store "Event Definitions for Metric Event validation" {
+  splitch.event-ingest-api.metric-event-intake -[reads]-> splitch.kv.config-store "Event Definitions for Metric Event validation" {
     metadata { binding "CONFIG_STORE" }
   }
-  splitch.event-ingest-api.activation -> splitch.kv.config-store "Activation bindings" {
-    metadata { binding "CONFIG_STORE" }
-  }
-  splitch.event-ingest-api.metric-identity -> splitch.kv.config-store "App identity material in local development" {
+  splitch.event-ingest-api.activation -[reads]-> splitch.kv.config-store "Activation bindings" {
     metadata { binding "CONFIG_STORE" }
   }
   splitch.event-ingest-api.exposure-ingest -[reads]-> splitch.kv.config-store "validates the Experiment and Run" {
     metadata { binding "CONFIG_STORE" }
   }
-  splitch.event-ingest-api.activation -[reads]-> splitch.kv.assignments "assignments for Activation" {
+  splitch.event-ingest-api.activation -[reads]-> splitch.kv.assignments "legacy Assignment projections during writer rollout" {
     metadata { binding "ASSIGNMENTS_KV" }
   }
   splitch.event-ingest-api.exposure-ingest -[rpc]-> splitch.control-plane-api.config-store-writer "checks the Targeting Key type frozen for a retained Run" {
-    metadata { binding "CONFIG_STORE_WRITER" }
-  }
-  splitch.event-ingest-api.metric-identity -[rpc]-> splitch.control-plane-api.config-store-writer "App identity" {
     metadata { binding "CONFIG_STORE_WRITER" }
   }
   splitch.event-ingest-api.activation -[rpc]-> splitch.evaluation-api.assignment-store-writer "checks authoritative Entity Assignments" {
@@ -248,9 +267,6 @@ model {
   }
   splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.metric-events-reconciliation "unknown delivery outcomes" {
     metadata { binding "METRIC_EVENTS_RECONCILIATION_QUEUE" }
-  }
-  splitch.event-ingest-api.queue-consumers -[enqueues]-> splitch.queues.metric-events-reconciliation-dlq "unreconcilable rows" {
-    metadata { binding "METRIC_EVENTS_RECONCILIATION_DLQ" }
   }
   splitch.queues.raw-events -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100"
   splitch.queues.raw-evaluations -[delivers]-> splitch.event-ingest-api.queue-consumers "batches of 100"

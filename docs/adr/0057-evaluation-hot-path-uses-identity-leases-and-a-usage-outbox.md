@@ -2,6 +2,8 @@
 
 **Status:** accepted
 
+**Amended by:** [ADR-0068](./0068-app-identity-leases-refresh-ahead-of-expiry.md) (decision 1), [ADR-0069](./0069-evaluation-usage-is-metered-in-aggregate.md) (decisions 2 and 3), [ADR-0070](./0070-exposures-take-one-queue-send-and-dedup-downstream.md) (decision 3).
+
 ## Context
 
 Hosted Evaluation reads the authoritative App identity from the App-scoped Config Store Durable

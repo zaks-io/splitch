@@ -162,8 +162,8 @@ export async function seedConfigGraph(d1: D1Database): Promise<void> {
     createdAt: NOW,
     updatedAt: NOW,
   });
-  await insertRun(repo, ids.liveRunId, 1, "2026-07-01T19:00:00.000Z");
-  await insertRun(repo, ids.newerRunId, 2, "2026-07-01T19:30:00.000Z");
+  await insertRun(repo, ids.liveRunId, 1, "2026-07-01T19:00:00.000Z", "running");
+  await insertRun(repo, ids.newerRunId, 2, "2026-07-01T19:30:00.000Z", "ended");
 }
 
 /**
@@ -204,7 +204,13 @@ export async function startSeededExperiment(d1: D1Database): Promise<void> {
     .run();
 }
 
-async function insertRun(repo: Repository, runId: string, runNumber: number, startedAt: string) {
+async function insertRun(
+  repo: Repository,
+  runId: string,
+  runNumber: number,
+  startedAt: string,
+  status: "running" | "ended",
+) {
   const variants = [
     { id: ids.controlVariantId, name: "control", value: "off" },
     { id: ids.treatmentVariantId, name: "treatment", value: "on" },
@@ -215,6 +221,7 @@ async function insertRun(repo: Repository, runId: string, runNumber: number, sta
     environmentId: ids.environmentId,
     experimentId: ids.experimentId,
     runNumber,
+    status,
     targetingKeyField: "userId",
     targetingKeyType: "user",
     salt: `salt_${runId}`,
@@ -227,6 +234,7 @@ async function insertRun(repo: Repository, runId: string, runNumber: number, sta
     guardrailDecisions: "[]",
     configHash: `hash_${runId}`,
     startedAt,
+    endedAt: status === "ended" ? startedAt : null,
     createdAt: startedAt,
   });
 }
