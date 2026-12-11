@@ -18,11 +18,12 @@ import {
   experimentIntegrityFault,
   fanoutLimitExceeded,
   forbidden,
+  incompleteRollupError,
   missingLiveRun,
   truncatedRunningExperimentRead,
 } from "./attention-rollup-errors";
 import { mapWithConcurrency } from "./bounded-map";
-import { pathParam } from "./handler-input";
+import { optionalQueryParam, pathParam } from "./handler-input";
 
 const ENVIRONMENT_PLAN_CONCURRENCY = 8;
 
@@ -51,7 +52,8 @@ export function makeAttentionRollupHandler(deps: AttentionRollupDeps) {
     if (denial) return denial;
 
     try {
-      return await rollupResponse(deps, appId, principal.id, requestId);
+      const includeUnavailableRuns = optionalQueryParam(input, "include") === "unavailableRuns";
+      return await rollupResponse(deps, appId, principal.id, requestId, includeUnavailableRuns);
     } catch (cause) {
       if (cause instanceof ExperimentIntegrityError)
         return experimentIntegrityFault(cause, requestId);
@@ -72,6 +74,7 @@ async function rollupResponse(
   appId: string,
   actorId: string,
   requestId: string,
+  includeUnavailableRuns: boolean,
 ): Promise<Response> {
   // One row past the budget is all it takes to decide, so the read that enforces
   // the bound is itself bounded: materializing every row first would be the same
@@ -113,6 +116,10 @@ async function rollupResponse(
   }
 
   const items = await rollupPlans(deps, appId, plans, actorId);
+  if (!includeUnavailableRuns) {
+    const unavailable = items.flatMap((item) => item.unavailableRuns ?? []);
+    if (unavailable.length) return incompleteRollupError(unavailable, requestId);
+  }
   // We validate our own output: the SDK checks the far end of the wire, so without
   // this a Worker-side shape bug reaches the Panel and every agent as a plausible
   // 200. Parsing here makes our own fabrication fail loud instead (ADR-0036).

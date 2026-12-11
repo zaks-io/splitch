@@ -112,15 +112,16 @@ Returns the minimal Environment-explicit SRM and Guardrail attention contract fo
 `{ appId, items: [{ environmentId, state: "no_data" | "clear" | "attention" | "unavailable", srm, guardrail, unavailableRuns? }] }`.
 Only current running Experiments contribute. `no_data` is distinct from a measured `clear` result;
 neither state may carry an SRM or Guardrail failure flag. An Environment with any firing SRM or
-breached Guardrail is `attention`, with the exact reason boolean set. Analysis read failures return
-`SERVICE_UNAVAILABLE` rather than silently clearing attention. SRM attention uses the same predicate
-as the Experiment list health signal, so the two surfaces cannot disagree about whether a Run is
-firing.
+breached Guardrail is `attention`, with the exact reason boolean set. SRM attention uses the same
+predicate as the Experiment list health signal.
 
 An Environment with no running Experiments, or whose running Runs all return
 `no_data`, reports `no_data`. A Run whose snapshot has yet to arrive also returns
-`no_data`. If some Run summaries are unavailable, the item includes `unavailableRuns`
-with each affected Experiment and Run, its reason, and whether retrying can help.
+`no_data`. If any Run summary is unavailable, the default request fails for the whole App. It returns
+HTTP 503 `SERVICE_UNAVAILABLE` when all affected Runs are retryable, or HTTP 500
+`INTERNAL_SERVER_ERROR` when any affected Run is non-retryable. Clients can request
+`?include=unavailableRuns` to receive partial results. Each incomplete Environment then includes
+`unavailableRuns` with each affected Experiment and Run, its reason, and whether retrying can help.
 Confirmed SRM or Guardrail breaches still produce `attention`. Otherwise an incomplete
 item reports `unavailable`. Complete items keep their existing shape. A failure of the
 Analysis binding still returns `SERVICE_UNAVAILABLE`.

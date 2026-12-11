@@ -193,8 +193,8 @@ it(
       });
     });
     const app = harness(createRunAttentionReader({ fetch }), authFor(ids.appId, USER_ID));
-    const poll = () =>
-      app.request(`/apps/${ids.appId}/attention-rollup`, {
+    const poll = (query = "?include=unavailableRuns") =>
+      app.request(`/apps/${ids.appId}/attention-rollup${query}`, {
         headers: { authorization: "Bearer valid" },
       });
 
@@ -218,6 +218,14 @@ it(
       ]),
     });
     incompleteEnvironment = QA_ENVIRONMENT_ID;
+    const legacy = await poll("");
+    expect(legacy.status).toBe(500);
+    expect(legacy.headers.get("retry-after")).toBeNull();
+    await expect(legacy.json()).resolves.toMatchObject({
+      code: "INTERNAL_SERVER_ERROR",
+      outcome: "non_retryable",
+      message: expect.stringContaining("analysis_provenance"),
+    });
     const mixed = await poll();
     expect(mixed.status).toBe(200);
     await expect(mixed.json()).resolves.toMatchObject({
