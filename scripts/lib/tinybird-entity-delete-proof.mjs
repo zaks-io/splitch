@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { resolveLocalBuildWorkspace } from "./tinybird-local-workspace.mjs";
 import { output } from "./tinybird-process.mjs";
 
@@ -17,46 +15,11 @@ const APP_ID = "app_entity_delete_proof";
  */
 export async function proveEntityDeletePredicates(projectDir, shiftMs, fail) {
   const { origin, workspaceToken } = await resolveLocalBuildWorkspace(projectDir, "entity_delete");
-  await proveSnapshotMigration(projectDir, shiftMs, fail);
   await provePhysicalDedupedExposureDelete(projectDir, origin, workspaceToken, shiftMs, fail);
   await proveExpiredLegacySuppressionAfterRepeat(origin, workspaceToken, shiftMs, fail);
   console.log(
     "✓ deduped_exposures: physical delete predicate and expired-legacy repeat suppression match read filters",
   );
-}
-
-async function proveSnapshotMigration(projectDir, shiftMs, fail) {
-  const file = join(projectDir, "infra/tinybird/datasources/deduped_exposures.datasource");
-  const migration = readFileSync(file, "utf8").split("FORWARD_QUERY >")[1].trim();
-  const receipt = shiftMs(Date.parse("2026-07-02T04:00:00Z"));
-  const cutoff = shiftMs(Date.parse("2026-07-02T03:00:00Z"));
-  // Exercise the deployed SQL against the pre-receipt, receipt-only and current schemas.
-  for (const [columns, expectedReceipt, expectedCutoff] of [
-    ["* EXCEPT (first_server_received_at, applied_delete_before_ts)", 0, 0],
-    ["* EXCEPT applied_delete_before_ts", receipt, 0],
-    ["*", receipt, cutoff],
-  ]) {
-    const prior = `SELECT ${columns} FROM deduped_exposures WHERE app_id = 'app_epoch_deleted_activation'`;
-    const rows = await querySql(
-      projectDir,
-      `SELECT
-        toUnixTimestamp64Milli(first_server_received_at) AS receipt,
-        toUnixTimestamp64Milli(applied_delete_before_ts) AS cutoff,
-        toTypeName(first_server_received_at) AS receipt_type,
-        toTypeName(applied_delete_before_ts) AS cutoff_type
-      FROM (${migration} FROM (${prior}))`,
-      fail,
-    );
-    if (
-      rows.length !== 1 ||
-      rows[0].receipt !== expectedReceipt ||
-      rows[0].cutoff !== expectedCutoff ||
-      rows[0].receipt_type !== "DateTime64(3)" ||
-      rows[0].cutoff_type !== "DateTime64(3)"
-    ) {
-      fail("Exposure snapshot migration must preserve receipt and deletion clock types and values");
-    }
-  }
 }
 
 async function provePhysicalDedupedExposureDelete(projectDir, origin, token, shiftMs, fail) {

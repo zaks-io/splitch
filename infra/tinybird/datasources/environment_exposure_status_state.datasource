@@ -8,9 +8,3 @@ SCHEMA >
 
 ENGINE "AggregatingMergeTree"
 ENGINE_SORTING_KEY "app_id, environment_id, targeting_key_version"
-
-# Preserve durable Environment first-Exposure history across the SPL-855 raw_events
-# and materialize_environment_exposure_status rebuild (beyond raw_events 90-day TTL).
-# Remove this one-release migration after production promotion (SPL-857).
-FORWARD_QUERY >
-    SELECT *
