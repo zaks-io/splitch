@@ -146,7 +146,9 @@ describe("MCP upstream JWKS transport fault handling", () => {
     expect(response.headers.get("www-authenticate")).toContain('Bearer realm="splitch"');
     expect(onError).not.toHaveBeenCalled();
   });
+});
 
+describe("MCP remote JOSE credential rejections", () => {
   it("returns 401 without reporting an outage for an unsupported critical JWT header through the remote JOSE verifier", async () => {
     const onError = vi.fn();
     const reportFault = mcpFaultReporter({ onError }, "trace_unsupported_crit");
@@ -184,7 +186,69 @@ describe("MCP upstream JWKS transport fault handling", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("returns 401 without reporting an outage when a token omits kid during multi-key rotation", async () => {
+    const onError = vi.fn();
+    const reportFault = mcpFaultReporter({ onError }, "trace_missing_kid");
+    const [first, second] = await Promise.all([generateRsaJwk("rot-1"), generateRsaJwk("rot-2")]);
+    const fetchSpy = vi.fn(async () =>
+      Response.json({ keys: [first.publicJwk, second.publicJwk] }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      const verifier = makeHttpMcpAccessTokenVerifier({
+        issuer: "https://splitch.authkit.test",
+        jwksUrl: `https://splitch.authkit.test/oauth2/jwks?case=${crypto.randomUUID()}`,
+        profile: "authkit",
+      });
+      const signingInput = `${b64u({ alg: "RS256", typ: "JWT" })}.${b64u({ sub: owner })}`;
+      const signature = await crypto.subtle.sign(
+        "RSASSA-PKCS1-v1_5",
+        first.privateKey,
+        new TextEncoder().encode(signingInput),
+      );
+      const tokenWithoutKid = `${signingInput}.${Buffer.from(signature).toString("base64url")}`;
+
+      const response = await handleMcpServerRequest({
+        request: new Request("https://mcp.test/mcp", {
+          method: "DELETE",
+          headers: {
+            authorization: `Bearer ${tokenWithoutKid}`,
+            "mcp-session-id": "sess_1",
+          },
+        }),
+        service,
+        platformTarget: "local",
+        sessionStore: memorySessionStore(),
+        tokenVerifier: verifier,
+        revocations: { isRevoked: async () => false },
+        reportFault,
+      });
+
+      expect(response.status).toBe(401);
+      expect(response.headers.get("www-authenticate")).toContain('Bearer realm="splitch"');
+      expect(onError).not.toHaveBeenCalled();
+      expect(fetchSpy).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
+
+async function generateRsaJwk(kid: string) {
+  const pair = (await crypto.subtle.generateKey(
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: "SHA-256",
+    },
+    true,
+    ["sign", "verify"],
+  )) as CryptoKeyPair;
+  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  return { privateKey: pair.privateKey, publicJwk: { ...publicJwk, kid } };
+}
 
 function b64u(value: unknown): string {
   return Buffer.from(JSON.stringify(value)).toString("base64url");
