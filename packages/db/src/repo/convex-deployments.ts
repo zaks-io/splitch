@@ -53,17 +53,26 @@ export function makeConvexDeploymentRepo(
       return rows.results;
     },
 
-    async recordDeploymentCheck(scope: EnvScope, installationId: string, now: string) {
+    async recordDeploymentCheck(
+      scope: EnvScope,
+      installationId: string,
+      now: string,
+      options?: { includeEnvironmentVersion?: boolean },
+    ) {
       assertMintedScope(scope);
       // One lifecycle generation fences both directions: an older deletion or live result
       // cannot override activity committed after its observation began.
-      const [checkResult, versionResult] = await d1.batch([
-        d1
-          .prepare(`UPDATE convex_installations SET deployment_checked_at = ?, deployment_probe_token = ?
+      const update = d1
+        .prepare(`UPDATE convex_installations SET deployment_checked_at = ?, deployment_probe_token = ?
         WHERE app_id = ? AND environment_id = ? AND installation_id = ?
         RETURNING installation_id AS installationId, status, deployment_missing_at AS deploymentMissingAt,
           callback_url AS callbackUrl, secret_fingerprint AS secretFingerprint, deployment_probe_token AS probeToken`)
-          .bind(now, crypto.randomUUID(), scope.appId, scope.environmentId, installationId),
+        .bind(now, crypto.randomUUID(), scope.appId, scope.environmentId, installationId);
+      if (!options?.includeEnvironmentVersion) {
+        return update.first<DeploymentCheck>();
+      }
+      const [checkResult, versionResult] = await d1.batch([
+        update,
         d1
           .prepare(
             "SELECT config_version AS configVersion FROM environments WHERE app_id = ? AND id = ?",

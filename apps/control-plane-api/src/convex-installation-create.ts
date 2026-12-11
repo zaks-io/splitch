@@ -187,6 +187,7 @@ async function verifyExistingInstallation(
     scope,
     row.installationId,
     now.toISOString(),
+    { includeEnvironmentVersion: true },
   );
   if (!current) throw new Error("Convex registration: installation disappeared");
   const currentConflict = installationConflict(current, input, fingerprint, requestId);

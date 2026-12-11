@@ -158,11 +158,19 @@ describe("Convex integration repository", () => {
     );
 
     batchSpy.mockClear();
-    const checked = await repo.convex.recordDeploymentCheck(scope, FIRST_INSTALLATION_ID, LATER);
+    const checked = await repo.convex.recordDeploymentCheck(scope, FIRST_INSTALLATION_ID, LATER, {
+      includeEnvironmentVersion: true,
+    });
     expect(batchSpy).toHaveBeenCalledTimes(1);
     if (!checked) throw new Error("expected deployment check row");
     expect(convexInstallationEnvironmentVersion(checked)).toBe(
       await repo.convex.environmentVersion(scope),
     );
+
+    batchSpy.mockClear();
+    const probeCheck = await repo.convex.recordDeploymentCheck(scope, FIRST_INSTALLATION_ID, LATER);
+    expect(batchSpy).not.toHaveBeenCalled();
+    if (!probeCheck) throw new Error("expected probe deployment check row");
+    expect(convexInstallationEnvironmentVersion(probeCheck)).toBeUndefined();
   });
 });
