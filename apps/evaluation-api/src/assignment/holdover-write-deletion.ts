@@ -8,10 +8,9 @@
  * @module
  */
 
-import type { AssignmentKv } from "./assignment-store";
 import type { HoldoverWriteAppInventoryClient } from "./holdover-write-app-inventory-client";
 import type { HoldoverWriteOutboxNamespace } from "./holdover-write-outbox";
-import { appHoldoverWriteSuppressKey, holdoverWriteOutboxName } from "./holdover-write-outbox-core";
+import { holdoverWriteOutboxName } from "./holdover-write-outbox-core";
 
 type HoldoverWriteEntityIdentity = {
   readonly appId: string;
@@ -23,17 +22,6 @@ export type EntityHoldoverWriteDeletion = HoldoverWriteEntityIdentity & {
   /** Inclusive cutoff: jobs / ensures at or before this ms are stale. */
   readonly deleteBeforeTsMs: number;
 };
-
-/** Immediate App freeze helper: hot-path KV tombstone only (inventory DO also writes this). */
-export async function suppressAppHoldoverWriteOutbox(
-  kv: AssignmentKv,
-  appId: string,
-): Promise<void> {
-  if (appId.length === 0) {
-    throw new Error("suppressAppHoldoverWriteOutbox: appId is required");
-  }
-  await kv.put(appHoldoverWriteSuppressKey(appId), "1");
-}
 
 /**
  * Entity privacy deletion handshake: cutoff suppress, wait for any in-flight

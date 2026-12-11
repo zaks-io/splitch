@@ -44,9 +44,9 @@ import type { AttributeValue } from "./transport";
 
 const DEFAULT_SEEN_SET_MAX_SIZE = 10_000;
 /** Max attribute-fingerprint resolutions retained per Exposure identity. */
-export const DEFAULT_VALUES_PER_ENTRY = 64;
+const DEFAULT_VALUES_PER_ENTRY = 64;
 // Matches the ~60s KV propagation window the platform already tolerates.
-export const DEFAULT_REVALIDATE_MS = 60_000;
+const DEFAULT_REVALIDATE_MS = 60_000;
 
 /**
  * A cached resolution. For an Exposure-bearing evaluate miss, `variant: null`

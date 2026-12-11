@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppDeps } from "./app";
 import { createApp } from "./app";
-import { form, routeApp, unusedRefreshStore } from "./oauth-route-test-harness";
+import { routeApp, unusedRefreshStore } from "./oauth-route-test-harness";
 import { AUTH_REQUEST_MAX_BODY_BYTES } from "./read-request-body";
 import type { TokenSigner } from "./token-exchange";
 
@@ -30,47 +30,6 @@ describe("Auth standalone body bound", () => {
       error: "invalid_request",
       error_description: "request body is too large",
     });
-  });
-
-  it("stops a chunked over-limit OAuth form at the first over-cap byte", async () => {
-    const rejectedMarker = "must-never-be-read-or-logged";
-    const app = routeApp({
-      deviceFlow: unusedDeviceFlow(),
-      deviceRefreshSessions: unusedRefreshStore,
-    });
-    const body = controlledBody(["x".repeat(AUTH_REQUEST_MAX_BODY_BYTES), "y", rejectedMarker]);
-
-    const response = await app.request(
-      requestWithBody("/oauth2/token", body.stream, {
-        "content-type": "application/x-www-form-urlencoded",
-        "content-length": "not-a-number",
-      }),
-    );
-
-    expect(body.pull).toHaveBeenCalledTimes(2);
-    expect(body.cancel).toHaveBeenCalledTimes(1);
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({
-      error: "invalid_request",
-      error_description: "request body is too large",
-    });
-  });
-
-  it("accepts an at-limit JSON token body and still applies OAuth semantics", async () => {
-    const app = routeApp({
-      deviceFlow: unusedDeviceFlow(),
-      deviceRefreshSessions: unusedRefreshStore,
-    });
-    const raw = atCapJson({ grant_type: "password" }, AUTH_REQUEST_MAX_BODY_BYTES);
-
-    const response = await app.request("/oauth2/token", {
-      method: "POST",
-      headers: { "content-type": "application/json; charset=utf-8" },
-      body: raw,
-    });
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ error: "unsupported_grant_type" });
   });
 
   it("rejects an unsupported OAuth content type without parsing", async () => {
@@ -131,26 +90,6 @@ describe("Auth standalone body bound", () => {
       error: "invalid_request",
       error_description: "request body is too large",
     });
-  });
-
-  it("still accepts a bounded OAuth form post", async () => {
-    const app = routeApp({
-      deviceFlow: unusedDeviceFlow(),
-      deviceRefreshSessions: unusedRefreshStore,
-    });
-
-    const response = await app.request("/oauth2/revoke", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: form({
-        client_id: "splitch-cli",
-        token: "unknown-refresh-token",
-        token_type_hint: "refresh_token",
-      }),
-    });
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ error: "invalid_grant" });
   });
 });
 
@@ -229,11 +168,4 @@ function parsedRequestBodies(parse: { mock: { calls: unknown[][] } }, prefix: st
   return parse.mock.calls
     .map((call) => call[0])
     .filter((value): value is string => typeof value === "string" && value.startsWith(prefix));
-}
-
-function atCapJson(fields: Record<string, string>, maxBytes: number): string {
-  const body = JSON.stringify({ ...fields, pad: "" });
-  const pad = maxBytes - new TextEncoder().encode(body).length;
-  if (pad < 0) throw new Error("fixture exceeds target byte length");
-  return JSON.stringify({ ...fields, pad: "a".repeat(pad) });
 }

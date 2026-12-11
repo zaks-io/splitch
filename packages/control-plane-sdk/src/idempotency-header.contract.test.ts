@@ -147,6 +147,20 @@ describe("control plane sdk idempotency header contract", () => {
     const request = await captureRequest(probe);
     expect(request.headers.get("idempotency-key")).toBe(KEY);
   });
+
+  it("sends optional Idempotency-Key header on experiments.create", async () => {
+    const request = await captureRequest((sdk) =>
+      sdk.experiments.create({
+        appId: SCOPE.appId,
+        environmentId: SCOPE.environmentId,
+        key: "checkout-copy",
+        name: "Checkout copy",
+        flagId: "flag_1",
+        idempotency_key: KEY,
+      } as never),
+    );
+    expect(request.headers.get("idempotency-key")).toBe(KEY);
+  });
 });
 
 function captureRequest(probe: (sdk: ControlPlaneSdk) => Promise<unknown>): Promise<Request> {

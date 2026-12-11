@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CompoundElementNode, DeploymentNode, ElementNode, type NodeRenderers } from "likec4/react";
 import type { NodeHealth, NodeTestStatus, TestStatusSnapshot } from "../test-status-types";
 
-export interface TestStatusBadge {
+interface TestStatusBadge {
   status: NodeTestStatus;
   label: string;
   title: string;
@@ -34,7 +34,7 @@ function formatTooltip(health: NodeHealth): string {
   }
 }
 
-export function badgeForHealth(health: NodeHealth): TestStatusBadge {
+function badgeForHealth(health: NodeHealth): TestStatusBadge {
   const { counts } = health;
   if (health.status === "passing") {
     const count = counts.testsPassed > 0 ? String(counts.testsPassed) : `${counts.filesPassing}f`;

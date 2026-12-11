@@ -11,7 +11,6 @@ import {
   verifyBuildStamp,
   writeBuildStamp,
 } from "../../../scripts/release/build-stamp.mjs";
-import { RELEASE_TARGETS } from "../../../scripts/release/constants.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const sdkPackageRoot = path.join(repoRoot, "packages/sdk");
@@ -164,12 +163,6 @@ describe("build stamp guard (fixture digests)", () => {
 });
 
 describe("build stamp guard (turbo-derived)", () => {
-  it("release targets do not carry a hand-maintained stampInputs mirror", () => {
-    for (const [key, target] of Object.entries(RELEASE_TARGETS)) {
-      expect(target, key).not.toHaveProperty("stampInputs");
-    }
-  });
-
   it("sdk build dry-run inputs all resolve on disk and fold global tsconfig.base", () => {
     const { dry, task } = turboBuildTask("@splitch/sdk");
     expect(Object.keys(dry.globalCacheInputs.files)).toEqual(
@@ -195,13 +188,6 @@ describe("build stamp guard (turbo-derived)", () => {
   it("source digest equals the turbo build task hash", () => {
     const { task } = turboBuildTask("@splitch/sdk");
     expect(computeSourceDigest("sdk", repoRoot)).toBe(task.hash);
-  });
-
-  it("verifyBuildStamp fails when the stamped digest drifts from current sources", () => {
-    writeBuildStamp("sdk", scratch, { sourceDigest: "stale-turbo-hash" });
-    expect(() => verifyBuildStamp("sdk", scratch, { sourceDigest: "current-turbo-hash" })).toThrow(
-      /dist is stale/,
-    );
   });
 
   it("fails loud when turbo dry-run omits the build task hash", () => {

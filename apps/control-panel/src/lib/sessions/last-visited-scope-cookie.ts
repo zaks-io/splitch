@@ -1,17 +1,17 @@
 import { setResponseHeader } from "@tanstack/react-start/server";
 import {
-  type LastVisitedScope,
   parseLastVisitedCookie,
   recordOrgVisit,
   serializeLastVisitedCookie,
 } from "#lib/sessions/last-visited-scope";
+import type { SerializedHttpOnlyCookie } from "#lib/sessions/session-cookie";
 
 // Server-only: `setResponseHeader` must stay out of the client bundle, so call
 // these from server function handlers only, where the Start compiler strips the
 // reference before bundling the client.
 
-function writeLastVisitedCookie(value: LastVisitedScope) {
-  setResponseHeader("set-cookie", serializeLastVisitedCookie(value));
+export function setHttpOnlyResponseCookie(cookie: SerializedHttpOnlyCookie): void {
+  setResponseHeader("set-cookie", cookie);
 }
 
 /**
@@ -20,5 +20,5 @@ function writeLastVisitedCookie(value: LastVisitedScope) {
  */
 export function rememberOrganizationVisit(request: Request, actorId: string, orgId: string) {
   const existing = parseLastVisitedCookie(request.headers.get("cookie"), actorId);
-  writeLastVisitedCookie(recordOrgVisit(existing, actorId, orgId));
+  setHttpOnlyResponseCookie(serializeLastVisitedCookie(recordOrgVisit(existing, actorId, orgId)));
 }

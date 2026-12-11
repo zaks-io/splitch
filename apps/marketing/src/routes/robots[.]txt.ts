@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { robotsTxt } from "../docs/sitemap";
 
-export function robotsResponse(): Response {
+function robotsResponse(): Response {
   return new Response(robotsTxt(), {
     headers: {
       "content-type": "text/plain; charset=utf-8",

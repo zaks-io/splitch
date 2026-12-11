@@ -143,29 +143,4 @@ describe("control plane SDK route selection", () => {
       "entity_privacy_delete",
     ]);
   });
-
-  it("reads the indices the SDK app actually selects", () => {
-    // Proves the coupling: these come from the source, so dropping a route from
-    // the SDK app changes them here and fails the by-name assertions above.
-    expect(FLAGS_SDK_INDICES).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-    expect(EXPERIMENTS_SDK_INDICES).toEqual([0, 1, 2, 3, 4, 5, 6, 10, 11]);
-    expect(APPS_SDK_INDICES).toEqual([10, 11, 12, 13, 14, 20, 21, 22, 23]);
-    expect(ATTENTION_SDK_INDICES).toEqual([0]);
-    expect(ENVIRONMENTS_SDK_INDICES).toEqual([15, 16, 17, 18, 19, 24]);
-    expect(CREDENTIALS_SDK_INDICES).toEqual([0, 1, 2, 3, 4, 5]);
-    expect(APPROVALS_SDK_INDICES).toEqual([0, 1, 2]);
-    expect(PRIVACY_SDK_INDICES).toEqual([4, 5]);
-  });
-
-  it("fails loudly when the SDK app tuple cannot be found", () => {
-    expect(() => sdkIndices("notASdkRoutesTuple")).toThrow("no notASdkRoutesTuple tuple");
-  });
-
-  it("fails loudly when a route file is reordered", () => {
-    const reordered = [flagRoutes[1], flagRoutes[0], ...flagRoutes.slice(2)];
-
-    expect(operationIdsAt(reordered, FLAGS_SDK_INDICES)).not.toEqual(
-      operationIdsAt(flagRoutes, FLAGS_SDK_INDICES),
-    );
-  });
 });

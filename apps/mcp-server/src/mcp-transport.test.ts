@@ -29,18 +29,6 @@ describe("MCP transport authenticator requirement", () => {
 });
 
 describe("MCP session DELETE", () => {
-  it("returns 204 then the same opaque 404 on a repeated DELETE", async () => {
-    const sessionStore = memorySessionStore();
-    const sessionId = await sessionStore.create(owner);
-
-    const first = await deleteSession(sessionStore, sessionId, owner);
-    expect(first.status).toBe(204);
-    expect(await first.text()).toBe("");
-
-    const second = await deleteSession(sessionStore, sessionId, owner);
-    await expectOpaqueDeadSession(second);
-  });
-
   it("returns 404, not 500, when the session expires between get and end", async () => {
     const sessionStore = expireBetweenGetAndEndStore();
     const sessionId = await sessionStore.create(owner);

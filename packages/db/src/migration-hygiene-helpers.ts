@@ -67,7 +67,7 @@ function skipSingleQuotedString(sql: string, start: number): number {
  * string literals so hygiene rules inspect executable SQL tokens without false
  * positives on explanatory comments.
  */
-export function stripSqlCommentsAndStrings(sql: string): string {
+function stripSqlCommentsAndStrings(sql: string): string {
   const out: string[] = [];
   let i = 0;
 

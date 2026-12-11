@@ -41,7 +41,7 @@ export type FlagPromotionScope = {
   variantLabels: Readonly<Record<string, string>>;
 };
 
-export type PromotionRequest = {
+type PromotionRequest = {
   readonly appId: string;
   readonly targetEnvironmentId: string;
   readonly fromEnvironmentId: string;
@@ -168,11 +168,8 @@ export function useFlagPromotion(
   };
 }
 
-/**
- * The single constructor of the promote payload, from the ticked rows and nothing
- * else. Exported so the equality the screen depends on is directly assertable.
- */
-export function promotionRequest(
+/** The single constructor of the promote payload, from the ticked rows and nothing else. */
+function promotionRequest(
   scope: FlagPromotionScope,
   preview: readonly PromotionRow[],
 ): PromotionRequest {

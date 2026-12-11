@@ -149,7 +149,7 @@ export function useExperimentConclusion({
   };
 }
 
-export function conclusionRecoveryApprovalId(
+function conclusionRecoveryApprovalId(
   request: Pick<ApprovalGateRecord, "id" | "status">,
 ): string | undefined {
   return request.status === "pending" || request.status === "stale" ? request.id : undefined;

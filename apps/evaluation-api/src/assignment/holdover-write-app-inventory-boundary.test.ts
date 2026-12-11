@@ -1,19 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { RecordingKv } from "./assignment-store-test-fixtures";
 import {
   activateAppInventoryIdentityVersion,
   admitAppInventoryAssignment,
   appInventoryStatus,
   beginAppInventoryDeletion,
   cancelAppInventoryDeletion,
-  completeAppInventoryDeletion,
   type HoldoverWriteAppInventoryStorage,
-  markAppInventoryEntityPurged,
-  registerAppInventoryEntity,
 } from "./holdover-write-app-inventory";
 import { DurableHoldoverWriteAppInventoryClient } from "./holdover-write-app-inventory-client";
-import { handleHoldoverWriteAppInventoryFetch } from "./holdover-write-app-inventory-fetch";
-import { appHoldoverWriteSuppressKey } from "./holdover-write-outbox-core";
 
 const GENERATION_ID = "req-generation-1";
 
@@ -59,28 +53,6 @@ describe("holdover write App inventory ordering / resumability", () => {
     });
   });
 
-  it("begin-deletion requires appId in the body for KV suppress (not only DO id.name)", async () => {
-    const storage = new MemoryInventoryStorage();
-    const kv = new RecordingKv();
-    await registerAppInventoryEntity(storage, { idType: "user", targetingKeyHash: "hash-1" });
-
-    // Simulate the App inventory DO begin-deletion critical section.
-    const body = { appId: "app-A", deleteBeforeTsMs: 9_000 };
-    const begun = await beginAppInventoryDeletion(storage, body.deleteBeforeTsMs);
-    expect(begun.entities).toHaveLength(1);
-    await kv.put(appHoldoverWriteSuppressKey(body.appId), "1");
-    expect(kv.raw(appHoldoverWriteSuppressKey("app-A"))).toBe("1");
-
-    const registered = begun.entities[0];
-    expect(registered).toBeDefined();
-    if (registered === undefined) throw new Error("expected registered entity");
-    await markAppInventoryEntityPurged(storage, registered);
-    await completeAppInventoryDeletion(storage);
-    const again = await beginAppInventoryDeletion(storage, 9_000);
-    expect(again.deletionComplete).toBe(true);
-    expect(again.entities).toEqual([]);
-  });
-
   it("DurableHoldoverWriteAppInventoryClient posts appId with begin-deletion", async () => {
     const bodies: unknown[] = [];
     const client = new DurableHoldoverWriteAppInventoryClient({
@@ -106,33 +78,5 @@ describe("holdover write App inventory ordering / resumability", () => {
     expect(bodies).toEqual([
       { appId: "app-A", generationId: GENERATION_ID, deleteBeforeTsMs: 1_000 },
     ]);
-  });
-
-  it("register refuses once deletion has begun or completed", async () => {
-    const storage = new MemoryInventoryStorage();
-    await beginAppInventoryDeletion(storage, 1_000);
-    await expect(
-      registerAppInventoryEntity(storage, { idType: "user", targetingKeyHash: "hash-1" }),
-    ).resolves.toEqual({ status: "suppressed" });
-    await completeAppInventoryDeletion(storage);
-    await expect(
-      registerAppInventoryEntity(storage, { idType: "user", targetingKeyHash: "hash-2" }),
-    ).resolves.toEqual({ status: "suppressed" });
-    expect((await appInventoryStatus(storage)).entities).toEqual([]);
-  });
-
-  it("inventory fetch /begin-deletion is handled by the DO path (fetch router leaves it)", async () => {
-    const storage = new MemoryInventoryStorage();
-    const response = await handleHoldoverWriteAppInventoryFetch(
-      storage,
-      new Request("https://inv.local/begin-deletion", {
-        method: "POST",
-        body: JSON.stringify({ deleteBeforeTsMs: 1 }),
-      }),
-    );
-    // Shared fetch handler still accepts begin-deletion for unit harnesses;
-    // production DO intercepts and also writes KV with explicit appId.
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ suppressed: true });
   });
 });

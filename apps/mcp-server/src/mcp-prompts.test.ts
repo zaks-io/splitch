@@ -138,36 +138,27 @@ describe("MCP prompts workflows", () => {
       expect(plan.operationIds).toEqual([...RECOVERY_OPERATION_IDS[action as RecommendedAction]]);
     }
 
-    expect(RECOVERY_OPERATION_IDS.CREATE_NEW_RUN).toEqual([
-      "flags_get",
-      "experiments_create",
-      "experiments_start",
-      "flags_test_eval",
-    ]);
-    expect(RECOVERY_OPERATION_IDS.END_RUNNING_RUN_FIRST).toEqual(["runs_end"]);
-    expect(RECOVERY_OPERATION_IDS.START_A_RUN).toEqual(["experiments_start"]);
-    expect(RECOVERY_OPERATION_IDS.EDIT_DRAFT_THEN_START).toEqual(["experiments_start"]);
-    expect(RECOVERY_OPERATION_IDS.ADD_VARIANT_TO_ENV).toEqual(["flags_promote"]);
-    expect(RECOVERY_OPERATION_IDS.RETRY_AFTER).toEqual([]);
-    expect(RECOVERY_OPERATION_IDS.CHOOSE_DIFFERENT_SLUG).toEqual([]);
-    expect(RECOVERY_OPERATION_IDS.CHOOSE_DIFFERENT_KEY).toEqual([]);
-    expect(RECOVERY_OPERATION_IDS.USE_CANONICAL_ID).toEqual([]);
-    expect(RECOVERY_OPERATION_IDS.REDUCE_OWNED_ORGANIZATIONS).toEqual(["organizations_list"]);
-    expect(RECOVERY_OPERATION_IDS.READ_PER_ENVIRONMENT).toEqual([
-      "experiments_list",
-      "experiment_results_get",
-    ]);
-    expect(RECOVERY_OPERATION_IDS.REVIEW_APPROVAL_REQUEST).toEqual([
-      "approval_request_reviews_create",
-    ]);
-    expect(RECOVERY_OPERATION_IDS.REFRESH_AND_REPROPOSE).toEqual(["approval_requests_get"]);
-    expect(RECOVERY_OPERATION_IDS.RETRY_REVIEW).toEqual(["approval_request_reviews_create"]);
-
     const selectorPlan = getPromptPlan("recover_from_error", {
       errorCode: "SELECTOR_AMBIGUOUS",
       details: { recommendedAction: "USE_CANONICAL_ID", candidates: [] },
     });
     expect(selectorPlan.messages.at(-1)?.content.text).toContain("by=id");
+
+    expect(() =>
+      getPromptPlan("recover_from_error", {
+        errorCode: "RUN_FROZEN",
+        details: { recommendedAction: "CREATE_NEW_RUN", currentRunId: "run_1" },
+      }),
+    ).toThrow(/requires prompt argument "flagId"/);
+
+    const stringDetailsPlan = getPromptPlan("recover_from_error", {
+      errorCode: "RATE_LIMITED",
+      details: JSON.stringify({ recommendedAction: "RETRY_AFTER", retryAfterMs: 500 }),
+    });
+    expect(stringDetailsPlan.operationIds).toEqual([]);
+    expect(stringDetailsPlan.messages.some((entry) => entry.content.text.includes("500"))).toBe(
+      true,
+    );
   });
 
   it("reports a bad prompt argument as invalid params, not an internal fault", async () => {

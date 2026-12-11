@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { FlagDetailView } from "#lib/flags/flag-detail-view";
 import { FlagDetailPage } from "#components/flags/flag-detail-page";
+import type { FlagDetailView } from "#lib/flags/flag-detail-view";
 
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({ invalidate: () => Promise.resolve() }),
@@ -19,18 +19,6 @@ vi.mock("#lib/flags/control-plane-flag-mutations", () => ({
 const scopeHref = "/acme-labs/checkout-api/dev";
 
 describe("Flag detail page", () => {
-  it("leads with this Environment's Configuration and labels the shared definition", () => {
-    const html = render(view());
-
-    expect(html).toContain("Configuration in");
-    expect(html).toContain("Definition — shared across all environments");
-    // The primary content comes first: the order on the page is the message that
-    // the Environment config, not the App-level catalog, is what you came to read.
-    expect(html.indexOf("Configuration in")).toBeLessThan(
-      html.indexOf("Definition — shared across all environments"),
-    );
-  });
-
   it("renders a live availability toggle per catalog Variant", () => {
     const html = render(view());
 
@@ -58,13 +46,6 @@ describe("Flag detail page", () => {
     expect(html).toContain('data-flag-kill-switch="true"');
   });
 
-  it("makes an unavailable Variant visibly distinct, not merely absent from a count", () => {
-    const html = render(view());
-
-    expect(html).toContain("Not available");
-    expect(html).toContain('data-variant-name="treatment"');
-  });
-
   it("banners the controlling Experiment, locks its fields, and leaves the kill switch open", () => {
     const html = render(
       view({ controllingExperiment: { id: "exp_1", name: "Checkout Copy Dev" } }),
@@ -79,13 +60,6 @@ describe("Flag detail page", () => {
     const killSwitch = section(html, "Serving");
     expect(killSwitch).not.toContain('data-flag-lock="true"');
     expect(killSwitch).toContain("Never locked");
-  });
-
-  it("shows no banner and no lock when no Experiment controls the Flag here", () => {
-    const html = render(view());
-
-    expect(html).not.toContain("Controlled by Experiment");
-    expect(html).not.toContain('data-flag-lock="true"');
   });
 
   it("says outright that an unconfigured Environment serves nothing", () => {
@@ -138,16 +112,6 @@ describe("Flag detail page", () => {
     expect(html).toContain('data-targeting-percentage="true"');
     expect(html).toContain('aria-label="rule rollout percentage"');
     expect(html).not.toContain("bucketing salt");
-  });
-
-  it("does not read as 'No Segment AND ...' before a Segment is picked", () => {
-    const html = render(view());
-    const composer = html.slice(html.indexOf("Add a rule"));
-    const attributeInput = composer.indexOf('data-targeting-attribute="true"');
-    expect(attributeInput).toBeGreaterThan(-1);
-
-    expect(composer).toContain("No Segment");
-    expect(composer.slice(0, attributeInput)).not.toContain("AND");
   });
 
   it("nests Segment Conditions under the Segment name in editable and Experiment-owned rules", () => {

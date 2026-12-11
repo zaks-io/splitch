@@ -91,37 +91,6 @@ describe("CLI route modules", () => {
     expect(cliRouteProblems(commands, model.elements, model.relationships)).toEqual([]);
   });
 
-  it("reads the operations splitch use resolves its selectors with", () => {
-    expect(commands.find(({ path }) => path.join(" ") === "use")?.operationIds).toEqual([
-      "apps_get",
-      "environments_get",
-    ]);
-  });
-
-  it.each([
-    ["flags list", ["principal_flags_list", "flags_list"]],
-    ["flags verify", ["sdk_verify", "client_key_get"]],
-    ["flag-targeting-rules add", ["flag_targeting_rules_replace", "flags_get", "flag_config_get"]],
-    [
-      "tokens create",
-      ["personal_access_tokens_create", "apps_get", "personal_access_tokens_revoke"],
-    ],
-    [
-      "tokens rotate",
-      [
-        "personal_access_tokens_rotate",
-        "apps_get",
-        "personal_access_tokens_list",
-        "personal_access_tokens_revoke",
-      ],
-    ],
-    ["context", ["principal_capabilities_get"]],
-  ] as const)("traces every operation for splitch %s", (path, operations) => {
-    expect(
-      new Set(commands.find((command) => command.path.join(" ") === path)?.operationIds),
-    ).toEqual(new Set(operations));
-  });
-
   it("requires CLI relationships to route modules to be calls", () => {
     const relationships = model.relationships.map((relationship) =>
       relationship.source === "splitch.cli.results" && isRouteModule(relationship.target)

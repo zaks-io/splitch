@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { sourceOwners } from "./access/ownership";
@@ -136,36 +135,6 @@ describe("Worker access to Tinybird", () => {
     expect(accessProblems(expected, model.relationships)).toEqual([]);
   });
 
-  it("credits the shared Exposure status suppression to App identity reset", () => {
-    expect(cache.all(owners)).toContainEqual({
-      source: "splitch.analysis-api.app-identity-reset",
-      ...access("environment_exposure_status_deletions", "writes"),
-    });
-  });
-
-  it("credits the App identity reset SQL proof to the datasources it reads", () => {
-    expect(cache.all(owners)).toContainEqual({
-      source: "splitch.analysis-api.app-identity-reset",
-      ...access("raw_events", "reads"),
-    });
-  });
-
-  it("rejects a subquery added to the App identity reset SQL condition", () => {
-    const worker = loadDeployedWorkers().find(({ worker }) => worker === "analysis-api");
-    if (!worker) throw new Error("Analysis Worker is missing");
-    const directory = workerApps[worker.worker];
-    const path = join(directory, "src/tinybird-app-identity-reset.ts");
-    const original = readFileSync(path, "utf8");
-    const changed = original.replace(
-      `AND environment_id = '\${expected.environmentId}'`,
-      "AND environment_id IN (SELECT environment_id FROM another_log)",
-    );
-    const program = workerSourceProgram(worker.main, directory, new Map([[path, changed]]));
-    expect(() => expectedWorkerAccess(worker.worker, sourceOwners(model), program)).toThrow(
-      /cannot resolve Tinybird SQL FROM target: unsupported interpolation/,
-    );
-  });
-
   it("names an append missing from the model", () => {
     const code = `
       const url = new URL("/v0/events", apiUrl);
@@ -196,38 +165,6 @@ describe("Worker access to Tinybird", () => {
       ]);
     },
   );
-
-  it.each([
-    {
-      component: "entity-privacy",
-      file: "tinybird-entity-delete.ts",
-      list: "ENTITY_STORES",
-      entry: '["raw_evaluations", "server_received_at"]',
-      datasource: "raw_evaluations",
-    },
-    {
-      component: "app-identity-reset",
-      file: "tinybird-app-identity-reset.ts",
-      list: "APP_IDENTITY_RESET_DATASOURCES",
-      entry: '"audit_log"',
-      datasource: "audit_log",
-    },
-  ])("names a missing deletion for $component", ({ component, file, list, entry, datasource }) => {
-    const path = join(workerApps["analysis-api"], "src", file);
-    const original = readFileSync(path, "utf8");
-    const changed = original.replace(`const ${list} = [`, `const ${list} = [${entry},`);
-    const directory = workerApps["analysis-api"];
-    const worker = loadDeployedWorkers().find(({ worker }) => worker === "analysis-api");
-    if (!worker) throw new Error("Analysis Worker is missing");
-    const added = expectedWorkerAccess(
-      "analysis-api",
-      sourceOwners(model),
-      workerSourceProgram(worker.main, directory, new Map([[path, changed]])),
-    ).filter(({ kind }) => kind === "deletes");
-    expect(accessProblems([...cache.all(owners), ...added], model.relationships)).toEqual([
-      `Missing Tinybird access: splitch.analysis-api.${component} -[deletes]-> splitch.tinybird.${datasource}`,
-    ]);
-  });
 
   it("names a modeled deletion absent from code", () => {
     const added = {

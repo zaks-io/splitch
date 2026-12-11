@@ -110,6 +110,35 @@ describe("derived query flags", () => {
     );
     expect(input.fromEnvironmentId).toBe("env_dev");
   });
+
+  it.each(["list", "export"])(
+    "forwards --from-environment-id and --to-environment-id on flag-changes %s",
+    (action) => {
+      const command = requireCommand(["flag-changes", action]);
+      const window =
+        action === "export"
+          ? ["--from", "2026-01-01T00:00:00Z", "--to", "2026-01-02T00:00:00Z"]
+          : [];
+      const input = buildOperationInput(
+        command,
+        parseInvocation([
+          "flag-changes",
+          action,
+          "--json",
+          "--app",
+          "app_cli",
+          "--from-environment-id",
+          "env_dev",
+          "--to-environment-id",
+          "env_prod",
+          ...window,
+        ]),
+        { appId: "app_cli" },
+      );
+      expect(input.fromEnvironmentId).toBe("env_dev");
+      expect(input.toEnvironmentId).toBe("env_prod");
+    },
+  );
 });
 
 function requireCommand(path: readonly string[]) {

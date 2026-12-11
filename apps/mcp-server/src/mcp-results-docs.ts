@@ -24,7 +24,7 @@ const RESULTS_FIELDS_DOCS_PATH: Readonly<Record<string, string | undefined>> = {
   experiment_results_post: undefined,
 };
 
-export function resultsFieldsDocsUrl(operationId: string): string | undefined {
+function resultsFieldsDocsUrl(operationId: string): string | undefined {
   if (!(operationId in RESULTS_FIELDS_DOCS_PATH)) return undefined;
   const path = RESULTS_FIELDS_DOCS_PATH[operationId];
   if (path === undefined) return undefined;

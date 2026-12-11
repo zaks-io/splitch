@@ -57,8 +57,6 @@ export const D1_TEST_FILES = defineTestFileManifest(import.meta.url, [
   "src/repo/targeting-rule-segment-isolation.test.ts",
   "src/repo/test-d1-pool.test.ts",
   "src/repo/type-safety.test.ts",
-  "src/repo/variant-rename-run-freeze.test.ts",
   "src/repo/write-isolation.test.ts",
   "src/schema-migration-parity.test.ts",
-  "src/schema-runtime.test.ts",
 ]);

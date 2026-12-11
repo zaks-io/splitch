@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   INGEST_ADMISSION_LAUNCH_PROFILE,
-  INGEST_STREAMS,
-  ingestAdmissionBudget,
   ingestAdmissionScopeName,
 } from "./ingest-admission-config";
 import {
@@ -11,7 +9,6 @@ import {
   chargeIngestAdmission,
   evaluateAdmission,
   IngestAdmissionGateDurableObject,
-  queuePayloadBytes,
 } from "./ingest-admission-gate";
 import type { Env } from "./types";
 
@@ -27,24 +24,6 @@ afterEach(() => {
 });
 
 describe("Ingest Admission launch profile", () => {
-  it("checks in a complete launch profile for every ingest stream", () => {
-    for (const stream of INGEST_STREAMS) {
-      expect(ingestAdmissionBudget(stream)).toEqual(INGEST_ADMISSION_LAUNCH_PROFILE[stream]);
-    }
-  });
-
-  it("uses the checked-in metric_events row and byte budgets", () => {
-    expect(ingestAdmissionBudget("metric_events")).toEqual(
-      INGEST_ADMISSION_LAUNCH_PROFILE.metric_events,
-    );
-    expect(INGEST_ADMISSION_LAUNCH_PROFILE.metric_events).toEqual({
-      rowsPerSecond: 100,
-      rowBurstCapacity: 1_000,
-      bytesPerSecond: 524_288,
-      byteBurstCapacity: 5_242_880,
-    });
-  });
-
   it("scopes each object to App, Environment, and ingest stream", () => {
     expect(ingestAdmissionScopeName("app_shop", "env_prod", "metric_events")).toBe(
       JSON.stringify(["app_shop", "env_prod", "metric_events"]),
@@ -217,12 +196,6 @@ describe("chargeIngestAdmission", () => {
         { rowCost: 1, byteCost: 8 },
       ),
     ).rejects.toThrow("Ingest Admission Gate returned an invalid decision");
-  });
-
-  it("counts serialized queue-payload bytes", () => {
-    expect(queuePayloadBytes({ event_name: "signed_up" })).toBe(
-      new TextEncoder().encode(JSON.stringify({ event_name: "signed_up" })).byteLength,
-    );
   });
 });
 

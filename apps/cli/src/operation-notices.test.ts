@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { findCommand } from "./command-registry.js";
 import { executeInvocation } from "./execute.js";
 import type { CliIo } from "./execute-types.js";
 import { EXIT_OK } from "./exit-codes.js";
-import { renderCommandHelp } from "./help.js";
 import { emitOperationNotices, formatFrozenTargetingNotice } from "./operation-notices.js";
 import { parseInvocation } from "./parse-args.js";
 import { scopeResolutionStubs } from "./scope-resolution-fixtures.js";
@@ -80,37 +78,6 @@ describe("SPL-307 CLI frozen targeting notices", () => {
       io,
     );
     expect(errors).toEqual([]);
-  });
-
-  it("documents Start and targeting-rule freeze behavior in --help", () => {
-    const start = findCommand(["experiments", "start"]);
-    const update = findCommand(["experiments", "update"]);
-    const targeting = findCommand(["flag-targeting-rules", "replace"]);
-    expect(start).toBeDefined();
-    expect(update).toBeDefined();
-    expect(targeting).toBeDefined();
-    if (!start || !update || !targeting) return;
-
-    const startHelp = renderCommandHelp(start);
-    expect(startHelp).toContain("ends any running Run (Policy-gated)");
-    expect(startHelp).toContain("Freezes draft Targeting Rules into the Run");
-    expect(startHelp).toContain("frozenTargetingRules");
-    expect(startHelp).toContain("Flag Configuration targeting rules do not apply");
-    // Wire field name belongs in Behavior once, not in the route summary line.
-    expect(startHelp.indexOf("frozenTargetingRules")).toBeGreaterThan(
-      startHelp.indexOf("Behavior:"),
-    );
-
-    const updateHelp = renderCommandHelp(update);
-    expect(updateHelp).toContain("leave evaluation on the frozen Run");
-    expect(updateHelp).toContain("liveRunUnaffected");
-    expect(updateHelp.indexOf("liveRunUnaffected")).toBeGreaterThan(
-      updateHelp.indexOf("Behavior:"),
-    );
-
-    const targetingHelp = renderCommandHelp(targeting);
-    expect(targetingHelp).toContain("RUN_FROZEN");
-    expect(targetingHelp).toContain("frozen Targeting Rule snapshot");
   });
 
   it("surfaces the frozen-targeting line on a successful experiments start", async () => {

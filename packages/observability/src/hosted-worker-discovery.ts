@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parseConfigFileTextToJson } from "typescript";
 import {
@@ -41,12 +40,6 @@ export interface HostedWorker {
   referencedEntrypoints: ReferencedEntrypoint[];
 }
 
-export interface WorkerFixtureFiles {
-  readonly directory?: string;
-  readonly wrangler: string;
-  readonly source: string;
-}
-
 const WRANGLER_WALK_SKIP = new Set([
   "node_modules",
   "dist",
@@ -56,29 +49,6 @@ const WRANGLER_WALK_SKIP = new Set([
   ".wrangler",
   ".output",
 ]);
-
-export function discoverFixture(files: WorkerFixtureFiles): HostedWorker[] {
-  return discoverFixtures([files]);
-}
-
-export function discoverFixtures(workers: readonly WorkerFixtureFiles[]): HostedWorker[] {
-  const fixtureRoot = mkdtempSync(join(tmpdir(), "unwrapped-worker-"));
-  try {
-    for (const [index, files] of workers.entries()) {
-      const directory = join(fixtureRoot, files.directory ?? `worker-${index}`);
-      mkdirSync(directory, { recursive: true });
-      const configPath = join(directory, "wrangler.jsonc");
-      writeFileSync(configPath, files.wrangler);
-      const config = readWranglerConfig(configPath);
-      const mainPath = join(directory, config.main ?? "index.ts");
-      mkdirSync(dirname(mainPath), { recursive: true });
-      writeFileSync(mainPath, files.source);
-    }
-    return discoverDeployableWorkers(fixtureRoot);
-  } finally {
-    rmSync(fixtureRoot, { recursive: true, force: true });
-  }
-}
 
 export function discoverDeployableWorkers(root: string): HostedWorker[] {
   const workers: HostedWorker[] = [];

@@ -1,29 +1,7 @@
 import { AnalysisResultsEnvelopeSchema } from "@splitch/contracts";
-import { describe, expect, it, vi } from "vitest";
-import { readDownstreamAnalysisRows } from "./results-downstream-rows";
+import { describe, expect, it } from "vitest";
 import { makeResultsHarness, RESULTS_PATH, resultsAuthInit } from "./results-test-harness";
 import { RUN_ID, rowsByPipe } from "./results-test-support";
-
-describe("readDownstreamAnalysisRows", () => {
-  it("reads only activation health when a gated Run has no analyzed Metrics", async () => {
-    const activationRows = [{ targeting_key_hash: "control_0", activated: true }];
-    const readPipe = vi.fn(async () => activationRows);
-    const params = { app_id: "app_1", environment_id: "env_1", run_id: "run_1" };
-
-    await expect(
-      readDownstreamAnalysisRows({
-        tinybird: { readPipe },
-        params,
-        metricQueryConfig: [],
-        startedAt: "2026-01-01T00:00:00.000Z",
-        toTs: "2026-01-02T00:00:00.000Z",
-        activationGated: true,
-        hasAnalyzedMetrics: false,
-      }),
-    ).resolves.toEqual({ metricRows: [], prePeriodRows: [], activationRows });
-    expect(readPipe).toHaveBeenCalledExactlyOnceWith("analysis_activation_rows", params);
-  });
-});
 
 describe("GET experiment results activation health", () => {
   it("returns activation health without querying per-Metric pipes for a gated Run with no Metrics", async () => {

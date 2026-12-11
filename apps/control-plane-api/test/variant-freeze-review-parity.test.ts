@@ -77,9 +77,6 @@ describe("a Run starting under two pending proposals resolves both the same way"
       "spl267_parity_variant_r",
     );
 
-    console.log("PARITY flag-config:", JSON.stringify(configResolution));
-    console.log("PARITY variant    :", JSON.stringify(variantResolution));
-
     expect(variantResolution).toEqual(configResolution);
     expect(variantResolution.reviewCode).toBe("RUN_FROZEN");
     // A parked Request hands the caller RETRY_REVIEW on a refusal that cannot

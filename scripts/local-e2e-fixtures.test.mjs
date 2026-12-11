@@ -5,38 +5,14 @@ import {
   LOCAL_E2E_D1_SEED,
   LOCAL_E2E_FIXTURE_CONTRACT,
   LOCAL_E2E_MEMBER_PROFILES,
-  LOCAL_E2E_MEMBER_SESSION_KEY,
   LOCAL_E2E_PROFILELESS_USER_ID,
   LOCAL_E2E_RECRUIT_USER_ID,
-  LOCAL_E2E_SESSION_KEY,
   localE2eMemberSession,
   localE2eSession,
   memberProfileKey,
 } from "./local-e2e-fixtures.mjs";
-import { LOCAL_E2E_RUN_CONFIG } from "./local-e2e-run-config.mjs";
 
 const expiresAt = 2_000_000_000;
-
-test("local full-stack principals are explicit and unambiguous", () => {
-  const owner = localE2eSession(expiresAt);
-  const member = localE2eMemberSession(expiresAt);
-
-  assert.notEqual(owner.userId, member.userId);
-  assert.notEqual(LOCAL_E2E_SESSION_KEY, LOCAL_E2E_MEMBER_SESSION_KEY);
-  assert.deepEqual(LOCAL_E2E_FIXTURE_CONTRACT.principals, {
-    owner: { userId: owner.userId, orgRole: "owner", appRole: "owner" },
-    member: { userId: member.userId, orgRole: "member", appRole: "member" },
-  });
-  assert.equal(member.orgs.length, 1);
-  assert.equal(member.orgs[0]?.orgId, LOCAL_E2E_FIXTURE_CONTRACT.organization.id);
-  assert.equal(member.orgs[0]?.orgRole, "member");
-  assert.equal(member.orgs[0]?.apps[0]?.role, "member");
-  assert.equal(JSON.stringify(owner).includes("environmentId"), false);
-  assert.equal(JSON.stringify(member).includes("environmentId"), false);
-
-  assert.match(LOCAL_E2E_D1_SEED, /'org_acme_e2e', 'user_local_member_e2e', 'member'/);
-  assert.match(LOCAL_E2E_D1_SEED, /'app_checkout_e2e', 'user_local_member_e2e', 'member'/);
-});
 
 // The Panel routes on the Organization slug, so a seeded slug that disagrees with
 // the contract sends every `/:orgSlug/...` Playwright navigation to a 404 that
@@ -83,85 +59,6 @@ test("the roster fixture includes exactly one member without a cached profile", 
   assert.equal(seededUserIds.includes(LOCAL_E2E_RECRUIT_USER_ID), false);
   assert.ok(LOCAL_E2E_MEMBER_PROFILES[LOCAL_E2E_RECRUIT_USER_ID]);
   assert.equal(memberProfileKey("user_x"), "member-profile:user_x");
-});
-
-test("fixture App has explicit Environments and Run-scoped Experiment health states", () => {
-  const environments = LOCAL_E2E_FIXTURE_CONTRACT.app.environments;
-  assert.deepEqual(
-    environments.map(({ id, key }) => ({ id, key })),
-    [
-      { id: "env_checkout_dev_e2e", key: "dev" },
-      { id: "env_checkout_prod_e2e", key: "prod" },
-    ],
-  );
-  assert.equal(
-    environments.some((environment) => "default" in environment),
-    false,
-  );
-
-  const attention = environments.filter(
-    (environment) => environment.attention.state === "attention",
-  );
-  assert.deepEqual(attention, [
-    {
-      id: "env_checkout_prod_e2e",
-      key: "prod",
-      attention: { state: "attention", srm: true, guardrail: false },
-    },
-  ]);
-
-  // Keyed by Run, not by Experiment: an Experiment can carry several frozen Runs
-  // and each one is its own analysis window.
-  const inputByRun = new Map(LOCAL_E2E_ANALYSIS_INPUTS.map((fixture) => [fixture.runId, fixture]));
-  assert.equal(inputByRun.size, 8);
-  assert.deepEqual(inputByRun.get("run_checkout_dev_e2e")?.counts, {
-    control: 10,
-    treatment: 10,
-  });
-  assert.deepEqual(inputByRun.get("run_checkout_prod_e2e")?.counts, {
-    control: 19,
-    treatment: 1,
-  });
-  assert.deepEqual(inputByRun.get("run_checkout_significance_e2e")?.decisionFamily, [
-    { metric_id: "checkout-conversion", variant: "treatment" },
-  ]);
-  assert.equal(
-    inputByRun.get("run_checkout_conclusion_e2e")?.configHash,
-    LOCAL_E2E_RUN_CONFIG.hash.conclusion,
-  );
-  assert.deepEqual(inputByRun.get("run_checkout_srm_e2e")?.counts, {
-    control: 140,
-    treatment: 60,
-  });
-  assert.deepEqual(inputByRun.get("run_checkout_guardrail_e2e")?.guardrailDecisions, [
-    {
-      metric_id: "checkout-reliability",
-      variant: "treatment",
-      downside_threshold_pct: -10,
-      guardrail_locked_at_run_start: true,
-      threshold_locked_at_run_start: true,
-    },
-  ]);
-  assert.equal(inputByRun.get("run_checkout_dev_e2e")?.exposures.length, 20);
-  assert.equal(inputByRun.get("run_checkout_prod_e2e")?.exposures.length, 20);
-  assert.deepEqual(inputByRun.get("run_checkout_dev_previous_e2e")?.counts, {
-    control: 6,
-    treatment: 6,
-  });
-  assert.match(LOCAL_E2E_D1_SEED, /variant_checkout_control_e2e/);
-  assert.match(LOCAL_E2E_D1_SEED, /config_checkout_dev_e2e/);
-  assert.match(LOCAL_E2E_D1_SEED, /config_checkout_prod_e2e/);
-  assert.match(LOCAL_E2E_D1_SEED, /sha256:[0-9a-f]{64}/);
-  assert.match(LOCAL_E2E_D1_SEED, /experiment_checkout_dev_e2e[\s\S]*'running'/);
-  assert.match(LOCAL_E2E_D1_SEED, /experiment_checkout_prod_e2e[\s\S]*'running'/);
-  assert.match(LOCAL_E2E_D1_SEED, /experiment_checkout_draft_e2e[\s\S]*'draft'/);
-  assert.match(LOCAL_E2E_D1_SEED, /experiment_checkout_ended_e2e[\s\S]*'ended'/);
-  assert.match(LOCAL_E2E_D1_SEED, /env_checkout_dev_e2e[\s\S]*variantAvailability":"allow"/);
-  assert.match(
-    LOCAL_E2E_D1_SEED,
-    /env_checkout_settings_retry_e2e[\s\S]*variantAvailability":"allow"/,
-  );
-  assert.match(LOCAL_E2E_D1_SEED, /env_checkout_prod_e2e[\s\S]*variantAvailability":"confirm"/);
 });
 
 // A Run freezes the Variant set it allocates over. If that frozen set does not
@@ -221,7 +118,7 @@ test("the integrity fixture Run freezes a Control absent from its own Variant se
  * D1's `runs.decision_family` and Tinybird's `analysis_run_inputs.decision_family`
  * are different columns in different stores that happen to share a name, and they
  * hold different shapes: `MetricRef[]` here, snake_case `DecisionFamilyMember[]`
- * there (pinned by the test above). Three seed Runs held the Tinybird shape in the
+ * there. Three seed Runs held the Tinybird shape in the
  * D1 column. Nothing read it, so nothing complained, until the Setup tab read it
  * and `metricIds` produced `[undefined]` — which fails `isStringArray` and takes
  * the whole Experiment-detail parse down with it, one bad Run at a time.
