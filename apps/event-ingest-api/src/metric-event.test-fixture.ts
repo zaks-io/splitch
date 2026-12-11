@@ -25,6 +25,7 @@ interface Claim {
   fingerprint: string;
   eventDefinitionId: string;
   eventDefinitionVersionId: string;
+  row?: Record<string, unknown>;
   activatedRuns?: number;
   activationRows?: readonly Record<string, unknown>[];
 }

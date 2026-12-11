@@ -1,17 +1,60 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 
-test("every deployed analysis aggregation joins retained epochs by App family", () => {
-  for (const name of [
-    "analysis_metric_values",
-    "analysis_metric_values_batch",
-    "analysis_ratio_metric_values",
-    "analysis_pre_period_covariates",
-    "analysis_pre_period_covariates_batch",
-  ]) {
+const ANALYSIS_METRIC_PIPES = [
+  "analysis_metric_values",
+  "analysis_metric_values_batch",
+  "analysis_ratio_metric_values",
+  "analysis_pre_period_covariates",
+  "analysis_pre_period_covariates_batch",
+];
+
+test("every deployed analysis aggregation joins retained epochs by App family without OR fallback", () => {
+  for (const name of ANALYSIS_METRIC_PIPES) {
     const pipe = readFileSync(`infra/tinybird/pipes/${name}.pipe`, "utf8");
     assert.match(pipe, /events\.entity_family_hash\s*=\s*exposures\.entity_family_hash/u, name);
+    assert.doesNotMatch(
+      pipe,
+      /startsWith\([^)]*targeting_key_hash,\s*'local-v1:'\)/u,
+      `${name} must use pure equi-hash entity_family_hash joins without local-v1 OR fallback`,
+    );
+    assert.doesNotMatch(
+      pipe,
+      /JSONExtractRaw\(\s*(?:events\.)?fields\b/u,
+      `${name} must read numeric Metric values from numeric_fields rather than JSONExtractRaw(fields, ...)`,
+    );
+    assert.doesNotMatch(
+      pipe,
+      /JSONHas\(\s*(?:events\.)?fields\b/u,
+      `${name} must check numeric Metric field presence via mapContains(numeric_fields, ...) rather than JSONHas(fields, ...)`,
+    );
+  }
+});
+
+test("no Tinybird pipe computes splitByChar at query time or joins tombstones inside MVs", () => {
+  for (const folder of ["pipes", "copies", "materializations"]) {
+    const dir = join("infra/tinybird", folder);
+    for (const file of readdirSync(dir).filter((entry) => entry.endsWith(".pipe"))) {
+      const content = readFileSync(join(dir, file), "utf8");
+      assert.doesNotMatch(
+        content,
+        /\bsplitByChar\s*\(/u,
+        `${folder}/${file} must use persisted targeting_key_version rather than splitByChar`,
+      );
+    }
+  }
+  for (const mv of [
+    "materialize_deduped_metric_events.pipe",
+    "materialize_environment_exposure_status.pipe",
+  ]) {
+    const content = readFileSync(join("infra/tinybird/materializations", mv), "utf8");
+    assert.doesNotMatch(
+      content,
+      /app_identity_generation_tombstones/u,
+      `${mv} must not join app_identity_generation_tombstones at materialization time`,
+    );
   }
 });
 

@@ -8,6 +8,7 @@ import {
   buildSnapshotFromD1,
 } from "../src/config-store-snapshot-build";
 import { makePoolHarness as makeHarness } from "./config-store-pool-harness";
+import { withDisabledRunningFlagIndex } from "./test-running-index-bypass";
 
 let h: Harness;
 
@@ -43,20 +44,31 @@ describe("config store evaluation snapshot read", () => {
     ["a missing live Run", envScope(ids.appId, ids.environmentId), loseLiveRun, "rejects"],
     ["two running Experiments", envScope(ids.appId, ids.environmentId), runTwo, "rejects"],
   ] as const)("agrees with the by-id read for %s", async (_case, scope, arrange, rules) => {
-    await arrange();
+    const runCheck = async () => {
+      await arrange();
 
-    const [byKey, byId] = await Promise.allSettled([
-      buildEvaluationSnapshotFromD1(h.repo, scope, ids.flagKey),
-      buildSnapshotFromD1(h.repo, scope, ids.flagId),
-    ]);
+      const [byKey, byId] = await Promise.allSettled([
+        buildEvaluationSnapshotFromD1(h.repo, scope, ids.flagKey),
+        buildSnapshotFromD1(h.repo, scope, ids.flagId),
+      ]);
 
-    if (rules === "rejects") {
-      expect([byKey.status, byId.status]).toEqual(["rejected", "rejected"]);
+      if (rules === "rejects") {
+        expect([byKey.status, byId.status]).toEqual(["rejected", "rejected"]);
+        return;
+      }
+      expect(byKey).toEqual(byId);
+      const snapshot = byId.status === "fulfilled" ? byId.value : undefined;
+      expect(snapshot === null ? null : snapshot?.authoringTargetingRules.length).toBe(rules);
+    };
+    if (arrange === runTwo) {
+      await withDisabledRunningFlagIndex(
+        h.d1,
+        "DELETE FROM experiments WHERE id = 'exp_checkout_duplicate'",
+        runCheck,
+      );
       return;
     }
-    expect(byKey).toEqual(byId);
-    const snapshot = byId.status === "fulfilled" ? byId.value : undefined;
-    expect(snapshot === null ? null : snapshot?.authoringTargetingRules.length).toBe(rules);
+    await runCheck();
   });
 
   it("returns null for a key the App does not hold", async () => {

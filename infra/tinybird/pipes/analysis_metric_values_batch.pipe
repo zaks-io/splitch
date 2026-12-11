@@ -141,7 +141,7 @@ SQL >
         AND deletions.entity_family_hash = raw_events.entity_family_hash
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = raw_events.app_id
-        AND generation_tombstones.targeting_key_version = splitByChar(':', raw_events.targeting_key_hash)[1]
+        AND generation_tombstones.targeting_key_version = raw_events.targeting_key_version
     WHERE
         raw_events.type = 'activation'
         AND raw_events.activation_ts IS NOT NULL
@@ -242,7 +242,7 @@ SQL >
         targeting_key_hash,
         entity_family_hash,
         accepted_at,
-        fields
+        numeric_fields
     FROM serve_deduped_metric_events
     WHERE
         app_id = {{ String(app_id) }}
@@ -267,7 +267,7 @@ SQL >
                     bindings.source_metric_type IN ('binomial', 'retention')
                     OR events.event_definition_id = '',
                     toFloat64(0),
-                    toFloat64(JSONExtractRaw(events.fields, bindings.event_field_name))
+                    events.numeric_fields[bindings.event_field_name]
                 )
             )
         ) AS operand_value
@@ -279,18 +279,7 @@ SQL >
         AND events.environment_id = exposures.environment_id
         AND events.event_definition_id = bindings.event_definition_id
         AND events.id_type = exposures.id_type
-        AND (
-            events.entity_family_hash = exposures.entity_family_hash
-            OR if(
-                startsWith(events.targeting_key_hash, 'local-v1:'),
-                concat('v1:', substring(events.targeting_key_hash, 10)),
-                events.targeting_key_hash
-            ) = if(
-                startsWith(exposures.targeting_key_hash, 'local-v1:'),
-                concat('v1:', substring(exposures.targeting_key_hash, 10)),
-                exposures.targeting_key_hash
-            )
-        )
+        AND events.entity_family_hash = exposures.entity_family_hash
         AND events.accepted_at >= addMilliseconds(exposures.window_anchor, bindings.window_offset_ms)
         AND (
             bindings.window_duration_ms = 0
@@ -302,7 +291,7 @@ SQL >
         )
         AND (
             bindings.source_metric_type IN ('binomial', 'retention')
-            OR JSONHas(events.fields, bindings.event_field_name)
+            OR mapContains(events.numeric_fields, bindings.event_field_name)
         )
     GROUP BY
         exposures.targeting_key_hash,

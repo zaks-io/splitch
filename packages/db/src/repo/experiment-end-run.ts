@@ -15,6 +15,7 @@ export type EndRunInput = {
   expectedLiveRunId: string;
   endedAt: string;
   endReason?: string | null;
+  endedBy?: string | null;
   updatedAt: string;
   updatedBy?: string | null;
 };
@@ -104,13 +105,19 @@ function endRunStatement(
     .prepare(
       `
       UPDATE runs
-      SET status = 'ended', ended_at = ?, end_reason = ?
+      SET status = 'ended', ended_at = ?, end_reason = ?, ended_by = ?
       WHERE ${RUN_GUARD_SQL}
         AND EXISTS (SELECT 1 FROM experiments WHERE ${LIVE_EXPERIMENT_GUARD_SQL})
       RETURNING id
     `,
     )
-    .bind(input.endedAt, input.endReason ?? null, ...runGuardParams, ...liveGuardParams);
+    .bind(
+      input.endedAt,
+      input.endReason ?? null,
+      input.endedBy ?? input.updatedBy ?? input.audit?.actorRef ?? null,
+      ...runGuardParams,
+      ...liveGuardParams,
+    );
 }
 
 function clearExperimentLiveRunStatement(

@@ -1,4 +1,5 @@
-import { envScope, type Repository } from "@splitch/db";
+import { appScope, envScope, type Repository } from "@splitch/db";
+import { flagRow } from "@splitch/db/testing";
 import { describe, expect, it, vi } from "vitest";
 import type { AnalysisResultsReader } from "./attention-analysis-reader";
 import { ATTENTION_TEST_TIMEOUT, repository } from "./attention-rollup-fixture";
@@ -20,13 +21,27 @@ const SEEDED_RUNNING = 1;
 async function seedRunningTo(total: number): Promise<void> {
   const repo = repository();
   const scope = envScope(ids.appId, ids.environmentId);
+  const flagScope = appScope(ids.appId);
   for (let index = 0; index < total - SEEDED_RUNNING; index += 1) {
+    const flagId = `flag_bound_${String(index).padStart(3, "0")}`;
+    await repo.flags.flags.insert(
+      flagScope,
+      flagRow({
+        lifecycleClass: "ops",
+        id: flagId,
+        appId: ids.appId,
+        key: `bound-flag-${index}`,
+        name: `Bound Flag ${index}`,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }),
+    );
     await repo.experiments.experiments.insert(scope, {
       id: `exp_bound_${String(index).padStart(3, "0")}`,
       appId: ids.appId,
       environmentId: ids.environmentId,
       key: `bound-${index}`,
-      flagId: ids.flagId,
+      flagId,
       name: `Bound ${index}`,
       status: "running",
       targetingKeyField: "userId",

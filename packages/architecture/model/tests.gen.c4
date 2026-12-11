@@ -82,7 +82,10 @@ model {
   }
   extend splitch.analysis-api.entity-privacy {
     metadata {
-      unitTests ["apps/analysis-api/src/entity-privacy.test.ts"]
+      unitTests [
+        "apps/analysis-api/src/entity-privacy.test.ts",
+        "apps/analysis-api/src/tinybird-entity-delete.test.ts"
+      ]
     }
   }
   extend splitch.analysis-api.exposure-status {
@@ -90,7 +93,8 @@ model {
       unitTests [
         "apps/analysis-api/src/exposure-status-cleanup.test.ts",
         "apps/analysis-api/src/exposure-status.test.ts",
-        "apps/analysis-api/src/tinybird-delete.test.ts"
+        "apps/analysis-api/src/tinybird-delete.test.ts",
+        "apps/analysis-api/src/tinybird-entity-delete.test.ts"
       ]
     }
   }
@@ -1226,6 +1230,7 @@ model {
         "apps/event-ingest-api/src/metric-event-ingest-disclosure.test.ts",
         "apps/event-ingest-api/src/metric-event-ingest-hot-path.test.ts",
         "apps/event-ingest-api/src/metric-event-microbatch.test.ts",
+        "apps/event-ingest-api/src/metric-event-numeric-fields.test.ts",
         "apps/event-ingest-api/src/metric-event-outbox-retry.test.ts",
         "apps/event-ingest-api/src/metric-event-prototype-own-property.test.ts",
         "apps/event-ingest-api/src/metric-event-public-shapes.test.ts",
@@ -1596,6 +1601,8 @@ model {
     metadata {
       unitTests [
         "packages/db/src/app-deletion-generation-migration.test.ts",
+        "packages/db/src/d1-delivery-and-flag-change-triggers.test.ts",
+        "packages/db/src/d1-partial-unique-invariants.test.ts",
         "packages/db/src/delivery-retention-migration.test.ts",
         "packages/db/src/flag-lifecycle-migration.test.ts",
         "packages/db/src/migration-hygiene.test.ts",

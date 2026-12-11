@@ -52,6 +52,7 @@ export async function admitAndClaimMetricEvent(
     dedupKey: string;
     eventDefinitionId: string;
     eventDefinitionVersionId: string;
+    numericFields: Readonly<Record<string, number>>;
   },
   activationRows: readonly Record<string, unknown>[] = [],
   includeActivatedRuns = false,
@@ -69,6 +70,7 @@ export async function admitAndClaimMetricEvent(
     targeting_key_hash: identity.targetingKeyHash,
     entity_family_hash: identity.entityFamilyHash,
     fields: canonicalJson(parsed.fields),
+    numeric_fields: identity.numericFields,
     dimensions: canonicalJson(parsed.dimensions),
     server_received_at: serverReceivedAt,
   };
@@ -166,6 +168,33 @@ export function schemaMismatch(
       issues: disclosure === "trusted" ? issues : publicValidationIssues(issues, parsed),
     },
   });
+}
+
+/**
+ * Extract every own top-level finite JSON number from validated `fields`,
+ * matching ClickHouse's `JSONType(fields, k) IN ('Int64', 'UInt64', 'Double')`
+ * `DEFAULT` and `FORWARD_QUERY` semantics so queued pre-deploy events,
+ * migrated rows, and new producer writes emit identical `numeric_fields` maps.
+ */
+export function extractNumericFields(fields: Record<string, unknown>): Record<string, number> {
+  const numeric: Record<string, number> = {};
+  for (const [key, rawValue] of Object.entries(fields)) {
+    const value = finiteNumericValue(rawValue);
+    if (value !== undefined) {
+      Object.defineProperty(numeric, key, {
+        value,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+  return numeric;
+}
+
+function finiteNumericValue(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  return Object.is(value, -0) ? 0 : value;
 }
 
 export function canonicalJson(value: unknown): string {

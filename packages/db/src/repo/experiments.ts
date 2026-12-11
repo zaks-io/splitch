@@ -13,7 +13,7 @@ import {
 import { assertMintedScope, type EnvScope, type TenantScope } from "./scope";
 import { type ReadOptions, scopedTable } from "./scoped-table";
 
-const RUN_STATUS_UPDATE_KEYS = new Set(["status", "endedAt", "endReason"]);
+const RUN_STATUS_UPDATE_KEYS = new Set(["status", "endedAt", "endReason", "endedBy"]);
 const ARCHIVED = "archived";
 
 /**
@@ -148,7 +148,7 @@ export function makeExperimentRepo(db: Db, d1: D1Database) {
       scope: EnvScope,
       runId: string,
       patch: Pick<typeof runs.$inferInsert, "status" | "endedAt"> &
-        Partial<Pick<typeof runs.$inferInsert, "endReason">>,
+        Partial<Pick<typeof runs.$inferInsert, "endReason" | "endedBy">>,
     ): Promise<typeof runs.$inferSelect | null> {
       assertRunStatusUpdate(patch);
       return runsTable.update(scope, patch, eq(runs.id, runId)).then((rows) => rows[0] ?? null);
