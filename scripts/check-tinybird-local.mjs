@@ -9,7 +9,14 @@ import { assertEnvironmentExposureStatusContract } from "./lib/tinybird-exposure
 import { stageTinybirdProject } from "./lib/tinybird-fixture-clock.mjs";
 import { assertPromotedForwardQueriesRemoved } from "./lib/tinybird-forward-query-cleanup-contract.mjs";
 import { proveNumericFieldsEventsIngest } from "./lib/tinybird-numeric-fields-proof.mjs";
-import { output, quietExitCode, quietExitCodeWithInput, run } from "./lib/tinybird-process.mjs";
+import {
+  output,
+  quietExitCode,
+  quietExitCodeWithInput,
+  redactTinybirdOutput,
+  registerRedactedSecrets,
+  run,
+} from "./lib/tinybird-process.mjs";
 import { proveStickyCopyClocksAfterExpiry } from "./lib/tinybird-sticky-copy-clocks-proof.mjs";
 import { acquireMachineLock } from "./machine-lock.mjs";
 
@@ -272,7 +279,7 @@ function requireInstruction(contents, pattern, message) {
 }
 
 function fail(message) {
-  console.error(`tinybird:local: ${message}`);
+  console.error(`tinybird:local: ${redactTinybirdOutput(String(message))}`);
   process.exit(1);
 }
 
@@ -294,6 +301,7 @@ async function generateTinybirdLocalTokens(cwd) {
     if (!parsed.user_token || !parsed.workspace_token) {
       fail("Tinybird Local token generation did not return both required tokens.");
     }
+    registerRedactedSecrets(parsed.user_token, parsed.workspace_token);
     return {
       userToken: parsed.user_token,
       workspaceToken: parsed.workspace_token,
@@ -304,8 +312,7 @@ async function generateTinybirdLocalTokens(cwd) {
 }
 
 async function resetTinybirdLocal(cwd, tokens) {
-  await quietExitCode("tb", ["--no-version-warning", "local", "stop"], cwd);
-  await quietExitCodeWithInput("tb", ["--no-version-warning", "local", "remove"], cwd, "y\n");
+  await removeTinybirdLocal(cwd);
   await run(
     "tb",
     ["--no-version-warning", "local", "start", "--daemon", "--skip-new-version"],

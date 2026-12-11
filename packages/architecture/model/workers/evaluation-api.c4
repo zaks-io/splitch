@@ -85,6 +85,7 @@ model {
     }
 
     integration-exposures = component "Integration Exposure intake" {
+      #trust-boundary
       description """
         Accepts Exposure batches from the Convex Component and the customer Cloudflare Worker,
         verifies them against the installation's configuration, and forwards accepted rows.
@@ -104,13 +105,14 @@ model {
     }
 
     credential-auth = component "Data-plane credential check" {
-      #hot-path
+      #hot-path, #trust-boundary
       description "Resolves a Client Key or API Key to its App, Environment, and scopes from the credential cache."
       link ../../../../apps/evaluation-api/src/data-plane-auth.ts "Source"
       link https://github.com/zaks-io/splitch/blob/main/docs/adr/0037-client-side-configuration-verification-tiered-by-credential.md "ADR-0037"
     }
 
     control-plane-auth = component "Control-plane token check" {
+      #trust-boundary
       description "Verifies control-plane access tokens for test evaluation against JWKS and session revocations."
       link ../../../../apps/evaluation-api/src/control-plane-auth.ts "Source"
       link ../../../../apps/evaluation-api/src/index.ts#requestAuthResolver "Source"
@@ -198,7 +200,7 @@ model {
     }
 
     rate-limiter = rateLimiter "Evaluation rate limiter" {
-      #bottleneck
+      #bottleneck, #trust-boundary
       description "3000 tokens per 10 seconds per key in each location. Each request debits 300 divided by the credential's rate limit via sequential limit() calls, so the default 100 rps debits 3 tokens and caps any credential at 100 rps per location."
       metadata {
         binding "EVALUATION_RATE_LIMITER"
@@ -220,7 +222,7 @@ model {
     }
 
     exposure-redemption-claims = durableObject "Exposure redemption claims" {
-      #bottleneck
+      #bottleneck, #trust-boundary
       description "Strongly consistent retry claims for server integration Exposures and retained Ticket claims."
       metadata {
         class "ExposureRedemptionClaimDurableObject"

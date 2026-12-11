@@ -27,6 +27,7 @@ model {
     }
 
     sign-in = component "Sign-in and sessions" {
+      #trust-boundary
       technology "Control Panel pages"
       description "Starts AuthKit sign-in, builds a scoped session from current membership, and clears it at sign-out."
       metadata {
@@ -121,6 +122,7 @@ model {
     }
 
     live-updates = component "Live updates" {
+      #trust-boundary
       description "Authorizes the browser's WebSocket and forwards it to the Environment's Config Store writer for change notices."
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/websocket-lifecycle.md "WebSocket lifecycle"
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/frontend/query-key-factory.md "Query key factory"

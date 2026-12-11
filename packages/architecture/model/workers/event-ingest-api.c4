@@ -54,6 +54,7 @@ model {
     }
 
     credential-auth = component "Metric Event credential check" {
+      #trust-boundary
       description "Checks delegated Client Key or API Key validity and scopes Metric Event intake to its App and Environment."
       link ../../../../apps/event-ingest-api/src/client-key-auth.ts "Source"
     }
@@ -150,7 +151,7 @@ model {
     }
 
     metric-event-rate-limit = durableObject "Metric Event rate limit" {
-      #bottleneck
+      #bottleneck, #trust-boundary
       description "Enforces explicit per-credential Metric Event rate limits. Credentials without an override skip this object."
       metadata {
         class "MetricEventRateLimitDurableObject"
@@ -160,7 +161,7 @@ model {
     }
 
     ingest-admission-gate = durableObject "Ingest admission gate" {
-      #bottleneck
+      #bottleneck, #trust-boundary
       description "One per App, Environment, and ingest stream. Atomically charges row and byte capacity, in SQLite."
       metadata {
         class "IngestAdmissionGateDurableObject"
@@ -170,7 +171,7 @@ model {
     }
 
     entity-metric-privacy = durableObject "Entity Metric privacy" {
-      #entity-data, #bottleneck
+      #entity-data, #bottleneck, #trust-boundary
       description "Exports, suppresses, and deletes one Entity's Metric Events and evaluation commits."
       metadata {
         class "EntityMetricPrivacyDurableObject"

@@ -7,9 +7,11 @@ views {
     title "1 Context / System context"
     description """
       Start with [[view:clients|customer runtimes]], [[view:management-clients|management clients]],
-      or [[view:containers|application Workers]]. [[view:stores]] leads to schemas, and
+      or [[view:containers|application Workers]]. [[view:stores]] leads to schemas,
       [[view:cloudflare-limits|Cloudflare limits]] highlights current throughput bottlenecks across
-      Workers, Durable Objects, D1, Queues, KV, and Tinybird.
+      Workers, Durable Objects, D1, Queues, KV, and Tinybird, and
+      [[view:security-threat-model|Security and threat model]] maps trust boundaries, credentials,
+      delegations, privacy isolation, and tracked hardening gaps.
       To trace a result, open [[view:journey-monitor-run]] and follow the results request to Analysis.
     """
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/README.md "Platform index"
@@ -21,7 +23,9 @@ views {
     title "2 Containers / Application Workers"
     description """
       Who calls which Worker. Each Worker is a trust boundary; arrows through bindings carry the
-      binding name in their metadata. Stores are drawn separately in [[view:stores]].
+      binding name in their metadata. Open [[view:security-threat-model|Security and threat model]]
+      for credentials, signed delegations, and outbound SSRF controls. Stores are drawn separately
+      in [[view:stores]].
     """
     include *
     include human, agent, developer
