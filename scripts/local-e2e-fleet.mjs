@@ -18,11 +18,10 @@ import {
 import { localE2eWorkers, wranglerBin } from "./local-e2e-fleet-config.mjs";
 import { createFaultTracker } from "./local-e2e-fleet-faults.mjs";
 import {
+  createFleetWorkers,
   createSupervisor,
   createTaskScope,
-  failOnWorkerStop,
-  launchWorker,
-  stopChild,
+  waitForFleetReady,
 } from "./local-e2e-fleet-supervisor.mjs";
 
 const repoRoot = resolve(import.meta.dirname, "..");
@@ -71,13 +70,6 @@ async function expectedService(response, worker) {
   if (!worker.service) return true;
   const body = await response.clone().json();
   return body.service === worker.service && body.platformTarget === "local";
-}
-
-export async function waitForFleetReady(running, healthOptions) {
-  await Promise.race([
-    Promise.all(running.map((worker) => waitForHealth(worker, healthOptions))),
-    failOnWorkerStop(running),
-  ]);
 }
 
 function createReadinessServer(runId, tracker = faultTracker) {
@@ -183,27 +175,33 @@ function seedLocalResources() {
   }
 }
 
-function launchWorkers(runId) {
-  return workers.map((worker) => launchWorker(worker, runId, faultTracker));
-}
-
 export async function bootFleet(
   runId,
   {
     listenImpl = listen,
     seed = seedLocalResources,
-    launch = launchWorkers,
+    workers: configs = workers,
     readinessPort = 18799,
     tracker = faultTracker,
+    quiet = false,
+    signal,
   } = {},
 ) {
   const readiness = createReadinessServer(runId, tracker);
   await listenImpl(readiness.server, readinessPort);
+  let fleet;
+  async function close() {
+    readiness.server.close();
+    await fleet?.close();
+  }
   try {
     await seed();
-    return { readiness, running: await launch(runId) };
+    signal?.throwIfAborted();
+    fleet = createFleetWorkers(runId, tracker, { quiet });
+    for (const worker of configs) fleet.launch(worker);
+    return { readiness, ...fleet, close };
   } catch (error) {
-    readiness.server.close();
+    await close();
     throw error;
   }
 }
@@ -213,24 +211,16 @@ export async function startManagedFleet(runId, { workers, seed, signal }) {
   const tracker = createFaultTracker();
   const controller = new AbortController();
   const tasks = createTaskScope(signal);
-  const launched = [];
-  const running = [];
-  let readiness;
+  const healthSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+  let fleet;
   let monitored;
-  async function launch(worker) {
-    const replacement = launchWorker(worker, runId, tracker, { quiet: true });
-    launched.push(replacement);
-    const index = running.findIndex((candidate) => candidate.name === worker.name);
-    if (index < 0) running.push(replacement);
-    else running[index] = replacement;
-    return replacement;
-  }
+  let restarts = 0;
   const health = (worker, options) =>
     Promise.all(
       (worker.healthTargets ?? [worker]).map((target) =>
         waitForHealth(
           { ...target, process: worker.process },
-          { ...options, signal, timeoutMs: 120_000 },
+          { ...options, signal: healthSignal, timeoutMs: 120_000 },
         ),
       ),
     );
@@ -238,34 +228,34 @@ export async function startManagedFleet(runId, { workers, seed, signal }) {
     run: (task) => tasks.run(task, monitored),
     diagnostics: () => ({
       storageFaults: tracker.count,
-      restarts: launched.length - workers.length,
+      restarts,
     }),
     async close() {
       await tasks.close();
       controller.abort();
-      if (readiness?.server.listening) await new Promise((done) => readiness.server.close(done));
-      for (const worker of launched.toReversed()) await stopChild(worker);
+      await fleet?.close();
       await monitored?.catch(() => {});
     },
   };
   try {
-    ({ readiness } = await bootFleet(runId, {
+    fleet = await bootFleet(runId, {
+      workers,
       seed,
       tracker,
       readinessPort: 0,
-      launch: async () => {
-        for (const worker of workers) await launch(worker);
-        return running;
-      },
-    }));
-    await Promise.all(running.map((worker) => health(worker, { runId })));
+      quiet: true,
+      signal: healthSignal,
+    });
+    const { readiness, running } = fleet;
+    await waitForFleetReady(running, (worker) => health(worker, { runId }));
     readiness.markReady();
     const supervisor = createSupervisor({
       tracker,
       runId,
       relaunch: async (worker) => {
-        await stopChild(worker);
-        return launch(worker);
+        const replacement = await fleet.relaunch(worker, healthSignal);
+        restarts += 1;
+        return replacement;
       },
       waitForHealth: health,
       log: () => console.error("local-e2e-fleet: recovering a storage harness fault"),
@@ -278,44 +268,43 @@ export async function startManagedFleet(runId, { workers, seed, signal }) {
   }
 }
 
-async function main() {
-  const runId = process.argv[2];
+export async function runFleet(runId, options) {
   if (!runId) throw new Error("missing local E2E run ID");
-  const { readiness, running } = await bootFleet(runId);
-
-  // Abort supervision first so a Worker stopped for shutdown is never relaunched.
   const supervision = new AbortController();
-  const stop = () => {
-    supervision.abort();
-    for (const worker of running) void stopChild(worker);
-  };
+  const stop = () => supervision.abort();
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
-
-  const supervisor = createSupervisor({
-    tracker: faultTracker,
-    runId,
-    relaunch: (worker) => {
-      const replacement = launchWorker(worker, runId, faultTracker);
-      running[running.findIndex((candidate) => candidate.name === worker.name)] = replacement;
-      return replacement;
-    },
-    waitForHealth,
-  });
-
+  let fleet;
   try {
-    await waitForFleetReady(running, { runId });
+    fleet = await bootFleet(runId, { ...options, signal: supervision.signal });
+    const { readiness, running } = fleet;
+    const supervisor = createSupervisor({
+      tracker: faultTracker,
+      runId,
+      relaunch: (worker) => fleet.relaunch(worker, supervision.signal),
+      waitForHealth,
+    });
+    await waitForFleetReady(running, (worker) =>
+      waitForHealth(worker, { runId, signal: supervision.signal }),
+    );
     readiness.markReady();
     console.log(`local-e2e-fleet: healthy (${running.map((worker) => worker.name).join(", ")})`);
     await supervisor.supervise(running, { signal: supervision.signal });
+  } catch (error) {
+    if (!supervision.signal.aborted || error !== supervision.signal.reason) throw error;
   } finally {
-    readiness.server.close();
     stop();
+    try {
+      await fleet?.close();
+    } finally {
+      process.removeListener("SIGINT", stop);
+      process.removeListener("SIGTERM", stop);
+    }
   }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
-  main().catch((error) => {
+  runFleet(process.argv[2]).catch((error) => {
     console.error(`local-e2e-fleet: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
   });

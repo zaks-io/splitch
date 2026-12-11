@@ -71,8 +71,8 @@ async function handleRequest(request, response, context) {
     return;
   }
   const params = await requestParams(request, url);
-  if (overviewEvidenceUnavailable(pipeName, params, context)) {
-    json(response, 503, { error: "Overview evidence fixture unavailable" }, runId);
+  if (pipeName === "analysis_run_attention_evidence") {
+    serveRunAttentionEvidence(response, params, context);
     return;
   }
   json(response, 200, { data: pipeRows(pipeName, params) }, runId);
@@ -90,15 +90,34 @@ function serveOverviewEvidenceControl(method, response, url, context) {
   return true;
 }
 
-function overviewEvidenceUnavailable(pipeName, params, context) {
-  return (
+function serveRunAttentionEvidence(response, params, context) {
+  const appId = params.get("app_id");
+  const runKeys = JSON.parse(params.get("run_keys"));
+  const overview = LOCAL_E2E_OVERVIEW_STATES.experimentsUnavailable;
+  if (
     context.overviewEvidenceUnavailable &&
-    pipeName === "analysis_run_attention_evidence" &&
-    JSON.parse(params.get("run_keys")).some(
-      ([environmentId]) =>
-        environmentId === LOCAL_E2E_OVERVIEW_STATES.experimentsUnavailable.environmentId,
-    )
-  );
+    appId === overview.appId &&
+    runKeys.some(([environmentId]) => environmentId === overview.environmentId)
+  ) {
+    json(response, 503, { error: "Overview evidence fixture unavailable" }, context.runId);
+    return;
+  }
+  const requested = new Set(runKeys.map((key) => JSON.stringify(key)));
+  const data = LOCAL_E2E_ANALYSIS_INPUTS.filter(
+    (fixture) =>
+      fixture.appId === appId &&
+      requested.has(JSON.stringify([fixture.environmentId, fixture.experimentId, fixture.runId])),
+  ).map(({ environmentId, experimentId, runInput, evidenceVersion }) => ({
+    app_id: appId,
+    environment_id: environmentId,
+    experiment_id: experimentId,
+    run_id: runInput.run_id,
+    config_hash: runInput.config_hash,
+    analysis_version: runInput.analysis_version,
+    data_watermark: runInput.data_watermark,
+    evidence_version: evidenceVersion,
+  }));
+  json(response, 200, { data }, context.runId);
 }
 
 function servePublicRoute(pathname, response, context) {
@@ -218,32 +237,7 @@ function pipeRows(pipeName, params) {
       (requestedRunId === null || candidate.runId === requestedRunId),
   );
   if (!fixture) return [];
-  if (pipeName === "analysis_run_inputs") {
-    return [
-      {
-        run_id: fixture.runId,
-        confidence_level: 0.95,
-        horizon: "sequential",
-        allocation: JSON.stringify({ control: 50, treatment: 50 }),
-        control_variant: "control",
-        decision_family: JSON.stringify(fixture.decisionFamily),
-        guardrail_decisions: JSON.stringify(fixture.guardrailDecisions),
-        metric_variance_config: JSON.stringify(fixture.metricVarianceConfig),
-        metric_query_config: JSON.stringify(fixture.metricQueryConfig),
-        started_at: "2026-07-18T00:00:00.000Z",
-        dimensions: "[]",
-        config_hash: fixture.configHash,
-        data_watermark: fixture.dataWatermark,
-        // The seeded D1 Runs predate Run commitments, so they read as legacy (ADR-0059).
-        analysis_version: null,
-        target_n: null,
-        target_n_source: null,
-        planned_duration_days: null,
-        planned_duration_override_reason: null,
-        pre_registration: null,
-      },
-    ];
-  }
+  if (pipeName === "analysis_run_inputs") return [fixture.runInput];
   if (pipeName === "analysis_deduped_exposures" && params.get("run_id") === fixture.runId) {
     return fixture.exposures;
   }

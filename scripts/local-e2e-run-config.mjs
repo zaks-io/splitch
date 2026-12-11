@@ -1,5 +1,18 @@
 import { runConfigHash as hashRunConfig } from "./local-e2e-run-hash.mjs";
 
+// Outcome data expires after 90 days. Freeze the same recent UTC timeline in
+// the D1 seed and the Tinybird fixture, including when they run in separate processes.
+const fixtureDay = process.env.SPLITCH_LOCAL_E2E_RUN_DAY ?? new Date().toISOString().slice(0, 10);
+const fixtureMidnight = Date.parse(`${fixtureDay}T00:00:00Z`);
+const fixtureDate = (days) => new Date(fixtureMidnight + days * 86_400_000).toISOString();
+export const LOCAL_E2E_RUN_TIMELINE = Object.freeze({
+  fixtureDay,
+  startedAt: fixtureDate(-3),
+  previousStartedAt: fixtureDate(-5),
+  previousEndedAt: fixtureDate(-3.5),
+  dataWatermark: fixtureDate(-1),
+});
+
 /**
  * The frozen assignment config of every seeded Run, plus the config hash the
  * Control Plane would have computed for it.
