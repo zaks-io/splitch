@@ -18,6 +18,11 @@ const configStore = "splitch.kv.config-store";
 const credentialStore = "splitch.kv.credential-store";
 const credentialSchema = "KV envelope containing CredentialCacheKVSchema.";
 const storage: Record<string, Storage> = {
+  configSnapshotKey: {
+    parent: configStore,
+    schema: "Immutable version-addressed ConfigSnapshot JSON for one App and Environment.",
+    schemaPath: "../../../contracts/src/config-snapshot.ts",
+  },
   flagConfigKey: { parent: configStore, schema: "KV envelope containing FlagConfigKVSchema." },
   controlPlaneFlagConfigKey: {
     parent: configStore,

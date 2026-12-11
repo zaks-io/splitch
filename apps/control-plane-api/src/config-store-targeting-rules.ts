@@ -1,4 +1,4 @@
-import type { TargetingRule } from "@splitch/contracts";
+import type { ResolvedTargetingRule, TargetingRule } from "@splitch/contracts";
 import { type EnvScope, envScope, type ReplaceTargetingRulesResult } from "@splitch/db";
 import { requireWritableEnvironment } from "./config-store-expiry-fence";
 import { targetingFreeze } from "./config-store-freeze";
@@ -10,6 +10,7 @@ import {
   targetingRuleRows,
 } from "./config-store-shared";
 import { loadFlagConfigWriteContext, toTargetingRule } from "./config-store-snapshot-build";
+import { assertEnvironmentSnapshotFits } from "./config-store-snapshot-size";
 import { writeFlagConfigSnapshot } from "./config-store-snapshot-write";
 import { normalizeTargetingRuleRollouts } from "./flag-config-rollout";
 import { resolveTargetingRules } from "./targeting-rule-resolution";
@@ -86,17 +87,35 @@ export async function replaceTargetingRules(
   return commitTargetingRules(deps, scope, {
     ...input,
     targetingRules: normalized.targetingRules,
+    resolvedTargetingRules: resolved.rules,
   });
 }
 
 async function commitTargetingRules(
   deps: ConfigStoreRuntimeDeps,
   scope: EnvScope,
-  input: ReplaceTargetingRulesInput & { targetingRules: TargetingRule[] },
+  input: ReplaceTargetingRulesInput & {
+    targetingRules: TargetingRule[];
+    resolvedTargetingRules: ResolvedTargetingRule[];
+  },
 ): Promise<FlagConfigWriteResult> {
   const { approval, flagId } = input;
   const now = approval ? new Date(approval.reviewedAt) : (deps.now?.() ?? new Date());
   await requireWritableEnvironment(deps, scope);
+  await assertEnvironmentSnapshotFits(
+    deps.repo,
+    scope,
+    (snapshot) => ({
+      ...snapshot,
+      flags: snapshot.flags.map((flag) =>
+        flag.id === flagId
+          ? { ...flag, targetingRules: input.resolvedTargetingRules, updatedAt: now.toISOString() }
+          : flag,
+      ),
+    }),
+    { replaceFlagRules: { flagId, rules: input.resolvedTargetingRules } },
+  );
+  await deps.prepareEnvironmentSnapshot?.(scope);
   // The rule rewrite also bumps the owning Flag Configuration, so the actor lands
   // on `flag_configs` and the audit trigger can attribute the targeting change.
   const replaced = await deps.repo.flags.replaceTargetingRules(

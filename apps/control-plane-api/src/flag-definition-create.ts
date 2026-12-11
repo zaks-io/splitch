@@ -1,14 +1,17 @@
 import { FlagResponseSchema, schemaDefinitionIssues } from "@splitch/contracts";
 import { appScope, type CreateFlagResult, type TenantScope } from "@splitch/db";
-import type { HandlerArgs } from "@splitch/worker-runtime";
+import { type HandlerArgs, renderError } from "@splitch/worker-runtime";
 import { nowIso } from "./app-environment-model";
+import { assertFlagCreateSnapshotFits } from "./config-store-catalog-snapshot-size";
+import { ENVIRONMENT_SNAPSHOT_PREFLIGHT_MS } from "./config-store-environment-snapshot-rpc";
 import {
   createIdempotencyConflict,
   createIdempotencyKey,
   createRequestHash,
 } from "./create-idempotency";
 import { randomHex } from "./credential-cache";
-import { initializeFlagConfigsForFlag } from "./flag-config-lifecycle";
+import { initializeFlagConfigsForFlag, inProvisioningBatches } from "./flag-config-lifecycle";
+import { StoredFlagCreateResponseSchema } from "./flag-create-replay";
 import { validationError, validationErrors } from "./flag-definition-errors";
 import {
   type FlagDefinitionDeps,
@@ -27,7 +30,6 @@ import {
   schemaFromBody,
   variantSchemaIssues,
 } from "./flag-definition-model";
-import { StoredFlagCreateResponseSchema } from "./flag-create-replay";
 import { createLifecycle, type FlagLifecycle, type LifecycleDefaults } from "./flag-lifecycle";
 import { objectBody, pathParam } from "./handler-input";
 
@@ -78,6 +80,15 @@ export async function createFlag(
     requestHash,
   );
   if (!inserted.ok) {
+    if (inserted.reason === "publication_changed")
+      return renderError(
+        {
+          code: "SERVICE_UNAVAILABLE",
+          message: "Flag creation is temporarily unavailable. Retry the request.",
+          details: { retryAfterMs: 1_000 },
+        },
+        { requestId },
+      );
     return (
       (await replayCreatedFlag(
         deps,
@@ -91,12 +102,12 @@ export async function createFlag(
     );
   }
   const flag = inserted.flag;
-  const defaultVariantId =
-    prepared.value.variantRows.find((variant) => variant.input.isDefault)?.id ??
-    flag.defaultVariantId;
-  if (!defaultVariantId) throw new Error("createFlag: catalog has no default Variant");
-  await insertVariants(deps, prepared.value.scope, flag.id, prepared.value.variantRows, now);
-  await initializeFlagConfigsForFlag(deps, { appId, flagId: flag.id, defaultVariantId });
+  if (!flag.defaultVariantId) throw new Error("createFlag: catalog has no default Variant");
+  await initializeFlagConfigsForFlag(deps, {
+    appId,
+    flagId: flag.id,
+    defaultVariantId: flag.defaultVariantId,
+  });
   const response = FlagResponseSchema.parse(await flagResponse(deps.repo, appId, flag));
   await deps.repo.flags.completeFlagCreate(prepared.value.scope, flag.id, JSON.stringify(response));
   return Response.json(response);
@@ -183,13 +194,7 @@ function replayedVariantRow(
   deps: FlagDefinitionDeps,
   defaultVariantId: string | null,
   variant: { name: string; value: unknown; description?: string; isDefault?: boolean },
-): {
-  id: string;
-  name: string;
-  value: string;
-  description?: string;
-  createdAt: string;
-} {
+) {
   const id = variant.isDefault ? defaultVariantId : `var_${randomHex(12)}`;
   if (!id) throw new Error("flags_create replay has no Default Variant id");
   return {
@@ -257,7 +262,7 @@ async function insertFlag(
 ): Promise<CreateFlagResult> {
   const defaultVariant = prepared.variantRows.find((variant) => variant.input.isDefault);
   if (!defaultVariant) throw new Error("createFlag: prepared catalog has no default Variant");
-  return deps.repo.flags.createFlag(prepared.scope, {
+  const flag = {
     id: `flag_${randomHex(12)}`,
     appId,
     key: body.key as string,
@@ -271,31 +276,37 @@ async function insertFlag(
     createdAt: now,
     updatedAt: now,
     createdBy: actorId,
-  });
-}
-
-async function insertVariants(
-  deps: FlagDefinitionDeps,
-  scope: TenantScope,
-  flagId: string,
-  variants: PreparedCreateFlag["variantRows"],
-  now: string,
-): Promise<void> {
-  const defaultVariantId = variants.find((item) => item.input.isDefault)?.id ?? null;
-  const inserted = await deps.repo.flags.ensureCreateVariants(
-    scope,
-    flagId,
-    variants.map((variant) => ({
-      id: variant.id,
-      name: variant.input.name,
-      value: JSON.stringify(variant.input.value),
-      ...(variant.input.description ? { description: variant.input.description } : {}),
-      createdAt: now,
-    })),
+  };
+  const catalog = prepared.variantRows.map(({ id, input }) => ({
+    id,
+    name: input.name,
+    value: JSON.stringify(input.value),
+    ...(input.description ? { description: input.description } : {}),
+    createdAt: now,
+  }));
+  await assertFlagCreateSnapshotFits(deps.repo, appId, now, flag, prepared.variantRows);
+  const armPublication = deps.configStore?.armEnvironmentSnapshotPublication?.bind(
+    deps.configStore,
   );
-  for (const [index, existing] of inserted.entries()) {
-    const variant = variants[index];
-    if (!variant) throw new Error("createFlag: Variant batch result is misaligned");
-    assertReplayedVariant(existing, variant.input, defaultVariantId);
+  if (!armPublication) return deps.repo.flags.createFlag(prepared.scope, flag, catalog);
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const until = Date.now() + ENVIRONMENT_SNAPSHOT_PREFLIGHT_MS;
+    const reset = await deps.repo.runSnapshotDeliveries.startReset(prepared.scope);
+    if (reset?.blocked) break;
+    const started = await deps.repo.environmentSnapshotPublications.listStarted(
+      prepared.scope,
+      now,
+    );
+    await inProvisioningBatches(started, ({ environmentId }) =>
+      armPublication({ appId, environmentId, until }),
+    );
+    const result = await deps.repo.flags.createFlag(prepared.scope, flag, catalog, {
+      environmentIds: started.map(({ environmentId }) => environmentId),
+      resetId: reset?.resetId ?? null,
+      until,
+    });
+    if (result.ok || result.reason !== "publication_changed") return result;
   }
+  return { ok: false, reason: "publication_changed" };
 }

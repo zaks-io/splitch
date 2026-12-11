@@ -2,6 +2,7 @@ import { appScope } from "@splitch/db";
 import { type HandlerArgs, renderError } from "@splitch/worker-runtime";
 import { requireAppWrite } from "./app-authz";
 import { type AppEnvironmentDeps, environmentResponse, nowIso } from "./app-environment-model";
+import { renderSnapshotSizeError } from "./config-store-snapshot-size";
 import { objectBody, pathParam } from "./handler-input";
 import {
   environmentExpiredError,
@@ -88,6 +89,7 @@ export async function copyEnvironmentFlags(
   const configStore = deps.configStore;
   if (!configStore) throw new Error("Temporary Environment Sync requires Config Store");
   let applied = 0;
+  let refusedBySize = false;
   const failedFlagIds: string[] = [];
   // Match Environment provisioning's bounded fan-out. The writer serializes the target.
   for (let start = 0; start < flags.length; start += 6) {
@@ -95,28 +97,35 @@ export async function copyEnvironmentFlags(
     const results = await Promise.allSettled(
       batch.map(async (flag) => {
         if (!flag.defaultVariantId) throw new Error(`Flag ${flag.id} has no Default Variant`);
-        const result = await configStore
-          .writerFor(input.appId, input.environmentId)
-          .syncFlagConfig({
-            appId: input.appId,
-            environmentId: input.environmentId,
-            flagId: flag.id,
-            fromEnvironmentId: input.fromEnvironmentId,
-            initialConfig: { defaultVariantId: flag.defaultVariantId },
-            actor: { ref: input.actorId, via: input.authKind },
-          });
-        if (!result.ok) throw new Error(`Sync refused: ${result.reason}`);
+        return configStore.writerFor(input.appId, input.environmentId).syncFlagConfig({
+          appId: input.appId,
+          environmentId: input.environmentId,
+          flagId: flag.id,
+          fromEnvironmentId: input.fromEnvironmentId,
+          deferEnvironmentSnapshot: true,
+          initialConfig: { defaultVariantId: flag.defaultVariantId },
+          actor: { ref: input.actorId, via: input.authKind },
+        });
       }),
     );
+    refusedBySize ||= results.some(
+      (result) =>
+        result.status === "fulfilled" &&
+        !result.value.ok &&
+        result.value.reason === "ENVIRONMENT_SNAPSHOT_TOO_LARGE",
+    );
     results.forEach((result, index) => {
-      if (result.status === "fulfilled") applied += 1;
-      else {
-        const flag = batch[index];
-        if (!flag) throw new Error("Sync batch result has no matching Flag");
-        failedFlagIds.push(flag.id);
+      if (result.status === "fulfilled" && result.value.ok) {
+        applied += 1;
+        return;
       }
+      const flag = batch[index];
+      if (!flag) throw new Error("Sync batch result has no matching Flag");
+      failedFlagIds.push(flag.id);
     });
   }
+  if (applied > 0) await configStore.refreshEnvironmentSnapshot?.(input.appId, input.environmentId);
+  if (refusedBySize) return renderSnapshotSizeError(input.requestId);
   if (failedFlagIds.length > 0)
     return renderError(
       {

@@ -43,6 +43,11 @@ import {
   repairFlagConfigSnapshot,
 } from "./config-store-snapshot-maintenance";
 import {
+  assertFlagConfigPatchSnapshotFits,
+  catchSnapshotSizeRefusal,
+  isPureDisablePatch,
+} from "./config-store-snapshot-size";
+import {
   type ExperimentConfigSyncInput,
   resyncFlagConfig,
   syncExperimentConfig,
@@ -110,6 +115,8 @@ export function makeConfigStore(deps: ConfigStoreDeps): ConfigStoreWriter {
   const runtimeDeps = makeConfigStoreRuntimeDeps(deps);
   const mutate = <T>(input: EnvironmentWriteScope, operation: () => Promise<T>) =>
     runEnvironmentMutation(runtimeDeps, input, operation);
+  const write = <T>(input: EnvironmentWriteScope, operation: () => Promise<T>) =>
+    catchSnapshotSizeRefusal(() => mutate(input, operation));
   return {
     async readFlagConfig(input) {
       return catchConfigStoreFailure(runtimeDeps, async () => {
@@ -134,15 +141,15 @@ export function makeConfigStore(deps: ConfigStoreDeps): ConfigStoreWriter {
     },
 
     async writeFlagConfig(input) {
-      return mutate(input, () => writeFlagConfig(runtimeDeps, input));
+      return write(input, () => writeFlagConfig(runtimeDeps, input));
     },
 
     async replaceTargetingRules(input) {
-      return mutate(input, () => replaceTargetingRules(runtimeDeps, input));
+      return write(input, () => replaceTargetingRules(runtimeDeps, input));
     },
 
     async promoteFlagConfig(input) {
-      return mutate({ appId: input.appId, environmentId: input.targetEnvironmentId }, () =>
+      return write({ appId: input.appId, environmentId: input.targetEnvironmentId }, () =>
         promoteFlagConfig(runtimeDeps, input),
       );
     },
@@ -162,7 +169,7 @@ export function makeConfigStore(deps: ConfigStoreDeps): ConfigStoreWriter {
     },
 
     async applyApprovedFlagConfig(input) {
-      return mutate(input, () => applyApprovedFlagConfig(runtimeDeps, input));
+      return write(input, () => applyApprovedFlagConfig(runtimeDeps, input));
     },
 
     async syncExperimentConfig(input) {
@@ -170,7 +177,7 @@ export function makeConfigStore(deps: ConfigStoreDeps): ConfigStoreWriter {
     },
 
     async resyncFlagConfig(input) {
-      return mutate(input, async () => {
+      return write(input, async () => {
         const frozen = await targetingFreeze(runtimeDeps, input);
         if (frozen) return frozen;
         return resyncFlagConfig(runtimeDeps, input);
@@ -178,7 +185,7 @@ export function makeConfigStore(deps: ConfigStoreDeps): ConfigStoreWriter {
     },
 
     async syncFlagConfig(input) {
-      return mutate(input, () => syncFlagConfig(runtimeDeps, input));
+      return write(input, () => syncFlagConfig(runtimeDeps, input));
     },
 
     async fenceTemporaryEnvironment(input) {
@@ -207,46 +214,10 @@ async function writeFlagConfig(
   const scope = envScope(input.appId, input.environmentId);
   const snapshot = await buildSnapshotFromD1(deps.repo, scope, input.flagId);
   if (!snapshot) return { ok: false, reason: "FLAG_NOT_FOUND" };
+  const validation = validateFlagConfigPatch(snapshot, input);
+  if (validation) return validation;
 
-  const missingVariants = missingAvailableVariants(
-    input.availableVariantNames,
-    snapshot.flag.variants,
-  );
-  if (missingVariants.length > 0) {
-    return { ok: false, reason: "VARIANT_NOT_AVAILABLE", missingVariants };
-  }
-
-  const missingRuleVariants = missingRuleVariantNames(
-    snapshot.flag.targetingRules,
-    snapshot.flag.variants,
-    input.availableVariantNames ?? snapshot.flag.availableVariantNames,
-  );
-  if (missingRuleVariants.length > 0) {
-    return { ok: false, reason: "VARIANT_NOT_AVAILABLE", missingVariants: missingRuleVariants };
-  }
-
-  // Both fields are checked against the state this write LANDS, not against the
-  // patch: widening availability strands an existing baseline just as surely as
-  // setting a baseline under an already-wide available set.
-  const available = input.availableVariantNames ?? snapshot.flag.availableVariantNames;
-  const rollout = input.rollout === undefined ? snapshot.flag.rollout : input.rollout;
-  const defaultVariant = snapshot.flag.variants.find(
-    (variant) => variant.id === snapshot.flag.defaultVariantId,
-  );
-  if (
-    baselineIsUnresolvable(
-      rollout,
-      available,
-      defaultVariant?.name,
-      snapshot.flag.variants.map((variant) => variant.name),
-    )
-  ) {
-    return { ok: false, reason: "ROLLOUT_AMBIGUOUS", availableVariantNames: available };
-  }
-
-  const committed = await commitFlagConfigPatch(deps, scope, input, snapshot);
-  if (!committed) return { ok: false, reason: "FLAG_NOT_FOUND" };
-  return writeFlagConfigSnapshot(deps, scope, input.flagId);
+  return commitFlagConfigPatch(deps, scope, input, snapshot);
 }
 
 async function previewFlagConfig(
@@ -317,25 +288,31 @@ async function commitFlagConfigPatch(
   scope: EnvScope,
   input: PatchFlagConfigInput,
   current: Snapshot,
-): Promise<boolean> {
+): Promise<FlagConfigWriteResult> {
   // Resolved against the CURRENT stored rollout so an existing salt survives a
   // percentage change (see flag-config-rollout.ts); `undefined` leaves it alone.
   const rollout = nextBaselineRollout(current.flag.rollout, input.rollout);
+  const patch = {
+    ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
+    ...(input.availableVariantNames !== undefined
+      ? { availableVariantNames: json(input.availableVariantNames) }
+      : {}),
+    ...(rollout !== undefined ? { rollout: rollout === null ? null : json(rollout) } : {}),
+    updatedAt: input.approval?.reviewedAt ?? (deps.now?.() ?? new Date()).toISOString(),
+    updatedBy: input.actor.ref,
+    updatedVia: input.actor.via,
+  };
   await requireWritableEnvironment(deps, scope);
+  await assertFlagConfigPatchSnapshotFits(deps.repo, scope, input.flagId, patch, {
+    allowPureDisable: isPureDisablePatch(input),
+  });
+  await deps.prepareEnvironmentSnapshot?.(scope);
   const updated = await deps.repo.flags.updateFlagConfig(
     scope,
     input.flagId,
-    {
-      ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
-      ...(input.availableVariantNames !== undefined
-        ? { availableVariantNames: json(input.availableVariantNames) }
-        : {}),
-      ...(rollout !== undefined ? { rollout: rollout === null ? null : json(rollout) } : {}),
-      updatedAt: input.approval?.reviewedAt ?? (deps.now?.() ?? new Date()).toISOString(),
-      updatedBy: input.actor.ref,
-      updatedVia: input.actor.via,
-    },
+    patch,
     input.approval,
   );
-  return updated !== null;
+  if (!updated) return { ok: false, reason: "FLAG_NOT_FOUND" };
+  return writeFlagConfigSnapshot(deps, scope, input.flagId);
 }

@@ -30,3 +30,25 @@ export function environmentCreateConflict(
   }
   throw cause;
 }
+
+export function renderIdentityResetWriteRefusal(cause: unknown, requestId: string): Response {
+  let current = cause;
+  while (current instanceof Error) {
+    if (
+      /^(D1_ERROR: )?APP_IDENTITY_RESET_IN_PROGRESS(?:: SQLITE_CONSTRAINT\b|$)/.test(
+        current.message,
+      )
+    ) {
+      return renderError(
+        {
+          code: "SERVICE_UNAVAILABLE",
+          message: "Retry the write after the App identity reset",
+          details: { retryAfterMs: 1_000 },
+        },
+        { requestId },
+      );
+    }
+    current = current.cause;
+  }
+  throw cause;
+}

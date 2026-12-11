@@ -12,7 +12,8 @@ import {
   startExperiment,
 } from "../src/experiment-run-test-fixture";
 import { errorBody, makeAppForRepo, NOW_ISO, request } from "../src/flag-definition-test-harness";
-import type { RunSnapshotDelivery, RunSnapshotRow } from "../src/run-snapshot";
+import type { RunSnapshotRow } from "../src/run-snapshot";
+import type { RunSnapshotDelivery } from "../src/run-snapshot-delivery";
 import { ensureMetricEventDefinition } from "./metric-event-definition-fixture";
 import { makePoolBindings as makeLocalBindings } from "./pool-bindings";
 
@@ -102,39 +103,31 @@ describe("mid-Run measurement snapshot concurrency, ordering, metric locking, an
     ]);
   });
 
-  it("stamps Start's Run Snapshot at run.startedAt so delayed KV sync cannot supersede a measurement edit", async () => {
+  it("stamps Start's Run Snapshot at run.startedAt so a delayed append cannot supersede a measurement edit", async () => {
     let clock = "2026-07-02T12:00:00.000Z";
     const ctx = await makeExperimentRunHarness(makeLocalBindings);
     ctx.h.nowIso = () => clock;
     let fx!: Awaited<ReturnType<typeof experimentFixture>>;
     let experimentId = "";
-    let interleaved = false;
-    const baseStore = configStoreAccess(ctx.repo, ctx.h.bindings.kv);
-    const interleavedStore = {
-      ...baseStore,
-      writerFor(appId: string, environmentId: string) {
-        const writer = baseStore.writerFor(appId, environmentId);
-        return {
-          ...writer,
-          async syncExperimentConfig(input: Parameters<typeof writer.syncExperimentConfig>[0]) {
-            const result = await writer.syncExperimentConfig(input);
-            if (!interleaved && experimentId && input.experimentId === experimentId) {
-              interleaved = true;
-              // Mid-Run measurement PATCH lands after Start committed in D1 (12:00:00Z),
-              // then Start's KV sync finishes later at 12:00:05Z before shipping Start's snapshot.
-              clock = "2026-07-02T12:00:01.000Z";
-              const patched = await patchExperiment(ctx, fx, experimentId, {
-                conversionWindowMs: 172_800_000,
-              });
-              expect(patched.status).toBe(200);
-              clock = "2026-07-02T12:00:05.000Z";
-            }
-            return result;
-          },
-        };
+    const store = configStoreAccess(ctx.repo, ctx.h.bindings.kv);
+    const delivery = capturingDelivery();
+    let patchApplied = false;
+    ctx.h.app = makeAppForRepo(ctx.h, ctx.repo, store, undefined, {
+      ...delivery,
+      async fetch(input, init) {
+        // Delay Start at the append itself. Projection and delivery can complete independently.
+        if (!patchApplied) {
+          patchApplied = true;
+          clock = "2026-07-02T12:00:01.000Z";
+          const patched = await patchExperiment(ctx, fx, experimentId, {
+            conversionWindowMs: 172_800_000,
+          });
+          expect(patched.status).toBe(200);
+          clock = "2026-07-02T12:00:05.000Z";
+        }
+        return delivery.fetch(input, init);
       },
-    };
-    ctx.h.app = makeAppForRepo(ctx.h, ctx.repo, interleavedStore, undefined, capturingDelivery());
+    });
     disposers.push(ctx.h.bindings.dispose);
 
     fx = await experimentFixture(ctx);
@@ -305,13 +298,13 @@ async function createBinomialMetric(
   return (await res.json()) as { id: string };
 }
 
-function capturingDelivery(): RunSnapshotDelivery {
+function capturingDelivery(): RunSnapshotDelivery & { fetch: typeof fetch } {
   return {
     apiUrl: "https://tinybird.test",
     token: "snapshot-token",
     fetch: async (input, init) => {
       captures.push({ url: input.toString(), init });
-      return new Response(null, { status: 200 });
+      return Response.json({ successful_rows: 1, quarantined_rows: 0 });
     },
   };
 }

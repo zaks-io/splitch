@@ -34,6 +34,7 @@ const RESET_TABLES = [
   "variants",
   "flags",
   "environments",
+  "environment_snapshot_deletions",
   "app_memberships",
   "app_deletion_sagas",
   "apps",

@@ -6,7 +6,10 @@ const seedTimeoutMs = 60_000;
 const cleanupOnly = process.argv.includes("--cleanup-transient");
 
 const cleanupSql = buildCleanupSql();
-const seedSql = buildSeedSql(new Date().toISOString());
+const versionArg = process.argv.find((arg) => arg.startsWith("--config-version="));
+const configVersion =
+  versionArg === undefined ? 0 : Number(versionArg.slice("--config-version=".length));
+const seedSql = buildSeedSql(new Date().toISOString(), undefined, configVersion);
 const status = executeSharedPreviewSql(cleanupOnly ? cleanupSql : `${cleanupSql}\n${seedSql}`, {
   timeoutMs: seedTimeoutMs,
 });

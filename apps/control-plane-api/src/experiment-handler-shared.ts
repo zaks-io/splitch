@@ -7,7 +7,7 @@ import { type ExperimentRow, json, type RunRow } from "./experiment-model";
 import { normalizeTargetingRuleRollouts } from "./flag-config-rollout";
 import { flagNotFound, validationError } from "./flag-definition-errors";
 import { pathParam } from "./handler-input";
-import type { RunSnapshotDelivery } from "./run-snapshot";
+import type { RunSnapshotDelivery } from "./run-snapshot-delivery";
 
 export interface ExperimentDeps {
   repo: Repository;

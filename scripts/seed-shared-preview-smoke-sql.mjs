@@ -128,7 +128,10 @@ ON CONFLICT(app_id, user_id) DO UPDATE SET role = excluded.role;
 `;
 }
 
-export function buildSeedSql(now, ids = SMOKE_IDS) {
+export function buildSeedSql(now, ids = SMOKE_IDS, configVersion = 0) {
+  if (!Number.isSafeInteger(configVersion) || configVersion < 0) {
+    throw new Error("Invalid shared-preview snapshot version");
+  }
   const allowPolicy = JSON.stringify({
     variantAvailability: "allow",
     targetingRolloutValue: "allow",
@@ -181,12 +184,12 @@ INSERT INTO app_memberships (app_id, user_id, role, created_at)
 VALUES ('${ids.app}', '${ids.user}', 'owner', '${now}')
 ON CONFLICT(app_id, user_id) DO UPDATE SET role = excluded.role;
 
-INSERT INTO environments (id, app_id, key, name, policy, created_at, updated_at, created_by)
-VALUES ('${ids.envDev}', '${ids.app}', 'dev', 'Dev', '${allowPolicy}', '${now}', '${now}', '${ids.user}')
+INSERT INTO environments (id, app_id, key, name, policy, created_at, updated_at, created_by, config_version)
+VALUES ('${ids.envDev}', '${ids.app}', 'dev', 'Dev', '${allowPolicy}', '${now}', '${now}', '${ids.user}', ${configVersion})
 ON CONFLICT(id) DO UPDATE SET policy = excluded.policy, updated_at = excluded.updated_at;
 
-INSERT INTO environments (id, app_id, key, name, policy, created_at, updated_at, created_by)
-VALUES ('${ids.envProd}', '${ids.app}', 'prod', 'Prod', '${confirmPolicy}', '${now}', '${now}', '${ids.user}')
+INSERT INTO environments (id, app_id, key, name, policy, created_at, updated_at, created_by, config_version)
+VALUES ('${ids.envProd}', '${ids.app}', 'prod', 'Prod', '${confirmPolicy}', '${now}', '${now}', '${ids.user}', ${configVersion})
 ON CONFLICT(id) DO UPDATE SET policy = excluded.policy, updated_at = excluded.updated_at;
 
 DELETE FROM client_keys WHERE app_id = '${ids.app}';
@@ -220,12 +223,12 @@ INSERT INTO app_memberships (app_id, user_id, role, created_at)
 VALUES ('${ids.appOther}', '${ids.user}', 'owner', '${now}')
 ON CONFLICT(app_id, user_id) DO UPDATE SET role = excluded.role;
 
-INSERT INTO environments (id, app_id, key, name, policy, created_at, updated_at, created_by)
-VALUES ('${ids.envOtherDev}', '${ids.appOther}', 'dev', 'Dev', '${allowPolicy}', '${now}', '${now}', '${ids.user}')
+INSERT INTO environments (id, app_id, key, name, policy, created_at, updated_at, created_by, config_version)
+VALUES ('${ids.envOtherDev}', '${ids.appOther}', 'dev', 'Dev', '${allowPolicy}', '${now}', '${now}', '${ids.user}', ${configVersion})
 ON CONFLICT(id) DO UPDATE SET policy = excluded.policy, updated_at = excluded.updated_at;
 
-INSERT INTO environments (id, app_id, key, name, policy, created_at, updated_at, created_by)
-VALUES ('${ids.envOtherProd}', '${ids.appOther}', 'prod', 'Prod', '${confirmPolicy}', '${now}', '${now}', '${ids.user}')
+INSERT INTO environments (id, app_id, key, name, policy, created_at, updated_at, created_by, config_version)
+VALUES ('${ids.envOtherProd}', '${ids.appOther}', 'prod', 'Prod', '${confirmPolicy}', '${now}', '${now}', '${ids.user}', ${configVersion})
 ON CONFLICT(id) DO UPDATE SET policy = excluded.policy, updated_at = excluded.updated_at;
 
 DELETE FROM client_keys WHERE app_id = '${ids.appOther}';

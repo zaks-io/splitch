@@ -1,14 +1,12 @@
-import { assignmentWriterName, flagConfigKey } from "@splitch/contracts";
+import { assignmentWriterName } from "@splitch/contracts";
 import type { Miniflare } from "miniflare";
 import { afterEach, expect, it } from "vitest";
 import { hashedAssignmentIdentity } from "./assignment/assignment-store";
 import { firstTouchWorker } from "./first-touch-test-fixtures";
 import { ofrepInit } from "./ofrep/public-shapes";
-import { flagConfigKV } from "./provider/fixtures";
 import {
   APP_ID,
   CLIENT_KEY,
-  ENVIRONMENT_ID,
   evaluateAllRouteInit,
   FLAG_KEY,
   sdkRouteInit,
@@ -113,12 +111,11 @@ it("skips the active writer during bulk prefetch on an unconditional first Run",
 });
 
 it("serves healthy Flags in both bulk routes while a sibling's first Exposure is pending", async () => {
-  const { app, configKv, attempts } = await harness({ interruptDelivery: () => true });
   const sibling = "healthy";
-  configKv.put(
-    flagConfigKey(APP_ID, ENVIRONMENT_ID, sibling),
-    flagConfigKV({ key: sibling, experimentId: `exp-${sibling}` }),
-  );
+  const { app, attempts } = await harness({
+    interruptDelivery: () => true,
+    extraFlagKeys: [sibling],
+  });
   const first = await app.request("/api/sdk/evaluate", sdkRouteInit(CLIENT_KEY));
   expect(first.status).toBe(503);
   const sdk = await app.request("/api/sdk/evaluate-all", evaluateAllRouteInit(CLIENT_KEY));
@@ -151,14 +148,10 @@ it("isolates a conflicting retained Assignment to its Experiment in bulk", async
     saltFor: async (_app: string, version: string) =>
       new TextEncoder().encode(`test-salt-${version}`),
   };
-  const { app, configKv } = await harness({ routeOptions: { saltStore } });
+  const sibling = "sibling";
+  const { app } = await harness({ routeOptions: { saltStore }, extraFlagKeys: [sibling] });
   if (!runtime) throw new Error("Missing Assignment writer test runtime");
   const writers = await runtime.getDurableObjectNamespace("ASSIGNMENT_STORE_WRITER");
-  const sibling = "sibling";
-  configKv.put(
-    flagConfigKey(APP_ID, ENVIRONMENT_ID, sibling),
-    flagConfigKV({ key: sibling, experimentId: `exp-${sibling}` }),
-  );
   for (const identityVersion of ["v1", "v2"]) {
     const identity = { appId: APP_ID, idType: "user", targetingKey: "user-1", identityVersion };
     const { targetingKeyHash } = await hashedAssignmentIdentity(saltStore, identity);
@@ -205,14 +198,8 @@ it("returns a bad request for a malformed internal winner read", async () => {
 it.each(["sdk", "ofrep"])(
   "reads one Entity writer across 130 uncached Experiment Flags in %s bulk",
   async (door) => {
-    const { app, configKv, assignmentHops, attempts } = await harness();
-    for (let i = 1; i < 130; i += 1) {
-      const key = `flag-${i}`;
-      configKv.put(
-        flagConfigKey(APP_ID, ENVIRONMENT_ID, key),
-        flagConfigKV({ key, id: key, experimentId: `exp-${key}` }),
-      );
-    }
+    const extraFlagKeys = Array.from({ length: 129 }, (_, index) => `flag-${index + 1}`);
+    const { app, assignmentHops, attempts } = await harness({ extraFlagKeys });
     const response =
       door === "sdk"
         ? await app.request("/api/sdk/evaluate-all", evaluateAllRouteInit(CLIENT_KEY))

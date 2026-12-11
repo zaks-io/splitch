@@ -35,7 +35,7 @@ import { MemoryExposureRedemptionClaimStore } from "./exposure-redemption-claim"
 import type { ExposureRedemptionClaimStore } from "./exposure-redemption-claim-core";
 import { FakeKv } from "./provider/fake-kv";
 import { experimentConfigKV, flagConfigKV, runConfigKV } from "./provider/fixtures";
-import { KvProvider, type KvProviderOptions } from "./provider/kv-provider";
+import { KvProvider } from "./provider/kv-provider";
 import { stubHoldoverWriteOutboxCleanup } from "./sdk-route-binding-cleanup-fixture";
 import { stubEntityAssignmentPrivacy } from "./sdk-route-entity-privacy-fixture";
 
@@ -52,6 +52,8 @@ const controlPlaneAuthResolver: AuthResolver = () => ({ ok: false, reason: "UNAU
 const ORGANIZATION_ID = "org_verify";
 
 interface SdkRouteHarnessOptions {
+  readonly provider?: Parameters<typeof createApp>[0]["provider"];
+  readonly providerForRequest?: () => Parameters<typeof createApp>[0]["provider"];
   /** Defaults to the public edge, which is where every SDK route is addressed. */
   readonly door?: EvaluationDoor;
   readonly authResolver?: AuthResolver;
@@ -79,7 +81,6 @@ interface SdkRouteHarnessOptions {
   readonly exposureSourceId?: () => string;
   readonly spans?: PerformanceSpanRecorder;
   readonly observability?: Parameters<typeof createApp>[0]["observability"];
-  readonly providerOptions?: KvProviderOptions;
 }
 
 function routeExposureSourceId(options: SdkRouteHarnessOptions): () => string {
@@ -217,14 +218,13 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
     options.exposureRedemptionClaims ?? new MemoryExposureRedemptionClaimStore();
   const logger = new RecordingLogger();
   const saltStore = routeSaltStore(options);
-  const app = createApp({
+  const appDeps: Omit<Parameters<typeof createApp>[0], "provider"> = {
     logger,
     door: options.door ?? "public",
     authResolver: options.authResolver ?? controlPlaneAuthResolver,
     dataPlaneAuthResolver: makeDataPlaneAuthResolver(credentialKv),
     rateLimiter: options.rateLimiter ?? allowLimiter,
     delegationBindings: options.delegationBindings,
-    provider: new KvProvider(configKv, options.providerOptions),
     assignmentStore,
     firstExposure: options.firstExposure,
     holdoverWrite: options.holdoverWrite,
@@ -257,7 +257,8 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
     evaluationUsageSink,
     spans: options.spans,
     observability: options.observability,
-  });
+  };
+  const app = harnessApp(appDeps, options, configKv);
   return {
     app,
     assignmentStore,
@@ -274,6 +275,18 @@ export async function makeSdkRouteHarness(options: SdkRouteHarnessOptions = {}) 
 
 function routeAssignmentStore(options: SdkRouteHarnessOptions): RecordingAssignmentStore {
   return options.assignmentStore ?? new RecordingAssignmentStore({ holdovers: options.holdovers });
+}
+
+function harnessApp(
+  deps: Omit<Parameters<typeof createApp>[0], "provider">,
+  { provider, providerForRequest }: SdkRouteHarnessOptions,
+  configKv: FakeKv,
+) {
+  const app = createApp({ ...deps, provider: provider ?? new KvProvider(configKv) });
+  if (providerForRequest)
+    app.request = (...args) =>
+      createApp({ ...deps, provider: providerForRequest() }).request(...args);
+  return app;
 }
 
 function routeExposureTime(options: SdkRouteHarnessOptions): () => Date {

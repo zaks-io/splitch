@@ -12,7 +12,8 @@ import {
   startExperiment,
 } from "../src/experiment-run-test-fixture";
 import { errorBody, makeAppForRepo, NOW_ISO, request } from "../src/flag-definition-test-harness";
-import type { RunSnapshotDelivery, RunSnapshotRow } from "../src/run-snapshot";
+import type { RunSnapshotRow } from "../src/run-snapshot";
+import type { RunSnapshotDelivery } from "../src/run-snapshot-delivery";
 import { ensureMetricEventDefinition } from "./metric-event-definition-fixture";
 import { makePoolBindings as makeLocalBindings } from "./pool-bindings";
 
@@ -286,7 +287,7 @@ function capturingDelivery(): RunSnapshotDelivery {
     token: "snapshot-token",
     fetch: async (input, init) => {
       captures.push({ url: input.toString(), init });
-      return new Response(null, { status: 200 });
+      return Response.json({ successful_rows: 1, quarantined_rows: 0 });
     },
   };
 }

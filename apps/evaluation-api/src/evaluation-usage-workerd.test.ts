@@ -1,4 +1,9 @@
-import { clientKeyCacheKey, type EvaluationUsageFlush, flagConfigKey } from "@splitch/contracts";
+import {
+  clientKeyCacheKey,
+  configSnapshotKey,
+  type EvaluationUsageFlush,
+  flagConfigKey,
+} from "@splitch/contracts";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { expect, it, vi } from "vitest";
@@ -22,18 +27,16 @@ it("flushes actual Evaluation Worker responses through a workerd Queue with zero
       resolveDir: process.cwd(),
       contents: `
         import { DurableObject } from "cloudflare:workers";
-        import { flagConfigKey } from "@splitch/contracts";
+        import { CONFIG_SNAPSHOT_VERSION_HEADER } from "@splitch/contracts";
         import worker from "./src/index";
         export * from "./src/index";
         export class ConfigStore extends DurableObject {
           async fetch() {
             const [client, server] = Object.values(new WebSocketPair());
             this.ctx.acceptWebSocket(server);
-            return new Response(null, { status: 101, webSocket: client });
-          }
-          async readFlagConfigForEvaluation({ appId, environmentId, flagKey }) {
-            const entry = await this.env.CONFIG_STORE.get(flagConfigKey(appId, environmentId, flagKey), "json");
-            return entry && { flag: entry.data, experiment: null, run: null, version: 1 };
+            return new Response(null, {
+              status: 101, webSocket: client, headers: { [CONFIG_SNAPSHOT_VERSION_HEADER]: "1" },
+            });
           }
         }
         export default {
@@ -90,7 +93,18 @@ it("flushes actual Evaluation Worker responses through a workerd Queue with zero
     const flag = await fixture.configKv.get(flagKey);
     if (credential === null || flag === null) throw new Error("Evaluation fixtures are incomplete");
     await (await mf.getKVNamespace("CREDENTIAL_STORE")).put(key, credential);
-    await (await mf.getKVNamespace("CONFIG_STORE")).put(flagKey, flag);
+    await (await mf.getKVNamespace("CONFIG_STORE")).put(
+      configSnapshotKey(APP_ID, ENVIRONMENT_ID, 1),
+      JSON.stringify({
+        schemaVersion: 1,
+        appId: APP_ID,
+        environmentId: ENVIRONMENT_ID,
+        environmentVersion: 1,
+        flags: [JSON.parse(flag).data],
+        experiments: [],
+        runs: [],
+      }),
+    );
 
     const dispatch = (path: string, init: RequestInit) =>
       mf.dispatchFetch(`http://localhost${path}`, {

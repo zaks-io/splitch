@@ -1,4 +1,4 @@
-import type { PolicyChangeType } from "@splitch/contracts";
+import type { PolicyChangeType, Variant } from "@splitch/contracts";
 import type { Repository } from "@splitch/db";
 import type { HandlerArgs } from "@splitch/worker-runtime";
 import { nowIso } from "./app-environment-model";
@@ -9,6 +9,7 @@ import {
   requiresReview,
   servableVariantEnvironments,
 } from "./approval-target";
+import { assertVariantUpdateSnapshotFits } from "./config-store-catalog-snapshot-size";
 import { flagNotFound, variantNotFound, variantWriteRefusal } from "./flag-definition-errors";
 import {
   type FlagDefinitionDeps,
@@ -122,6 +123,21 @@ export async function updateVariant(
 
   if (Object.keys(prepared.value.patch).length > 0) {
     const now = nowIso(deps);
+    const patch = prepared.value.patch;
+    await assertVariantUpdateSnapshotFits(
+      deps.repo,
+      loaded.value.appId,
+      now,
+      loaded.value.flag.id,
+      variant.id,
+      variantName,
+      {
+        name: patch.name,
+        value:
+          patch.value === undefined ? undefined : (JSON.parse(patch.value) as Variant["value"]),
+        description: patch.description,
+      },
+    );
     const written = await deps.repo.flags.updateVariant(
       loaded.value.scope,
       loaded.value.flag.id,

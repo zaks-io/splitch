@@ -31,8 +31,10 @@ tenant, so this path caps the whole platform near 1,000 queries per second.
 4. **Freshness contract unchanged.** The five-second propagation contract and the fail-loud `STALE`
    rule stay. When the socket is unavailable, the isolate polls the DO for the current version at
    most once per second instead of reading Flag Configuration per request.
-5. **Snapshot size is bounded.** A write that would make the snapshot exceed 20 MiB is rejected
-   with an actionable error and is not committed. This stays below Workers KV's 25 MiB value limit.
+5. **Snapshot size is bounded.** Writes that grow a snapshot above 20 MiB are rejected before
+   commit with an actionable error. Writes that preserve or reduce an already oversized snapshot
+   can commit, and publication resumes once it fits. The publication cap stays below Workers KV's
+   25 MiB value limit.
 
 ## Considered options
 

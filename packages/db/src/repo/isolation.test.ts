@@ -65,6 +65,12 @@ describe("App A cannot read App B (and vice versa)", () => {
     expect(await repo.flags.listVariantsForFlags(aScope, [seed.b.flagId])).toEqual(new Map());
   });
 
+  it("listVariantsForApp reads only the issuing App's catalog", async () => {
+    const catalog = await repo.flags.listVariantsForApp(appScope(seed.a.appId));
+    expect([...catalog.keys()]).toEqual([seed.a.flagId]);
+    expect(catalog.get(seed.a.flagId)).toHaveLength(1);
+  });
+
   it("getOrgMembershipForApp denies a member of App A's Org access to App B", async () => {
     // The App-scoped preambles authorize on this one read, and it resolves the
     // owning Org itself instead of being handed one the caller already proved.

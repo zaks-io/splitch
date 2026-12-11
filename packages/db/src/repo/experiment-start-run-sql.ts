@@ -109,6 +109,40 @@ export function updateExperimentStartedStatement(
     .bind(input.run.id, input.updatedAt, input.updatedBy ?? null, ...guard.params);
 }
 
+export function insertRunSnapshotDeliveryStatement(
+  d1: D1Database,
+  scope: EnvScope,
+  input: StartRunInput,
+) {
+  // The preceding statement consumed the draft only when this Start won the guard.
+  return d1
+    .prepare(
+      `INSERT INTO run_snapshot_deliveries (run_id, app_id, environment_id, experiment_id, payload, due_at)
+       SELECT id, app_id, environment_id, experiment_id, ?, started_at
+       FROM runs
+       WHERE changes() = 1 AND id = ? AND app_id = ? AND environment_id = ?
+       RETURNING run_id`,
+    )
+    .bind(input.snapshotPayload, input.run.id, scope.appId, scope.environmentId);
+}
+
+export function enqueueRunPublicationStatement(
+  d1: D1Database,
+  scope: EnvScope,
+  input: StartRunInput,
+) {
+  return d1
+    .prepare(`
+    INSERT INTO environment_snapshot_publications (app_id, environment_id, target_id, kind, version)
+    SELECT e.app_id, e.id, x.id, 'experiment', e.config_version
+    FROM environments e JOIN experiments x ON x.environment_id = e.id AND x.app_id = e.app_id
+    WHERE e.app_id = ? AND e.id = ? AND x.id = ? AND x.live_run_id = ?
+    ON CONFLICT(app_id, environment_id, kind, target_id) DO UPDATE
+    SET version = excluded.version, due_at = min(due_at, excluded.due_at)
+  `)
+    .bind(scope.appId, scope.environmentId, input.experimentId, input.run.id);
+}
+
 export function hasExpectedDraft(
   experiment: ExperimentRow,
   expected: StartRunExpectedDraft,
@@ -151,6 +185,8 @@ export function startGuard(scope: EnvScope, input: StartRunInput): StartGuard {
   const approval = input.approval;
   const sql = `
   ${DRAFT_GUARD_SQL}
+  AND (SELECT reset_id FROM run_start_resets WHERE app_id = experiments.app_id) IS ?
+  AND NOT EXISTS (SELECT 1 FROM run_start_resets WHERE app_id = experiments.app_id AND blocked = 1)
   AND flag_id = ? AND targeting_key_field = ? AND targeting_key_type = ?
   AND activation_metric_id IS ? AND confidence_level = ?
   AND ${metrics.sql}
@@ -167,6 +203,7 @@ export function startGuard(scope: EnvScope, input: StartRunInput): StartGuard {
 `;
   const params = [
     ...draftGuardParams(scope, input.experimentId, input.expectedDraft),
+    input.expectedResetId,
     input.flagId,
     input.run.targetingKeyField,
     input.run.targetingKeyType,

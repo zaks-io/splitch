@@ -14,6 +14,7 @@ export {
   appEntityIdentityKey,
   assignmentKey,
   clientKeyCacheKey,
+  configSnapshotKey,
   controlPlaneFlagConfigKey,
   credentialRevocationCacheKey,
   eventDefinitionConfigKey,

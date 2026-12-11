@@ -10,7 +10,8 @@ import {
   startExperiment,
 } from "../src/experiment-run-test-fixture";
 import { makeAppForRepo, NOW_ISO, request } from "../src/flag-definition-test-harness";
-import type { RunSnapshotDelivery, RunSnapshotRow } from "../src/run-snapshot";
+import type { RunSnapshotRow } from "../src/run-snapshot";
+import type { RunSnapshotDelivery } from "../src/run-snapshot-delivery";
 import { ensureMetricEventDefinition } from "./metric-event-definition-fixture";
 import { makePoolBindings as makeLocalBindings } from "./pool-bindings";
 
@@ -66,59 +67,24 @@ describe("Run measurement race hardening", () => {
       key: "start-vs-measurement-race",
       allocation: { control: 50, treatment: 50 },
     });
-    const scope = envScope(fx.appId, fx.environmentId);
-    const before = await ctx.repo.experiments.getExperiment(scope, experiment.id);
-    expect(before).not.toBeNull();
-    if (!before?.defaultVariantId) throw new Error("expected draft experiment");
-
-    // Draft measurement PATCH lands between Start's read and Start's D1 batch.
-    const patchRes = await patchExperiment(ctx, fx, experiment.id, {
-      metrics: [{ metricId: fx.metricId }, { metricId: extra.id }],
+    const commit = ctx.repo.experiments.startRun;
+    const attempt = vi
+      .spyOn(ctx.repo.experiments, "startRun")
+      .mockImplementationOnce(async (...args) => {
+        // Land the PATCH after the handler prepared the real Run and its delivery payload.
+        const patch = await patchExperiment(ctx, fx, experiment.id, {
+          metrics: [{ metricId: fx.metricId }, { metricId: extra.id }],
+        });
+        expect(patch.status).toBe(200);
+        return commit(...args);
+      });
+    const response = await startExperiment(ctx, fx, experiment.id);
+    expect(response.status).toBe(503);
+    await expect(attempt.mock.results[0]?.value).resolves.toEqual({
+      ok: false,
+      reason: "stale_draft",
     });
-    expect(patchRes.status).toBe(200);
-
-    const committed = await ctx.repo.experiments.startRun(scope, {
-      experimentId: before.id,
-      flagId: before.flagId,
-      expectedDraft: {
-        metricSnapshots: [],
-        draftAllocation: before.draftAllocation,
-        draftSalt: before.draftSalt,
-        draftTargetingRules: before.draftTargetingRules,
-        draftSegmentIds: before.draftSegmentIds,
-        defaultVariantId: before.defaultVariantId,
-        liveRunId: before.liveRunId,
-        metrics: before.metrics,
-        guardrailMetrics: before.guardrailMetrics,
-        conversionWindowMs: before.conversionWindowMs,
-      },
-      run: {
-        id: "run_stale_race",
-        targetingKeyField: before.targetingKeyField,
-        targetingKeyType: before.targetingKeyType,
-        activationMetricId: before.activationMetricId,
-        salt: "salt-race",
-        allocation: JSON.stringify({ control: 50, treatment: 50 }),
-        variantSet: JSON.stringify([
-          { id: before.defaultVariantId, name: "control", value: false },
-          { id: "var_treatment", name: "treatment", value: true },
-        ]),
-        targetingRules: "[]",
-        confidenceLevel: before.confidenceLevel,
-        horizon: "sequential",
-        analysisVersion: "analysis-v2",
-        plannedDurationDays: 7,
-        decisionFamily: before.metrics,
-        guardrailDecisions: "[]",
-        metricVarianceConfig: "[]",
-        configHash: "sha256:race",
-        startedAt: NOW_ISO,
-        createdAt: NOW_ISO,
-      },
-      endedAt: NOW_ISO,
-      updatedAt: NOW_ISO,
-    });
-    expect(committed).toEqual({ ok: false, reason: "stale_draft" });
+    expect(captures).toHaveLength(0);
   });
 });
 
@@ -291,7 +257,7 @@ function capturingDelivery(): RunSnapshotDelivery {
     token: "snapshot-token",
     fetch: async (input, init) => {
       captures.push({ url: input.toString(), init });
-      return new Response(null, { status: 200 });
+      return Response.json({ successful_rows: 1, quarantined_rows: 0 });
     },
   };
 }

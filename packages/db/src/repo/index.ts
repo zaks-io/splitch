@@ -5,6 +5,8 @@ import { createDb } from "./client";
 import { makeCloudflareIntegrationRepo } from "./cloudflare-integrations";
 import { makeConvexIntegrationRepo } from "./convex-integrations";
 import { makeCredentialRepo } from "./credentials";
+import { makeEnvironmentSnapshotDeletionRepo } from "./environment-snapshot-deletions";
+import { makeEnvironmentSnapshotPublicationRepo } from "./environment-snapshot-publications";
 import { makeEventDefinitionRepo } from "./event-definitions";
 import { makeExperimentConclusionRepo } from "./experiment-conclusions";
 import { makeExperimentRepo } from "./experiments";
@@ -16,6 +18,7 @@ import { makeIdentityRepo } from "./identity";
 import { makeIntegrationDeliveryScheduleRepo } from "./integration-delivery-schedule";
 import { makePersonalAccessTokenRepo } from "./personal-access-tokens";
 import { makePrivacyRepo } from "./privacy";
+import { makeRunSnapshotDeliveryRepo } from "./run-snapshot-deliveries";
 import { makeRunSrmAlarmRepo } from "./run-srm-alarms";
 import { probeScheduledDueWork, type ScheduledDueWorkInput } from "./scheduled-due-work";
 import { makeSentryIntegrationRepo } from "./sentry-integrations";
@@ -46,6 +49,8 @@ export function createRepository(d1: D1Database) {
     experimentConclusions: makeExperimentConclusionRepo(db, d1),
     eventDefinitions: makeEventDefinitionRepo(db, d1),
     credentials: makeCredentialRepo(db),
+    environmentSnapshotDeletions: makeEnvironmentSnapshotDeletionRepo(db),
+    environmentSnapshotPublications: makeEnvironmentSnapshotPublicationRepo(db),
     integrationDeliverySchedule: makeIntegrationDeliveryScheduleRepo(db),
     convex: makeConvexIntegrationRepo(d1),
     cloudflare: makeCloudflareIntegrationRepo(d1),
@@ -55,6 +60,7 @@ export function createRepository(d1: D1Database) {
     identity: makeIdentityRepo(db, d1),
     personalAccessTokens: makePersonalAccessTokenRepo(db, d1),
     privacy: makePrivacyRepo(db, d1),
+    runSnapshotDeliveries: makeRunSnapshotDeliveryRepo(db),
     approvals: makeApprovalRepo(db, d1),
     runSrmAlarms: makeRunSrmAlarmRepo(db, d1),
   };

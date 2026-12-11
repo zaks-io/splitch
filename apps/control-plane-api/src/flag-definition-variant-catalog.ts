@@ -1,9 +1,10 @@
-import { type ApprovalPolicyContext, canonicalHash } from "@splitch/contracts";
+import { type ApprovalPolicyContext, canonicalHash, type Variant } from "@splitch/contracts";
 import type { HandlerArgs } from "@splitch/worker-runtime";
 import { nowIso } from "./app-environment-model";
 import { makeOtherApprovalApplication } from "./approval-application";
 import { createApproval, replayApprovalIfExists } from "./approval-service";
 import { requiresReview } from "./approval-target";
+import { assertAppEnvironmentsSnapshotFit } from "./config-store-snapshot-size";
 import { flagNotFound, variantDeleteRefusal, variantNotFound } from "./flag-definition-errors";
 import {
   type FlagDefinitionDeps,
@@ -129,6 +130,27 @@ async function applyVariantCreate(
   variantId: string,
 ): Promise<Response> {
   const now = nowIso(deps);
+  const candidateVariant: Variant = {
+    id: variantId,
+    name: body.name as string,
+    value: body.value as Variant["value"],
+    ...(body.description ? { description: body.description as string } : {}),
+  };
+  await assertAppEnvironmentsSnapshotFit(deps.repo, loaded.appId, now, (snapshot) => {
+    if (!snapshot.flags.some((flag) => flag.id === loaded.flag.id)) return null;
+    return {
+      ...snapshot,
+      flags: snapshot.flags.map((flag) =>
+        flag.id === loaded.flag.id
+          ? {
+              ...flag,
+              defaultVariantId: body.isDefault ? variantId : flag.defaultVariantId,
+              variants: [...flag.variants, candidateVariant],
+            }
+          : flag,
+      ),
+    };
+  });
   const variant = await deps.repo.flags.addVariant(loaded.scope, loaded.flag.id, {
     id: variantId,
     name: body.name as string,

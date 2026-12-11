@@ -12,7 +12,8 @@ import { experimentStartInvalid } from "./experiment-errors";
 import { type ExperimentRow, jsonArray, jsonObject, type RunRow } from "./experiment-model";
 import { resolveMetricVarianceConfig } from "./experiment-start-analysis";
 import { frozenMetricQueryConfig } from "./experiment-start-metric-query";
-import { type RunSnapshotDelivery, shipCommittedRunSnapshot } from "./run-snapshot";
+import { runSnapshotRow } from "./run-snapshot";
+import { appendMeasurementRunSnapshot, type RunSnapshotDelivery } from "./run-snapshot-delivery";
 
 type MetricRow = NonNullable<Awaited<ReturnType<Repository["experiments"]["getMetric"]>>>;
 type Result<T> = { ok: true; value: T } | { ok: false; response: Response };
@@ -201,16 +202,10 @@ export async function shipMeasurementRunSnapshot(
   committedUpdatedAt: string,
 ): Promise<boolean | undefined> {
   if (!run || !prepared) return undefined;
-  return shipCommittedRunSnapshot(
+  return appendMeasurementRunSnapshot(
     delivery,
-    run,
-    scope,
-    prepared.metricQueryConfig,
-    committedUpdatedAt,
-    {
-      guardrailDecisions: prepared.guardrailDecisions,
-      metricVarianceConfig: prepared.metricVarianceConfig,
-    },
+    { ...scope, experimentId: run.experimentId, runId: run.id },
+    () => runSnapshotRow(run, scope, prepared.metricQueryConfig, committedUpdatedAt, prepared),
   );
 }
 

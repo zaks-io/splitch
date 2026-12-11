@@ -90,21 +90,13 @@ export async function frozenAnalysisConfig(
       ),
     };
   }
-  if (bounded.length > 0 && treatments.length === 0) {
-    return {
-      ok: false,
-      response: experimentStartInvalid(
-        [
-          {
-            path: ["body", "allocation"],
-            message:
-              "guardrail Metrics are checked per treatment Variant, and this allocation has none besides the Control Variant. Allocate a treatment Variant, or drop the guardrail Metrics.",
-          },
-        ],
-        requestId,
-      ),
-    };
-  }
+  const treatmentError = treatmentAllocationError(
+    bounded.length > 0,
+    refs.metrics.length > 0,
+    treatments.length,
+    requestId,
+  );
+  if (treatmentError) return { ok: false, response: treatmentError };
 
   const metricQueryConfig = await frozenMetricQueryConfig(
     repo,
@@ -136,6 +128,40 @@ export async function frozenAnalysisConfig(
       ),
     },
   };
+}
+
+function treatmentAllocationError(
+  hasGuardrails: boolean,
+  hasDecisionMetrics: boolean,
+  treatmentCount: number,
+  requestId: string,
+): Response | null {
+  if (treatmentCount > 0) return null;
+  if (hasGuardrails) {
+    return experimentStartInvalid(
+      [
+        {
+          path: ["body", "allocation"],
+          message:
+            "guardrail Metrics are checked per treatment Variant, and this allocation has none besides the Control Variant. Allocate a treatment Variant, or drop the guardrail Metrics.",
+        },
+      ],
+      requestId,
+    );
+  }
+  if (hasDecisionMetrics) {
+    return experimentStartInvalid(
+      [
+        {
+          path: ["body", "allocation"],
+          message:
+            "decision Metrics are expanded per treatment Variant, and this allocation has none besides the Control Variant. Allocate a treatment Variant, or drop the decision Metrics.",
+        },
+      ],
+      requestId,
+    );
+  }
+  return null;
 }
 
 async function loadMetrics(

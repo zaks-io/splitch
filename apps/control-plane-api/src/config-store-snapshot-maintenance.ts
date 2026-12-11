@@ -14,6 +14,7 @@ export interface FlagConfigResyncInput {
   environmentId: string;
   flagId: string;
   initialConfig?: { defaultVariantId: string };
+  deferEnvironmentSnapshot?: boolean;
 }
 
 export interface FlagConfigDeleteInput extends FlagConfigResyncInput {
@@ -80,16 +81,20 @@ export async function deleteFlagConfigFromStore(
     replacement && replacement.id !== input.flagId
       ? await deps.repo.flags.getFlagConfig(scope, replacement.id)
       : null;
-  await deleteFlagConfigSnapshot(
-    deps.kv,
-    scope,
-    input.flagId,
-    snapshotRevision,
-    flag.key,
-    input.experimentIds,
-    replacementConfig === null,
-  );
-
-  await deps.broadcaster.broadcast(nudge);
+  if (!refused) await deps.prepareEnvironmentSnapshot?.(scope);
+  try {
+    await deleteFlagConfigSnapshot(
+      deps.kv,
+      scope,
+      input.flagId,
+      snapshotRevision,
+      flag.key,
+      input.experimentIds,
+      replacementConfig === null,
+    );
+    await deps.broadcaster.broadcast(nudge);
+  } finally {
+    if (!refused) await deps.publishEnvironmentSnapshot?.(scope, nudge);
+  }
   return { ok: true, nudge, snapshotRevision };
 }
