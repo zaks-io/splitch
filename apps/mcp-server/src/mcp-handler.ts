@@ -83,11 +83,17 @@ export async function handleMcpServerRequest(options: McpServerRequestOptions): 
     sessionStore,
     authenticateBearer: async (authorization, audience) => {
       const result = await authenticateMcpBearer(options, verifier, authorization, audience);
-      if (result && !("refused" in result)) {
-        actor = result;
-        return actor.subject;
+      if (!result) return null;
+      if ("refused" in result) return result;
+      if ("unavailable" in result) {
+        const reference = (options.reportFault ?? localMcpFaultReporter())(result.unavailable, {
+          code: "SERVICE_UNAVAILABLE",
+          status: 503,
+        });
+        return { unavailable: reference };
       }
-      return result;
+      actor = result;
+      return actor.subject;
     },
   });
   if (transportResponse) return transportResponse;

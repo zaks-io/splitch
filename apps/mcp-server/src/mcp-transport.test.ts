@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { makeHttpMcpAccessTokenVerifier } from "./mcp-access-token";
+import { mcpFaultReporter } from "./mcp-fault";
+import { handleMcpServerRequest } from "./mcp-handler";
 import { memorySessionStore } from "./mcp-oauth-prm-harness";
 import type { McpSessionStore } from "./mcp-session-context";
 import { routeTransportRequest } from "./mcp-transport";
@@ -47,6 +50,106 @@ describe("MCP session DELETE", () => {
     await expectOpaqueDeadSession(response);
   });
 });
+
+describe("MCP upstream JWKS transport fault handling", () => {
+  it.each(["GET", "POST", "DELETE"] as const)(
+    "returns 503 with CORS and Retry-After on %s when JWKS verification times out",
+    async (method) => {
+      const sessionStore = memorySessionStore();
+      const sessionId = await sessionStore.create(owner);
+      const endSpy = vi.spyOn(sessionStore, "end");
+      const getSpy = vi.spyOn(sessionStore, "get");
+      const controlPlaneFetch = vi.fn();
+      const timeoutError = Object.assign(new Error("request timed out for secret-upstream-url"), {
+        name: "JWKSTimeout",
+        code: "ERR_JWKS_TIMEOUT",
+      });
+      const onError = vi.fn();
+      const reportFault = mcpFaultReporter({ onError }, "trace_jwks_timeout_123");
+      const verifier = makeHttpMcpAccessTokenVerifier({
+        issuer: "https://splitch.authkit.test",
+        profile: "authkit",
+        fetchJwks: async () => {
+          throw timeoutError;
+        },
+      });
+      const bearerSecret = `${b64u({ alg: "RS256", typ: "JWT", kid: "k1" })}.${b64u({ sub: owner })}.sig_secret_value`;
+
+      const response = await handleMcpServerRequest({
+        request: new Request("https://mcp.test/mcp", {
+          method,
+          headers: {
+            authorization: `Bearer ${bearerSecret}`,
+            "mcp-session-id": sessionId,
+            ...(method === "POST" ? { "content-type": "application/json" } : {}),
+          },
+          ...(method === "POST"
+            ? { body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) }
+            : {}),
+        }),
+        service,
+        platformTarget: "local",
+        sessionStore,
+        tokenVerifier: verifier,
+        revocations: { isRevoked: async () => false },
+        controlPlaneFetch,
+        reportFault,
+      });
+
+      expect(response.status).toBe(503);
+      expect(response.headers.get("retry-after")).toBe("5");
+      expect(response.headers.get("access-control-allow-origin")).toBe("*");
+      expect(response.headers.get("www-authenticate")).toBeNull();
+      const text = await response.text();
+      expect(text).toContain("trace_jwks_timeout_123");
+      expect(text).not.toContain("secret-upstream-url");
+      expect(text).not.toContain("sig_secret_value");
+      expect(onError).toHaveBeenCalledExactlyOnceWith({
+        requestId: "trace_jwks_timeout_123",
+        code: "SERVICE_UNAVAILABLE",
+        status: 503,
+        cause: timeoutError,
+      });
+      expect(endSpy).not.toHaveBeenCalled();
+      expect(getSpy).not.toHaveBeenCalled();
+      expect(controlPlaneFetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("still returns 401 without reporting a fault when the token itself is invalid", async () => {
+    const onError = vi.fn();
+    const reportFault = mcpFaultReporter({ onError }, "trace_invalid_token");
+    const verifier = makeHttpMcpAccessTokenVerifier({
+      issuer: "https://splitch.authkit.test",
+      profile: "authkit",
+      fetchJwks: async () => ({ keys: [] }),
+    });
+
+    const response = await handleMcpServerRequest({
+      request: new Request("https://mcp.test/mcp", {
+        method: "DELETE",
+        headers: {
+          authorization: "Bearer not-a-jwt",
+          "mcp-session-id": "sess_1",
+        },
+      }),
+      service,
+      platformTarget: "local",
+      sessionStore: memorySessionStore(),
+      tokenVerifier: verifier,
+      revocations: { isRevoked: async () => false },
+      reportFault,
+    });
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toContain('Bearer realm="splitch"');
+    expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+function b64u(value: unknown): string {
+  return Buffer.from(JSON.stringify(value)).toString("base64url");
+}
 
 async function deleteSession(
   sessionStore: McpSessionStore,
