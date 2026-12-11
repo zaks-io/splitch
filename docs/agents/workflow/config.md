@@ -372,8 +372,8 @@ real package API boundary.
   zizmor.
 - CodeRabbit may use Linear knowledge-base context for team key `SPL`.
 - Hosted review is required for high-risk changes and on request for other
-  changes. If a required hosted review cannot run, use the configured CLI fallback
-  or ask Isaac. The planner maps `risk-normal` to its `medium` tier.
+  changes. If the hosted review cannot run, use the CodeRabbit CLI fallback in
+  the sandbox review instructions. If both fail for a high-risk change, ask Isaac. The planner maps `risk-normal` to its `medium` tier.
 - Cursor first-pass review is advisory. Blocking Cursor findings block the PR and
   route fixes to the worker. A Cursor "needs human review" decision with no
   blocking findings does not by itself block automation merge for a low/normal-risk
@@ -386,8 +386,9 @@ real package API boundary.
   4. Cursor, GitHub, or other hosted review has no unresolved blocking findings.
   5. No unresolved blocking review threads remain.
   6. PR does not touch the high-risk set below.
+  7. Normal-risk changes have a clean independent review from a different model family.
 
-  When all six hold, Orchestrator may merge with
+  When all gates pass, Orchestrator may merge with
   `gh pr merge --squash --match-head-commit <sha>`, then fast-forward local
   `main`, run the configured post-merge verification, move the issue to `Done`,
   and remove stale readiness labels. Branch cleanup is handled by the code host.
