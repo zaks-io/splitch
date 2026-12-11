@@ -8,10 +8,11 @@ import {
 } from "./tinybird-delete";
 
 const ENTITY_DELETION_DATASOURCE = "entity_deletions";
+const EPOCH_SENTINEL = "toDateTime64('1970-01-01 00:00:00', 3, 'UTC')";
 const ENTITY_STORES = [
   ["raw_events", "server_received_at"],
   ["metric_events", "server_received_at"],
-  ["deduped_exposures", "first_exposure_ts"],
+  ["deduped_exposures", "first_server_received_at"],
   ["deduped_metric_events_state", "server_received_at"],
 ] as const;
 
@@ -134,8 +135,16 @@ function entityDeleteCondition(scope: EntityTinybirdPrivacyScope, timestampColum
     `app_id = '${scope.appId}'`,
     `id_type = '${scope.idType}'`,
     `entity_family_hash = '${scope.entityFamilyHash}'`,
-    `${timestampColumn} <= parseDateTime64BestEffort('${scope.deleteBeforeTs}')`,
+    entityDeleteCutoffPredicate(timestampColumn, scope.deleteBeforeTs),
   ].join(" AND ");
+}
+
+function entityDeleteCutoffPredicate(timestampColumn: string, deleteBeforeTs: string): string {
+  const cutoff = `parseDateTime64BestEffort('${deleteBeforeTs}')`;
+  if (timestampColumn !== "first_server_received_at") {
+    return `${timestampColumn} <= ${cutoff}`;
+  }
+  return `if(first_server_received_at > ${EPOCH_SENTINEL}, first_server_received_at <= ${cutoff}, first_exposure_ts <= ${cutoff} OR first_ingest_ts <= ${cutoff})`;
 }
 
 function safeHash(value: string): string {

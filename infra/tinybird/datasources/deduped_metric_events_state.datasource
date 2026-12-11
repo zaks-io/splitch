@@ -10,10 +10,17 @@ SCHEMA >
     `server_received_at` DateTime64(3) `json:$.server_received_at`,
     `targeting_key_hash` String `json:$.targeting_key_hash`,
     `entity_family_hash` String `json:$.entity_family_hash` DEFAULT if(startsWith(targeting_key_hash, 'local-v1:'), concat('v1:', substring(targeting_key_hash, 10)), targeting_key_hash),
+    `targeting_key_version` LowCardinality(String) `json:$.targeting_key_version` DEFAULT splitByChar(':', targeting_key_hash)[1],
     `dedup_key` String `json:$.dedup_key`,
-    `canonical_state` AggregateFunction(argMin, Tuple(String, String, String, String, String, DateTime64(3), DateTime64(6)), DateTime64(6)) `json:$.canonical_state`
+    `canonical_state` AggregateFunction(argMin, Tuple(String, String, String, String, String, DateTime64(3), DateTime64(6)), DateTime64(6)) `json:$.canonical_state`,
+    `numeric_fields_state` AggregateFunction(argMin, Map(String, Float64), DateTime64(6)) `json:$.numeric_fields_state`
 
 ENGINE "AggregatingMergeTree"
 ENGINE_PARTITION_KEY "toYYYYMM(event_date)"
 ENGINE_SORTING_KEY "app_id, environment_id, event_date, id_type, event_definition_id, server_received_at, targeting_key_hash, dedup_key"
 ENGINE_TTL "toDateTime(server_received_at) + toIntervalDay(90)"
+
+# Backfill targeting_key_version, numeric_fields_state, and any empty legacy entity_family_hash for retained rows.
+# Remove this one-release migration after production promotion (SPL-857).
+FORWARD_QUERY >
+    SELECT app_id, environment_id, event_date, event_definition_id, id_type, server_received_at, targeting_key_hash, if(entity_family_hash != '', entity_family_hash, if(startsWith(targeting_key_hash, 'local-v1:'), concat('v1:', substring(targeting_key_hash, 10)), targeting_key_hash)) AS entity_family_hash, toLowCardinality(splitByChar(':', targeting_key_hash)[1]) AS targeting_key_version, dedup_key, canonical_state, initializeAggregation('argMinState', mapFromArrays(arrayFilter(k -> JSONType(tupleElement(finalizeAggregation(canonical_state), 4), k) IN ('Int64', 'UInt64', 'Double'), JSONExtractKeys(tupleElement(finalizeAggregation(canonical_state), 4))), arrayMap(k -> JSONExtractFloat(tupleElement(finalizeAggregation(canonical_state), 4), k), arrayFilter(k -> JSONType(tupleElement(finalizeAggregation(canonical_state), 4), k) IN ('Int64', 'UInt64', 'Double'), JSONExtractKeys(tupleElement(finalizeAggregation(canonical_state), 4))))), tupleElement(finalizeAggregation(canonical_state), 7)) AS numeric_fields_state

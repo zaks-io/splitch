@@ -39,7 +39,7 @@ SQL >
         entity_family_hash,
         accepted_at,
         {% if metric_type in ['binomial', 'retention'] %} toFloat64(1) AS event_value
-        {% else %} toFloat64(JSONExtractRaw(fields, {{ String(event_field_name) }})) AS event_value
+        {% else %} numeric_fields[{{ String(event_field_name) }}] AS event_value
         {% end %}
     FROM serve_deduped_metric_events
     WHERE
@@ -49,7 +49,7 @@ SQL >
         AND accepted_at >= {{ DateTime64(from_ts) }}
         AND accepted_at < {{ DateTime64(to_ts) }}
         {% if metric_type not in ['binomial', 'retention'] %}
-            AND JSONHas(fields, {{ String(event_field_name) }})
+            AND mapContains(numeric_fields, {{ String(event_field_name) }})
         {% end %}
 
 NODE binomial_pre_period_values

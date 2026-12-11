@@ -68,3 +68,15 @@
   expected_http_status: 200
   expected_result: |
     {"targeting_key_hash":"tk_control_snapshot","metric_id":"metric_cost","pre_period_value":0.008,"covariate_source":"pre_period"}
+- name: cuped_reads_negative_and_explicit_zero_values_from_numeric_fields
+  description: Pre-period CUPED reads negative deltas and explicit zero keys directly from numeric_fields without JSON parsing.
+  parameters: "app_id=app_numeric_map&environment_id=env_prod&experiment_id=exp_num&run_id=run_num&metric_id=metric_delta&metric_type=count&event_definition_id=event_definition_num&event_field_name=delta&lookback_ms=86400000&from_ts=2026-07-01%2000%3A00%3A00.000&to_ts=2026-07-04%2000%3A00%3A00.000"
+  expected_http_status: 200
+  expected_result: |
+    {"targeting_key_hash":"v1:num-entity-a","metric_id":"metric_delta","pre_period_value":-2.5,"covariate_source":"pre_period"}
+- name: cuped_preserves_present_zero_key_in_numeric_fields
+  description: mapContains distinguishes an explicit zero numeric field from an absent optional key.
+  parameters: "app_id=app_numeric_map&environment_id=env_prod&experiment_id=exp_num&run_id=run_num&metric_id=metric_zero&metric_type=count&event_definition_id=event_definition_num&event_field_name=zero_val&lookback_ms=86400000&from_ts=2026-07-01%2000%3A00%3A00.000&to_ts=2026-07-04%2000%3A00%3A00.000"
+  expected_http_status: 200
+  expected_result: |
+    {"targeting_key_hash":"v1:num-entity-a","metric_id":"metric_zero","pre_period_value":0,"covariate_source":"pre_period"}
