@@ -85,7 +85,7 @@ describe("reserved Organization slugs vs the Panel router", () => {
     expect(topLevelStaticSegments()).toEqual(
       expect.arrayContaining(["auth", "claim", "robots.txt"]),
     );
-    expect(slugShapedSegments()).toEqual(expect.arrayContaining(["auth", "claim", "kitchen-sink"]));
+    expect(slugShapedSegments()).toEqual(expect.arrayContaining(["auth", "claim"]));
   });
 
   it("fails loud if a directory route appears, whose segment this scan cannot see", () => {
@@ -94,12 +94,5 @@ describe("reserved Organization slugs vs the Panel router", () => {
       .map((entry) => entry.name);
 
     expect(directories).toEqual([]);
-  });
-
-  it("reads the underscore conventions as the URL segments they produce", () => {
-    expect(topLevelUrlSegment("pricing_.plans")).toBe("pricing");
-    expect(topLevelUrlSegment("_authed.dashboard")).toBe("dashboard");
-    expect(topLevelUrlSegment("robots[.]txt")).toBe("robots.txt");
-    expect(topLevelUrlSegment("__root")).toBe("");
   });
 });

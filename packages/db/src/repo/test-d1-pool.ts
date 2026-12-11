@@ -41,8 +41,7 @@ export const RESET_TABLES = [
   "environments",
   // Environment deletion can enqueue snapshot cleanup through a D1 trigger.
   "environment_snapshot_deletions",
-  "environment_snapshot_flag_sizes",
-  "environment_snapshot_totals",
+  "environment_snapshot_state",
   "app_deletion_sagas",
   "apps",
   "org_memberships",

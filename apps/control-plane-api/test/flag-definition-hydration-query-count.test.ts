@@ -1,5 +1,6 @@
 import { appScope, createRepository, envScope } from "@splitch/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { countD1Prepares } from "../src/d1-prepare-count-fixture";
 import { hydrateFlag } from "../src/flag-definition-hydration";
 import {
   appToken,
@@ -46,7 +47,7 @@ describe("hydrated Flag list query count", () => {
     const createdApp = await createDefaultApp(h);
     const jwt = await appToken(h, createdApp.app.id);
     const first = await createFlag(h, createdApp.app.id, jwt);
-    const counted = countQueries(h.bindings.d1);
+    const counted = countD1Prepares(h.bindings.d1);
     const countedApp = makeAppForRepo(h, createRepository(counted.d1));
 
     const small = await countedList(countedApp, createdApp.app.id, jwt, counted);
@@ -90,7 +91,7 @@ async function countedList(
   app: FlagDefinitionHarness["app"],
   appId: string,
   jwt: string,
-  counted: ReturnType<typeof countQueries>,
+  counted: ReturnType<typeof countD1Prepares>,
 ) {
   counted.reset();
   const response = await app.request(`/apps/${appId}/flags?include=config`, {
@@ -99,26 +100,4 @@ async function countedList(
   expect(response.status, await response.clone().text()).toBe(200);
   const body = (await response.json()) as { items: unknown[] };
   return { items: body.items.length, queries: counted.count() };
-}
-
-function countQueries(d1: D1Database) {
-  let prepared = 0;
-  return {
-    d1: new Proxy(d1, {
-      get(target, property, receiver) {
-        if (property === "prepare") {
-          return (query: string) => {
-            prepared += 1;
-            return target.prepare(query);
-          };
-        }
-        const value = Reflect.get(target, property, receiver);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    }),
-    count: () => prepared,
-    reset: () => {
-      prepared = 0;
-    },
-  };
 }

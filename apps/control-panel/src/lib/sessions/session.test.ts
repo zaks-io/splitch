@@ -250,4 +250,25 @@ describe("OAuth state cookie", () => {
       returnTo: "/",
     });
   });
+
+  it.each([
+    ["non-boolean orgsTruncated", { orgsTruncated: "definitely" }],
+    ["empty refresh token", { workosRefreshToken: "" }],
+    ["zero access token expiry", { workosAccessTokenExpiresAt: 0 }],
+    ["string access token expiry", { workosAccessTokenExpiresAt: "1760000000" }],
+  ])("invalidates v2 and v1 stored sessions carrying %s", async (_name, badFields) => {
+    for (const version of [2, undefined]) {
+      const kv = new MemoryKv();
+      const created = await createSession(kv.namespace(), sessionPrincipal(), NOW);
+      kv.store.set(
+        sessionKey(created.tokenHash),
+        JSON.stringify({ ...created.session, ...badFields, version }),
+      );
+
+      const loaded = await loadSessionFromCookieHeader(kv.namespace(), created.cookie, NOW);
+
+      expect(loaded).toEqual({ ok: false, reason: "invalid" });
+      expect(kv.store.has(sessionKey(created.tokenHash))).toBe(false);
+    }
+  });
 });

@@ -8,6 +8,7 @@ const empty: ModelSnapshot = {
   links: [],
   flows: [],
   journeys: [],
+  scopedViews: [],
 };
 
 describe("5 Flows model coverage", () => {
@@ -88,28 +89,30 @@ describe("5 Flows model coverage", () => {
     ).toEqual([`${fqn}: Tinybird access target has no step in 5 Flows`]);
   });
 
-  it("requires the full RPC method name on a forward step into its entrypoint", () => {
-    const target = "splitch.example.binding";
+  it("requires a forward step involving each RPC method child", () => {
+    const door = "splitch.example.binding";
+    const purge = `${door}.purge`;
+    const complete = `${door}.complete`;
     const elements = [
-      { fqn: target, kind: "entrypoint", metadata: { methods: ["purge", "complete"] } },
+      { fqn: purge, kind: "component", metadata: { method: "purge" } },
+      { fqn: complete, kind: "component", metadata: { method: "complete" } },
     ];
-    const relationships = [{ source: "client", target, kind: "rpc", metadata: {} }];
+    const relationships = [{ source: "client", target: purge, kind: "rpc", metadata: {} }];
     const steps = [
-      { source: "client", target, label: "purge()", notes: "", response: false },
-      { source: "client", target, label: "completeBatch()", notes: "", response: false },
-      { source: "client", target, label: "complete()", notes: "", response: true },
+      { source: "client", target: purge, label: "Purge the state", notes: "", response: false },
+      { source: "client", target: complete, label: "Complete", notes: "", response: true },
     ];
     expect(
       flowProblems({ ...empty, elements, relationships, flows: [{ id: "flow-example", steps }] }),
-    ).toEqual([`${target}.complete: RPC method has no incoming step in 5 Flows`]);
+    ).toEqual([`${complete}: RPC method has no forward step in 5 Flows`]);
   });
 
-  it("accepts both a scheduled job and its RPC method in the label", () => {
+  it("accepts a scheduled job step into its RPC method child", () => {
     const source = "splitch.example.scheduled";
-    const target = "splitch.example.binding";
+    const target = "splitch.example.binding.adoptRetention";
     const elements: ModelElement[] = [
       { fqn: source, kind: "component", metadata: { jobs: ["runRetention", "env.DO.prune"] } },
-      { fqn: target, kind: "entrypoint", metadata: { methods: ["adoptRetention"] } },
+      { fqn: target, kind: "component", metadata: { method: "adoptRetention" } },
     ];
     const relationships = [{ source, target, kind: "rpc", metadata: {} }];
     const steps = [
@@ -186,7 +189,7 @@ describe("5 Flows relationship backing", () => {
     ]);
   });
 
-  it("backs a route module's outgoing step with its door's relationship", () => {
+  it("requires a relationship from the route module used by the step", () => {
     const door = "splitch.control-plane-api.public-door";
     const relationships = [{ source: door, target: "authorization", kind: null, metadata: {} }];
     const steps = [
@@ -200,7 +203,9 @@ describe("5 Flows relationship backing", () => {
     ];
     expect(
       flowProblems({ ...empty, relationships, flows: [{ id: "flow-example", steps }] }),
-    ).toEqual([]);
+    ).toEqual([
+      `flow-example: ${door}.routes-flags -> authorization ("authorize") has no model relationship`,
+    ]);
   });
 
   it("does not back a route module's step with a sibling route module's relationship", () => {

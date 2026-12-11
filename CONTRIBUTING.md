@@ -75,6 +75,11 @@ This repo is built to be worked on by agents as well as people. [`AGENTS.md`](AG
 the entry point they read: it points at the vision, the glossary, and the workflow skills.
 If you use an agent here, point it there first.
 
+## Code of Conduct
+
+Participation in this project is governed by the [Code of Conduct](CODE_OF_CONDUCT.md). Report
+unacceptable behavior to `support@zaks.io`.
+
 ## License
 
 By contributing, you agree that your contributions are licensed under the

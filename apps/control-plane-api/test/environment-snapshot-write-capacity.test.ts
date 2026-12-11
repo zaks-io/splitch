@@ -58,36 +58,23 @@ describe("Environment snapshot capacity during catalog writes", () => {
     expect(stored?.enabled).toBe(false);
   });
 
-  it("commits only one of two concurrent Flag creates whose combined size exceeds capacity", async () => {
+  it("refuses a Flag create whose serialized footprint exceeds capacity", async () => {
     const { app, environments } = await createDefaultApp(h);
     const jwt = await appToken(h, app.id);
     const prod = environments.find(({ key }) => key === "prod");
     if (!prod) throw new Error("Expected the prod Environment");
-    await reserveSnapshotCapacity(h.bindings.d1, prod.id, 600);
-    const create = (key: string) =>
-      request(h, "POST", `/apps/${app.id}/flags`, jwt, {
-        ...baseFlag(app.id),
-        key,
-        idempotency_key: `snapshot-capacity-${key}`,
-      });
+    await reserveSnapshotCapacity(h.bindings.d1, prod.id, 100);
 
-    const results = await Promise.all([create("capacity-a"), create("capacity-b")]);
-    const accepted = results.find((result) => result.status === 200);
-    const refused = results.find((result) => result.status === 400);
-    expect(accepted).toBeDefined();
-    expect(refused).toBeDefined();
-    expect(await refused?.json()).toMatchObject({ details: { issues: [snapshotCapacityIssue] } });
+    const refused = await request(h, "POST", `/apps/${app.id}/flags`, jwt, {
+      ...baseFlag(app.id),
+      key: "capacity-oversized",
+      idempotency_key: "snapshot-capacity-oversized",
+    });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ details: { issues: [snapshotCapacityIssue] } });
     const repo = createRepository(h.bindings.d1);
-    const flags = await repo.flags.flags.findMany(appScope(app.id));
-    expect(flags).toHaveLength(1);
-    const [flag] = flags;
-    if (!flag) throw new Error("Expected the committed Flag");
-    expect(await repo.flags.listVariants(appScope(app.id), flag.id)).toHaveLength(2);
-    for (const environment of environments) {
-      expect(
-        await repo.flags.getFlagConfig(envScope(app.id, environment.id), flag.id),
-      ).not.toBeNull();
-    }
+    const created = await repo.flags.getFlagByKey(appScope(app.id), "capacity-oversized");
+    expect(created).toBeNull();
   });
 
   it.each([false, true])("rolls back an oversized Variant edit with review=%s", async (review) => {

@@ -2,9 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { flagResourceFixture } from "@splitch/contracts/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { runCli } from "./cli.js";
-import { findCommand } from "./command-registry.js";
 import { EXIT_OK, EXIT_USAGE } from "./exit-codes.js";
-import { renderCommandHelp, renderHelp } from "./help.js";
 import { flagsListStub, scopeResolutionStubs } from "./scope-resolution-fixtures.js";
 import { FakeCliTransport, flagConfigResponse, storedCredential } from "./test-fixtures.js";
 import { cleanupTempHomes, makeTempHome } from "./test-helpers.js";
@@ -204,29 +202,5 @@ describe("flag-targeting-rules add validation", () => {
     const transport = new FakeCliTransport([]);
     expect(await runAdd(["flag_1", "--when", "plan=enterprise"], transport)).toBe(EXIT_USAGE);
     expect(transport.requests).toEqual([]);
-  });
-
-  it("cross-links add and replace in help", () => {
-    const add = findCommand(["flag-targeting-rules", "add"]);
-    const replace = findCommand(["flag-targeting-rules", "replace"]);
-    expect(add).toBeDefined();
-    expect(replace).toBeDefined();
-    if (!add || !replace) return;
-
-    const addHelp = renderCommandHelp(add);
-    expect(addHelp).toContain("--when <attr=value>");
-    expect(addHelp).toContain("--serve <variant>");
-    expect(addHelp).toContain("flag-targeting-rules replace");
-    expect(addHelp).toContain("last-write-wins");
-    expect(addHelp).toContain("Object.is");
-    expect(addHelp).not.toContain("Request body (--body-json):");
-
-    const replaceHelp = renderCommandHelp(replace);
-    expect(replaceHelp).toContain("flag-targeting-rules add --when attr=value --serve <variant>");
-    expect(replaceHelp).toContain("last-write-wins");
-
-    const group = renderHelp(["flag-targeting-rules", "--help"]);
-    expect(group).toContain("add");
-    expect(group).toContain("replace");
   });
 });

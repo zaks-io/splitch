@@ -6,7 +6,8 @@ views "5 Flows / Configuration / Inventory" {
     description """
       The Control Plane checks App membership before it reads the append-only Flag change log. A request can fetch a bounded page or export the same scoped history.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-flag-segment.md "Flag change endpoints"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0051-the-flag-change-log-is-both-the-audit-record-and-the-integration-outbox.md "ADR-0051 · Flag change log and integration delivery"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-flag-segment.md "Flag change endpoints"
 
     splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flag-changes "GET /apps/:appId/flag-changes"
     splitch.control-plane-api.public-door.routes-flag-changes -> splitch.control-plane-api.authorization "Require App membership"
@@ -23,7 +24,7 @@ views "5 Flows / Configuration / Inventory" {
     description """
       The inventory health endpoint reads aggregate lifecycle, owner, expiry, and change history data for the App. It uses change log retention to label the months with incomplete history.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-flag-segment.md "Flag inventory endpoints"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-flag-segment.md "Flag inventory endpoints"
 
     splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flag-health "GET /apps/:appId/flag-inventory-health"
     splitch.control-plane-api.public-door.routes-flag-health -> splitch.control-plane-api.authorization "Check App read access"
@@ -41,7 +42,7 @@ views "5 Flows / Configuration / Inventory" {
     description """
       The Control Plane lists Flags past their expiry and hydrates the returned page with Variant details. The operation reads lifecycle state without changing what any Environment serves.
     """
-    link ../../../../../docs/spec/control-plane/endpoints-flag-segment.md "Flag lifecycle reads"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-flag-segment.md "Flag lifecycle reads"
 
     splitch.cli.flags -> splitch.control-plane-api.public-door.routes-flag-lifecycle-reads "GET /apps/:appId/expired-flags"
     splitch.control-plane-api.public-door.routes-flag-lifecycle-reads -> splitch.control-plane-api.authorization "Check App read access"

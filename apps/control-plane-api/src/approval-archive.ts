@@ -4,6 +4,23 @@ import { type RequestRow, type ReviewRow, storedApprovalRequestProjection } from
 
 export const APPROVAL_ARCHIVE_VERSION = 1;
 const APPROVAL_ARCHIVE_RETENTION_DAYS = 90;
+/**
+ * Tinybird acknowledges an append before every replica can serve it, so a read
+ * straight after the acknowledgment can come back empty. The read-back of a
+ * fresh append waits these intervals before each attempt, 3.75 seconds in all.
+ */
+const ARCHIVE_READ_BACK_DELAYS_MS: readonly number[] = [250, 500, 1_000, 2_000];
+/**
+ * One run's allowance for those waits. A sweep of 100 fresh candidates against a
+ * slow Tinybird must still finish and report inside the cron invocation's
+ * 15 minutes; past the allowance a fresh append gets one immediate read-back.
+ */
+const ARCHIVE_READ_BACK_BUDGET_MS = 120_000;
+
+interface ReadBackPolicy {
+  delaysMs: readonly number[];
+  deadlineMs: number;
+}
 
 interface ApprovalArchivePayload {
   archiveVersion: typeof APPROVAL_ARCHIVE_VERSION;
@@ -57,8 +74,14 @@ export async function runApprovalRequestArchival(input: {
   store: ApprovalArchiveStore;
   now?: Date;
   limit?: number;
+  readBackDelaysMs?: readonly number[];
+  readBackBudgetMs?: number;
 }): Promise<number> {
   const now = input.now ?? new Date();
+  const readBack: ReadBackPolicy = {
+    delaysMs: input.readBackDelaysMs ?? ARCHIVE_READ_BACK_DELAYS_MS,
+    deadlineMs: Date.now() + (input.readBackBudgetMs ?? ARCHIVE_READ_BACK_BUDGET_MS),
+  };
   const resolvedBefore = new Date(
     now.getTime() - APPROVAL_ARCHIVE_RETENTION_DAYS * 24 * 60 * 60 * 1_000,
   ).toISOString();
@@ -70,7 +93,7 @@ export async function runApprovalRequestArchival(input: {
   const failures: Array<{ requestId: string; error: unknown }> = [];
   for (const request of candidates) {
     try {
-      await archiveCandidate(input.repo, input.store, request, now.toISOString());
+      await archiveCandidate(input.repo, input.store, request, now.toISOString(), readBack);
       archived += 1;
     } catch (error) {
       failures.push({ requestId: request.id, error });
@@ -93,6 +116,7 @@ async function archiveCandidate(
   store: ApprovalArchiveStore,
   request: RequestRow,
   archivedAt: string,
+  readBack: ReadBackPolicy,
 ): Promise<void> {
   const status = terminalStatus(request.status);
   if (!request.resolvedAt) {
@@ -101,8 +125,7 @@ async function archiveCandidate(
   const reviews = await repo.approvals.listReviews(appScope(request.appId), request.id);
   const event = await approvalArchiveEvent(request, reviews, archivedAt);
   const existing = await store.get(request.appId, request.id, APPROVAL_ARCHIVE_VERSION);
-  if (!existing) await store.append(event);
-  const stored = existing ?? (await store.get(request.appId, request.id, APPROVAL_ARCHIVE_VERSION));
+  const stored = existing ?? (await appendAndReadBack(store, event, readBack));
   if (!stored) {
     throw new Error(`Approval Request ${request.id} archive verification returned no row`);
   }
@@ -117,6 +140,21 @@ async function archiveCandidate(
     },
     status,
   );
+}
+
+async function appendAndReadBack(
+  store: ApprovalArchiveStore,
+  event: ApprovalArchiveEvent,
+  readBack: ReadBackPolicy,
+): Promise<ApprovalArchiveEvent | null> {
+  await store.append(event);
+  for (const delayMs of readBack.delaysMs) {
+    const withinBudget = Date.now() + delayMs <= readBack.deadlineMs;
+    if (withinBudget) await new Promise((resolve) => setTimeout(resolve, delayMs));
+    const stored = await store.get(event.app_id, event.resource_id, event.archive_version);
+    if (stored || !withinBudget) return stored;
+  }
+  return null;
 }
 
 function assertVerifiedEvent(stored: ApprovalArchiveEvent, expected: ApprovalArchiveEvent): void {

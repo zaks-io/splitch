@@ -42,7 +42,11 @@ import {
   type FlagConfigResyncInput,
   repairFlagConfigSnapshot,
 } from "./config-store-snapshot-maintenance";
-import { catchSnapshotSizeRefusal } from "./config-store-snapshot-size";
+import {
+  assertFlagConfigPatchSnapshotFits,
+  catchSnapshotSizeRefusal,
+  isPureDisablePatch,
+} from "./config-store-snapshot-size";
 import {
   type ExperimentConfigSyncInput,
   resyncFlagConfig,
@@ -210,42 +214,8 @@ async function writeFlagConfig(
   const scope = envScope(input.appId, input.environmentId);
   const snapshot = await buildSnapshotFromD1(deps.repo, scope, input.flagId);
   if (!snapshot) return { ok: false, reason: "FLAG_NOT_FOUND" };
-
-  const missingVariants = missingAvailableVariants(
-    input.availableVariantNames,
-    snapshot.flag.variants,
-  );
-  if (missingVariants.length > 0) {
-    return { ok: false, reason: "VARIANT_NOT_AVAILABLE", missingVariants };
-  }
-
-  const missingRuleVariants = missingRuleVariantNames(
-    snapshot.flag.targetingRules,
-    snapshot.flag.variants,
-    input.availableVariantNames ?? snapshot.flag.availableVariantNames,
-  );
-  if (missingRuleVariants.length > 0) {
-    return { ok: false, reason: "VARIANT_NOT_AVAILABLE", missingVariants: missingRuleVariants };
-  }
-
-  // Both fields are checked against the state this write LANDS, not against the
-  // patch: widening availability strands an existing baseline just as surely as
-  // setting a baseline under an already-wide available set.
-  const available = input.availableVariantNames ?? snapshot.flag.availableVariantNames;
-  const rollout = input.rollout === undefined ? snapshot.flag.rollout : input.rollout;
-  const defaultVariant = snapshot.flag.variants.find(
-    (variant) => variant.id === snapshot.flag.defaultVariantId,
-  );
-  if (
-    baselineIsUnresolvable(
-      rollout,
-      available,
-      defaultVariant?.name,
-      snapshot.flag.variants.map((variant) => variant.name),
-    )
-  ) {
-    return { ok: false, reason: "ROLLOUT_AMBIGUOUS", availableVariantNames: available };
-  }
+  const validation = validateFlagConfigPatch(snapshot, input);
+  if (validation) return validation;
 
   return commitFlagConfigPatch(deps, scope, input, snapshot);
 }
@@ -333,6 +303,9 @@ async function commitFlagConfigPatch(
     updatedVia: input.actor.via,
   };
   await requireWritableEnvironment(deps, scope);
+  await assertFlagConfigPatchSnapshotFits(deps.repo, scope, input.flagId, patch, {
+    allowPureDisable: isPureDisablePatch(input),
+  });
   await deps.prepareEnvironmentSnapshot?.(scope);
   const updated = await deps.repo.flags.updateFlagConfig(
     scope,

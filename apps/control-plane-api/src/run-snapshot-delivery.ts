@@ -6,6 +6,7 @@ import {
 } from "@splitch/observability/worker";
 import { assertAppIdentityTrafficAllowed, parseWrappedAppIdentityRecord } from "@splitch/privacy";
 import type { ControlPlaneApiEnv } from "./env";
+import type { RunSnapshotRow } from "./run-snapshot";
 import { reportRunSnapshotFault } from "./run-snapshot-fault";
 
 const BATCH_SIZE = 10;
@@ -117,6 +118,26 @@ export async function attemptRunSnapshot(
     reportDeliveryFault(delivery, run, cause);
   }
   return false;
+}
+
+export async function appendMeasurementRunSnapshot(
+  delivery: RunSnapshotDelivery | undefined,
+  run: RunSnapshotRef,
+  makeRow: () => RunSnapshotRow,
+): Promise<boolean> {
+  try {
+    const payload = JSON.stringify(makeRow());
+    const expiresAt = await delivery?.leaseAppIdentity?.(run.appId, false);
+    await appendRunSnapshot(
+      delivery,
+      payload,
+      Math.min(APPEND_TIMEOUT_MS, (expiresAt ?? Infinity) - Date.now()),
+    );
+    return true;
+  } catch (cause) {
+    reportDeliveryFault(delivery, run, cause);
+    return false;
+  }
 }
 
 async function appendRunSnapshot(

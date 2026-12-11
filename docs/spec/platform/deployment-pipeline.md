@@ -9,11 +9,11 @@ splitch product **Environment** under an App.
 
 ## Decision
 
-Use GitHub Actions on Blacksmith runners as the orchestrator, except the four package publish
-workflows, which must run on GitHub-hosted infrastructure for npm trusted publishing. Use Turborepo as the monorepo task graph
+Use GitHub Actions on standard GitHub-hosted `ubuntu-24.04` runners (4 vCPU / 16 GB RAM, $0 on
+public repositories) as the orchestrator, Turborepo as the monorepo task graph
 and task-output cache, Wrangler as the Cloudflare source of truth, and Tinybird CLI deployments for
 analytics resources. Every non-doc PR gets local validation against disposable CI services. Hosted
-preview is a single shared target updated nightly and on demand. Production releases are queued, approval-gated
+preview is a single shared target updated nightly (when `main` advances) and on demand. Production releases are queued, approval-gated
 GitHub deployments that run migrations as part of the release, not as a side manual step.
 
 The repository has the `ci` workflow (with a range-scoped Gitleaks secret-scan step), the
@@ -46,27 +46,24 @@ bindings, Cloudflare service bindings, Tinybird Cloud, routes, DNS, or GitHub en
 
 ## Runner policy
 
-- Trusted GitHub Actions jobs use Blacksmith runner tags, starting with
-  `blacksmith-2vcpu-ubuntu-2404`. The required `Verify` job selects `ubuntu-24.04` for a pull request
-  whose head repository differs from the base repository, so an external contributor does not depend
-  on the private runner integration. Same-repository PRs and `main` retain the measured
-  `blacksmith-8vcpu-ubuntu-2404` path. Package publish workflows also use GitHub-hosted
-  `ubuntu-24.04` because npm trusted publishing does not support Blacksmith, and they must not receive
-  an npm token.
-- Use larger Blacksmith Linux runners only for measured bottlenecks, for example large build or test
-  shards. The affected `ci` Verify job uses `blacksmith-8vcpu-ubuntu-2404`. The 4-vCPU trial was
-  rejected after forced uncached runs exceeded the four-minute target and repeatedly tripped
-  existing five-second test budgets under load. Revisit the smaller runner only after the graph can
-  meet the same p95 and normalized-compute criteria.
-- Keep upstream cache actions such as `actions/cache` and `actions/setup-node`; Blacksmith redirects
-  standard caches without workflow-specific cache forks.
-- Every repository that uses `runs-on: blacksmith-*` must have the Blacksmith GitHub App installed.
-  Otherwise jobs can be adopted by runners provisioned for another repo in the org.
+- Because `zaks-io/splitch` is a public repository, all GitHub Actions jobs run on standard
+  GitHub-hosted `ubuntu-24.04` runners (4 vCPU / 16 GB RAM, $0 unlimited compute, independent of
+  the organization's private-repo compute quota). Fork PRs run on the same standard runner without
+  repository secrets or hosted infrastructure access. Package publish workflows stay on
+  `ubuntu-24.04` for npm trusted publishing (OIDC) and receive no npm token.
+- `ci`, `nightly-verify`, and package release workflows set `TURBO_CONCURRENCY=2` and
+  `VITEST_MAX_WORKERS=2` (4 concurrent workers matching the 4 runner vCPUs without oversubscribing
+  parallel Vitest pools), matching the local sandbox default (`turbo.json` `concurrency: "2"`,
+  `VITEST_MAX_WORKERS=${VITEST_MAX_WORKERS:-2}`).
+- Keep standard `actions/cache` and `actions/setup-node` alongside Turborepo signed remote caching
+  so unchanged packages replay from cache across runs. Keep workflow artifact retention tight
+  (`architecture-site`: 3 days; E2E reports: 7 days) so artifact storage stays well under the
+  GitHub plan allowance.
 
 ## Turborepo cache policy
 
 Root scripts call `turbo`, not `pnpm -r`. CI uses two cache layers:
-pnpm package-store caching through standard GitHub cache actions on Blacksmith, and Turborepo remote
+pnpm package-store caching through standard GitHub cache actions on GitHub-hosted runners, and Turborepo remote
 caching for task outputs.
 
 Required Turbo shape:
@@ -214,6 +211,11 @@ Tinybird protection boundary.
 
 ### Shared Cloudflare preview
 
+The normal Evaluation deploy reads its readiness setting from the corresponding GitHub Actions
+environment. The shared-preview reset verifies the live Evaluation binding and retains only its
+matching proof key in Assignment KV. Both hosted targets use the
+[legacy Assignment snapshot runbook](./assignment-legacy-snapshot.md) for the initial cutover.
+
 Shared preview is provisioned once and updated nightly or on demand:
 
 1. Maintain one shared-preview D1 database, KV namespace set, Durable Object namespace set, Worker fleet,
@@ -356,10 +358,9 @@ updates and confirms that a further rewrite is a no-op.
 
 - GitHub stores separate preview and production secrets. Production secrets are only available to jobs
   using the GitHub `production` environment after its protection rules pass.
-- Production jobs run on ephemeral Blacksmith VMs. Do not add the per-job `step-security/harden-runner`
-  action to these jobs: its agent installation is unsupported on this runner path and only adds a
-  timeout. If runtime egress enforcement is required, install the StepSecurity agent in the runner
-  image instead.
+- Production jobs run on ephemeral GitHub-hosted `ubuntu-24.04` VMs with audit-mode
+  `step-security/harden-runner` on every checkout job, matching ADR-0035 and
+  `scripts/deploy-production-workflow.test.mjs`.
 - Cloudflare deploy tokens are scoped as tightly as Cloudflare supports. Prefer separate preview and
   production API tokens.
 - Runtime secret names are declared in Wrangler config with `secrets.required`.
@@ -393,6 +394,27 @@ updates and confirms that a further rewrite is a no-op.
   endpoint. It cannot be a hand-created static token: the production workspace rejects out-of-band
   resource-scoped tokens ("can only be done via deployments"). Neither value is a workspace admin
   token.
+- Tinybird defines the `deduped_exposures_copy` token for the Analysis hourly snapshot refresh: READ
+  on the `cp_deduped_exposures` Copy Pipe and APPEND on its target, `deduped_exposures`, each
+  declared in its datafile. Starting a Copy needs both grants; a token without them is refused with
+  HTTP 403, which is how the refresh failed in production. The APPEND grant also permits direct
+  appends to `deduped_exposures`, because Tinybird's token granularity stops at the datasource, so
+  only the Analysis Worker may hold this token. `scripts/check-tinybird-local.mjs` proves the start
+  with the deployed token, the refusal of an unrelated token, and the refusal of this token on the
+  other Copy Pipe.
+- Analysis declares its own `TINYBIRD_SNAPSHOT_COPY_TOKEN` secret (local default and `production`,
+  holding `deduped_exposures_copy`), separate from Event Ingest's `TINYBIRD_COPY_TOKEN`, so Event
+  Ingest never receives write authority over `deduped_exposures` (SPL-841). Shared preview disables
+  the hourly snapshot cron (`triggers.crons = []`) and omits `TINYBIRD_SNAPSHOT_COPY_TOKEN` from
+  Analysis `secrets.required`. Event Ingest keeps `TINYBIRD_COPY_TOKEN` for the
+  `populate_metric_event_delivery_state` Copy and its job-status read (SPL-850). Because
+  `wrangler deploy --secrets-file` preserves previously uploaded secrets that are omitted from the
+  file, remove the superseded `TINYBIRD_COPY_TOKEN` binding from `splitch-analysis-api` after
+  confirming the first successful production snapshot refresh
+  (`wrangler secret delete TINYBIRD_COPY_TOKEN --env production` in `apps/analysis-api`) and confirm
+  via `wrangler secret list --env production` that only `splitch-event-ingest-api` retains
+  `TINYBIRD_COPY_TOKEN`. In Tinybird Local a token holding only Copy grants was refused on
+  `GET /v0/jobs/:id` with HTTP 403; Tinybird Cloud's answer for those jobs is unverified.
 - Control Plane declares `CONVEX_WEBHOOK_KEK` as a required 32-byte base64 secret. It encrypts Convex
   webhook HMAC secrets at rest and must differ between preview and production. Rotation rewraps
   stored webhook secrets before the prior value is removed.
@@ -733,13 +755,13 @@ is compatible with current data.
 - [ ] Add script for `rollback:production`.
 - [x] Add `deploy:production` and hook Tinybird deployment into it.
 - [x] Add Tinybird project files and `tinybird.config.json` with local-mode development.
-- [x] Add Blacksmith-backed GitHub workflows for CI and Gitleaks.
-- [x] Add a Blacksmith-backed GitHub workflow for shared preview reset.
-- [ ] Add a Blacksmith-backed GitHub workflow for production rollback.
-- [x] Add a Blacksmith-backed `sdk-release` workflow for manual SDK draft release prep.
+- [x] Add GitHub-hosted workflows for CI and Gitleaks.
+- [x] Add a GitHub-hosted workflow for shared preview reset.
+- [ ] Add a GitHub-hosted workflow for production rollback.
+- [x] Add a GitHub-hosted `sdk-release` workflow for manual SDK draft release prep.
 - [x] Add a GitHub-hosted `sdk-publish` workflow for release-published npm trusted publishing with provenance.
-- [x] Add a Blacksmith-backed `deploy-shared-preview` workflow.
-- [x] Add a Blacksmith-backed `deploy-production` workflow for Tinybird, D1, and Worker deploy legs.
+- [x] Add a GitHub-hosted `deploy-shared-preview` workflow.
+- [x] Add a GitHub-hosted `deploy-production` workflow for Tinybird, D1, and Worker deploy legs.
 - [x] Add Cloudflare and Sentry source-map upload wiring for Worker deploys.
 - [ ] Configure GitHub `preview` and `production` environments and required production reviewers.
 - [x] Wire `TURBO_TOKEN`, `TURBO_TEAM`, and `TURBO_REMOTE_CACHE_SIGNATURE_KEY` into CI/deploy workflows
@@ -788,10 +810,6 @@ is compatible with current data.
   <https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments>,
   <https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments>,
   <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax>
-- Blacksmith runner docs:
-  <https://docs.blacksmith.sh/introduction/quickstart>,
-  <https://docs.blacksmith.sh/blacksmith-runners/overview>,
-  <https://docs.blacksmith.sh/blacksmith-caching/dependencies-actions>
 - Turborepo CI, remote cache, configuration, and environment variable docs:
   <https://turborepo.dev/docs/crafting-your-repository/constructing-ci>,
   <https://turborepo.dev/docs/guides/ci-vendors/github-actions>,

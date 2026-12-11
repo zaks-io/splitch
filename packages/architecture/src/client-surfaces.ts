@@ -82,8 +82,9 @@ export function cliRouteProblems(
         );
     }
   }
+  const contractModules = new Set(modules.values());
   const routeCalls = relationships.filter(
-    ({ source, target }) => within(source, "splitch.cli") && isRouteModule(target),
+    ({ source, target }) => within(source, "splitch.cli") && contractModules.has(target),
   );
   const modeled = new Set(routeCalls.map(({ source, target }) => `${source} -> ${target}`));
   return [

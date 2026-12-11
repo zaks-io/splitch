@@ -16,12 +16,6 @@ export const DEV_ROLLOUT_PERCENTAGE = 25;
 export const PROPAGATION_WINDOW_MS = 60_000;
 export const POLL_INTERVAL_MS = 250;
 
-/**
- * The four Promotion field groups (`PromoteRequestSchema.select`). A Promotion
- * applies only the groups named here that the caller explicitly selected.
- */
-export const FIELD_GROUPS = Object.freeze(["availability", "targeting", "rollout", "enabled"]);
-
 export function syntheticKeys(runId) {
   const slug = runId
     .toLowerCase()
@@ -46,7 +40,7 @@ export function transientFlagKeys(keys) {
   return [keys.primaryFlagKey, keys.danglingFlagKey, keys.staleFlagKey];
 }
 
-export function variantName(details) {
+function variantName(details) {
   if (typeof details.variantName === "string" && details.variantName.length > 0) {
     return details.variantName;
   }

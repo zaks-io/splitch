@@ -59,7 +59,8 @@ For remote single-Flag Evaluation and Ticket redemption, every Exposure candidat
 from the first Run, contends for the same per-Entity Experiment slot. Only the reserved payload
 reaches ingest. An inline Evaluation that finds a retained winner can replay its Variant while its original
 Exposure is pending. A caller that competes for a pending reservation waits for its delivery.
-A competing Ticket returns `suppressed`.
+A competing Ticket returns `suppressed` after delivery is confirmed. If confirmation fails,
+redemption releases the claim and returns a retryable rejection.
 
 Bulk prefetch can check the winner before minting on a later or unknown Run. It makes no
 reservation, so a Ticket minted before first touch can later lose. See

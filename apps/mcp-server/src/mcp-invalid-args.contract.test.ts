@@ -39,6 +39,21 @@ describe("MCP invalid tool arguments contract", () => {
     expect(body.result).toBeUndefined();
     expect(body.error).toMatchObject({ code: -32601, message: "Method not found" });
   });
+
+  it("returns a typed VALIDATION_ERROR tool result for a missing required path argument", async () => {
+    const seen: Request[] = [];
+    const body = await callTool("organizations_get", {}, seen);
+    expect(body.error).toBeUndefined();
+    expect(body.result).toMatchObject({
+      isError: true,
+      structuredContent: {
+        code: "VALIDATION_ERROR",
+        outcome: "user_action_required",
+        details: { issues: [{ path: ["orgId"], message: "required" }] },
+      },
+    });
+    expect(seen).toEqual([]);
+  });
 });
 
 interface ToolCallBody {

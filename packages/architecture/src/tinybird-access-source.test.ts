@@ -1,7 +1,7 @@
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { sourceProgram, workerSourceProgram } from "./access/program";
 import { loadDeployedWorkers } from "./conformance/wrangler";
-import { sourceProgram, workerSourceProgram } from "./tinybird-access-program";
 import { tinybirdAccess } from "./tinybird-access-source";
 import { workerApps } from "./workspace";
 

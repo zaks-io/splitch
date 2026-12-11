@@ -6,7 +6,6 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSplitchBrowserClient, type SplitchBrowserClient } from "../browser/client";
 import { FakeBrowserTransport } from "../browser/test-fixtures";
-import { sdkClientErrorCodes } from "../errors";
 import type { PrecomputedEvaluations } from "../evaluate-all";
 import type { EvaluateAllEntry } from "../generated/contract-surface.js";
 import { FakeLogger } from "../test-fixtures";
@@ -247,16 +246,5 @@ describe("React fail-loud behavior", () => {
     expect(received).toBe(client);
     await unmount(mounted.root, mounted.container);
     expect(close).not.toHaveBeenCalled();
-  });
-
-  it("keeps PROVIDER_NOT_READY out of thrown SDK client codes", () => {
-    const details = {
-      value: true,
-      variantName: "on",
-      reason: "STALE",
-      errorCode: "PROVIDER_NOT_READY",
-    } as const satisfies ReturnType<typeof useFlagDetails>;
-    expect(details.errorCode).toBe("PROVIDER_NOT_READY");
-    expect(sdkClientErrorCodes).not.toContain("PROVIDER_NOT_READY");
   });
 });

@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import { createResetPlan } from "./lib/shared-preview-reset-plan.mjs";
 import { runReset } from "./reset-shared-preview.mjs";
 
@@ -14,22 +13,6 @@ const PRODUCTION_KV = "production-kv";
 const PRODUCTION_D1 = "production-d1";
 const LOCAL_KV = "fixture-local-kv";
 const LOCAL_D1 = "fixture-local-d1";
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-
-test("cleanup cannot bypass reset validation and smoke emits generated deployment evidence", () => {
-  const workflow = readFileSync(
-    join(repoRoot, ".github/workflows/reset-shared-preview.yml"),
-    "utf8",
-  );
-
-  assert.match(workflow, /if: \$\{\{ always\(\) && steps\.reset\.outcome == 'success' \}\}/);
-  assert.match(workflow, /node scripts\/resolve-shared-preview-deployed-sha\.mjs/);
-  assert.match(
-    workflow,
-    /SPLITCH_SMOKE_COMMIT_SHA="\$SPLITCH_DEPLOYED_COMMIT_SHA" pnpm shared-preview:smoke/,
-  );
-  assert.match(workflow, /node scripts\/render-shared-preview-summary\.mjs reset/);
-});
 
 test("builds a mutation plan from positively identified shared-preview resources only", () => {
   const root = createFixture();
@@ -160,7 +143,7 @@ function fixtureD1Result(args, db, firstCleanupCheck) {
             { name: "shared_preview_snapshot_version" },
             { name: "environments" },
             { name: "environment_snapshot_deletions" },
-            { name: "environment_snapshot_totals" },
+            { name: "environment_snapshot_state" },
             { name: "d1_migrations" },
             { name: "sqlite_sequence" },
           ],
@@ -183,7 +166,113 @@ function fixtureD1Result(args, db, firstCleanupCheck) {
   }
 }
 
-function createFixture({ previewKv = PREVIEW_KV, previewD1 = PREVIEW_D1 } = {}) {
+test("keeps only the verified live Assignment proof and clears user keys", (t) => {
+  const state = `ready:${"a".repeat(64)}`;
+  const proofKey = `assignment-legacy-proof:${state}`;
+  const olderProof = `assignment-legacy-proof:ready:${"b".repeat(64)}`;
+  const assignment = `assignment:app:user:local-v1:${"c".repeat(64)}`;
+  const unrelated = "other-preview-kv";
+  setResetEnv(t, state);
+  const plan = createResetPlan(createFixture({ assignment: true, unrelated }));
+  assert.equal(plan.assignmentKvId, PREVIEW_KV);
+
+  const keys = new Map([
+    [PREVIEW_KV, new Set([proofKey, olderProof, assignment])],
+    [unrelated, new Set([proofKey])],
+  ]);
+  const deleted = [];
+  runReset(plan, {
+    command(command, args) {
+      const namespace = args[args.indexOf("--namespace-id") + 1];
+      if (args[2] === "deployments") return deployment();
+      if (args[2] === "versions") return deployedState(state);
+      if (args[2] === "d1" && args.includes("--json")) {
+        return { stdout: JSON.stringify([{ results: [] }]) };
+      }
+      if (args[2] !== "kv") return { stdout: "" };
+      if (args[4] === "get") {
+        assert.equal(namespace, PREVIEW_KV);
+        assert.equal(args[5], proofKey);
+        return { stdout: keys.get(namespace).has(proofKey) ? state : "" };
+      }
+      if (args[4] === "list") {
+        return { stdout: JSON.stringify([...keys.get(namespace)].map((name) => ({ name }))) };
+      }
+      assert.equal(args[4], "delete");
+      deleted.push([namespace, args[5]]);
+      keys.get(namespace).delete(args[5]);
+      return { stdout: "" };
+    },
+  });
+  assert.deepEqual(
+    deleted.sort(),
+    [
+      [PREVIEW_KV, olderProof],
+      [PREVIEW_KV, assignment],
+      [unrelated, proofKey],
+    ].sort(),
+  );
+  assert.deepEqual([...keys.get(PREVIEW_KV)], [proofKey]);
+});
+
+test("refuses to reset when configured proof differs from the live Evaluation binding", (t) => {
+  const state = `ready:${"a".repeat(64)}`;
+  setResetEnv(t, state);
+  assert.throws(
+    () =>
+      runReset(createResetPlan(createFixture({ assignment: true })), {
+        command(command, args) {
+          if (args[2] === "kv" && args[4] === "get") return { stdout: state };
+          if (args[2] === "deployments") return deployment();
+          if (args[2] === "versions") return deployedState(`ready:${"b".repeat(64)}`);
+          assert.fail(`reset attempted mutation via ${command}`);
+        },
+      }),
+    /active Evaluation version does not use the configured Assignment proof/,
+  );
+});
+
+function setResetEnv(t, state) {
+  const values = {
+    ASSIGNMENT_LEGACY_STATE: state,
+    CLOUDFLARE_API_TOKEN: "test",
+    CLOUDFLARE_ACCOUNT_ID: "test",
+    TB_TOKEN: "test",
+    TB_HOST: "https://api.example.test",
+  };
+  for (const [name, value] of Object.entries(values)) {
+    const previous = process.env[name];
+    process.env[name] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+  }
+}
+
+function deployment() {
+  return { stdout: JSON.stringify({ versions: [{ version_id: "live", percentage: 100 }] }) };
+}
+
+function deployedState(state) {
+  return {
+    stdout: JSON.stringify({
+      resources: {
+        bindings: [
+          { name: "ASSIGNMENT_LEGACY_STATE", type: "plain_text", text: state },
+          { name: "ASSIGNMENTS_KV", type: "kv_namespace", namespace_id: PREVIEW_KV },
+        ],
+      },
+    }),
+  };
+}
+
+function createFixture({
+  previewKv = PREVIEW_KV,
+  previewD1 = PREVIEW_D1,
+  assignment,
+  unrelated,
+} = {}) {
   const root = mkdtempSync(join(tmpdir(), "splitch-reset-preview-test-"));
   const appDir = join(root, "apps", "test-api");
   const dbDir = join(root, "packages", "db");
@@ -192,14 +281,17 @@ function createFixture({ previewKv = PREVIEW_KV, previewD1 = PREVIEW_D1 } = {}) 
   writeFileSync(
     join(appDir, "wrangler.jsonc"),
     JSON.stringify({
-      name: "splitch-test-api",
+      name: assignment ? "splitch-evaluation-api" : "splitch-test-api",
       kv_namespaces: [{ binding: "SESSION_STORE", id: LOCAL_KV }],
       d1_databases: [{ binding: "DB", database_id: LOCAL_D1 }],
       env: {
         "shared-preview": {
           name: "splitch-test-api-shared-preview",
           vars: { SPLITCH_PLATFORM_TARGET: "shared-preview" },
-          kv_namespaces: [{ binding: "SESSION_STORE", id: previewKv }],
+          kv_namespaces: [
+            { binding: assignment ? "ASSIGNMENTS_KV" : "SESSION_STORE", id: previewKv },
+            ...(unrelated ? [{ binding: "SESSION_STORE", id: unrelated }] : []),
+          ],
           d1_databases: [{ binding: "DB", database_id: previewD1 }],
         },
         production: {

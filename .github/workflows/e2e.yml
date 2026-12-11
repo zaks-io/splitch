@@ -18,7 +18,7 @@ concurrency:
 jobs:
   control-panel-e2e:
     name: Control Panel E2E
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
@@ -27,7 +27,7 @@ jobs:
       SPLITCH_PLATFORM_TARGET: pr-ci
     steps:
       - name: Harden runner
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
@@ -42,7 +42,7 @@ jobs:
           corepack prepare pnpm@11.8.0 --activate
 
       - name: Setup Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.17.0
           cache: pnpm
@@ -61,11 +61,11 @@ jobs:
 
       - name: Upload screenshot artifacts
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: control-panel-e2e-artifacts
           path: |
             test-results/control-panel-e2e
             playwright-report
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 7

@@ -16,6 +16,7 @@ import {
   targetingRuleRows,
 } from "./config-store-shared";
 import { buildSnapshotFromD1 } from "./config-store-snapshot-build";
+import { assertPromotionSnapshotFits } from "./config-store-snapshot-size";
 import { writeFlagConfigSnapshot } from "./config-store-snapshot-write";
 import { targetingRulePersistFailure } from "./config-store-targeting-rules";
 import { baselineIsUnresolvable, mintSalt } from "./flag-config-rollout";
@@ -307,6 +308,13 @@ async function persistPromotion(
   // replaceTargetingRules (a DELETE + re-INSERT) would re-stamp `createdAt` on
   // every rule the caller never touched, destroying their creation history.
   await requireWritableEnvironment(deps, targetScope);
+  await assertPromotionSnapshotFits(
+    deps.repo,
+    targetScope,
+    input.flagId,
+    configPatch,
+    input.select.targeting ? rules : undefined,
+  );
   await deps.prepareEnvironmentSnapshot?.(targetScope);
   if (input.select.targeting) {
     const replaced = await deps.repo.flags.replaceTargetingRules(

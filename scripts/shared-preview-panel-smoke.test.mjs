@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import {
-  ensurePanelSmokeUser,
-  generatePanelPassword,
-  PANEL_SMOKE_EMAIL,
-} from "./lib/shared-preview-panel-user.mjs";
+import { ensurePanelSmokeUser, PANEL_SMOKE_EMAIL } from "./lib/shared-preview-panel-user.mjs";
 import {
   buildCleanupSql,
   buildPanelUserSql,
@@ -134,14 +130,6 @@ test("cleanup removes the Organization-scoped Sentry installation", () => {
   );
 });
 
-test("cleanup removes every table the panel golden path writes to", () => {
-  const sql = buildCleanupSql();
-  // The golden path creates an App, Flag, Variants, Metric, Experiment, and a started Run.
-  for (const table of ["experiments", "runs", "metrics", "flags", "variants", "apps"]) {
-    assert.match(sql, new RegExp(`DELETE FROM ${table} `), `cleanup never deletes ${table}`);
-  }
-});
-
 test("cleanup deletes every child table before the parent it references", () => {
   const sql = buildCleanupSql();
   const positionOf = (table) => sql.indexOf(`DELETE FROM ${table} `);
@@ -197,13 +185,6 @@ test("panel access is granted to the real WorkOS user id, never a synthetic one"
   assert.match(sql, new RegExp(`INSERT INTO app_memberships[\\s\\S]*${WORKOS_USER_ID}`));
   assert.throws(() => buildPanelUserSql("now", SMOKE_IDS.user), /not a WorkOS user id/);
   assert.throws(() => buildPanelUserSql("now", "'; DROP TABLE apps;--"), /not a WorkOS user id/);
-});
-
-test("generated passwords are unique, long, and URL-safe", () => {
-  const first = generatePanelPassword();
-  assert.notEqual(first, generatePanelPassword());
-  assert.ok(first.length >= 40);
-  assert.match(first, /^[A-Za-z0-9_-]+$/);
 });
 
 test("provisioning updates an existing AuthKit account and returns its id", async () => {

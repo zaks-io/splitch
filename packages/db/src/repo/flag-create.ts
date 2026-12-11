@@ -46,7 +46,7 @@ async function insertFlagWithInitialState(
     (SELECT reset_id FROM run_start_resets WHERE app_id = e.app_id) IS ${preflight.resetId}
     AND NOT EXISTS (SELECT 1 FROM run_start_resets WHERE app_id = e.app_id AND blocked = 1)
     AND (
-      NOT EXISTS (SELECT 1 FROM environment_snapshot_totals WHERE environment_id = e.id AND publication_started = 1)
+      NOT EXISTS (SELECT 1 FROM environment_snapshot_state WHERE environment_id = e.id AND publication_started = 1)
       OR (unixepoch('subsec') * 1000 + 1000 < ${preflight.until}
         AND e.id IN (SELECT value FROM json_each(${JSON.stringify(preflight.environmentIds)})))
     )`

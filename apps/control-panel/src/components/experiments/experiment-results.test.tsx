@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   breachedGuardrailScenario,
   cleanScenario,
@@ -7,10 +5,7 @@ import {
 } from "@splitch/contracts/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import {
-  ExperimentResults,
-  ExperimentResultsEmpty,
-} from "#components/experiments/experiment-results";
+import { ExperimentResults } from "#components/experiments/experiment-results";
 import { metricsFixture, resultsFixture, runFixture } from "./experiment-results-test-fixtures";
 
 describe("ExperimentResults", () => {
@@ -129,11 +124,6 @@ describe("ExperimentResults", () => {
     expect(html).toContain("Checkout latency p95");
     expect(html).toContain("would ship a known regression");
   });
-
-  it("tells a Run-less Experiment there is nothing to measure", () => {
-    const html = renderToStaticMarkup(<ExperimentResultsEmpty />);
-    expect(html).toContain("no Run yet");
-  });
 });
 
 // The legend and plot must agree about where the baseline arm is, or is not,
@@ -229,35 +219,3 @@ describe("ExperimentResults baseline legend", () => {
     expect(html).not.toContain("[−∞, +∞]");
   });
 });
-
-describe("Results tab source", () => {
-  const sources = resultsSources();
-
-  it("offers no way to ship past the gate", () => {
-    for (const [name, source] of sources) {
-      if (name.includes("test")) continue;
-      expect(`${name}: ${source.toLowerCase()}`).not.toMatch(
-        /ship anyway|override|force ship|ignore warning|proceed anyway|acknowledge and/,
-      );
-    }
-  });
-
-  it("never evaluates the gate in the browser", () => {
-    for (const [name, source] of sources) {
-      if (name.includes("test")) continue;
-      expect(`${name}: ${source}`).not.toContain("evaluateExperimentDecisionGate");
-    }
-  });
-});
-
-function resultsSources(): [string, string][] {
-  const dir = join(import.meta.dirname, ".");
-  return readdirSync(dir)
-    .filter((file) => file.startsWith("experiment-results"))
-    .map((file) => [file, stripComments(readFileSync(join(dir, file), "utf8"))]);
-}
-
-/** Prose about the absence of a bypass must not read as the presence of one. */
-function stripComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-}

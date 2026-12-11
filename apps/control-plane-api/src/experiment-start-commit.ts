@@ -2,6 +2,7 @@ import type { ApprovalCommit, AuditContext, EnvScope } from "@splitch/db";
 import { nowIso } from "./app-environment-model";
 import type { ConfigStoreAccess } from "./config-store-access";
 import { ENVIRONMENT_SNAPSHOT_PREFLIGHT_MS } from "./config-store-environment-snapshot-rpc";
+import { assertEnvironmentSnapshotFits } from "./config-store-snapshot-size";
 import { type ExperimentDeps, syncExperimentConfigFromD1 } from "./experiment-handler-shared";
 import { type ExperimentRow, json } from "./experiment-model";
 import type { PreparedStart } from "./experiment-start";
@@ -58,6 +59,39 @@ export async function commitExperimentStart(
     createdBy: actorId,
   };
   const snapshotPayload = json(runSnapshotRow(run, scope, prepared.metricQueryConfig, startedAt));
+  await assertEnvironmentSnapshotFits(deps.repo, scope, (snapshot) => {
+    const nextExperiment = {
+      id: experiment.id,
+      environmentId: scope.environmentId,
+      flagId: experiment.flagId,
+      targetingKey: experiment.targetingKeyField,
+      targetingKeyType: experiment.targetingKeyType,
+      status: "running" as const,
+      liveRunId: run.id,
+    };
+    const nextRun = {
+      id: run.id,
+      experimentId: run.experimentId,
+      salt: run.salt,
+      allocation: prepared.allocation,
+      variantSet: prepared.variantSet,
+      targetingRules: prepared.targetingRules,
+      configHash: run.configHash,
+      startedAt: run.startedAt,
+      runNumber: Number.MAX_SAFE_INTEGER,
+    };
+    return {
+      ...snapshot,
+      flags: snapshot.flags.map((flag) =>
+        flag.id === experiment.flagId ? { ...flag, experimentId: experiment.id } : flag,
+      ),
+      experiments: [
+        ...snapshot.experiments.filter((item) => item.id !== experiment.id),
+        nextExperiment,
+      ],
+      runs: [...snapshot.runs.filter((item) => item.experimentId !== experiment.id), nextRun],
+    };
+  });
   await configStore.armEnvironmentSnapshotPublication?.({
     appId: scope.appId,
     environmentId: scope.environmentId,
@@ -75,6 +109,10 @@ export async function commitExperimentStart(
       draftSegmentIds: experiment.draftSegmentIds,
       defaultVariantId: run.controlVariantId,
       liveRunId: experiment.liveRunId,
+      metricSnapshots: prepared.metricSnapshots,
+      metrics: experiment.metrics,
+      guardrailMetrics: experiment.guardrailMetrics,
+      conversionWindowMs: experiment.conversionWindowMs,
     },
     run,
     snapshotPayload,

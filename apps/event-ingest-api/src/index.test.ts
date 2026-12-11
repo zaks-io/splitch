@@ -145,14 +145,6 @@ describe("Evaluation usage ingest", () => {
 });
 
 describe("Exposure ingest", () => {
-  it("returns 202 from the Queue handoff without a Tinybird request", async () => {
-    const calls = await postExposure();
-
-    expect(calls.response.status).toBe(202);
-    expect(calls.rows).toHaveLength(1);
-    expect(calls.fetch).not.toHaveBeenCalled();
-  });
-
   it("fails loud when the durable queue handoff itself fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const env = makeEnv();
@@ -195,18 +187,24 @@ describe("Exposure ingest", () => {
     expect(calls.ctx.waits).toHaveLength(0);
   });
 
-  it("does not mount internal ingest on the public Worker", async () => {
+  it.each([
+    "/api/internal/exposures",
+    "/api/internal/evaluations",
+    "/api/internal/evaluation-commits",
+    "/api/internal/reserved-exposures",
+  ])("does not mount internal ingest %s on the public Worker", async (path) => {
     const fetch = mockTinybirdFetch();
     const ctx = new TestExecutionContext();
 
     const response = await worker.fetch(
-      workerRequest("https://event-ingest.test/api/internal/exposures", {
+      workerRequest(`https://event-ingest.test${path}`, {
         method: "POST",
         headers: {
-          authorization: "Bearer wrong",
+          authorization: "Bearer internal_ingest_secret",
           "content-type": "application/json",
           "x-splitch-app-id": appId,
           "x-splitch-environment-id": environmentId,
+          "x-splitch-organization-id": organizationId,
         },
         body: "{",
       }),

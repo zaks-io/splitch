@@ -29,7 +29,6 @@ import {
 import { CredentialCacheWriterDurableObject } from "./credential-cache-writer-do";
 import { handlePrivacyJobQueue, type PrivacyJobMessage } from "./entity-privacy-jobs";
 import type { ControlPlaneApiEnv } from "./env";
-import { integrationDeliveryWake } from "./integration-delivery-mutation";
 import {
   loadCloudflareExposureVerificationConfigFromEnv,
   loadCloudflareExposureVerificationConfigsFromEnv,
@@ -39,6 +38,7 @@ import {
 } from "./exposure-verification-entrypoint";
 import { controlPlaneHealthResponse } from "./health";
 import { IntegrationDeliveryDurableObject } from "./integration-delivery-do";
+import { integrationDeliveryWake } from "./integration-delivery-mutation";
 import { handleLiveUpdateTestControl } from "./internal-routes";
 import { makeCachedJwksVerifier } from "./jwks-verify";
 import { PanelDelegationReplayDurableObject } from "./panel-delegation-replay-do";

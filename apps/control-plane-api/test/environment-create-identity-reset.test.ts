@@ -1,3 +1,4 @@
+import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { configSnapshotKey } from "@splitch/contracts";
 import { appScope, createRepository, envScope } from "@splitch/db";
@@ -99,4 +100,21 @@ it("fences Environment and credential creation after the reset captures its Envi
   } finally {
     await h.bindings.dispose();
   }
+});
+
+it("preserves the longer Run Snapshot retry lease when ordinary traffic follows", async () => {
+  const appId = "lease_budget_app";
+  const stub = env.CONFIG_STORE_WRITER.getByName(`app-identity:${appId}`);
+  const start = Date.now();
+  const retry = await stub.readAppIdentity(appId, { lease: true, runSnapshotRetry: true });
+  const ordinary = await stub.readAppIdentity(appId, { lease: true });
+  if (!retry || typeof retry === "string" || !ordinary || typeof ordinary === "string")
+    throw new Error("Expected identity traffic leases");
+  expect(retry.expiresAt).toBeGreaterThanOrEqual(start + 15_000);
+  expect(ordinary.expiresAt).toBeLessThanOrEqual(Date.now() + 10_000);
+  expect(
+    await runInDurableObject(stub, (_instance, state) =>
+      state.storage.get("app-identity-traffic-lease-expires-at"),
+    ),
+  ).toBe(retry.expiresAt);
 });

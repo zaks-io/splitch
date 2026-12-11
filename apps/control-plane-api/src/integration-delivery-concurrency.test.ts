@@ -1,10 +1,10 @@
-import { coordinatorDeliveryPolicy } from "./integration-delivery-limits";
 import { envScope, type Repository } from "@splitch/db";
 import { expect, it, vi } from "vitest";
 import { dispatchCloudflarePushes } from "./cloudflare-push-dispatch";
 import { encryptConvexSecret } from "./convex-secret";
 import { dispatchConvexWebhooks } from "./convex-webhook-dispatch";
 import { wakeIntegrationDelivery } from "./integration-delivery-access";
+import { coordinatorDeliveryPolicy } from "./integration-delivery-limits";
 
 const KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 

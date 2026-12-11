@@ -90,7 +90,10 @@ export function listTarballFiles(tarballPath) {
 }
 
 export function readTarballFile(tarballPath, entryPath) {
-  return execFileSync("tar", ["-xOf", tarballPath, entryPath], { encoding: "utf8" });
+  return execFileSync("tar", ["-xOf", tarballPath, entryPath], {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  });
 }
 
 export function assertReleaseTarballContents({ listing, manifestText, cliJs, readme }) {

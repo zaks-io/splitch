@@ -1,10 +1,10 @@
 import ts from "typescript";
-import { calleeName, initializer, type sourceProgram, visit } from "./tinybird-access-program";
+import { sourceError } from "./access/ownership";
+import { calleeName, initializer, type sourceProgram, visit } from "./access/program";
 import { checkSqlInterpolations, sqlFrom } from "./tinybird-access-sql";
 import {
   type AccessKind,
   type SourceAccess,
-  sourceError,
   type Target,
   traceTargets,
 } from "./tinybird-access-targets";

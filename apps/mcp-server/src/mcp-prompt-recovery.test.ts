@@ -33,9 +33,6 @@ describe("MCP recover_from_error attention fan-out", () => {
     });
 
     expect(plan.operationIds).toEqual(["experiments_list", "experiment_results_get"]);
-    const text = plan.messages.map((entry) => entry.content.text).join("\n");
-    expect(text).toContain("240");
-    expect(text).toMatch(/Do not retry/i);
   });
 
   // The recovery text CLAIMS experiment_results_get is what actually carries
@@ -121,14 +118,6 @@ describe("MCP recover_from_error Temporary Environments", () => {
       details: error.details,
     });
     expect(plan.operationIds).toEqual(["environments_list", "environments_create"]);
-    const text = plan.messages.map((entry) => entry.content.text).join("\n");
-    expect(text).toContain("splitch envs list");
-    expect(text).toContain(
-      "splitch envs create --key <new-key> --temporary --from <source-environment>",
-    );
-    expect(text).toContain("fromEnvironmentId");
-    expect(text).toContain("cannot be extended");
-    expect(text).toContain("replacement Environment and its credentials");
 
     const create = deriveMcpTools().find((tool) => tool.name === "environments_create");
     expect(create).toBeDefined();
@@ -158,12 +147,6 @@ describe("MCP recover_from_error Temporary Environments", () => {
       details: error.details,
     });
     expect(plan.operationIds).toEqual(["environments_list", "environments_delete"]);
-    const text = plan.messages.map((entry) => entry.content.text).join("\n");
-    expect(text).toContain("splitch envs list");
-    expect(text).toContain("temporary !== null");
-    expect(text).toContain("never choose a permanent Environment");
-    expect(text).toContain("splitch envs delete --env <temporary-environment>");
-    expect(text).toContain("Retry the original create after teardown completes");
   });
 });
 

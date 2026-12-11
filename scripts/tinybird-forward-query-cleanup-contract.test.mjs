@@ -1,25 +1,25 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { assertPromotedForwardQueriesRemoved } from "./lib/tinybird-forward-query-cleanup-contract.mjs";
 
-const DATASOURCES = [
-  "raw_events",
-  "deduped_exposures",
-  "metric_events",
-  "environment_exposure_status_state",
-];
+const DATASOURCES = readdirSync("infra/tinybird/datasources")
+  .filter((entry) => entry.endsWith(".datasource"))
+  .map((entry) => entry.replace(/\.datasource$/u, ""))
+  .sort();
+
 const fail = (message) => {
   throw new Error(message);
 };
 
-test("promoted datasource migrations are absent", () => {
+test("no committed Tinybird datasource retains a completed one-release FORWARD_QUERY", () => {
+  assert.ok(DATASOURCES.length > 0);
   assert.doesNotThrow(() => assertPromotedForwardQueriesRemoved("infra/tinybird", fail));
 });
 
-test("a stale promoted migration fails the contract", (t) => {
+test("a stale promoted FORWARD_QUERY on any datasource fails the contract", (t) => {
   const directives = ["FORWARD_QUERY >", "  FORWARD_QUERY   >", "\tforward_query >"];
   for (const name of DATASOURCES) {
     for (const directive of directives) {
@@ -31,9 +31,28 @@ test("a stale promoted migration fails the contract", (t) => {
       );
       assert.throws(
         () => assertPromotedForwardQueriesRemoved(root, fail),
-        new RegExp(`${name} must not retain its completed one-release migration query`, "u"),
+        new RegExp(
+          `datasources/${name} must not retain a completed one-release migration query`,
+          "u",
+        ),
       );
     }
+  }
+});
+
+test("a stale FORWARD_QUERY on a root-level or custom-subdirectory datasource fails the contract", (t) => {
+  for (const relPath of ["events.datasource", "custom/events.datasource"]) {
+    const root = copyDatasources(t);
+    const fullPath = join(root, relPath);
+    if (relPath.includes("/")) {
+      mkdirSync(join(root, "custom"), { recursive: true });
+    }
+    writeFileSync(fullPath, "SCHEMA >\n    `id` String\n\nFORWARD_QUERY >\n    SELECT id\n");
+    const expectedLabel = relPath.replace(/\.datasource$/u, "");
+    assert.throws(
+      () => assertPromotedForwardQueriesRemoved(root, fail),
+      new RegExp(`${expectedLabel} must not retain a completed one-release migration query`, "u"),
+    );
   }
 });
 
@@ -42,10 +61,12 @@ function copyDatasources(t) {
   const destination = join(root, "datasources");
   mkdirSync(destination);
   t.after(() => rmSync(root, { force: true, recursive: true }));
-  for (const name of DATASOURCES) {
+  for (const file of readdirSync("infra/tinybird/datasources").filter((entry) =>
+    entry.endsWith(".datasource"),
+  )) {
     writeFileSync(
-      join(destination, `${name}.datasource`),
-      readFileSync(`infra/tinybird/datasources/${name}.datasource`, "utf8"),
+      join(destination, file),
+      readFileSync(join("infra/tinybird/datasources", file), "utf8"),
     );
   }
   return root;

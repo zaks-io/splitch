@@ -1,12 +1,17 @@
-import { boundListRead, LIST_READ_LIMIT, type TargetingRule } from "@splitch/contracts";
+import {
+  boundListRead,
+  LIST_READ_LIMIT,
+  type ResolvedTargetingRule,
+  type TargetingRule,
+} from "@splitch/contracts";
 import { appScope, type EnvScope, envScope } from "@splitch/db";
 import type { HandlerArgs } from "@splitch/worker-runtime";
 import { appNotFound, nowIso } from "./app-environment-model";
 import { randomHex } from "./credential-cache";
 import {
-  experimentDeleteConflict,
   experimentKeyConflict,
   experimentNotFound,
+  experimentWriteConflict,
 } from "./experiment-errors";
 import {
   draftPatch,
@@ -18,6 +23,12 @@ import {
   runningRunForExperiment,
   withNormalizedDraftTargetingRules,
 } from "./experiment-handler-shared";
+import {
+  expectedExperimentState,
+  prepareLiveMeasurementSnapshot,
+  shipMeasurementRunSnapshot,
+  stampExperimentUpdate,
+} from "./experiment-measurement-snapshot";
 import {
   experimentResponse,
   experimentUpdateResponse,
@@ -145,11 +156,7 @@ async function updateExperiment(
     const response = await attemptExperimentUpdate(deps, scope, body, args);
     if (response) return response;
   }
-  // Losing the compare-and-set this many times in a row is not contention, it is
-  // an Experiment whose Run state is being rewritten in a loop. Fail loud.
-  throw new Error(
-    `updateExperiment: live-Run compare-and-set lost ${MAX_UPDATE_ATTEMPTS} times in a row`,
-  );
+  return experimentWriteConflict("update", args.requestId);
 }
 
 /**
@@ -185,37 +192,66 @@ async function attemptExperimentUpdate(
   // The same Run the guard ruled on. A second read could return a different
   // answer, and then the patch would be built under rules the guard never
   // applied to it.
-  const runningRun = writeBody.stageForNextRun === true ? guard.runningRun : null;
+  const stagedRun = writeBody.stageForNextRun === true ? guard.runningRun : null;
+  const measurementSnapshot = await prepareLiveMeasurementSnapshot(
+    deps.repo,
+    scope,
+    context.experiment,
+    guard.runningRun,
+    writeBody,
+    args.requestId,
+  );
+  if (measurementSnapshot && !measurementSnapshot.ok) return measurementSnapshot.response;
+
   const patch = await prepareUpdatePatch(
     deps,
     scope,
     context.experiment,
     writeBody,
     args,
-    runningRun,
+    stagedRun,
   );
   if (!patch.ok) return patch.response;
+
+  const preparedSnapshot = measurementSnapshot?.ok ? measurementSnapshot.value : null;
+  stampExperimentUpdate(patch.value, nowIso(deps), context.experiment, guard.runningRun);
 
   const updated = await deps.repo.experiments.updateExperiment(
     scope,
     context.experiment.id,
     patch.value,
     context.experiment.liveRunId,
+    expectedExperimentState(context.experiment, preparedSnapshot),
   );
   if (!updated) return null;
 
+  const runSnapshotShipped = await shipMeasurementRunSnapshot(
+    deps.runSnapshotDelivery,
+    guard.runningRun,
+    scope,
+    preparedSnapshot,
+    updated.updatedAt,
+  );
+  return Response.json(
+    experimentUpdateResponse(updated, {
+      liveRunUnaffected: liveRunUnaffectedNotice(stagedRun, writeBody),
+      runSnapshotShipped,
+    }),
+  );
+}
+
+function liveRunUnaffectedNotice(
+  stagedRun: Parameters<typeof shipMeasurementRunSnapshot>[1],
+  writeBody: Record<string, unknown>,
+) {
   // Staged assignment edits under a live Run leave evaluation on the frozen
   // snapshot. Name that Run and its frozen Targeting Rules so the operator
   // cannot mistake the draft write for a live change (SPL-307).
-  if (runningRun && stagedAssignmentFields(writeBody).length > 0) {
-    return Response.json(
-      experimentUpdateResponse(updated, {
-        runId: runningRun.id,
-        frozenTargetingRules: jsonArray(runningRun.targetingRules),
-      }),
-    );
-  }
-  return Response.json(experimentUpdateResponse(updated));
+  if (!stagedRun || stagedAssignmentFields(writeBody).length === 0) return undefined;
+  return {
+    runId: stagedRun.id,
+    frozenTargetingRules: jsonArray<ResolvedTargetingRule>(stagedRun.targetingRules),
+  };
 }
 
 function stagedAssignmentFields(body: Record<string, unknown>): string[] {
@@ -282,7 +318,7 @@ async function resolveArchiveRace(
       requestId,
     );
   }
-  return experimentDeleteConflict(requestId);
+  return experimentWriteConflict("archive", requestId);
 }
 
 async function temporaryExperimentRefusal(

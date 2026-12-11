@@ -1,9 +1,9 @@
-import { coordinatorDeliveryPolicy } from "./integration-delivery-limits";
 import { inspect } from "node:util";
 import { createRepository, envScope, type Repository } from "@splitch/db";
 import { serializeFault } from "@splitch/observability/worker";
 import { describe, expect, it, vi } from "vitest";
 import { dispatchCloudflarePushes } from "./cloudflare-push-dispatch";
+import { coordinatorDeliveryPolicy } from "./integration-delivery-limits";
 import { encryptIntegrationSecret, signIntegrationPayload } from "./integration-secret";
 
 const KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";

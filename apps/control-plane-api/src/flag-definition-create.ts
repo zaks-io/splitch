@@ -3,6 +3,7 @@ import { appScope, type CreateFlagResult, type TenantScope } from "@splitch/db";
 import { type HandlerArgs, renderError } from "@splitch/worker-runtime";
 import { nowIso } from "./app-environment-model";
 import { ENVIRONMENT_SNAPSHOT_PREFLIGHT_MS } from "./config-store-environment-snapshot-rpc";
+import { assertFlagCreateSnapshotFits } from "./config-store-snapshot-size";
 import {
   createIdempotencyConflict,
   createIdempotencyKey,
@@ -193,13 +194,7 @@ function replayedVariantRow(
   deps: FlagDefinitionDeps,
   defaultVariantId: string | null,
   variant: { name: string; value: unknown; description?: string; isDefault?: boolean },
-): {
-  id: string;
-  name: string;
-  value: string;
-  description?: string;
-  createdAt: string;
-} {
+) {
   const id = variant.isDefault ? defaultVariantId : `var_${randomHex(12)}`;
   if (!id) throw new Error("flags_create replay has no Default Variant id");
   return {
@@ -289,8 +284,10 @@ async function insertFlag(
     ...(input.description ? { description: input.description } : {}),
     createdAt: now,
   }));
-  const configStore = deps.configStore;
-  const armPublication = configStore?.armEnvironmentSnapshotPublication?.bind(configStore);
+  await assertFlagCreateSnapshotFits(deps.repo, appId, now, flag, prepared.variantRows);
+  const armPublication = deps.configStore?.armEnvironmentSnapshotPublication?.bind(
+    deps.configStore,
+  );
   if (!armPublication) return deps.repo.flags.createFlag(prepared.scope, flag, catalog);
 
   for (let attempt = 0; attempt < 3; attempt++) {

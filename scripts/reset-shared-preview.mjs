@@ -3,6 +3,10 @@ import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  verifyAssignmentSnapshotProof,
+  verifyDeployedAssignmentSnapshot,
+} from "./lib/assignment-legacy-readiness.mjs";
+import {
   createResetPlan,
   SHARED_PREVIEW_TARGET as TARGET,
 } from "./lib/shared-preview-reset-plan.mjs";
@@ -12,10 +16,7 @@ const COPY_PIPE = "cp_deduped_exposures";
 const SYSTEM_D1_TABLE_PREFIXES = ["_cf_", "d1_", "sqlite_"];
 const RESET_VERSION_TABLE = "shared_preview_snapshot_version";
 const SNAPSHOT_DELETIONS = "environment_snapshot_deletions";
-const SNAPSHOT_COUNTERS = new Set([
-  "environment_snapshot_totals",
-  "environment_snapshot_flag_sizes",
-]);
+const SNAPSHOT_COUNTERS = new Set(["environment_snapshot_state"]);
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export function runReset(
@@ -23,6 +24,18 @@ export function runReset(
   { command = runCommand, now = () => new Date().toISOString(), wait = waitForMinuteSweep } = {},
 ) {
   requireEnvironment(["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "TB_TOKEN", "TB_HOST"]);
+  const snapshotState = process.env.ASSIGNMENT_LEGACY_STATE;
+  const proofKey = plan.assignmentKvId
+    ? verifyAssignmentSnapshotProof(plan.assignmentKvId, snapshotState, command)
+    : undefined;
+  if (proofKey) {
+    verifyDeployedAssignmentSnapshot(
+      plan.assignmentWorkerName,
+      plan.assignmentKvId,
+      snapshotState,
+      command,
+    );
+  }
   if (tinybirdBranchExists(command)) {
     command("tb", ["--no-version-warning", "branch", "rm", TINYBIRD_BRANCH, "--yes"]);
   }
@@ -83,7 +96,9 @@ export function runReset(
   if (hasSnapshotCleanup) drainSnapshotCleanup(plan, command, wait);
 
   for (const namespaceId of plan.kvIds) {
+    const preserved = namespaceId === plan.assignmentKvId ? proofKey : undefined;
     for (const key of listKvKeys(namespaceId, command)) {
+      if (key === preserved) continue;
       command("pnpm", [
         "exec",
         "wrangler",
@@ -96,10 +111,14 @@ export function runReset(
         namespaceId,
       ]);
     }
-    if (listKvKeys(namespaceId, command).length > 0) {
-      throw new Error(`shared-preview KV ${namespaceId} still contains keys after reset`);
+    if (listKvKeys(namespaceId, command).some((key) => key !== preserved)) {
+      throw new Error(
+        `shared-preview KV ${namespaceId} still contains resettable keys after reset`,
+      );
     }
   }
+  if (plan.assignmentKvId)
+    verifyAssignmentSnapshotProof(plan.assignmentKvId, snapshotState, command);
 
   command("pnpm", ["shared-preview:seed-smoke", `--config-version=${configVersion}`]);
   command("tb", [

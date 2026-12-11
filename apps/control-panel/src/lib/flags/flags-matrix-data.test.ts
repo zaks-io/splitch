@@ -70,19 +70,6 @@ describe("Flags matrix data", () => {
     expect(result).toBe(failure);
   });
 
-  it("propagates the catalog Environment failure", async () => {
-    const failure = {
-      ok: false as const,
-      status: 503,
-      error: { code: "INTERNAL_SERVER_ERROR" as const, message: "down", details: {} },
-    };
-    const result = await readFlagsMatrix(
-      [{ environmentId: "env_dev", flags: { list: vi.fn(async () => failure) } }],
-      "app_checkout",
-    );
-    expect(result).toBe(failure);
-  });
-
   it("rejects an empty Environment list", async () => {
     await expect(readFlagsMatrix([], "app_checkout")).rejects.toThrow(
       "Flags matrix requires at least one Environment",

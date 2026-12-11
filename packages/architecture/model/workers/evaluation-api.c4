@@ -18,6 +18,7 @@ model {
       }
       link ../../../../apps/evaluation-api/src/index.ts "Entry"
       link ../../../../apps/evaluation-api/src/app.ts "Routes"
+      link ../../../../apps/evaluation-api/src/index.ts#handleRequest "Source"
     }
 
     control-plane-door = entrypoint "ControlPlaneEntrypoint" {
@@ -27,10 +28,10 @@ model {
       """
       metadata {
         entrypoint "ControlPlaneEntrypoint"
-        methods ["purgeAppIdentityAssignments", "purgeAppIdentityRetryClaims", "completeAppIdentityReset"]
       }
       link ../../../../apps/evaluation-api/src/index.ts "Entry"
-      link ../../../../docs/adr/0046-a-routes-public-address-follows-its-credential-not-its-owner.md "ADR-0046"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0046-a-routes-public-address-follows-its-credential-not-its-owner.md "ADR-0046"
+      link ../../../../apps/evaluation-api/src/index.ts#ControlPlaneEntrypoint "Source"
     }
 
     evaluate = component "Evaluate" {
@@ -39,11 +40,13 @@ model {
         Single-Flag resolution. `evaluate` creates an Exposure for a live Run; `peek`, `verify`,
         and control-plane test evaluation are structurally non-exposing.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/evaluate-path-orchestration.md "Single-Flag evaluation path"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/verify-endpoint.md "Verify endpoint"
       link ../../../../apps/evaluation-api/src/evaluate.ts "evaluate"
       link ../../../../apps/evaluation-api/src/peek.ts "peek"
       link ../../../../apps/evaluation-api/src/verify.ts "verify"
-      link ../../../../docs/adr/0004-exposure-fires-on-read.md "ADR-0004"
-      link ../../../../docs/adr/0026-test-evaluation-endpoint-dry-run-never-exposes.md "ADR-0026"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0004-exposure-fires-on-read.md "ADR-0004"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0026-test-evaluation-endpoint-dry-run-never-exposes.md "ADR-0026"
     }
 
     evaluate-all = component "Evaluate all" {
@@ -54,7 +57,7 @@ model {
       """
       link ../../../../apps/evaluation-api/src/evaluate-all.ts "evaluate-all"
       link ../../../../apps/evaluation-api/src/evaluate/exposure-ticket.ts "Exposure Ticket"
-      link ../../../../docs/adr/0048-precomputed-evaluations-decouple-resolution-from-exposure-via-exposure-tickets.md "ADR-0048"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0048-precomputed-evaluations-decouple-resolution-from-exposure-via-exposure-tickets.md "ADR-0048"
     }
 
     exposure-redemption = component "Exposure Ticket redemption" {
@@ -64,12 +67,14 @@ model {
       """
       link ../../../../apps/evaluation-api/src/exposures.ts "exposures"
       link ../../../../apps/evaluation-api/src/exposure-redemption.ts "Redemption sink"
+      link ../../../../apps/evaluation-api/src/exposure-redemption-claim.ts "Source"
     }
 
     ofrep = component "OFREP" {
       description "OpenFeature Remote Evaluation Protocol Core endpoints, projected from evaluate."
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/openfeature-deferred.md "Deferred OpenFeature provider capabilities"
       link ../../../../apps/evaluation-api/src/ofrep "Source"
-      link ../../../../docs/adr/0062-ofrep-core-is-a-data-plane-projection-of-evaluate.md "ADR-0062"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0062-ofrep-core-is-a-data-plane-projection-of-evaluate.md "ADR-0062"
     }
 
     integration-exposures = component "Integration Exposure intake" {
@@ -79,26 +84,29 @@ model {
       """
       link ../../../../apps/evaluation-api/src/convex-exposures.ts "Convex"
       link ../../../../apps/evaluation-api/src/convex-exposure-batch.ts "Batches"
+      link ../../../../apps/evaluation-api/src/index.ts#makeConvexConfigurationResolver "Source"
+      link ../../../../apps/evaluation-api/src/index.ts#makeCloudflareConfigurationResolver "Source"
     }
 
-    event-delegation = component "Event delegation" {
+    event-delegation = component "Data-plane route delegation" {
       description """
-        Authorizes `track` and `activate` with the data-plane credential and forwards them to
-        Event Ingest, which mounts these routes only on its binding entrypoint.
+        Forwards authorized `track` and `activate` requests to Event Ingest and authorized
+        Cloudflare and Convex integration requests to Control Plane.
       """
-      link ../../../../apps/evaluation-api/src/delegated-routes.ts "Delegated routes"
+      link ../../../../apps/evaluation-api/src/delegated-routes.ts "Source"
     }
 
     credential-auth = component "Data-plane credential check" {
       #hot-path
       description "Resolves a Client Key or API Key to its App, Environment, and scopes from the credential cache."
       link ../../../../apps/evaluation-api/src/data-plane-auth.ts "Source"
-      link ../../../../docs/adr/0037-client-side-configuration-verification-tiered-by-credential.md "ADR-0037"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0037-client-side-configuration-verification-tiered-by-credential.md "ADR-0037"
     }
 
     control-plane-auth = component "Control-plane token check" {
       description "Verifies control-plane access tokens for test evaluation against JWKS and session revocations."
       link ../../../../apps/evaluation-api/src/control-plane-auth.ts "Source"
+      link ../../../../apps/evaluation-api/src/index.ts#requestAuthResolver "Source"
     }
 
     provider = component "Environment snapshot Provider" {
@@ -108,9 +116,13 @@ model {
         Flag and Run configuration in memory. A version miss loads KV or the Config Store's
         durable copy.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/provider-port.md "Provider port"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0067-evaluation-reads-immutable-versioned-environment-snapshots.md "ADR-0067 · Versioned Environment snapshots"
       link ../../../../apps/evaluation-api/src/provider/runtime-provider.ts "Runtime provider"
       link ../../../../apps/evaluation-api/src/provider/environment-snapshot-provider.ts "Environment snapshot cache"
       link ../../../../apps/evaluation-api/src/provider/config-updates.ts "Config updates"
+      link ../../../../apps/evaluation-api/src/provider/kv-provider.ts "Source"
+      link ../../../../apps/evaluation-api/src/provider/kv-provider-blobs.ts "Source"
     }
 
     assignment = component "Assignment and holdover" {
@@ -119,10 +131,24 @@ model {
         Pure assignment plus the Assignment Store client: reads holdover from KV, writes first touch
         through the Assignment Store Durable Object, and retries through the holdover write outbox.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/holdover-and-replay-policy.md "Holdover and replay policy"
+      link https://github.com/zaks-io/splitch/blob/main/docs/architecture/assignment-store-seam.md "Assignment Store design"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/assignment-store-port.md "Assignment store port"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/assignment-store.md "Assignment store"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/assignment-legacy-snapshot.md "Assignment legacy snapshot"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/assignment-store-integration.md "Assignment store integration"
+      link https://github.com/zaks-io/splitch/blob/main/docs/architecture/assignment-exposure-seam.md "Assignment and Exposure design"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/domain-model/assignment-exposure-run.md "Assignment exposure run"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0006-run-boundary-sticky-experience-counted-in-old-run.md "ADR-0006 · Holdover across Runs"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0007-assignment-store-is-a-sibling-seam-not-behind-the-provider.md "ADR-0007 · Provider and Assignment Store responsibilities"
       link ../../../../apps/evaluation-api/src/assignment/kv-assignment-store.ts "KV Assignment Store"
       link ../../../../apps/evaluation-api/src/assignment/assign.ts "assign"
-      link ../../../../docs/adr/0008-assignment-store-is-dumb-storage-policy-on-the-evaluate-path.md "ADR-0008"
-      link ../../../../docs/adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md "ADR-0064"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0008-assignment-store-is-dumb-storage-policy-on-the-evaluate-path.md "ADR-0008"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md "ADR-0064"
+      link ../../../../apps/evaluation-api/src/assignment/assignment-store.ts "Source"
+      link ../../../../apps/evaluation-api/src/assignment/holdover-write-app-inventory-client.ts#isSuppressed "Holdover suppression check"
+      link ../../../../apps/evaluation-api/src/assignment/holdover-write-outbox.ts "Source"
+      link ../../../../apps/evaluation-api/src/assignment/holdover-write-outbox-cleanup.ts "Source"
     }
 
     commit-sink = component "Evaluation commit sink" {
@@ -131,41 +157,64 @@ model {
         Seals Evaluation usage and Exposure rows for one evaluation and posts them to Event Ingest
         before the holdover commits.
       """
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/evaluation/exposure-firing-and-accessor.md "Exposure firing and accessor"
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/exposure-event-contract.md "Exposure event contract"
       link ../../../../apps/evaluation-api/src/evaluation-commit-sink.ts "Commit sink"
       link ../../../../apps/evaluation-api/src/evaluation-usage-sink.ts "Usage sink"
-      link ../../../../docs/adr/0057-evaluation-hot-path-uses-identity-leases-and-a-usage-outbox.md "ADR-0057"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0057-evaluation-hot-path-uses-identity-leases-and-a-usage-outbox.md "ADR-0057"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0069-evaluation-usage-is-metered-in-aggregate.md "ADR-0069 · Aggregate Evaluation usage"
     }
 
     entity-privacy = component "Entity assignment privacy" {
       #entity-data
       description "Exports and deletes one Entity's assignments for a privacy request."
       link ../../../../apps/evaluation-api/src/assignment/entity-assignment-privacy.ts "Source"
+      link ../../../../apps/evaluation-api/src/assignment/holdover-write-app-inventory-client.ts#cancelDeletion "Cancel holdover cleanup"
+      link ../../../../apps/evaluation-api/src/assignment/holdover-write-app-inventory-client.ts#markD1Deleted "Record App deletion"
+      link ../../../../apps/evaluation-api/src/assignment/holdover-write-app-inventory-client.ts#finalizeDeletion "Finish holdover cleanup"
+      link ../../../../apps/evaluation-api/src/assignment/entity-assignment-privacy-handler.ts "Source"
+    }
+
+    identity = component "App identity lookup" {
+      description "Derives App-scoped identity for Evaluation and Exposure. Local targets can use KV in place of the App identity coordinator."
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0068-app-identity-leases-refresh-ahead-of-expiry.md "ADR-0068 · Refresh-ahead identity leases"
+      link ../../../../apps/evaluation-api/src/local-salt-store.ts "Identity store selection"
+      link ../../../../packages/privacy/src/app-identity-store.ts#makeKvAppIdentityStore "Local App identity store"
+      link ../../../../packages/privacy/src/app-identity-store.ts#putWrappedAppIdentityIfAbsent "Persist local App identity"
+      link ../../../../packages/privacy/src/app-identity-coordinator.ts#makeAppIdentityCoordinator "App identity RPC"
+      link ../../../../packages/privacy/src/app-identity-coordinator.ts#loadDurableAppIdentity "App identity leases"
+      link ../../../../packages/privacy/src/app-identity-coordinator.ts#coordinatorFor "App identity coordinator lookup"
     }
 
     app-identity-reset = component "App identity reset" {
       description "Purges an App's assignments and retry claims when its identity is reset."
       link ../../../../apps/evaluation-api/src/app-identity-reset.ts "Source"
-      link ../../../../docs/adr/0044-entity-pseudonyms-remain-stable-under-routine-key-rotation.md "ADR-0044"
+      link https://github.com/zaks-io/splitch/blob/main/docs/adr/0044-entity-pseudonyms-remain-stable-under-routine-key-rotation.md "ADR-0044"
     }
 
     rate-limiter = rateLimiter "Evaluation rate limiter" {
-      description "A 3000-token budget per key every 10 seconds. Each request debits 300 divided by the credential's rate limit, so the default 100 rps debits 3 tokens and admits 1000 requests per window."
+      #bottleneck
+      description "3000 tokens per 10 seconds per key in each location. Each request debits 300 divided by the credential's rate limit via sequential limit() calls, so the default 100 rps debits 3 tokens and caps any credential at 100 rps per location."
       metadata {
         binding "EVALUATION_RATE_LIMITER"
+        limit "3000"
+        period "10"
       }
     }
 
     assignment-store-writer = durableObject "Assignment Store writer" {
       #entity-data
-      description "The single writer per Entity for first-touch holdover assignments; writes the KV read side."
+      description "Per-Entity authority for first-touch winners and Exposure retry. An alarm coalesces confirmed winners into one KV publication per second per key."
       metadata {
         class "AssignmentStoreDurableObjectV2"
         binding "ASSIGNMENT_STORE_WRITER"
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/holdover-write-contract.md "Holdover write contract"
       link ../../../../apps/evaluation-api/src/assignment/assignment-store-do.ts "Source"
     }
 
     exposure-redemption-claims = durableObject "Exposure redemption claims" {
+      #bottleneck
       description "Strongly consistent single-use claim for each Exposure Ticket."
       metadata {
         class "ExposureRedemptionClaimDurableObject"
@@ -180,11 +229,14 @@ model {
         class "HoldoverWriteOutboxDurableObject"
         binding "HOLDOVER_WRITE_OUTBOX"
       }
+      link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/holdover-write-contract.md "Holdover write contract"
       link ../../../../apps/evaluation-api/src/assignment/holdover-write-outbox-do.ts "Source"
+      link ../../../../apps/evaluation-api/src/assignment/holdover-write-outbox-fetch.ts "Source"
     }
 
     holdover-write-app-inventory = durableObject "Holdover write App inventory" {
-      description "Per-App inventory of Entity outboxes, used to coordinate App deletion and identity reset."
+      #bottleneck
+      description "Per-App inventory of Entity writers and outboxes. Admits distinct Entities concurrently and drains admitted writes before deletion or identity reset."
       metadata {
         class "HoldoverWriteAppInventoryDurableObject"
         binding "HOLDOVER_WRITE_APP_INVENTORY"
@@ -202,50 +254,59 @@ model {
         class "McpDelegationReplayDurableObject"
         binding "MCP_DELEGATION_REPLAY"
       }
-      link ../../../../packages/worker-runtime/src/mcp-delegation-replay.ts "Source"
+      link ../../../../packages/worker-runtime/src/mcp-delegation-replay.ts#McpDelegationReplayDurableObject "Source"
     }
   }
 
   // Routing inside the Worker
 
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.evaluate "evaluate, peek, verify"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.evaluate-all "evaluate-all"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.exposure-redemption "exposures"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.ofrep "OFREP"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.integration-exposures "Convex and Cloudflare exposures"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.event-delegation "track, activate"
-  splitch.evaluation-api.public-door -> splitch.evaluation-api.commit-sink "cached evaluation telemetry"
-  splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.evaluate "test evaluation (dry run)"
-  splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.control-plane-auth "authorizes delegated callers"
-  splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.entity-privacy "export, delete"
-  splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.app-identity-reset "purge, complete reset"
-  splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.assignment "holdover outbox cleanup"
 
   // Resolution path
 
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.credential-auth "authorizes the key"
+  splitch.evaluation-api.evaluate -> splitch.evaluation-api.identity "admits App identity lease"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.rate-limiter "limits"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.provider "reads configuration"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.assignment "assigns, reads holdover"
   splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink "records served Evaluation usage"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.credential-auth "authorizes the key"
+  splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.identity "admits App identity lease"
+  splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.rate-limiter "charges the credential tier"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.provider "reads configuration"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.assignment "assigns"
   splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.commit-sink "records usage"
   splitch.evaluation-api.ofrep -> splitch.evaluation-api.evaluate "projects"
   splitch.evaluation-api.ofrep -> splitch.evaluation-api.evaluate-all "bulk prefetch"
   splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.credential-auth "authorizes the key"
-  splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims "claims the ticket once"
+  splitch.evaluation-api.exposure-redemption -[rpc]-> splitch.evaluation-api.exposure-redemption-claims "claims the ticket once" {
+    metadata { binding "EXPOSURE_REDEMPTION_CLAIMS" }
+  }
   splitch.evaluation-api.event-delegation -> splitch.evaluation-api.credential-auth "authorizes the key"
+  splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.exposure-redemption "claims and sends verified Exposures"
+  splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.assignment "ensures holdover after ingest"
   splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.assignment "records holdover"
-  splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-outbox "retries holdover writes"
-  splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer "reads and delivers the reserved winner"
+  splitch.evaluation-api.assignment -[rpc]-> splitch.evaluation-api.holdover-write-outbox "retries holdover writes" {
+    metadata { binding "HOLDOVER_WRITE_OUTBOX" }
+  }
+  splitch.evaluation-api.assignment -[rpc]-> splitch.evaluation-api.assignment-store-writer "reads and delivers the reserved winner" {
+    metadata { binding "ASSIGNMENT_STORE_WRITER" }
+  }
   splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.assignment "submits the signed Exposure candidate"
-  splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory "submits first-touch writes after the App identity check"
-  splitch.evaluation-api.entity-privacy -> splitch.evaluation-api.assignment-store-writer "deletes an Entity's assignments"
-  splitch.evaluation-api.entity-privacy -> splitch.evaluation-api.holdover-write-outbox "drops pending writes"
-  splitch.evaluation-api.app-identity-reset -> splitch.evaluation-api.holdover-write-app-inventory "fences writers"
-  splitch.evaluation-api.app-identity-reset -> splitch.evaluation-api.exposure-redemption-claims "purges retry claims"
+  splitch.evaluation-api.assignment -[rpc]-> splitch.evaluation-api.holdover-write-app-inventory "submits first-touch writes after the App identity check" {
+    metadata { binding "HOLDOVER_WRITE_APP_INVENTORY" }
+  }
+  splitch.evaluation-api.entity-privacy -[rpc]-> splitch.evaluation-api.assignment-store-writer "deletes an Entity's assignments" {
+    metadata { binding "ASSIGNMENT_STORE_WRITER" }
+  }
+  splitch.evaluation-api.entity-privacy -[rpc]-> splitch.evaluation-api.holdover-write-outbox "drops pending writes" {
+    metadata { binding "HOLDOVER_WRITE_OUTBOX" }
+  }
+  splitch.evaluation-api.app-identity-reset -[rpc]-> splitch.evaluation-api.holdover-write-app-inventory "fences writers" {
+    metadata { binding "HOLDOVER_WRITE_APP_INVENTORY" }
+  }
+  splitch.evaluation-api.app-identity-reset -[rpc]-> splitch.evaluation-api.exposure-redemption-claims "purges retry claims" {
+    metadata { binding "EXPOSURE_REDEMPTION_CLAIMS" }
+  }
 
   // Stores
 
@@ -269,8 +330,7 @@ model {
       binding "ASSIGNMENTS_KV"
     }
   }
-  splitch.evaluation-api.assignment-store-writer -[writes]-> splitch.kv.assignments "first-touch and retried holdover assignments"
-  splitch.evaluation-api.holdover-write-outbox -[reads]-> splitch.kv.assignments "checks App write suppression"
+  splitch.evaluation-api.assignment-store-writer -[writes]-> splitch.kv.assignments "coalesced confirmed winners"
   splitch.evaluation-api.app-identity-reset -[writes]-> splitch.kv.assignments "deletes the App's assignments"
 
   // Other Workers
@@ -280,55 +340,31 @@ model {
       binding "CONFIG_STORE_WRITER"
     }
   }
-  splitch.evaluation-api.assignment-store-writer -[rpc]-> splitch.event-ingest-api.evaluation-door "delivers the winning first Exposure" {
-    metadata {
-      binding "EVENT_INGEST"
-    }
+  splitch.evaluation-api.assignment-store-writer -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-reserved-exposures "delivers the winning first Exposure" {
+    metadata { binding "EVENT_INGEST" }
   }
-  splitch.evaluation-api.commit-sink -[rpc]-> splitch.event-ingest-api.evaluation-door "evaluation commits and usage" {
-    metadata {
-      binding "EVENT_INGEST"
-    }
+  splitch.evaluation-api.commit-sink -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-evaluation-commits "Commits sealed Evaluation delivery" {
+    metadata { binding "EVENT_INGEST" }
   }
-  splitch.evaluation-api.exposure-redemption -[rpc]-> splitch.event-ingest-api.evaluation-door "redeemed Exposures" {
-    metadata {
-      binding "EVENT_INGEST"
-    }
+  splitch.evaluation-api.commit-sink -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-evaluation-usage "Sends Evaluation usage" {
+    metadata { binding "EVENT_INGEST" }
   }
-  splitch.evaluation-api.integration-exposures -[rpc]-> splitch.event-ingest-api.evaluation-door "verified integration Exposures" {
-    metadata {
-      binding "EVENT_INGEST"
-    }
+  splitch.evaluation-api.exposure-redemption -[rpc]-> splitch.event-ingest-api.evaluation-door.routes-exposure-intake "Submits redeemed Exposures" {
+    metadata { binding "EVENT_INGEST" }
   }
-  splitch.evaluation-api.event-delegation -[rpc]-> splitch.event-ingest-api.evaluation-door "track, activate" {
-    metadata {
-      binding "EVENT_INGEST"
-    }
+  splitch.evaluation-api.integration-exposures -[rpc]-> splitch.control-plane-api.evaluation-door.loadCloudflareExposureVerificationConfigs "Loads Cloudflare batch Exposure verification configuration" {
+    metadata { binding "CONTROL_PLANE_API" }
   }
-  splitch.evaluation-api.integration-exposures -[rpc]-> splitch.control-plane-api.evaluation-door "installation verification config" {
-    metadata {
-      binding "CONTROL_PLANE_API"
-    }
+  splitch.evaluation-api.integration-exposures -[rpc]-> splitch.control-plane-api.evaluation-door.loadConvexExposureVerificationConfigs "Loads Convex batch Exposure verification configuration" {
+    metadata { binding "CONTROL_PLANE_API" }
   }
   splitch.evaluation-api.control-plane-auth -[calls]-> splitch.auth-api "fetches JWKS"
 
-  splitch.evaluation-api.public-door.routes-cloudflare -[rpc]-> splitch.control-plane-api.evaluation-door "Delegates Cloudflare installation operations" {
-    metadata { binding "CONTROL_PLANE_API" }
-  }
-  splitch.evaluation-api.public-door.routes-convex -[rpc]-> splitch.control-plane-api.evaluation-door "Delegates Convex installation and snapshot operations" {
-    metadata { binding "CONTROL_PLANE_API" }
-  }
-  splitch.evaluation-api.exposure-redemption -[rpc]-> splitch.evaluation-api.holdover-write-outbox "Commits or durably queues redeemed Exposure holdover" {
-    metadata { binding "HOLDOVER_WRITE_OUTBOX" }
-  }
   splitch.evaluation-api.holdover-write-outbox -[rpc]-> splitch.evaluation-api.holdover-write-app-inventory "Registers the Entity outbox and submits Assignment writes" {
     metadata { binding "HOLDOVER_WRITE_APP_INVENTORY" }
   }
-  splitch.evaluation-api.holdover-write-app-inventory -[rpc]-> splitch.evaluation-api.assignment-store-writer "Writes an Assignment after checking the current App identity" {
+  splitch.evaluation-api.holdover-write-app-inventory -[rpc]-> splitch.evaluation-api.assignment-store-writer "Admits and indexes an Entity writer under a shared section" {
     metadata { binding "ASSIGNMENT_STORE_WRITER" }
-  }
-  splitch.evaluation-api.integration-exposures -[rpc]-> splitch.evaluation-api.exposure-redemption-claims "Claims verified integration Exposure ids" {
-    metadata { binding "EXPOSURE_REDEMPTION_CLAIMS" }
   }
   end-user -[uses]-> customer.cloudflare.splitch-state "Resolves a Flag through the customer Worker"
   end-user -[uses]-> customer.convex.convex-component "Resolves a Flag through a customer Convex function"

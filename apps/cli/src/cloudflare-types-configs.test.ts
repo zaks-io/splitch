@@ -53,7 +53,7 @@ describe("cloudflare types runs include every bound integration", () => {
 
     await expect(
       setupCloudflare(cwd, runner, ["--env", "dev", "--wrangler-env", "preview"]),
-    ).rejects.toThrow(/binds splitch-config-production, but no .* generates it/);
+    ).rejects.toThrow(/binds splitch-config-customer-app-production, but no .* generates it/);
     expect(runner.calls.some((call) => call.args.includes("deploy"))).toBe(false);
   });
 
@@ -61,12 +61,15 @@ describe("cloudflare types runs include every bound integration", () => {
     const cwd = await appWithConfig(APP_CONFIG);
     await setupCloudflare(cwd, new RecordingRunner(), ["--env", "production"]);
     await mkdir(`${cwd}/.splitch/cloudflare/production.`, { recursive: true });
-    await writeFile(`${cwd}/.splitch/cloudflare/production./wrangler.jsonc`, "{}");
+    await writeFile(
+      `${cwd}/.splitch/cloudflare/production./wrangler.jsonc`,
+      JSON.stringify({ name: "splitch-config-customer-app-production" }),
+    );
     const runner = new RecordingRunner();
 
     await expect(
       setupCloudflare(cwd, runner, ["--env", "dev", "--wrangler-env", "preview"]),
-    ).rejects.toThrow(/binds splitch-config-production, which .* all generate/);
+    ).rejects.toThrow(/binds splitch-config-customer-app-production, which .* all generate/);
     expect(runner.calls.some((call) => call.args.includes("deploy"))).toBe(false);
   });
 });
@@ -91,11 +94,14 @@ describe("cloudflare setup checks its own integration before deploy", () => {
   it("fails before deploy when another directory already generates its Worker", async () => {
     const cwd = await appWithConfig(APP_CONFIG);
     await mkdir(`${cwd}/.splitch/cloudflare/production.`, { recursive: true });
-    await writeFile(`${cwd}/.splitch/cloudflare/production./wrangler.jsonc`, "{}");
+    await writeFile(
+      `${cwd}/.splitch/cloudflare/production./wrangler.jsonc`,
+      JSON.stringify({ name: "splitch-config-customer-app-production" }),
+    );
     const runner = new RecordingRunner();
 
     await expect(setupCloudflare(cwd, runner, ["--env", "production"])).rejects.toThrow(
-      /binds splitch-config-production, which .* all generate/,
+      /binds splitch-config-customer-app-production, which .* all generate/,
     );
     expect(runner.calls.some((call) => call.args.includes("deploy"))).toBe(false);
   });
@@ -168,7 +174,7 @@ describe("cloudflare remove regenerates types before deleting the Worker", () =>
           return Response.json(null);
         },
       }),
-    ).rejects.toThrow(/binds splitch-config-production, but no .* generates it/);
+    ).rejects.toThrow(/binds splitch-config-customer-app-production, but no .* generates it/);
 
     expect(requests).toEqual([]);
     expect(runner.calls).toEqual([]);

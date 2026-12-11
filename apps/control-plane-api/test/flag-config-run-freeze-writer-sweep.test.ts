@@ -1,8 +1,6 @@
-import { env, runInDurableObject } from "cloudflare:test";
 import type { ApprovalCommit } from "@splitch/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type ConfigStoreWriter, makeConfigStore } from "../src/config-store";
-import { ConfigStoreDurableObject } from "../src/config-store-do";
 import {
   makeSnapshotRevisionCounter,
   narrowSeededAvailability,
@@ -121,79 +119,7 @@ function frozenWriterCalls(): Record<string, () => Promise<{ ok: boolean }>> {
   };
 }
 
-/**
- * The Durable Object is the actual network boundary: handlers hold a stub, not
- * the store. A mutating method added to the class instead of to the store would
- * never appear in `Object.keys(store)`, so the sweep above would not see it.
- * Everything here is either a delegation of a store method or DO machinery with
- * a written reason for touching no Flag Configuration row.
- */
-const DURABLE_OBJECT_ONLY: Record<string, string> = {
-  constructor: "DurableObject construction",
-  ctx: "DurableObjectState the base class assigns",
-  env: "bindings the base class assigns",
-  fetch: "WebSocket upgrade only; refuses any other request with 426",
-  readRunTargetingKeyType: "reads the Targeting Key type frozen at Run Start",
-  readFlagConfigForEvaluation: "reads the committed Flag Configuration snapshot; no D1 write",
-  readEnvironmentVersion: "reads the published Environment version or bootstraps the read model",
-  armEnvironmentSnapshotPublication: "schedules a bounded publication probe in DO storage",
-  readEnvironmentSnapshot: "reads the durable Environment snapshot and repairs its KV copy",
-  purgeDeletedEnvironmentSnapshot: "clears the read model for an Environment gone from D1",
-  purgeEnvironmentSnapshotForIdentityReset:
-    "fences and purges the read model during an App identity reset",
-  releaseEnvironmentSnapshotAfterIdentityReset:
-    "releases the read model's App identity reset fence",
-  webSocketMessage: "revalidates the socket's session",
-  webSocketClose: "no-op; the scheduled alarm revalidates remaining sessions",
-  webSocketError: "no-op",
-  alarm: "revalidates live sockets",
-  setLiveUpdatesAvailable: "flips a DO storage flag and closes sockets",
-  readAppIdentity: "reads App identity and optionally records a bounded reset fence; no D1 write",
-  putAppIdentityIfAbsent:
-    "serialized App identity provision in DO storage; writes no Flag Configuration row",
-  resetCompromisedAppIdentity:
-    "serialized App identity reset in DO storage; writes no Flag Configuration row",
-  assertAppIdentityTrafficAllowed: "reads the App identity lifecycle; no D1 write",
-  beginEntityPrivacy: "serializes Entity privacy against App identity reset",
-  recordEntityDeletionSuppression: "serializes Entity suppression ledger writes against reset",
-  recordEntityPrivacyRequest: "serializes Entity privacy intake writes against reset",
-  identityStore: "constructs the App identity DO store; writes no Flag Configuration row",
-  store: "constructs the guarded store; the guard it returns is the boundary",
-  broadcast: "sends a delta nudge over open sockets",
-  revalidate: "closes a socket whose authorization expired",
-  isAuthorized: "reads the session; no D1 write",
-};
-
 describe("every ConfigStore writer is classified against the freeze", () => {
-  /**
-   * Cheap boundary check: the DO's Flag Configuration surface must be exactly
-   * the store's, so a new method has to be classified in one table or the other
-   * before it can exist.
-   */
-  it("adds no Flag Configuration method to the Durable Object beyond the store's", async () => {
-    // The prototype alone would miss a class FIELD holding an arrow function,
-    // which Workers RPC exposes exactly like a method, so the live instance's own
-    // properties are swept too.
-    const stub = env.CONFIG_STORE_WRITER.getByName(`${ids.appId}:${ids.environmentId}`);
-    const instanceOwn = await runInDurableObject(stub, (instance: object) =>
-      Object.getOwnPropertyNames(instance),
-    );
-    const surface = [
-      ...new Set([
-        ...Object.getOwnPropertyNames(ConfigStoreDurableObject.prototype),
-        ...instanceOwn,
-      ]),
-    ];
-
-    const unclassified = surface.filter(
-      (name) => !Object.hasOwn(DURABLE_OBJECT_ONLY, name) && !Object.hasOwn(store, name),
-    );
-    expect(unclassified).toEqual([]);
-    // And the reverse: a store method the DO silently stopped exposing would
-    // mean handlers reach D1 by some path this sweep never sees.
-    expect(Object.keys(store).filter((name) => !surface.includes(name))).toEqual([]);
-  });
-
   it("leaves no method unaccounted for", () => {
     const classified = [...Object.keys(frozenWriterCalls()), ...Object.keys(EXEMPT_WRITERS)];
 

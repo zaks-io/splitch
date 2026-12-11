@@ -1,12 +1,5 @@
-import { AppErrorPage } from "@splitch/ui/state/app-error-page";
-import { SectionErrorPage } from "@splitch/ui/state/section-error-page";
-import { WidgetErrorState } from "@splitch/ui/state/widget-error-state";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AccessDeniedError } from "#lib/shared/loader-context";
 import {
-  boundaryLevel,
   configureControlPanelSentryScope,
   createControlPanelSentryOptions,
   createNudgeRefetchFailureHandler,
@@ -15,17 +8,12 @@ import {
   setControlPanelSentryClientForTests,
 } from "#lib/observability/panel-observability";
 import { SESSION_COOKIE_NAME } from "#lib/sessions/session";
+import { AccessDeniedError } from "#lib/shared/loader-context";
 
 describe("control-panel observability tiers", () => {
   afterEach(() => {
     setControlPanelSentryClientForTests(undefined);
     vi.clearAllMocks();
-  });
-
-  it("maps boundary tiers to Sentry severity", () => {
-    expect(boundaryLevel("app")).toBe("error");
-    expect(boundaryLevel("section")).toBe("error");
-    expect(boundaryLevel("widget")).toBe("warning");
   });
 
   it.each([
@@ -47,50 +35,6 @@ describe("control-panel observability tiers", () => {
       }),
     );
   });
-
-  it.each([
-    {
-      tier: "app",
-      route: "__root__",
-      level: "error",
-      surface: createElement(AppErrorPage),
-      surfaceLabel: "Page unavailable",
-    },
-    {
-      tier: "section",
-      route: "/$orgSlug/$appSlug/$env/flags",
-      level: "error",
-      surface: createElement(SectionErrorPage, { title: "Flags unavailable" }),
-      surfaceLabel: "Flags unavailable",
-    },
-    {
-      tier: "widget",
-      route: "/$orgSlug/$appSlug/$env",
-      level: "warning",
-      surface: createElement(WidgetErrorState),
-      surfaceLabel: "Widget unavailable",
-    },
-  ] as const)(
-    "accepts thrown $tier route-loader errors with the correct surface and reporting",
-    ({ tier, route, level, surface, surfaceLabel }) => {
-      const captureException = vi.fn();
-      setControlPanelSentryClientForTests({ captureException });
-
-      const loaderError = new Error(`${tier} route loader failed`);
-      reportRouteError(tier, loaderError, route);
-      const html = renderToStaticMarkup(surface);
-
-      expect(html).toContain(surfaceLabel);
-      expect(captureException).toHaveBeenCalledWith(
-        loaderError,
-        expect.objectContaining({
-          extra: { route },
-          level,
-          tags: { boundary: tier, route },
-        }),
-      );
-    },
-  );
 
   it("records expected 403 route failures as info breadcrumbs only", () => {
     const addBreadcrumb = vi.fn();

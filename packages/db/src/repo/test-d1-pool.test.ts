@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLocalD1 } from "./test-d1-pool";
+import { createLocalD1, RESET_TABLES } from "./test-d1-pool";
 
 describe("pooled local D1", () => {
   it("reuses one binding while clearing data between leases", async () => {
@@ -33,6 +33,20 @@ describe("pooled local D1", () => {
     const local = await createLocalD1();
     try {
       await expect(createLocalD1()).rejects.toThrow("D1 is already leased");
+    } finally {
+      await local.dispose();
+    }
+  });
+
+  it("covers every live D1 table in RESET_TABLES", async () => {
+    const local = await createLocalD1();
+    try {
+      const tables = await local.d1
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('_cf_METADATA', 'd1_migrations')",
+        )
+        .all<{ name: string }>();
+      expect(tables.results.map((table) => table.name).sort()).toEqual([...RESET_TABLES].sort());
     } finally {
       await local.dispose();
     }

@@ -7,6 +7,7 @@ export default defineConfig({
   target: "es2022",
   platform: "neutral",
   dts: true,
+  tsconfig: "tsconfig.dts.json",
   bundle: true,
   splitting: true,
   clean: true,

@@ -51,13 +51,7 @@ model {
   splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.flags.targeting_rules "replaces Targeting Rules" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_flag_sizes "remeasures the edited Flag through D1 triggers" {
-    metadata { binding "DB" }
-  }
-  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_totals "applies the Environment byte limit in the authoring transaction" {
-    metadata { binding "DB" }
-  }
-  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.privacy.entity_deletions "records Entity deletion suppression" {
+  splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_state "tracks whether snapshot publication has started for an Environment" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.config-store-writer -[writes]-> splitch.d1.privacy.privacy_requests "starts Entity privacy requests" {
@@ -82,6 +76,9 @@ model {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.experiments -[reads]-> splitch.d1.run-snapshot-deliveries.run_start_resets "Checks the App reset in the guarded Start batch" {
+    metadata { binding "DB" }
+  }
+  splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.environment-snapshots.environment_snapshot_publications "Clears pending publications during identity reset" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.run-snapshot-deliveries.run_start_resets "Blocks Starts, new Environments, and new SDK credentials during purge" {
@@ -337,19 +334,10 @@ model {
   splitch.control-plane-api.experiments -[reads]-> splitch.d1.flags.flag_configs "Freezes serving configuration for Run Start" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.experiments -[reads]-> splitch.d1.experiments.metrics "Freezes Metric references for Run Start" {
-    metadata { binding "DB" }
-  }
   splitch.control-plane-api.measurement -[reads]-> splitch.d1.flags.targeting_rules "Finds Flag dependencies for a Segment change" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.analysis-requests -[reads]-> splitch.d1.experiments.runs "Resolves the requested Run and frozen analysis inputs" {
-    metadata { binding "DB" }
-  }
-  splitch.control-plane-api.analysis-requests -[reads]-> splitch.d1.identity.environments "Lists permanent Environments for App attention" {
-    metadata { binding "DB" }
-  }
-  splitch.control-plane-api.analysis-requests -[reads]-> splitch.d1.experiments.experiments "Lists running Experiments for App attention" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.app-identity-reset -[writes]-> splitch.d1.experiments.runs "Ends live Runs during compromised App identity reset" {

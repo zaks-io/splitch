@@ -2,8 +2,10 @@ name: nightly-verify
 
 # Per-PR and per-push CI leans fully on the Turbo remote cache. This nightly
 # run is the staleness backstop: TURBO_FORCE re-executes every task from
-# source and rewrites fresh signed cache entries, so a stale or wrong cache
-# entry can survive at most one day. Signal-only; it gates nothing.
+# source and rewrites fresh signed cache entries whenever main has moved or
+# more than 7 days have elapsed since the last completed forced run, so a
+# stale or wrong cache entry survives at most 1 day after a change to main
+# (and at most 7 days on an idle main). Signal-only; it gates nothing.
 on:
   schedule:
     - cron: "47 8 * * *"
@@ -11,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: nightly-verify
@@ -19,9 +22,11 @@ concurrency:
 jobs:
   verify-forced:
     name: Verify Forced
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
     env:
+      TURBO_CONCURRENCY: 2
+      VITEST_MAX_WORKERS: 2
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
@@ -29,38 +34,124 @@ jobs:
       SPLITCH_PLATFORM_TARGET: pr-ci
     steps:
       - name: Harden runner
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
+      # Skip redundant nightly rebuilds when main has not moved since a recent
+      # (<7d) completed forced verification run. Skipped runs do not renew the
+      # 7-day window; manual dispatches and API/JSON errors always fail open.
+      - name: Check whether forced verification is due
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGER_EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$TRIGGER_EVENT" != "schedule" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! runs="$(curl --fail --silent --max-time 15 \
+            --header "Accept: application/vnd.github+json" \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/nightly-verify.yml/runs?branch=main&head_sha=$GITHUB_SHA&status=success&per_page=30")"; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! candidates="$(jq -r --arg sha "$GITHUB_SHA" --arg current_id "${GITHUB_RUN_ID:-}" '
+            if (.workflow_runs | type) != "array" then error("invalid runs payload") else . end
+            | .workflow_runs[]
+            | select(.head_sha == $sha and .conclusion == "success" and ((.id | tostring) != $current_id))
+            | "\(.id)\t\(.created_at // "")"
+          ' <<< "$runs" 2>/dev/null)"; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          now_day_epoch="$(( $(date -u +%s) / 86400 * 86400 ))"
+          while IFS=$'\t' read -r run_id run_at; do
+            [[ "$run_id" =~ ^[0-9]+$ ]] || continue
+            [[ "$run_at" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T ]] || continue
+            run_day_epoch="$(date -u -d "${run_at%%T*}T00:00:00Z" +%s 2>/dev/null || echo 0)"
+            day_age_seconds="$(( now_day_epoch - run_day_epoch ))"
+            if [ "$run_day_epoch" -le 0 ] || [ "$day_age_seconds" -ge 604800 ]; then
+              continue
+            fi
+
+            if ! jobs="$(curl --fail --silent --max-time 15 \
+              --header "Accept: application/vnd.github+json" \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --header "X-GitHub-Api-Version: 2022-11-28" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100")"; then
+              echo "should_run=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            if ! ran_forced="$(jq -r '
+              if (.jobs | type) != "array" then error("invalid jobs payload") else . end
+              | any(.jobs[].steps[]?; .name == "Verify (forced, no cache reads)" and .conclusion == "success")
+            ' <<< "$jobs" 2>/dev/null)"; then
+              echo "should_run=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            if [ "$ran_forced" = "true" ]; then
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::main ($GITHUB_SHA) already passed forced verification in run $run_id on $run_at (<7d ago); skipping redundant rebuild."
+              {
+                echo "## Nightly verify skipped"
+                echo
+                echo "- Commit: \`$GITHUB_SHA\`"
+                echo "- Last completed forced verify: \`$run_at\` (run \`$run_id\`)"
+                echo "- Reason: \`main\` has not changed since a completed forced run within the last 7 days"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done <<< "$candidates"
+
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+
       # Full history brings the cli-v* tags check:request-contract-compat anchors on.
       - name: Checkout
+        if: steps.freshness.outputs.should_run == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup pnpm
+        if: steps.freshness.outputs.should_run == 'true'
         run: |
           corepack enable
           corepack prepare pnpm@11.8.0 --activate
 
       - name: Setup Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        if: steps.freshness.outputs.should_run == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.17.0
           cache: pnpm
 
       - name: Install
+        if: steps.freshness.outputs.should_run == 'true'
         timeout-minutes: 8
         run: pnpm install --frozen-lockfile
 
       - name: Require signed Turbo remote cache
+        if: steps.freshness.outputs.should_run == 'true'
         run: node scripts/check-turbo-remote-cache-env.mjs --required
 
       # The SDK consumer smoke packs and installs the real tarball, so it is
       # cache:false by design. Running it per-PR re-billed every push; it rides
       # the nightly forced run instead.
+      # A forced run took 11 minutes on the former 8 vCPU runners and passed 20
+      # on the 4 vCPU GitHub-hosted runner, where every task re-executes at
+      # TURBO_CONCURRENCY=2.
       - name: Verify (forced, no cache reads)
-        timeout-minutes: 20
+        if: steps.freshness.outputs.should_run == 'true'
+        timeout-minutes: 45
         run: pnpm verify:ci "@splitch/sdk#test:consumer-smoke"

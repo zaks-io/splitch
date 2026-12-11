@@ -1,6 +1,7 @@
 import ts from "typescript";
-import { initializer, type sourceProgram } from "./tinybird-access-program";
-import { literalValues, parameter, sourceError } from "./tinybird-access-targets";
+import { sourceError } from "./access/ownership";
+import { initializer, type sourceProgram } from "./access/program";
+import { literalValues, parameter } from "./tinybird-access-targets";
 
 type Program = ReturnType<typeof sourceProgram>;
 const unsupportedSql = /\b(?:FROM|JOIN|UNION)\b|;/i;

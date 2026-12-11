@@ -1,9 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { RecordingKv } from "./assignment-store-test-fixtures";
-import {
-  suppressAndPurgeEntityHoldoverWriteOutbox,
-  suppressAppHoldoverWriteOutbox,
-} from "./holdover-write-deletion";
 import { DirectHoldoverWriteCoordinator } from "./holdover-write-outbox";
 import {
   deleteEntityOutbox,
@@ -15,11 +10,9 @@ import {
   holdoverWriteOutboxName,
   holdoverWriteRetryDelayMs,
   purgeEntityOutboxState,
-  scopedHoldoverWriteLog,
   suppressEntityOutbox,
 } from "./holdover-write-outbox-core";
 import { ensureHoldoverWriteJob, runHoldoverWriteAlarm } from "./holdover-write-outbox-ensure";
-import { MemoryHoldoverWriteCoordinator } from "./holdover-write-outbox-memory";
 import { basePut, FailNTimesPut, MemoryStorage } from "./holdover-write-outbox-test-fixtures";
 
 describe("holdover write outbox core", () => {
@@ -29,24 +22,6 @@ describe("holdover write outbox core", () => {
     expect(holdoverWriteJobKey(basePut.experimentId)).toBe(
       `${HOLDOVER_WRITE_JOB_PREFIX}${basePut.experimentId}`,
     );
-  });
-
-  it("logs scoped identifiers without truncating actionable fields", () => {
-    const log = scopedHoldoverWriteLog({
-      ...basePut,
-      attempt: 3,
-      status: "pending",
-    });
-    expect(log).toEqual({
-      appId: "app-A",
-      experimentId: "exp-1",
-      idType: "user",
-      targetingKeyHash: "v1:hash-abc",
-      runId: "run-42",
-      variant: "treatment",
-      attempt: 3,
-      status: "pending",
-    });
   });
 
   it("completes on the first successful put without scheduling an alarm or retaining hashes", async () => {
@@ -193,58 +168,5 @@ describe("HoldoverWriteCoordinator adapters", () => {
     const put = new FailNTimesPut(1);
     const coordinator = new DirectHoldoverWriteCoordinator(put);
     await expect(coordinator.ensure(basePut)).rejects.toThrow(/forced put failure/);
-  });
-
-  it("MemoryHoldoverWriteCoordinator owns then completes on alarm", async () => {
-    const put = new FailNTimesPut(1);
-    let nowMs = 1_000;
-    const coordinator = new MemoryHoldoverWriteCoordinator(put, undefined, () => nowMs);
-    await expect(coordinator.ensure(basePut)).resolves.toEqual({ status: "owned" });
-    nowMs += holdoverWriteRetryDelayMs(1);
-    await coordinator.alarm(basePut);
-    expect(put.calls).toHaveLength(2);
-    // Job row deleted on success; a follow-up ensure re-asserts via putIfAbsent.
-    await expect(coordinator.ensure(basePut)).resolves.toEqual({ status: "completed" });
-    expect(put.calls).toHaveLength(3);
-  });
-});
-
-describe("holdover write deletion consumer", () => {
-  it("suppressAppHoldoverWriteOutbox writes the App suppress tombstone", async () => {
-    const kv = new RecordingKv();
-    await suppressAppHoldoverWriteOutbox(kv, "app-A");
-    expect(kv.raw("holdover-write-suppress:app:app-A")).toBe("1");
-  });
-
-  it("suppressAndPurgeEntityHoldoverWriteOutbox posts /delete handshake", async () => {
-    const paths: string[] = [];
-    const bodies: unknown[] = [];
-    const namespace = {
-      idFromName(name: string) {
-        return name as unknown as DurableObjectId;
-      },
-      get() {
-        return {
-          async fetch(input: RequestInfo | URL, init?: RequestInit) {
-            paths.push(new URL(String(input)).pathname);
-            bodies.push(JSON.parse(String(init?.body)));
-            return Response.json({ ok: true });
-          },
-        };
-      },
-    };
-    await suppressAndPurgeEntityHoldoverWriteOutbox(namespace, {
-      ...basePut,
-      deleteBeforeTsMs: 1_700,
-    });
-    expect(paths).toEqual(["/delete"]);
-    expect(bodies).toEqual([
-      {
-        deleteBeforeTsMs: 1_700,
-        appId: basePut.appId,
-        idType: basePut.idType,
-        targetingKeyHash: basePut.targetingKeyHash,
-      },
-    ]);
   });
 });

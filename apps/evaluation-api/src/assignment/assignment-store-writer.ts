@@ -5,68 +5,44 @@ import {
   isAppIdentityVersionReset,
   readAppIdentityResetFence,
 } from "./app-identity-reset-fence";
-import type { AssignmentStoreEntry, AssignmentStoreValue } from "./assignment-store";
-import {
-  type AssignmentKv,
-  type AssignmentStorePutResult,
-  type HashedAssignmentPutInput,
-  mergeAssignmentValue,
-  readAssignmentValue,
-  serializeAssignmentValue,
+import { storeLegacyAssignmentWinners } from "./assignment-legacy-import";
+import type { AssignmentEntityAddress } from "./assignment-legacy-snapshot";
+import { AssignmentProjection } from "./assignment-projection";
+import type {
+  AssignmentKv,
+  AssignmentStoreEntry,
+  AssignmentStorePutResult,
+  AssignmentStoreValue,
+  HashedAssignmentPutInput,
 } from "./assignment-store";
+import {
+  ASSIGNMENT_WINNER_PREFIX,
+  type AssignmentWriterAppResetProof,
+  type AssignmentWriterExport,
+  type AssignmentWriterStorage,
+  assignmentEntry,
+  type StoredAssignment,
+} from "./assignment-winner-storage";
 import type { FirstExposureDelivery, FirstExposureReservation } from "./first-exposure";
 
-// The DO is per-ENTITY (assignmentWriterName), so storage keys carry the
-// experimentId: one entity can hold a first-touch winner per Experiment.
-const STORAGE_KEY_PREFIX = "assignment:";
 const ENTITY_DELETION_CUTOFF_KEY = "privacy:entity-deletion-cutoff";
-
-export interface AssignmentWriterStorage {
-  get<T>(key: string): Promise<T | undefined>;
-  get<T>(keys: string[]): Promise<Map<string, T>>;
-  put<T>(key: string, value: T): Promise<void>;
-  delete(key: string): Promise<boolean | undefined>;
-  list<T>(options: { prefix: string }): Promise<Map<string, T>>;
-}
-
-export type WaitUntil = (promise: Promise<unknown>) => void;
-
-interface StoredAssignment extends HashedAssignmentPutInput {
-  /** Optional for winners written before first-touch delivery moved to this DO. */
-  readonly firstExposure?: {
-    readonly receipt: string;
-    readonly delivery: FirstExposureDelivery | null;
-    readonly projected: boolean;
-    readonly retryAt?: number;
-    readonly retryDelayMs?: number;
-  };
-}
-
-export interface AssignmentWriterExport {
-  assignments: AssignmentStoreValue;
-  tombstoned: boolean;
-  proof: "assignment-do-winners-exported-v1";
-}
-
-export interface AssignmentWriterAppResetProof {
-  assignments: AssignmentStoreValue;
-  fencedIdentityVersions: readonly string[];
-  proof: "assignment-do-app-reset-v1";
-}
-
+type EntityGate = <T>(run: () => Promise<T>) => Promise<T>;
+type WaitUntilTime = (retryAt: number) => Promise<void>;
 interface EntityDeletionCutoff {
   readonly deleteBeforeTsMs: number;
 }
 
 export class AssignmentStoreWriter {
+  private readonly projection: AssignmentProjection;
+
   constructor(
     private readonly storage: AssignmentWriterStorage,
-    private readonly kv: AssignmentKv,
-    /** Retained for call-site compatibility; put awaits write-through so HTTP
-     * success means the Entity KV blob is visible (SPL-346 completion rule). */
-    waitUntil: WaitUntil,
+    kv: AssignmentKv,
+    private readonly exclusive: EntityGate,
+    private readonly waitUntilTime: WaitUntilTime = waitForProjectionTime,
+    private readonly requireSnapshot: () => Promise<void> = async () => {},
   ) {
-    void waitUntil;
+    this.projection = new AssignmentProjection(storage, kv);
   }
 
   async getWinners(
@@ -74,37 +50,77 @@ export class AssignmentStoreWriter {
     identityVersion: string,
   ): Promise<AssignmentStoreValue> {
     await this.assertIdentityVersion(identityVersion);
-    const keys = experimentIds.map((id) => `${STORAGE_KEY_PREFIX}${id}`);
+    await this.requireSnapshot();
+    return this.readWinners(experimentIds, false);
+  }
+
+  async getActivationWinners(experimentIds: readonly string[], identityVersion: string) {
+    if (await isAppIdentityVersionReset(this.storage, identityVersion)) {
+      return { assignments: {}, tombstoned: true };
+    }
+    await this.requireSnapshot();
+    const assignments = await this.readWinners(experimentIds, true);
+    return { assignments, tombstoned: await this.hasPrivacyFence() };
+  }
+
+  private async readWinners(experimentIds: readonly string[], confirmedOnly: boolean) {
+    const keys = experimentIds.map((id) => `${ASSIGNMENT_WINNER_PREFIX}${id}`);
     const winners: AssignmentStoreValue = {};
     // Durable Object Storage accepts at most 128 keys per get.
     for (let offset = 0; offset < keys.length; offset += 128) {
       const rows = await this.storage.get<StoredAssignment>(keys.slice(offset, offset + 128));
       for (const [key, row] of rows) {
-        if (key !== `${STORAGE_KEY_PREFIX}${row.experimentId}`)
+        if (key !== `${ASSIGNMENT_WINNER_PREFIX}${row.experimentId}`)
           throw new Error("Invalid stored Assignment identity");
-        winners[row.experimentId] = entryFrom(row);
+        if (confirmedOnly && row.firstExposure?.delivery) continue;
+        winners[row.experimentId] = assignmentEntry(row);
       }
     }
     return winners;
   }
 
   async put(input: HashedAssignmentPutInput): Promise<AssignmentStorePutResult> {
+    const key = `${ASSIGNMENT_WINNER_PREFIX}${input.experimentId}`;
+    const { result, version } = await this.exclusive(async () => {
+      await this.requireAdmitted(input);
+      await this.requireSnapshot();
+      const existing = await this.storage.get<StoredAssignment>(key);
+      if (existing?.firstExposure?.delivery) {
+        throw new Error("assignment-store: first Exposure delivery is pending");
+      }
+      const winner = existing ?? input;
+      let version = existing?.projectionVersion;
+      if (version === undefined) {
+        version = await this.projection.markDirty(projectionKey(input));
+        await this.storage.put<StoredAssignment>(key, { ...winner, projectionVersion: version });
+      }
+      return {
+        result: {
+          status: existing === undefined ? "stored" : "existing",
+          assignment: assignmentEntry(winner),
+        } satisfies AssignmentStorePutResult,
+        version,
+      };
+    });
+
+    // Legacy outboxes still require a KV-complete acknowledgment. Waiting outside
+    // the gate lets sibling writes join the same projection and lets a purge fence us.
+    await this.waitForProjection(() =>
+      this.exclusive(async () => {
+        await this.requireAdmitted(input);
+        if ((await this.storage.get<StoredAssignment>(key))?.projectionVersion !== version) {
+          throw new Error("assignment-store: winner was purged before projection");
+        }
+        return this.flushProjection(version);
+      }),
+    );
+    return result;
+  }
+
+  private async requireAdmitted(input: HashedAssignmentPutInput): Promise<void> {
     if (!(await this.admitSource(input))) {
       throw new Error("assignment-store: Assignment predates Entity deletion cutoff");
     }
-    const storageKey = `${STORAGE_KEY_PREFIX}${input.experimentId}`;
-    const existing = await this.storage.get<StoredAssignment>(storageKey);
-    if (existing !== undefined) {
-      if (existing.firstExposure?.delivery) {
-        throw new Error("assignment-store: first Exposure delivery is pending");
-      }
-      await this.writeThrough(existing);
-      return { status: "existing", assignment: entryFrom(existing) };
-    }
-
-    await this.storage.put(storageKey, input);
-    await this.writeThrough(input);
-    return { status: "stored", assignment: entryFrom(input) };
   }
 
   async reserve(
@@ -114,7 +130,8 @@ export class AssignmentStoreWriter {
     armAlarm: () => Promise<void>,
   ): Promise<FirstExposureReservation> {
     if (!(await this.admitSource(input))) return { status: "suppressed" };
-    const storageKey = `${STORAGE_KEY_PREFIX}${input.experimentId}`;
+    await this.requireSnapshot();
+    const storageKey = `${ASSIGNMENT_WINNER_PREFIX}${input.experimentId}`;
     const existing = await this.storage.get<StoredAssignment>(storageKey);
     if (existing !== undefined) return reservation(existing, receipt);
 
@@ -132,41 +149,58 @@ export class AssignmentStoreWriter {
     assertAppWritable: (appId: string) => Promise<void>,
     expectedReceipt?: string,
   ): Promise<AssignmentStoreEntry | null> {
-    const storageKey = `${STORAGE_KEY_PREFIX}${experimentId}`;
+    const storageKey = `${ASSIGNMENT_WINNER_PREFIX}${experimentId}`;
     const stored = await this.storage.get<StoredAssignment>(storageKey);
-    if (stored === undefined || !(await this.admitSource(stored))) return null;
+    if (stored === undefined) return null;
+    await this.requireSnapshot();
     const firstExposure = stored.firstExposure;
     if (expectedReceipt !== undefined && firstExposure?.receipt !== expectedReceipt) return null;
-    if (firstExposure === undefined || firstExposure.projected) return entryFrom(stored);
-    await assertAppWritable(stored.appId);
-    if (firstExposure.delivery !== null) {
-      await deliver(firstExposure.delivery);
-      await this.storage.put(storageKey, {
-        ...stored,
-        firstExposure: { ...firstExposure, delivery: null },
-      });
+    if (firstExposure !== undefined && !(await this.admitSource(stored))) return null;
+    if (
+      firstExposure === undefined ||
+      firstExposure.projected ||
+      stored.projectionVersion !== undefined
+    ) {
+      return assignmentEntry(stored);
     }
-    await this.writeThrough(stored);
-    await this.storage.put(storageKey, {
+    await assertAppWritable(stored.appId);
+    if (firstExposure.delivery !== null) await deliver(firstExposure.delivery);
+
+    // The delivery checkpoint and its projection version share one durable row.
+    const projectionVersion = await this.projection.markDirty(projectionKey(stored));
+    await this.storage.put<StoredAssignment>(storageKey, {
       ...stored,
-      firstExposure: { ...firstExposure, delivery: null, projected: true },
+      projectionVersion,
+      firstExposure: { ...firstExposure, delivery: null },
     });
-    return entryFrom(stored);
+    return assignmentEntry(stored);
   }
 
   async nextPendingExperiment(): Promise<{ id: string; retryAt: number } | undefined> {
-    const stored = await this.storage.list<StoredAssignment>({ prefix: STORAGE_KEY_PREFIX });
+    const stored = await this.storage.list<StoredAssignment>({ prefix: ASSIGNMENT_WINNER_PREFIX });
     let next: { id: string; retryAt: number } | undefined;
     for (const entry of stored.values()) {
-      if (entry.firstExposure?.projected !== false) continue;
+      if (entry.firstExposure?.projected !== false || entry.projectionVersion !== undefined)
+        continue;
       const retryAt = entry.firstExposure.retryAt ?? 0;
       if (next === undefined || retryAt < next.retryAt) next = { id: entry.experimentId, retryAt };
     }
     return next;
   }
 
+  nextProjection(): Promise<number | undefined> {
+    return this.projection.next();
+  }
+
+  flushProjection(version?: number): Promise<number | undefined> {
+    return this.projection.flush(async () => {
+      if (!(await this.hasPrivacyFence())) await this.requireSnapshot();
+      return this.confirmedWinners();
+    }, version);
+  }
+
   async deferFirstExposure(experimentId: string, now: number): Promise<void> {
-    const key = `${STORAGE_KEY_PREFIX}${experimentId}`;
+    const key = `${ASSIGNMENT_WINNER_PREFIX}${experimentId}`;
     const stored = await this.storage.get<StoredAssignment>(key);
     if (stored?.firstExposure?.projected === false) {
       const retryDelayMs = Math.min((stored.firstExposure.retryDelayMs ?? 15_000) * 2, 3_600_000);
@@ -187,40 +221,36 @@ export class AssignmentStoreWriter {
     return cutoff === undefined || input.sourceCreatedAtMs > cutoff.deleteBeforeTsMs;
   }
 
-  async deleteEntity(
-    identity: Pick<HashedAssignmentPutInput, "appId" | "idType" | "targetingKeyHash">,
-    deleteBeforeTsMs: number,
-  ): Promise<string> {
+  async deleteEntity(identity: AssignmentEntityAddress, deleteBeforeTsMs: number): Promise<string> {
     if (!Number.isFinite(deleteBeforeTsMs)) {
       throw new Error("assignment-store: deleteBeforeTsMs must be finite");
     }
-    const previous = await this.storage.get<EntityDeletionCutoff>(ENTITY_DELETION_CUTOFF_KEY);
-    const cutoff = Math.max(
-      previous?.deleteBeforeTsMs ?? Number.NEGATIVE_INFINITY,
-      deleteBeforeTsMs,
-    );
-    const stored = await this.storage.list<StoredAssignment>({ prefix: STORAGE_KEY_PREFIX });
-    for (const [key, assignment] of stored) {
-      if (assignment.sourceCreatedAtMs === undefined || assignment.sourceCreatedAtMs <= cutoff) {
-        await this.storage.delete(key);
+    const version = await this.projection.markDirty(projectionKey(identity));
+    await this.storage.transaction(async (transaction) => {
+      const previous = await transaction.get<EntityDeletionCutoff>(ENTITY_DELETION_CUTOFF_KEY);
+      const cutoff = Math.max(previous?.deleteBeforeTsMs ?? -Infinity, deleteBeforeTsMs);
+      await transaction.put(ENTITY_DELETION_CUTOFF_KEY, { deleteBeforeTsMs: cutoff });
+      const stored = await transaction.list<StoredAssignment>({ prefix: ASSIGNMENT_WINNER_PREFIX });
+      for (const [key, assignment] of stored) {
+        if ((assignment.sourceCreatedAtMs ?? -Infinity) <= cutoff) await transaction.delete(key);
       }
-    }
-    await this.storage.put(ENTITY_DELETION_CUTOFF_KEY, { deleteBeforeTsMs: cutoff });
-    await this.rewriteKvFromDurableWinners(identity);
+    });
+    await this.waitForProjection(() => this.flushProjection(version));
     return "assignment-do-cutoff-tombstone-v2";
   }
 
   async resetApp(
-    identity: Pick<HashedAssignmentPutInput, "appId" | "idType" | "targetingKeyHash">,
+    identity: AssignmentEntityAddress,
     destroyedVersions: readonly string[],
   ): Promise<AssignmentWriterAppResetProof> {
-    const fencedIdentityVersions = await extendAppIdentityResetFence(
-      this.storage,
-      destroyedVersions,
-    );
-    const stored = await this.storage.list<StoredAssignment>({ prefix: STORAGE_KEY_PREFIX });
-    for (const key of stored.keys()) await this.storage.delete(key);
-    await this.rewriteKvFromDurableWinners(identity);
+    const version = await this.projection.markDirty(projectionKey(identity));
+    const fencedIdentityVersions = await this.storage.transaction(async (transaction) => {
+      const fenced = await extendAppIdentityResetFence(transaction, destroyedVersions);
+      const stored = await transaction.list<StoredAssignment>({ prefix: ASSIGNMENT_WINNER_PREFIX });
+      for (const key of stored.keys()) await transaction.delete(key);
+      return fenced;
+    });
+    await this.waitForProjection(() => this.flushProjection(version));
     const assignments = (await this.exportEntity()).assignments;
     if (Object.keys(assignments).length > 0) {
       throw new Error("assignment-store: App reset winner purge proof is not empty");
@@ -228,21 +258,27 @@ export class AssignmentStoreWriter {
     return { assignments, fencedIdentityVersions, proof: "assignment-do-app-reset-v1" };
   }
 
+  async importLegacy(identity: AssignmentEntityAddress, assignments: AssignmentStoreValue) {
+    if (await this.hasPrivacyFence()) return { status: "fenced" } as const;
+    const stored = await this.storage.transaction((transaction) =>
+      storeLegacyAssignmentWinners(transaction, identity, assignments),
+    );
+    return { status: "imported", assignments: stored } as const;
+  }
+
   async exportEntity(): Promise<AssignmentWriterExport> {
-    const stored = await this.storage.list<StoredAssignment>({ prefix: STORAGE_KEY_PREFIX });
+    const stored = await this.storage.list<StoredAssignment>({ prefix: ASSIGNMENT_WINNER_PREFIX });
     const assignments: AssignmentStoreValue = {};
     for (const [key, assignment] of stored) {
-      const experimentId = key.slice(STORAGE_KEY_PREFIX.length);
+      const experimentId = key.slice(ASSIGNMENT_WINNER_PREFIX.length);
       if (!experimentId || assignment.experimentId !== experimentId) {
         throw new Error("assignment-store: durable winner key is invalid");
       }
-      assignments[experimentId] = entryFrom(assignment);
+      assignments[experimentId] = assignmentEntry(assignment);
     }
     return {
       assignments,
-      tombstoned:
-        (await this.storage.get<EntityDeletionCutoff>(ENTITY_DELETION_CUTOFF_KEY)) !== undefined ||
-        (await readAppIdentityResetFence(this.storage)).length > 0,
+      tombstoned: await this.hasPrivacyFence(),
       proof: "assignment-do-winners-exported-v1",
     };
   }
@@ -253,43 +289,46 @@ export class AssignmentStoreWriter {
     }
   }
 
-  private async writeThrough(input: HashedAssignmentPutInput): Promise<void> {
-    const key = assignmentKey(input.appId, input.idType, input.targetingKeyHash);
-    const current = await readAssignmentValue(this.kv, key);
-    const next = mergeAssignmentValue(current, input);
-    if (next === current) {
-      return; // already visible in KV — nothing to re-assert
+  private async waitForProjection(flush: () => Promise<number | undefined>): Promise<void> {
+    for (;;) {
+      const retryAt = await flush();
+      if (retryAt === undefined) return;
+      await this.waitUntilTime(retryAt);
     }
-    await this.kv.put(key, serializeAssignmentValue(next));
   }
 
-  private async rewriteKvFromDurableWinners(
-    identity: Pick<HashedAssignmentPutInput, "appId" | "idType" | "targetingKeyHash">,
-  ): Promise<void> {
-    if (this.kv.delete === undefined) {
-      throw new Error("assignment-store: Assignment KV delete is unavailable");
-    }
-    const stored = await this.storage.list<StoredAssignment>({ prefix: STORAGE_KEY_PREFIX });
-    let value: AssignmentStoreValue = {};
+  private async confirmedWinners(): Promise<AssignmentStoreValue> {
+    const stored = await this.storage.list<StoredAssignment>({ prefix: ASSIGNMENT_WINNER_PREFIX });
+    const winners: AssignmentStoreValue = {};
     for (const assignment of stored.values()) {
-      if (!assignment.firstExposure?.delivery) value = mergeAssignmentValue(value, assignment);
+      if (!assignment.firstExposure?.delivery)
+        winners[assignment.experimentId] = assignmentEntry(assignment);
     }
-    const key = assignmentKey(identity.appId, identity.idType, identity.targetingKeyHash);
-    if (Object.keys(value).length === 0) await this.kv.delete(key);
-    else await this.kv.put(key, serializeAssignmentValue(value));
+    return winners;
   }
+
+  async hasPrivacyFence(): Promise<boolean> {
+    return (
+      (await this.storage.get(ENTITY_DELETION_CUTOFF_KEY)) !== undefined ||
+      (await readAppIdentityResetFence(this.storage)).length > 0
+    );
+  }
+}
+
+function projectionKey(identity: AssignmentEntityAddress): string {
+  return assignmentKey(identity.appId, identity.idType, identity.targetingKeyHash);
+}
+
+function waitForProjectionTime(retryAt: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, Math.max(retryAt - Date.now(), 0)));
 }
 
 function reservation(stored: StoredAssignment, receipt: string): FirstExposureReservation {
   return {
     status: "reserved",
-    assignment: entryFrom(stored),
+    assignment: assignmentEntry(stored),
     owned: stored.firstExposure?.receipt === receipt,
-    pending: stored.firstExposure?.projected === false,
+    pending: stored.firstExposure?.projected === false && stored.projectionVersion === undefined,
     receipt: stored.firstExposure?.receipt ?? null,
   };
-}
-
-function entryFrom(input: Pick<StoredAssignment, "runId" | "variant">): AssignmentStoreEntry {
-  return { runId: input.runId, variant: input.variant };
 }

@@ -1,9 +1,9 @@
 import { envScope, type Repository } from "@splitch/db";
-import { coordinatorDeliveryPolicy } from "./integration-delivery-limits";
 import { afterEach, expect, it, vi } from "vitest";
 import { reprobeDormantConvexDeployments } from "./convex-deployments";
 import { encryptConvexSecret } from "./convex-secret";
 import { dispatchConvexWebhooks } from "./convex-webhook-dispatch";
+import { coordinatorDeliveryPolicy } from "./integration-delivery-limits";
 
 const KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 const NOW = new Date("2026-10-25T08:00:00.000Z");
@@ -28,9 +28,10 @@ it("finishes all six callback 404s before running bounded slow probes", async ()
   let activeProbes = 0;
   let maxProbes = 0;
   let leaseExpiresAt = 0;
-  let firstStarted!: () => void;
-  const firstCallback = new Promise<void>((resolve) => {
-    firstStarted = resolve;
+  // Decryption and signing settle on real time. Wait for every callback before advancing fake time.
+  let allStarted!: () => void;
+  const allCallbacks = new Promise<void>((resolve) => {
+    allStarted = resolve;
   });
   const repo = {
     convex: {
@@ -55,7 +56,7 @@ it("finishes all six callback 404s before running bounded slow probes", async ()
     fetcher: async (url) => {
       if (String(url).endsWith("/configuration")) {
         started.push(Date.now());
-        firstStarted();
+        if (started.length === limit) allStarted();
         await new Promise((resolve) => setTimeout(resolve, 4_900));
         return new Response(null, { status: 404 });
       }
@@ -67,7 +68,7 @@ it("finishes all six callback 404s before running bounded slow probes", async ()
       throw new DOMException("timeout", "TimeoutError");
     },
   });
-  await firstCallback;
+  await allCallbacks;
   await vi.advanceTimersByTimeAsync(60_000);
   expect(await sending).toBe(limit);
   expect(started).toHaveLength(limit);

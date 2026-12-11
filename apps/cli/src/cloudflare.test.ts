@@ -48,7 +48,7 @@ describe("cloudflare setup", () => {
         environmentVersion: 7,
         status: "active",
         endpoint:
-          "https://splitch-config-production.customer.workers.dev/integrations/splitch/configuration",
+          "https://splitch-config-customer-app-production.customer.workers.dev/integrations/splitch/configuration",
         lastAppliedVersion: 7,
         lastAppliedAt: "2026-08-25T00:00:00.000Z",
         pendingCount: 0,
@@ -76,7 +76,7 @@ describe("cloudflare setup", () => {
     expect(result.exitCode).toBe(0);
     expect(requests.map(({ method }) => method)).toEqual(["GET", "POST", "POST", "GET"]);
     expect(requests[1]?.url).toBe(
-      "https://splitch-config-production.customer.workers.dev/integrations/splitch/configuration",
+      "https://splitch-config-customer-app-production.customer.workers.dev/integrations/splitch/configuration",
     );
     expect(requests[2]?.url).toBe(
       "http://127.0.0.1:8788/api/integrations/cloudflare/installations",
@@ -84,7 +84,7 @@ describe("cloudflare setup", () => {
     const applicationConfig = await readFile(join(cwd, "wrangler.jsonc"), "utf8");
     expect(applicationConfig).toContain("// customer configuration");
     expect(applicationConfig).toContain('"binding": "SPLITCH"');
-    expect(applicationConfig).toContain('"service": "splitch-config-production"');
+    expect(applicationConfig).toContain('"service": "splitch-config-customer-app-production"');
     expect(
       JSON.parse(applicationConfig.replace("// customer configuration", "")),
     ).not.toHaveProperty("services");
@@ -100,7 +100,7 @@ describe("cloudflare setup", () => {
       ".splitch/cloudflare/production/wrangler.jsonc",
     ]);
     expect(JSON.parse(output.at(-1) ?? "{}")).toMatchObject({
-      workerName: "splitch-config-production",
+      workerName: "splitch-config-customer-app-production",
       environmentVersion: 7,
       appliedEnvironmentVersion: 7,
       typesCommand:

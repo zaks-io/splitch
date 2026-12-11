@@ -10,9 +10,10 @@ import {
   hasExpectedDraft,
   insertRunSnapshotDeliveryStatement,
   insertRunStatement,
-  startGuardParams,
+  startGuard,
   updateExperimentStartedStatement,
 } from "./experiment-start-run-sql";
+import type { ExpectedMetricSnapshot } from "./metric-run-lock";
 import { readRunStartReset } from "./run-snapshot-deliveries";
 import type { EnvScope } from "./scope";
 import { assertMintedScope } from "./scope";
@@ -25,7 +26,13 @@ type RunInsert = typeof runs.$inferInsert;
 export type StartRunExpectedDraft = Pick<
   ExperimentRow,
   "draftAllocation" | "draftSalt" | "draftTargetingRules" | "draftSegmentIds" | "liveRunId"
-> & { defaultVariantId: string };
+> & {
+  defaultVariantId: string;
+  metricSnapshots: readonly ExpectedMetricSnapshot[];
+  metrics?: string;
+  guardrailMetrics?: string;
+  conversionWindowMs?: number;
+};
 
 type NonNullableFields<T> = { [Key in keyof T]: NonNullable<T[Key]> };
 
@@ -149,11 +156,11 @@ async function loadStartState(
 
 async function runStartBatch(db: Db, scope: EnvScope, input: StartRunInput): Promise<boolean> {
   const d1 = db.$client;
-  const guardParams = startGuardParams(scope, input);
+  const guard = startGuard(scope, input);
   const batch = await db.batchConfigStatements(scope, [
-    endCurrentRunStatement(d1, scope, input, guardParams),
-    insertRunStatement(d1, scope, input, guardParams),
-    updateExperimentStartedStatement(d1, input, guardParams),
+    endCurrentRunStatement(d1, scope, input, guard),
+    insertRunStatement(d1, scope, input, guard),
+    updateExperimentStartedStatement(d1, input, guard),
     insertRunSnapshotDeliveryStatement(d1, scope, input),
     ...(input.approval ? approvalAppliedStatements(d1, scope, input.approval, input.run.id) : []),
     startAuditStatement(d1, scope, input),

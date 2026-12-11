@@ -1,4 +1,4 @@
-import type { PolicyChangeType } from "@splitch/contracts";
+import type { PolicyChangeType, Variant } from "@splitch/contracts";
 import type { Repository } from "@splitch/db";
 import type { HandlerArgs } from "@splitch/worker-runtime";
 import { nowIso } from "./app-environment-model";
@@ -9,6 +9,7 @@ import {
   requiresReview,
   servableVariantEnvironments,
 } from "./approval-target";
+import { assertAppEnvironmentsSnapshotFit } from "./config-store-snapshot-size";
 import { flagNotFound, variantNotFound, variantWriteRefusal } from "./flag-definition-errors";
 import {
   type FlagDefinitionDeps,
@@ -122,6 +123,18 @@ export async function updateVariant(
 
   if (Object.keys(prepared.value.patch).length > 0) {
     const now = nowIso(deps);
+    const patch = prepared.value.patch;
+    await assertAppEnvironmentsSnapshotFit(deps.repo, loaded.value.appId, now, (snapshot) => {
+      if (!snapshot.flags.some((flag) => flag.id === loaded.value.flag.id)) return null;
+      return {
+        ...snapshot,
+        flags: snapshot.flags.map((flag) =>
+          flag.id === loaded.value.flag.id
+            ? applyVariantPatchToFlag(flag, variant.id, variantName, patch)
+            : flag,
+        ),
+      };
+    });
     const written = await deps.repo.flags.updateVariant(
       loaded.value.scope,
       loaded.value.flag.id,
@@ -185,5 +198,46 @@ function variantProposalInput(body: Record<string, unknown>): Record<string, unk
     ...(body.name !== undefined ? { name: body.name } : {}),
     ...(body.value !== undefined ? { value: body.value } : {}),
     ...(body.description !== undefined ? { description: body.description } : {}),
+  };
+}
+
+function applyVariantPatchToFlag<
+  TFlag extends { availableVariantNames: string[]; variants: Variant[] },
+>(
+  flag: TFlag,
+  variantId: string,
+  variantName: string,
+  patch: { name?: string; value?: string; description?: string | null },
+): TFlag {
+  const nextName = patch.name ?? variantName;
+  const nextAvailable =
+    patch.name !== undefined
+      ? flag.availableVariantNames.map((name) => (name === variantName ? nextName : name))
+      : flag.availableVariantNames;
+  return {
+    ...flag,
+    availableVariantNames: nextAvailable,
+    variants: flag.variants.map((candidate) =>
+      candidate.id === variantId
+        ? applyVariantPatchToCandidate(candidate, nextName, patch)
+        : candidate,
+    ),
+  };
+}
+
+function applyVariantPatchToCandidate(
+  candidate: Variant,
+  nextName: string,
+  patch: { value?: string; description?: string | null },
+): Variant {
+  const nextDescription =
+    patch.description !== undefined ? patch.description : candidate.description;
+  const nextValue =
+    patch.value !== undefined ? (JSON.parse(patch.value) as Variant["value"]) : candidate.value;
+  return {
+    id: candidate.id,
+    name: nextName,
+    value: nextValue,
+    ...(nextDescription ? { description: nextDescription } : {}),
   };
 }

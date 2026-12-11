@@ -5,16 +5,20 @@ import {
   type AssignmentStoreValue,
   AssignmentStoreValueSchema,
   activationConfigKey,
-  assignmentKey,
   assignmentWriterName,
   kvEnvelope,
   type MetricEventTrackRequest,
 } from "@splitch/contracts";
+import { keyVersionOf } from "@splitch/privacy";
 import type { MetricEventCredentialScope } from "./client-key-auth";
+import {
+  confirmedLegacyAssignments,
+  type RetainedAssignments,
+  readAssignmentMirror,
+} from "./metric-event-assignment-mirror";
 import type { Env } from "./types";
 
 const ActivationConfigEnvelope = kvEnvelope(ActivationConfigKVSchema);
-const AssignmentEnvelope = kvEnvelope(AssignmentStoreValueSchema);
 
 /**
  * A named resolution failure, so the ingest handler can report WHICH step failed
@@ -98,21 +102,19 @@ export async function activationRows(
    * would produce a row nothing can ever join.
    */
   const bindingByRun = new Map(bindings.map((binding) => [binding.runId, binding]));
-  const exposedIn = (located: Record<string, LocatedAssignment>) =>
-    Object.entries(located).flatMap(([experimentId, entry]) => {
-      const binding = bindingByRun.get(entry.assignment.runId);
-      return binding?.experimentId === experimentId ? [{ binding, ...entry }] : [];
-    });
-
-  const mirrored = await assignmentsFromMirror(env, credential.appId, event.idType, identity);
-  let assignments = mergeRetained(mirrored);
-  let exposedBindings = exposedIn(assignments);
-  if (exposedBindings.length === 0) {
-    assignments = mergeRetained(
-      await withCurrentEpochFromInstance(env, credential.appId, event.idType, identity, mirrored),
-    );
-    exposedBindings = exposedIn(assignments);
-  }
+  const assignments = mergeRetained(
+    await readActivationAssignments(
+      env,
+      credential.appId,
+      event.idType,
+      identity.targetingKeyHashes,
+      bindings,
+    ),
+  );
+  const exposedBindings = Object.entries(assignments).flatMap(([experimentId, entry]) => {
+    const binding = bindingByRun.get(entry.assignment.runId);
+    return binding?.experimentId === experimentId ? [{ binding, ...entry }] : [];
+  });
   if (exposedBindings.length === 0) {
     throw new ActivationResolutionError(
       "No Experiment Run using this Event Definition has an Exposure for this Entity",
@@ -148,103 +150,96 @@ function distinct(bindings: readonly ActivationBindingKV[], field: keyof Activat
   return [...new Set(bindings.map((binding) => binding[field]))];
 }
 
-/**
- * Every retained identity epoch's KV blob for this Entity. An Entity minted
- * today carries three retained epochs but Assignments are only ever written
- * under the current one, so the historical keys miss permanently and a miss
- * here is evidence of nothing — which is why the whole pass runs before the
- * instance is consulted at all.
- */
-async function assignmentsFromMirror(
+async function readActivationAssignments(
   env: Env,
   appId: string,
   idType: string,
-  identity: { targetingKeyHashes: readonly string[] },
-): Promise<readonly RetainedAssignments[]> {
-  const assignmentsKv = env.ASSIGNMENTS_KV;
-  if (!assignmentsKv) {
-    throw new ActivationResolutionError("Assignment store is unavailable", "transient");
+  hashes: readonly string[],
+  bindings: readonly ActivationBindingKV[],
+): Promise<RetainedAssignments[]> {
+  const writers = env.ASSIGNMENT_STORE_WRITER;
+  if (!writers) throw new ActivationResolutionError("Assignment store is unavailable", "transient");
+
+  const experimentIds = [...new Set(bindings.map((binding) => binding.experimentId))];
+  const reads = await Promise.all(
+    hashes.map(async (targetingKeyHash) => {
+      const writer = writers.get(
+        writers.idFromName(assignmentWriterName({ appId, idType, targetingKeyHash })),
+      );
+      const response = await writer.fetch(
+        new Request("https://assignment-store.local/activation-winners", {
+          method: "POST",
+          body: JSON.stringify({ experimentIds, identityVersion: keyVersionOf(targetingKeyHash) }),
+        }),
+      );
+      if (response.status === 404) return { targetingKeyHash, writer } as const;
+      const { assignments } = await readExport(response);
+      return { targetingKeyHash, assignments } as const;
+    }),
+  );
+  const legacyHashes = reads.flatMap((read) => (read.writer ? [read.targetingKeyHash] : []));
+  const mirrors = new Map<string, AssignmentStoreValue>();
+  if (legacyHashes.length) {
+    if (!env.ASSIGNMENTS_KV)
+      throw new ActivationResolutionError("Assignment store is unavailable", "transient");
+    for (const entry of await readAssignmentMirror(
+      env.ASSIGNMENTS_KV,
+      appId,
+      idType,
+      legacyHashes,
+    )) {
+      mirrors.set(entry.targetingKeyHash, entry.assignments);
+    }
   }
   return Promise.all(
-    identity.targetingKeyHashes.map(async (targetingKeyHash) => {
-      const raw = await assignmentsKv.get(assignmentKey(appId, idType, targetingKeyHash), "text");
-      return {
-        targetingKeyHash,
-        assignments: raw === null ? {} : AssignmentEnvelope.parse(JSON.parse(raw)).data,
-      };
+    reads.map(async (read) => {
+      if (!read.writer) return read;
+      const assignments = mirrors.get(read.targetingKeyHash);
+      if (!assignments) throw new Error("Missing retained Assignment mirror");
+      const exported = await readExport(
+        await read.writer.fetch(new Request("https://assignment-store.local/export")),
+      );
+      const confirmed = confirmedLegacyAssignments(assignments, exported, bindings);
+      if (confirmed === null) {
+        throw new ActivationResolutionError(
+          "Waiting for confirmed Activation winners from the Assignment Store",
+          "not_exposed",
+        );
+      }
+      return { targetingKeyHash: read.targetingKeyHash, assignments: confirmed };
     }),
   );
 }
 
-/**
- * The mirror can be stale in both directions: a blob that does not exist yet,
- * and a blob that exists for an earlier Experiment and has not picked up the
- * Assignment this Activation needs. KV propagates globally rather than
- * read-your-writes, and it caches negative lookups per region for `cacheTtl`
- * (60s by default), so a region that took the miss keeps serving its own miss
- * for up to a minute while another region already has the value.
- *
- * The instance that owns the Entity is the authority, so a mirror that answers
- * with no matching bound Run is worth exactly one cross-script hop before the
- * Entity is called unexposed. Assignments are written under the current
- * identity epoch only, so that is the one address worth asking; a historical
- * epoch names an instance that can never hold anything.
- *
- * @see https://developers.cloudflare.com/kv/api/read-key-value-pairs/#cachettl-parameter
- */
-async function withCurrentEpochFromInstance(
-  env: Env,
-  appId: string,
-  idType: string,
-  identity: { targetingKeyHash: string },
-  mirrored: readonly RetainedAssignments[],
-): Promise<readonly RetainedAssignments[]> {
-  const writers = env.ASSIGNMENT_STORE_WRITER;
-  if (!writers) {
-    throw new ActivationResolutionError("Assignment store is unavailable", "transient");
-  }
-  const targetingKeyHash = identity.targetingKeyHash;
-  const name = assignmentWriterName({ appId, idType, targetingKeyHash });
-  const response = await writers
-    .get(writers.idFromName(name))
-    .fetch(new Request("https://assignment-store.local/export"));
+async function readExport(response: Response) {
   if (!response.ok) {
     throw new ActivationResolutionError("Assignment store is unavailable", "transient", {
       status: response.status,
     });
   }
-  const authoritative = exportedAssignments(await response.json());
-  return mirrored.map((value) =>
-    value.targetingKeyHash === targetingKeyHash
-      ? // The instance wins per Experiment because it commits before the blob it
-        // writes through; entries it does not mention are kept rather than
-        // dropped, so a disagreement still surfaces in the failure detail.
-        { targetingKeyHash, assignments: { ...value.assignments, ...authoritative } }
-      : value,
-  );
+  return exportedAssignments(await response.json());
 }
 
 /**
- * `/export` crosses a Worker boundary, so its body is input, not a type. An
+ * The writer response crosses a Worker boundary, so its body is input, not a type. An
  * absent or misshapen `assignments` field means the callee's contract moved,
  * and defaulting it would report every Entity unexposed — a permanent, silent
- * wrong answer where ADR-0036 requires a loud one. Only `assignments` is
- * validated: the rest of the envelope is the callee's business.
+ * wrong answer where ADR-0036 requires a loud one. A tombstone also
+ * means an older KV replica cannot supply missing winners.
  */
-function exportedAssignments(body: unknown): AssignmentStoreValue {
-  const assignments =
-    typeof body === "object" && body !== null
-      ? (body as { assignments?: unknown }).assignments
-      : undefined;
-  const parsed = AssignmentStoreValueSchema.safeParse(assignments);
-  if (!parsed.success) {
+function exportedAssignments(body: unknown): {
+  assignments: AssignmentStoreValue;
+  tombstoned: boolean;
+} {
+  const value = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+  const parsed = AssignmentStoreValueSchema.safeParse(value.assignments);
+  if (!parsed.success || typeof value.tombstoned !== "boolean") {
     throw new ActivationResolutionError(
       "Assignment store returned an unreadable export",
       "transient",
-      { issues: parsed.error.issues.map((issue) => issue.path.join(".") || "assignments") },
     );
   }
-  return parsed.data;
+  return { assignments: parsed.data, tombstoned: value.tombstoned };
 }
 
 function mergeRetained(values: readonly RetainedAssignments[]): Record<string, LocatedAssignment> {
@@ -267,11 +262,6 @@ function mergeRetained(values: readonly RetainedAssignments[]): Record<string, L
     }
   }
   return merged;
-}
-
-interface RetainedAssignments {
-  readonly assignments: AssignmentStoreValue;
-  readonly targetingKeyHash: string;
 }
 
 interface LocatedAssignment {
