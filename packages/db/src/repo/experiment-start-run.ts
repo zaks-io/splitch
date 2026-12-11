@@ -7,9 +7,10 @@ import {
   endCurrentRunStatement,
   hasExpectedDraft,
   insertRunStatement,
-  startGuardParams,
+  startGuard,
   updateExperimentStartedStatement,
 } from "./experiment-start-run-sql";
+import type { ExpectedMetricSnapshot } from "./metric-run-lock";
 import type { EnvScope } from "./scope";
 import { assertMintedScope } from "./scope";
 import type { ScopedTable } from "./scoped-table";
@@ -23,6 +24,7 @@ export type StartRunExpectedDraft = Pick<
   "draftAllocation" | "draftSalt" | "draftTargetingRules" | "draftSegmentIds" | "liveRunId"
 > & {
   defaultVariantId: string;
+  metricSnapshots: readonly ExpectedMetricSnapshot[];
   metrics?: string;
   guardrailMetrics?: string;
   conversionWindowMs?: number;
@@ -133,11 +135,11 @@ async function runStartBatch(
   scope: EnvScope,
   input: StartRunInput,
 ): Promise<boolean> {
-  const guardParams = startGuardParams(scope, input);
+  const guard = startGuard(scope, input);
   const batch = await d1.batch([
-    endCurrentRunStatement(d1, scope, input, guardParams),
-    insertRunStatement(d1, scope, input, guardParams),
-    updateExperimentStartedStatement(d1, input, guardParams),
+    endCurrentRunStatement(d1, scope, input, guard),
+    insertRunStatement(d1, scope, input, guard),
+    updateExperimentStartedStatement(d1, input, guard),
     ...(input.approval ? approvalAppliedStatements(d1, scope, input.approval, input.run.id) : []),
     startAuditStatement(d1, scope, input),
   ]);

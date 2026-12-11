@@ -170,11 +170,13 @@ describe("remote JWKS resolver isolation and failures", () => {
   it("contains attacker-controlled signature failures but leaves JWKS faults loud", async () => {
     const trusted = await keypair("trusted");
     const attacker = await keypair("attacker");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json(trusted.jwks)),
-    );
+    const fetchJwks = vi.fn(async () => Response.json(trusted.jwks));
+    vi.stubGlobal("fetch", fetchJwks);
     const verifier = remoteJwksSignatureVerifier(uniqueJwksUri());
+
+    const unsupportedCrit = `${encode({ alg: "RS256", crit: ["x-unsupported"], "x-unsupported": 1 })}.${encode({ sub: "forged" })}.sig`;
+    await expect(verifier.verify(unsupportedCrit)).resolves.toBe(false);
+    expect(fetchJwks).not.toHaveBeenCalled();
 
     await expect(verifier.verify(await sign(attacker, { sub: "forged" }))).resolves.toBe(false);
 
@@ -186,6 +188,21 @@ describe("remote JWKS resolver isolation and failures", () => {
     await expect(unavailable.verify(await sign(trusted, { sub: "valid" }))).rejects.toThrow(
       "Expected 200 OK",
     );
+  });
+
+  it("rejects a token omitting kid when the JWKS contains multiple eligible signing keys", async () => {
+    const first = await keypair("rot-1");
+    const second = await keypair("rot-2");
+    const fetchJwks = vi.fn(async () =>
+      Response.json({ keys: [...first.jwks.keys, ...second.jwks.keys] }),
+    );
+    const verifier = remoteJwksSignatureVerifier(uniqueJwksUri(), { fetch: fetchJwks });
+
+    await expect(verifier.verify(await sign(first, { sub: "with-kid" }))).resolves.toBe(true);
+    await expect(
+      verifier.verify(await signWithoutKid(first, { sub: "missing-kid" })),
+    ).resolves.toBe(false);
+    expect(fetchJwks).toHaveBeenCalledOnce();
   });
 
   it("does not reuse a resolver across two fetch implementations for the same URI", async () => {
@@ -268,12 +285,24 @@ async function keypair(kid: string): Promise<Keypair> {
 }
 
 async function sign(pair: Keypair, claims: Record<string, unknown>): Promise<string> {
-  const header = encode({ alg: "RS256", typ: "JWT", kid: pair.kid });
+  return signWithHeader(pair.privateKey, { alg: "RS256", typ: "JWT", kid: pair.kid }, claims);
+}
+
+async function signWithoutKid(pair: Keypair, claims: Record<string, unknown>): Promise<string> {
+  return signWithHeader(pair.privateKey, { alg: "RS256", typ: "JWT" }, claims);
+}
+
+async function signWithHeader(
+  privateKey: CryptoKey,
+  protectedHeader: Record<string, unknown>,
+  claims: Record<string, unknown>,
+): Promise<string> {
+  const header = encode(protectedHeader);
   const payload = encode(claims);
   const signingInput = `${header}.${payload}`;
   const signature = await crypto.subtle.sign(
     "RSASSA-PKCS1-v1_5",
-    pair.privateKey,
+    privateKey,
     new TextEncoder().encode(signingInput),
   );
   return `${signingInput}.${base64Url(new Uint8Array(signature))}`;

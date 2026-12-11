@@ -240,7 +240,7 @@ function handleRecord(
   let store = readRecordedStore(join(repoRoot, DEFAULT_RESULTS_FILE));
   let recordedCount = 0;
   for (const rawPath of args.positionals) {
-    const absPath = resolve(process.cwd(), rawPath);
+    const absPath = resolve(process.env.INIT_CWD ?? process.cwd(), rawPath);
     const report = JSON.parse(readFileSync(absPath, "utf8")) as VitestJsonReport;
     const incoming = parseVitestReport(report, testMap, repoRoot);
     recordedCount += incoming.length;

@@ -1,13 +1,14 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { resolveLocalBuildWorkspace } from "./tinybird-local-workspace.mjs";
 import { output } from "./tinybird-process.mjs";
 
-const EPOCH_SENTINEL = "toDateTime64('1970-01-01 00:00:00', 3, 'UTC')";
 const APP_ID = "app_entity_delete_proof";
 
 /**
  * Proves two live privacy invariants against Tinybird Local:
  * 1. Physical deletion on `deduped_exposures` uses `first_server_received_at`
- *    (with legacy epoch fallback to `first_exposure_ts`/`first_ingest_ts`),
+ *    (epoch means the legacy receipt is unknown and must be purged),
  *    matching the read filter for skewed pre-cutoff, delayed post-cutoff, and
  *    legacy epoch rows.
  * 2. When an expired legacy snapshot receives a post-cutoff repeat before
@@ -16,11 +17,46 @@ const APP_ID = "app_entity_delete_proof";
  */
 export async function proveEntityDeletePredicates(projectDir, shiftMs, fail) {
   const { origin, workspaceToken } = await resolveLocalBuildWorkspace(projectDir, "entity_delete");
+  await proveSnapshotMigration(projectDir, shiftMs, fail);
   await provePhysicalDedupedExposureDelete(projectDir, origin, workspaceToken, shiftMs, fail);
-  await proveExpiredLegacySuppressionAfterRepeat(projectDir, origin, workspaceToken, shiftMs, fail);
+  await proveExpiredLegacySuppressionAfterRepeat(origin, workspaceToken, shiftMs, fail);
   console.log(
     "✓ deduped_exposures: physical delete predicate and expired-legacy repeat suppression match read filters",
   );
+}
+
+async function proveSnapshotMigration(projectDir, shiftMs, fail) {
+  const file = join(projectDir, "infra/tinybird/datasources/deduped_exposures.datasource");
+  const migration = readFileSync(file, "utf8").split("FORWARD_QUERY >")[1].trim();
+  const receipt = shiftMs(Date.parse("2026-07-02T04:00:00Z"));
+  const cutoff = shiftMs(Date.parse("2026-07-02T03:00:00Z"));
+  // Exercise the deployed SQL against the pre-receipt, receipt-only and current schemas.
+  for (const [columns, expectedReceipt, expectedCutoff] of [
+    ["* EXCEPT (first_server_received_at, applied_delete_before_ts)", 0, 0],
+    ["* EXCEPT applied_delete_before_ts", receipt, 0],
+    ["*", receipt, cutoff],
+  ]) {
+    const prior = `SELECT ${columns} FROM deduped_exposures WHERE app_id = 'app_epoch_deleted_activation'`;
+    const rows = await querySql(
+      projectDir,
+      `SELECT
+        toUnixTimestamp64Milli(first_server_received_at) AS receipt,
+        toUnixTimestamp64Milli(applied_delete_before_ts) AS cutoff,
+        toTypeName(first_server_received_at) AS receipt_type,
+        toTypeName(applied_delete_before_ts) AS cutoff_type
+      FROM (${migration} FROM (${prior}))`,
+      fail,
+    );
+    if (
+      rows.length !== 1 ||
+      rows[0].receipt !== expectedReceipt ||
+      rows[0].cutoff !== expectedCutoff ||
+      rows[0].receipt_type !== "DateTime64(3)" ||
+      rows[0].cutoff_type !== "DateTime64(3)"
+    ) {
+      fail("Exposure snapshot migration must preserve receipt and deletion clock types and values");
+    }
+  }
 }
 
 async function provePhysicalDedupedExposureDelete(projectDir, origin, token, shiftMs, fail) {
@@ -41,7 +77,7 @@ async function provePhysicalDedupedExposureDelete(projectDir, origin, token, shi
   const condition = [
     `app_id = '${APP_ID}'`,
     "id_type = 'user'",
-    `if(first_server_received_at > ${EPOCH_SENTINEL}, first_server_received_at <= ${cutoff}, first_exposure_ts <= ${cutoff} OR first_ingest_ts <= ${cutoff})`,
+    `first_server_received_at <= ${cutoff}`,
   ].join(" AND ");
   await runDeleteJob(origin, token, "deduped_exposures", condition, fail);
   const remaining = await querySql(
@@ -50,7 +86,7 @@ async function provePhysicalDedupedExposureDelete(projectDir, origin, token, shi
     fail,
   );
   const actual = remaining.map((row) => row.entity_family_hash);
-  const expected = ["v1:del-delay-after", "v1:del-legacy-after"];
+  const expected = ["v1:del-delay-after"];
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
     fail(
       `deduped_exposures physical delete left unexpected rows: expected=${JSON.stringify(expected)} actual=${JSON.stringify(actual)}`,
@@ -58,7 +94,7 @@ async function provePhysicalDedupedExposureDelete(projectDir, origin, token, shi
   }
 }
 
-async function proveExpiredLegacySuppressionAfterRepeat(projectDir, origin, token, shiftMs, fail) {
+async function proveExpiredLegacySuppressionAfterRepeat(origin, token, shiftMs, fail) {
   const cutoff = formatTs(shiftMs(Date.parse("2026-07-05T00:00:00Z")));
   const requestedAt = formatTs(shiftMs(Date.parse("2026-07-12T01:00:00Z")));
   await appendRows(
@@ -181,7 +217,7 @@ async function waitForDeleteJob(origin, token, initial, fail) {
     const response = await fetch(pollUrl, { headers: { authorization: `Bearer ${token}` } });
     const body = await response.json().catch(() => null);
     if (body?.status === "done") return;
-    if (body?.status === "error" || body?.status === "failed") {
+    if (["error", "failed"].includes(body?.status)) {
       fail(`delete job failed: ${JSON.stringify(body)}`);
     }
     await new Promise((resolve) => setTimeout(resolve, 250));

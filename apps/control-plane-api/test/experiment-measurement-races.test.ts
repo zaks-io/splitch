@@ -81,6 +81,7 @@ describe("Run measurement race hardening", () => {
       experimentId: before.id,
       flagId: before.flagId,
       expectedDraft: {
+        metricSnapshots: [],
         draftAllocation: before.draftAllocation,
         draftSalt: before.draftSalt,
         draftTargetingRules: before.draftTargetingRules,
@@ -119,7 +120,9 @@ describe("Run measurement race hardening", () => {
     });
     expect(committed).toEqual({ ok: false, reason: "stale_draft" });
   });
+});
 
+describe("Experiment and Metric updates", () => {
   it("keeps updatedAt strictly monotonic across metadata PATCHes so snapshot_at never moves backward", async () => {
     let clock = "2026-07-02T12:00:00.000Z";
     const ctx = await makeHarness(() => clock);
@@ -195,6 +198,54 @@ describe("Run measurement race hardening", () => {
     expect(getExperimentSpy).not.toHaveBeenCalled();
   });
 });
+
+it.each(["edit Metric source", "delete Metric", "edit confidence"] as const)(
+  "keeps the draft and skips the snapshot if a concurrent %s wins before Start commits",
+  async (change) => {
+    const ctx = await makeHarness();
+    const fx = await experimentFixture(ctx);
+    const experiment = await createExperimentDraft(ctx, fx, {
+      key: "start-commit-race",
+      allocation: { control: 50, treatment: 50 },
+    });
+    const eventId = await ensureMetricEventDefinition(
+      ctx.h.bindings.d1,
+      fx.appId,
+      "alternate",
+      NOW_ISO,
+    );
+    const commit = ctx.repo.experiments.startRun;
+    vi.spyOn(ctx.repo.experiments, "startRun").mockImplementationOnce(async (...args) => {
+      const path = `/apps/${fx.appId}/metrics/${fx.metricId}`;
+      let response: Response;
+      if (change === "edit confidence") {
+        response = await patchExperiment(ctx, fx, experiment.id, { confidenceLevel: 0.99 });
+      } else if (change === "delete Metric") {
+        response = await request(ctx.h, "DELETE", path, fx.jwt);
+      } else {
+        response = await request(ctx.h, "PATCH", path, fx.jwt, { eventDefinitionId: eventId });
+      }
+      expect(response.status).toBe(200);
+      return commit(...args);
+    });
+    const start = await startExperiment(ctx, fx, experiment.id);
+    expect(start.status).toBe(503);
+    expect(await start.json()).toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    const scope = envScope(fx.appId, fx.environmentId);
+    expect(await ctx.repo.experiments.getExperiment(scope, experiment.id)).toMatchObject({
+      liveRunId: null,
+      status: "draft",
+    });
+    expect(await ctx.repo.experiments.listRunningRuns(scope)).toHaveLength(0);
+    expect(captures).toHaveLength(0);
+    if (change === "edit Metric source") {
+      expect((await startExperiment(ctx, fx, experiment.id)).status).toBe(200);
+      expect(JSON.parse(capturedRow(0).metric_query_config)).toContainEqual(
+        expect.objectContaining({ metric_id: fx.metricId, event_definition_id: eventId }),
+      );
+    }
+  },
+);
 
 async function makeHarness(nowIso?: () => string): Promise<ExperimentRunHarness> {
   const ctx = await makeExperimentRunHarness(makeLocalBindings);

@@ -22,7 +22,7 @@ SELECT
   run_id,
   id_type,
   entity_family_hash,
-  argMin(targeting_key_hash, exposure_at) AS targeting_key_hash,
+  argMin(targeting_key_hash, (exposure_at, targeting_key_hash)) AS targeting_key_hash,
   MIN(exposure_at)                                               AS first_exposure_ts,
   CASE
     WHEN countIf(isNull(variant)) > 0 OR COUNT(DISTINCT variant) > 1 THEN '__multiple__'
