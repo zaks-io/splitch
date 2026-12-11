@@ -89,7 +89,12 @@ async function deployedIngestToken(origin, workspaceToken, fail) {
     headers: { authorization: `Bearer ${workspaceToken}` },
   });
   if (!response.ok) fail(`numeric_fields proof failed to list tokens (HTTP ${response.status})`);
-  const body = await response.json();
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    fail("numeric_fields proof token listing returned invalid JSON");
+  }
   registerRedactedSecrets(...(body.tokens ?? []).map((entry) => entry.token));
   const token = body.tokens?.find((entry) => entry.name === INGEST_TOKEN)?.token;
   if (!token) fail(`Tinybird Local did not deploy the ${INGEST_TOKEN} token`);
@@ -115,7 +120,7 @@ async function postEvents(origin, token, rows, fail) {
     body?.quarantined_rows !== 0
   ) {
     fail(
-      `metric_events /v0/events numeric_fields ingest failed: status=${response.status} body=${JSON.stringify(body)}`,
+      `metric_events /v0/events numeric_fields ingest failed: status=${response.status} expected=${rows.length} successful=${body?.successful_rows ?? "unknown"} quarantined=${body?.quarantined_rows ?? "unknown"}`,
     );
   }
 }
@@ -139,7 +144,12 @@ async function assertStoredNumericFields(cwd, fail) {
     ],
     cwd,
   );
-  const rows = JSON.parse(raw).data ?? [];
+  let rows;
+  try {
+    rows = JSON.parse(raw).data ?? [];
+  } catch {
+    fail("metric_events numeric_fields SQL query returned invalid JSON");
+  }
   const direct = rows.find((row) => row.dedup_key === "events-api-numeric-direct");
   const legacy = rows.find((row) => row.dedup_key === "events-api-numeric-legacy");
   const empty = rows.find((row) => row.dedup_key === "events-api-numeric-empty");

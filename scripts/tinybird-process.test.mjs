@@ -15,6 +15,7 @@ const SYNTHETIC_JWT = ["p", "eyJsyntheticHeader", "syntheticPayload", "synthetic
 const SYNTHETIC_USER_TOKEN = "synthetic-local-user-token-001";
 const SYNTHETIC_WORKSPACE_TOKEN = "synthetic-local-workspace-token-002";
 const SYNTHETIC_READ_TOKEN = "synthetic-local-read-token-003";
+const SYNTHETIC_STDOUT_CANARY = "synthetic-failing-child-stdout-canary-004";
 
 function createFakeTb(context, source) {
   const dir = mkdtempSync(join(tmpdir(), "tinybird-process-test-"));
@@ -120,6 +121,7 @@ if (args.includes("generate-tokens")) {
   }));
   process.exit(0);
 }
+process.stdout.write("stdout-leak-canary=" + ${JSON.stringify(SYNTHETIC_STDOUT_CANARY)} + "\\n");
 process.stderr.write("Copy failed at http://localhost:7181/v0/jobs/fail-1?token=" + ${JSON.stringify(SYNTHETIC_JWT)} + " for " + ${JSON.stringify(SYNTHETIC_WORKSPACE_TOKEN)} + "\\n");
 process.exit(1);`,
   );
@@ -148,6 +150,7 @@ await output("tb", ["sql", "SELECT 1"], ${JSON.stringify(dir)});`,
   assert.equal(failed.status, 1);
   assert.equal(`${failed.stdout}${failed.stderr}`.includes(SYNTHETIC_JWT), false);
   assert.equal(`${failed.stdout}${failed.stderr}`.includes(SYNTHETIC_WORKSPACE_TOKEN), false);
+  assert.equal(`${failed.stdout}${failed.stderr}`.includes(SYNTHETIC_STDOUT_CANARY), false);
   assert.match(
     failed.stderr,
     /Copy failed at http:\/\/localhost:7181\/v0\/jobs\/fail-1\?token=\[REDACTED\] for \[REDACTED\]/,

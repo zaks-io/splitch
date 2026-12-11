@@ -12,6 +12,7 @@ import {
   output,
   quietExitCode,
   quietExitCodeWithInput,
+  redactTinybirdOutput,
   registerRedactedSecrets,
   run,
 } from "./lib/tinybird-process.mjs";
@@ -276,7 +277,7 @@ function requireInstruction(contents, pattern, message) {
 }
 
 function fail(message) {
-  console.error(`tinybird:local: ${message}`);
+  console.error(`tinybird:local: ${redactTinybirdOutput(String(message))}`);
   process.exit(1);
 }
 
