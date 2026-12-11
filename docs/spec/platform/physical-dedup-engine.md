@@ -70,9 +70,10 @@ ExposureSnapshot {
   id_type:          string    // required
   variant:          string    // required — '__multiple__' if conflict
   first_exposure_ts: datetime  // required, sticky earliest encounter
+  first_server_received_at: datetime // earliest Exposure receipt; epoch means unknown
   first_ingest_ts: datetime    // required, sticky earliest ingestion for SRM ordering
   activation_ingest_ts: datetime // required, sticky eligibility clock; epoch means unset
-  applied_delete_before_ts: datetime // Entity deletion cutoff used by this Copy; epoch when absent
+  applied_delete_before_ts: datetime // Entity deletion cutoff applied to the sticky Activation clock
   snapshot_ts: datetime        // required, copy execution time
   watermark_ts:     datetime  // required — inclusive ingest boundary captured at snapshot start
 }

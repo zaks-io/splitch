@@ -13,3 +13,11 @@
   expected_result: |
     {"targeting_key_hash":"tk_control_snapshot","metric_id":"metric_duration","pre_period_value":800,"covariate_source":"pre_period"}
     {"targeting_key_hash":"tk_control_snapshot","metric_id":"metric_signup","pre_period_value":1,"covariate_source":"pre_period"}
+- name: batch_cuped_reads_negative_decimal_and_zero_values_from_numeric_fields
+  description: Batch pre-period CUPED reads negative deltas, decimals, and explicit zeros directly from numeric_fields without JSON parsing.
+  parameters: "app_id=app_numeric_map&environment_id=env_prod&experiment_id=exp_num&run_id=run_num&metric_query_config=%5B%7B%22metric_id%22%3A%22metric_delta%22%2C%22metric_type%22%3A%22count%22%2C%22event_definition_id%22%3A%22event_definition_num%22%2C%22event_field_name%22%3A%22delta%22%2C%22cuped_lookback_ms%22%3A86400000%7D%2C%7B%22metric_id%22%3A%22metric_rev%22%2C%22metric_type%22%3A%22revenue%22%2C%22event_definition_id%22%3A%22event_definition_num%22%2C%22event_field_name%22%3A%22revenue_usd%22%2C%22cuped_lookback_ms%22%3A86400000%7D%2C%7B%22metric_id%22%3A%22metric_zero%22%2C%22metric_type%22%3A%22count%22%2C%22event_definition_id%22%3A%22event_definition_num%22%2C%22event_field_name%22%3A%22zero_val%22%2C%22cuped_lookback_ms%22%3A86400000%7D%5D&from_ts=2026-07-01%2000%3A00%3A00.000&to_ts=2026-07-04%2000%3A00%3A00.000"
+  expected_http_status: 200
+  expected_result: |
+    {"targeting_key_hash":"v1:num-entity-a","metric_id":"metric_delta","pre_period_value":-2.5,"covariate_source":"pre_period"}
+    {"targeting_key_hash":"v1:num-entity-a","metric_id":"metric_rev","pre_period_value":10.5,"covariate_source":"pre_period"}
+    {"targeting_key_hash":"v1:num-entity-a","metric_id":"metric_zero","pre_period_value":0,"covariate_source":"pre_period"}

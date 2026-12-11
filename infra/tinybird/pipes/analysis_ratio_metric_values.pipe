@@ -46,7 +46,7 @@ SQL >
         accepted_at,
         {% if numerator_metric_type == 'binomial' %} toFloat64(1) AS event_value
         {% else %}
-            toFloat64(JSONExtractRaw(fields, {{ String(numerator_event_field_name) }})) AS event_value
+            numeric_fields[{{ String(numerator_event_field_name) }}] AS event_value
         {% end %}
     FROM serve_deduped_metric_events
     WHERE
@@ -56,7 +56,7 @@ SQL >
         AND accepted_at >= {{ DateTime64(from_ts) }}
         AND accepted_at < {{ DateTime64(to_ts) }}
         {% if numerator_metric_type != 'binomial' %}
-            AND JSONHas(fields, {{ String(numerator_event_field_name) }})
+            AND mapContains(numeric_fields, {{ String(numerator_event_field_name) }})
         {% end %}
 
 NODE numerator_values
@@ -79,11 +79,7 @@ SQL >
         ON events.app_id = exposures.app_id
         AND events.environment_id = exposures.environment_id
         AND events.id_type = exposures.id_type
-        AND (
-            events.entity_family_hash = exposures.entity_family_hash
-            OR if(startsWith(events.targeting_key_hash, 'local-v1:'), concat('v1:', substring(events.targeting_key_hash, 10)), events.targeting_key_hash)
-                = if(startsWith(exposures.targeting_key_hash, 'local-v1:'), concat('v1:', substring(exposures.targeting_key_hash, 10)), exposures.targeting_key_hash)
-        )
+        AND events.entity_family_hash = exposures.entity_family_hash
         AND events.accepted_at >= exposures.window_anchor
         AND (
             {{ UInt64(window_duration_ms) }} = 0
@@ -125,7 +121,7 @@ SQL >
         accepted_at,
         {% if denominator_metric_type == 'binomial' %} toFloat64(1) AS event_value
         {% else %}
-            toFloat64(JSONExtractRaw(fields, {{ String(denominator_event_field_name) }})) AS event_value
+            numeric_fields[{{ String(denominator_event_field_name) }}] AS event_value
         {% end %}
     FROM serve_deduped_metric_events
     WHERE
@@ -135,7 +131,7 @@ SQL >
         AND accepted_at >= {{ DateTime64(from_ts) }}
         AND accepted_at < {{ DateTime64(to_ts) }}
         {% if denominator_metric_type != 'binomial' %}
-            AND JSONHas(fields, {{ String(denominator_event_field_name) }})
+            AND mapContains(numeric_fields, {{ String(denominator_event_field_name) }})
         {% end %}
 
 NODE denominator_values
@@ -158,11 +154,7 @@ SQL >
         ON events.app_id = exposures.app_id
         AND events.environment_id = exposures.environment_id
         AND events.id_type = exposures.id_type
-        AND (
-            events.entity_family_hash = exposures.entity_family_hash
-            OR if(startsWith(events.targeting_key_hash, 'local-v1:'), concat('v1:', substring(events.targeting_key_hash, 10)), events.targeting_key_hash)
-                = if(startsWith(exposures.targeting_key_hash, 'local-v1:'), concat('v1:', substring(exposures.targeting_key_hash, 10)), exposures.targeting_key_hash)
-        )
+        AND events.entity_family_hash = exposures.entity_family_hash
         AND events.accepted_at >= exposures.window_anchor
         AND (
             {{ UInt64(window_duration_ms) }} = 0

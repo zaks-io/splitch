@@ -2,3 +2,6 @@
 {"app_id":"app_epoch_deleted_activation","id_type":"user","targeting_key_hash":"v1:dddd-del","entity_family_hash":"v1:dddd-del","delete_before_ts":"2026-07-02 03:00:00.000","requested_at":"2026-07-02 03:00:00.000"}
 {"app_id":"app_skewed_del_exposure","id_type":"user","targeting_key_hash":"v1:ffff-skew","entity_family_hash":"v1:ffff-skew","delete_before_ts":"2026-07-02 12:02:00.000","requested_at":"2026-07-02 12:02:00.000"}
 {"app_id":"app_delayed_del_exposure","id_type":"user","targeting_key_hash":"v1:gggg-delay","entity_family_hash":"v1:gggg-delay","delete_before_ts":"2026-07-02 12:02:00.000","requested_at":"2026-07-02 12:02:00.000"}
+{"app_id":"app_skewed_delayed_del_exposure","id_type":"user","targeting_key_hash":"v1:hhhh-both","entity_family_hash":"v1:hhhh-both","delete_before_ts":"2026-07-02 12:02:00.000","requested_at":"2026-07-02 12:02:00.000"}
+{"app_id":"app_received_after_delete","id_type":"user","entity_family_hash":"v1:known-pending","targeting_key_hash":"v1:known-pending","delete_before_ts":"2026-07-02 12:02:00.000","requested_at":"2026-07-02 12:05:00.000"}
+{"app_id":"app_received_after_delete","id_type":"user","entity_family_hash":"v1:known-rebuilt","targeting_key_hash":"v1:known-rebuilt","delete_before_ts":"2026-07-02 12:02:00.000","requested_at":"2026-07-02 12:05:00.000"}

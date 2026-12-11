@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { createdAt, updatedAt, userRef } from "./columns";
 import { flags } from "./flags";
@@ -71,7 +72,12 @@ export const experiments = sqliteTable(
     createdBy: userRef("created_by"),
     updatedBy: userRef("updated_by"),
   },
-  (t) => [uniqueIndex("experiments_app_env_key_unique").on(t.appId, t.environmentId, t.key)],
+  (t) => [
+    uniqueIndex("experiments_app_env_key_unique").on(t.appId, t.environmentId, t.key),
+    uniqueIndex("experiments_one_running_per_flag_unique")
+      .on(t.appId, t.environmentId, t.flagId)
+      .where(sql`${t.status} = 'running'`),
+  ],
 );
 
 /**
@@ -136,11 +142,15 @@ export const runs = sqliteTable(
     endReason: text("end_reason"),
     createdAt: createdAt(),
     createdBy: userRef("created_by"),
+    endedBy: userRef("ended_by"),
   },
   (t) => [
     // salt unique per Experiment; run numbers dense + unique per Experiment.
     uniqueIndex("runs_experiment_salt_unique").on(t.experimentId, t.salt),
     uniqueIndex("runs_experiment_run_number_unique").on(t.experimentId, t.runNumber),
+    uniqueIndex("runs_one_running_per_experiment_unique")
+      .on(t.experimentId)
+      .where(sql`${t.status} = 'running'`),
   ],
 );
 

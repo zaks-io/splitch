@@ -6,8 +6,16 @@ SCHEMA >
     `id_type` String `json:$.id_type`,
     `targeting_key_hash` String `json:$.targeting_key_hash`,
     `entity_family_hash` String `json:$.entity_family_hash` DEFAULT if(startsWith(targeting_key_hash, 'local-v1:'), concat('v1:', substring(targeting_key_hash, 10)), targeting_key_hash),
+    `targeting_key_version` LowCardinality(String) `json:$.targeting_key_version` DEFAULT splitByChar(':', targeting_key_hash)[1],
     `variant` String `json:$.variant`,
     `first_exposure_ts` DateTime64(3) `json:$.first_exposure_ts`,
+    -- Sticky earliest Exposure receipt clock (min server_received_at) used to
+    -- evaluate Entity deletion cutoffs consistently with raw_events. Epoch
+    -- DEFAULT marks legacy rows migrated before this column existed; Copy
+    -- preserves the sentinel on those rows (so a repeat after raw TTL expiry
+    -- cannot assign a later receipt time), and a deletion invalidates a snapshot whose
+    -- original receipt remains unknown.
+    `first_server_received_at` DateTime64(3) `json:$.first_server_received_at` DEFAULT toDateTime64('1970-01-01 00:00:00', 3, 'UTC'),
     -- Sticky earliest Exposure ingest clock: Copy keeps
     -- min(previous snapshot, raw min(ingest_ts)). Epoch DEFAULT marks rows
     -- written before this column existed: one initial SRM batch ordered by
@@ -20,9 +28,15 @@ SCHEMA >
     `activation_ingest_ts` DateTime64(3) `json:$.activation_ingest_ts` DEFAULT toDateTime64('1970-01-01 00:00:00', 3, 'UTC'),
     `snapshot_ts` DateTime64(3) `json:$.snapshot_ts`,
     `watermark_ts` DateTime64(3) `json:$.watermark_ts`,
-    -- Epoch also covers snapshots written before the Copy recorded the Entity deletion cutoff.
+    -- Cutoff observed when computing the sticky Activation clock; epoch for older snapshots.
     `applied_delete_before_ts` DateTime64(3) `json:$.applied_delete_before_ts` DEFAULT toDateTime64('1970-01-01 00:00:00', 3, 'UTC')
 
 ENGINE "MergeTree"
 ENGINE_SORTING_KEY "app_id, environment_id, experiment_id, run_id, variant, entity_family_hash"
 TOKEN deduped_exposures_copy APPEND
+
+# Preserve the receipt and applied cutoff where available; older schemas get the epoch sentinel.
+# Also backfill targeting_key_version and empty legacy entity_family_hash.
+# Remove this one-release migration after production promotion (SPL-857).
+FORWARD_QUERY >
+    SELECT app_id, environment_id, experiment_id, run_id, id_type, targeting_key_hash, if(entity_family_hash != '', entity_family_hash, if(startsWith(targeting_key_hash, 'local-v1:'), concat('v1:', substring(targeting_key_hash, 10)), targeting_key_hash)) AS entity_family_hash, toLowCardinality(splitByChar(':', targeting_key_hash)[1]) AS targeting_key_version, variant, first_exposure_ts, greatest(toDateTime64('1970-01-01 00:00:00', 3, 'UTC'), COLUMNS('^first_server_received_at$')) AS first_server_received_at, first_ingest_ts, activation_ingest_ts, snapshot_ts, watermark_ts, greatest(toDateTime64('1970-01-01 00:00:00', 3, 'UTC'), COLUMNS('^applied_delete_before_ts$')) AS applied_delete_before_ts

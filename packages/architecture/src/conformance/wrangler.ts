@@ -13,12 +13,16 @@ export type Binding =
   | { kind: "queue"; name: string; queue: string }
   | { kind: "durableObject"; name: string; className: string; script: string | null }
   | { kind: "service"; name: string; script: string; entrypoint: string }
-  | { kind: "rateLimiter"; name: string }
+  | { kind: "rateLimiter"; name: string; limit: number; period: number }
   | { kind: "assets"; name: string };
 
 export interface QueueConsumer {
   queue: string;
   deadLetterQueue: string | null;
+  maxBatchSize?: number;
+  maxBatchTimeout?: number;
+  maxConcurrency?: number;
+  maxRetries?: number;
 }
 
 /** What one Worker's deploy binds and serves, read from its Wrangler config. */
@@ -151,6 +155,25 @@ function optionalText(entry: Json, key: string, what: string): string | null {
   return entry[key] === undefined ? null : text(entry, key, what);
 }
 
+function integerAtLeast(value: unknown, what: string, minimum: number): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < minimum) {
+    throw new Error(`${what} must be an integer >= ${minimum}`);
+  }
+  return value;
+}
+
+function simpleRateLimit(entry: Json, what: string): { limit: number; period: number } {
+  const simple = entry.simple;
+  if (typeof simple !== "object" || simple === null || Array.isArray(simple)) {
+    throw new Error(`${what}.simple must be an object`);
+  }
+  const config = simple as Json;
+  return {
+    limit: integerAtLeast(config.limit, `${what}.simple.limit`, 1),
+    period: integerAtLeast(config.period, `${what}.simple.period`, 1),
+  };
+}
+
 function assertKnownKeys(worker: WorkerName, config: Json): void {
   const unknown = Object.keys(config).find(
     (key) => !UNMODELED_KEYS.has(key) && !MODELED_KEYS.has(key),
@@ -166,8 +189,14 @@ function assertKnownKeys(worker: WorkerName, config: Json): void {
 function entries(target: string, value: unknown, key: string) {
   const what = `${target} ${key}`;
   return list(value, what).map((entry) => ({
+    raw: entry,
+    what,
     text: (field: string) => text(entry, field, what),
     optionalText: (field: string) => optionalText(entry, field, what),
+    optionalInteger: (field: string, minimum: number) =>
+      entry[field] === undefined
+        ? undefined
+        : integerAtLeast(entry[field], `${what}.${field}`, minimum),
   }));
 }
 
@@ -211,6 +240,7 @@ function bindingsOf(target: string, config: Json): Binding[] {
     ...entries(target, config.ratelimits, "ratelimits").map((entry) => ({
       kind: "rateLimiter" as const,
       name: entry.text("name"),
+      ...simpleRateLimit(entry.raw, entry.what),
     })),
     ...entries(target, assets, "assets").map((entry) => ({
       kind: "assets" as const,
@@ -253,6 +283,13 @@ function deployedWorker(worker: WorkerName, config: Json, env: string): Deployed
     queueConsumers: entries(target, queues.consumers, "queues.consumers").map((entry) => ({
       queue: entry.text("queue"),
       deadLetterQueue: entry.optionalText("dead_letter_queue"),
+      maxBatchSize: entry.optionalInteger("max_batch_size", 1),
+      maxBatchTimeout: entry.optionalInteger("max_batch_timeout", 0),
+      maxConcurrency:
+        entry.raw.max_concurrency === null
+          ? undefined
+          : entry.optionalInteger("max_concurrency", 1),
+      maxRetries: entry.optionalInteger("max_retries", 0),
     })),
   };
 }

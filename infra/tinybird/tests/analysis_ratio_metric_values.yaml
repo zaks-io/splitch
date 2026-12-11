@@ -28,3 +28,10 @@
   expected_http_status: 200
   expected_result: |
     {"targeting_key_hash":"app-v2:aaaaaaaa-new","run_id":"run_epoch","metric_id":"ratio_epoch","metric_type":"ratio","value":0,"num_value":2,"denom_value":4,"in_window":1}
+- name: ratio_reads_negative_deltas_and_missing_optional_fields_from_numeric_fields
+  description: Ratio operands read directly from numeric_fields, preserving negative sums and zero totals when optional denominator keys are absent.
+  parameters: "app_id=app_numeric_map&environment_id=env_prod&experiment_id=exp_num&run_id=run_num&metric_id=ratio_delta&metric_type=ratio&numerator_metric_type=count&numerator_event_definition_id=event_definition_num&numerator_event_field_name=delta&denominator_metric_type=count&denominator_event_definition_id=event_definition_num&denominator_event_field_name=denom&window_duration_ms=86400000&from_ts=2026-07-01%2000%3A00%3A00.000&to_ts=2026-07-04%2000%3A00%3A00.000"
+  expected_http_status: 200
+  expected_result: |
+    {"targeting_key_hash":"v1:num-entity-a","run_id":"run_num","metric_id":"ratio_delta","metric_type":"ratio","value":0,"num_value":-2.5,"denom_value":5,"in_window":1}
+    {"targeting_key_hash":"v1:num-entity-zero","run_id":"run_num","metric_id":"ratio_delta","metric_type":"ratio","value":0,"num_value":0,"denom_value":0,"in_window":1}

@@ -39,15 +39,17 @@ The Worker cron invokes this on-demand Copy Pipe hourly in local and production 
 not an event-time watermark. The Copy also records `first_ingest_ts` and
 `activation_ingest_ts`, merging their earliest non-epoch values with the previous snapshot.
 Previous-only membership, earliest Exposure time, and `__multiple__` quarantine survive raw TTL.
-The Copy filters raw rows by their server receipt against the Entity deletion cutoff and records
-that cutoff in `applied_delete_before_ts`. A newer cutoff invalidates the whole previous row,
-including its Variant and Activation clocks. Serving and Entity export immediately exclude it.
-While the family lacks a valid snapshot for the requested Run and watermark, the serving tail reads
-its retained post-cutoff receipts even behind the prior watermark. Once the next Copy rebuilds the
-snapshot from those receipts, the normal tail boundary applies again. Physical purge removes snapshots whose
-applied cutoff predates the job's cutoff. Legacy rows default to epoch and remain usable until
-their family has a cutoff. If all post-cutoff raw receipts have already expired, a legacy
-snapshot cannot establish that its Variant, clocks and first touch came from surviving receipts.
+The Copy filters raw rows by their server receipt against the Entity deletion cutoff. Snapshots
+retain the earliest Exposure receipt in `first_server_received_at`. A cutoff removes a snapshot
+whose first receipt predates or equals it, or whose legacy receipt is unknown (epoch). While the
+family lacks a valid snapshot for the requested Run and watermark, the serving tail recovers its
+post-cutoff receipts even behind the prior watermark. Physical purge uses the same receipt test.
+Expired raw receipts cannot reconstruct the post-cutoff portion of an invalidated legacy snapshot.
+
+A surviving Exposure may have an encounter before the cutoff. Its sticky Activation clock could
+then depend on a deleted Activation. The Copy records the observed cutoff in `applied_delete_before_ts`;
+readers and subsequent Copies discard an unverified clock for such an Exposure and recompute from
+qualifying post-cutoff evidence. Its receipt, first touch and Variant remain valid.
 Identity-generation tombstones exclude destroyed generations from raw and snapshot layers.
 `exposure_at` remains the analysis clock; `ingest_ts` sets the snapshot insertion boundary and
 the analysis-v2 SRM arrival order. Equality also stays

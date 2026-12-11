@@ -76,8 +76,20 @@
   parameters: "app_id=app_delayed_del_exposure&environment_id=env_prod&experiment_id=exp_delay_del&run_id=run_delay_del"
   expected_http_status: 200
   expected_result: ""
+- name: deleted_skewed_and_delayed_snapshot_exposure_cannot_qualify_later_activation
+  description: A snapshotted Exposure received at 12:00 with both a future-skewed encounter time (12:04) and delayed queue insert (12:03) is excluded by first_server_received_at <= 12:02, so a 12:05 Activation does not qualify.
+  parameters: "app_id=app_skewed_delayed_del_exposure&environment_id=env_prod&experiment_id=exp_skew_delay_del&run_id=run_skew_delay_del"
+  expected_http_status: 200
+  expected_result: ""
 - name: missing_environment_id_is_rejected
   description: A required scope parameter is never defaulted; the request fails loudly rather than reading across Environments.
   parameters: "app_id=app_1&experiment_id=exp_1&run_id=run_1"
   expected_http_status: 400
   expected_result: "environment_id is required"
+- name: known_surviving_receipt_preserves_membership_and_only_verified_eligibility
+  description: Both snapshot-only Exposures were received after deletion despite earlier encounters. One sticky clock predates asynchronous suppression and the other was computed with the current cutoff.
+  parameters: "app_id=app_received_after_delete&environment_id=env_prod&experiment_id=exp_return&run_id=run_return"
+  expected_http_status: 200
+  expected_result: |
+    {"targeting_key_hash":"v1:known-pending","run_id":"run_return","activation_ts":"2026-07-02 12:06:00.000","activation_ingest_ts":"2026-07-02 12:06:00.000","counterfactual":0,"activated":1}
+    {"targeting_key_hash":"v1:known-rebuilt","run_id":"run_return","activation_ts":"2026-07-02 12:06:00.000","activation_ingest_ts":"2026-07-02 12:04:00.000","counterfactual":0,"activated":1}

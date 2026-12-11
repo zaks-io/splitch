@@ -22,6 +22,7 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkDeliveryAndInvariantMigration } from "./check-d1-populated-0048.mjs";
 import { checkPersonalAccessTokenMigration } from "./check-d1-populated-pat.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -356,3 +357,4 @@ try {
 }
 
 checkPersonalAccessTokenMigration(migrate);
+checkDeliveryAndInvariantMigration(migrate);

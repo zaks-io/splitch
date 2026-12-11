@@ -296,10 +296,10 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
-          | app_id | text | no |  | FK apps.id, unique (app_id, environment_id, key) |
-          | environment_id | text | no |  | FK environments.id, unique (app_id, environment_id, key) |
+          | app_id | text | no |  | FK apps.id, unique (app_id, environment_id, key), unique (app_id, environment_id, flag_id), partial |
+          | environment_id | text | no |  | FK environments.id, unique (app_id, environment_id, key), unique (app_id, environment_id, flag_id), partial |
           | key | text | no |  | unique (app_id, environment_id, key) |
-          | flag_id | text | no |  | FK flags.id |
+          | flag_id | text | no |  | FK flags.id, unique (app_id, environment_id, flag_id), partial |
           | name | text | no |  |  |
           | description | text | yes |  |  |
           | hypothesis | text | yes |  |  |
@@ -393,14 +393,14 @@ model {
       runs = table "runs" {
         #generated
         technology "D1 table"
-        summary "33 columns"
+        summary "34 columns"
         description """
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
           | app_id | text | no |  | FK apps.id |
           | environment_id | text | no |  | FK environments.id |
-          | experiment_id | text | no |  | FK experiments.id, unique (experiment_id, salt), unique (experiment_id, run_number) |
+          | experiment_id | text | no |  | FK experiments.id, unique (experiment_id, salt), unique (experiment_id, run_number), unique, partial |
           | run_number | integer | no |  | unique (experiment_id, run_number) |
           | status | text | no | yes |  |
           | targeting_key_field | text | no |  |  |
@@ -430,6 +430,7 @@ model {
           | end_reason | text | yes |  |  |
           | created_at | text | no |  |  |
           | created_by | text | yes |  |  |
+          | ended_by | text | yes |  |  |
         """
         metadata {
           table "runs"
@@ -511,7 +512,7 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
-          | app_id | text | no |  | FK apps.id, unique (app_id, key), unique (app_id, created_by, create_idempotency_key) |
+          | app_id | text | no |  | FK apps.id, unique (app_id, key), unique (app_id, created_by, create_idempotency_key), unique (app_id, create_idempotency_key), partial |
           | key | text | no |  | unique (app_id, key) |
           | name | text | no |  |  |
           | description | text | yes |  |  |
@@ -520,7 +521,7 @@ model {
           | lifecycle_class | text (unclassified, release, experiment, ops, permission) | no |  |  |
           | owner | text | yes |  |  |
           | expires_at | text | yes |  |  |
-          | create_idempotency_key | text | yes |  | unique (app_id, created_by, create_idempotency_key) |
+          | create_idempotency_key | text | yes |  | unique (app_id, created_by, create_idempotency_key), unique (app_id, create_idempotency_key), partial |
           | create_request_hash | text | yes |  |  |
           | create_response | text | yes |  |  |
           | created_at | text | no |  |  |
@@ -662,11 +663,11 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | id | text | no |  | PK |
-          | organization_id | text | no |  | FK organizations.id, unique (organization_id, key), unique (organization_id, created_by, create_idempotency_key) |
+          | organization_id | text | no |  | FK organizations.id, unique (organization_id, key), unique (organization_id, created_by, create_idempotency_key), unique (organization_id, create_idempotency_key), partial |
           | name | text | no |  |  |
           | key | text | no |  | unique (organization_id, key) |
           | description | text | yes |  |  |
-          | create_idempotency_key | text | yes |  | unique (organization_id, created_by, create_idempotency_key) |
+          | create_idempotency_key | text | yes |  | unique (organization_id, created_by, create_idempotency_key), unique (organization_id, create_idempotency_key), partial |
           | create_request_hash | text | yes |  |  |
           | create_response | text | yes |  |  |
           | created_at | text | no |  |  |
@@ -857,7 +858,7 @@ model {
           | --- | --- | --- | --- | --- |
           | idp_id | text | no |  | PK |
           | org_id | text | yes |  | unique (org_id, issuer) |
-          | issuer | text | no |  | unique (org_id, issuer) |
+          | issuer | text | no |  | unique (org_id, issuer), unique, partial |
           | jwks_uri | text | no |  |  |
           | client_ids | text | no |  |  |
           | enabled | integer | no | yes |  |
@@ -1174,13 +1175,13 @@ model {
           | Column | Type | Nullable | Default | Key |
           | --- | --- | --- | --- | --- |
           | request_id | text | no |  | PK |
-          | org_id | text | no |  | FK organizations.id |
+          | org_id | text | no |  | FK organizations.id, unique (org_id, requested_by, request_type, idempotency_key), partial |
           | app_id | text | yes |  | FK apps.id, unique (app_id, requested_by, request_type, idempotency_key) |
-          | request_type | text | no |  | unique (app_id, requested_by, request_type, idempotency_key) |
+          | request_type | text | no |  | unique (app_id, requested_by, request_type, idempotency_key), unique (org_id, requested_by, request_type, idempotency_key), partial |
           | subject_type | text | no |  |  |
           | subject_ref | text | no |  |  |
           | subject_ref_redacted_at | text | yes |  |  |
-          | requested_by | text | no |  | unique (app_id, requested_by, request_type, idempotency_key) |
+          | requested_by | text | no |  | unique (app_id, requested_by, request_type, idempotency_key), unique (org_id, requested_by, request_type, idempotency_key), partial |
           | status | text | no |  |  |
           | received_at | text | no |  |  |
           | ack_due_at | text | no |  |  |
@@ -1188,7 +1189,7 @@ model {
           | completed_at | text | yes |  |  |
           | denial_reason | text | yes |  |  |
           | result_json | text | yes |  |  |
-          | idempotency_key | text | yes |  | unique (app_id, requested_by, request_type, idempotency_key) |
+          | idempotency_key | text | yes |  | unique (app_id, requested_by, request_type, idempotency_key), unique (org_id, requested_by, request_type, idempotency_key), partial |
           | request_hash | text | yes |  |  |
         """
         metadata {

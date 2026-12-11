@@ -45,7 +45,7 @@ SQL >
         AND deletions.entity_family_hash = raw_events.entity_family_hash
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = raw_events.app_id
-        AND generation_tombstones.targeting_key_version = splitByChar(':', raw_events.targeting_key_hash)[1]
+        AND generation_tombstones.targeting_key_version = raw_events.targeting_key_version
     WHERE raw_events.type = 'activation'
         AND raw_events.activation_ts IS NOT NULL
         AND raw_events.app_id = {{String(app_id)}}
@@ -104,7 +104,7 @@ SQL >
         AND deletions.entity_family_hash = raw_events.entity_family_hash
     LEFT JOIN app_identity_generation_tombstones AS generation_tombstones
         ON generation_tombstones.app_id = raw_events.app_id
-        AND generation_tombstones.targeting_key_version = splitByChar(':', raw_events.targeting_key_hash)[1]
+        AND generation_tombstones.targeting_key_version = raw_events.targeting_key_version
     WHERE raw_events.type = 'exposure'
         AND raw_events.app_id = {{String(app_id)}}
         AND raw_events.environment_id = {{String(environment_id)}}

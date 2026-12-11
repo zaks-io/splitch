@@ -21,9 +21,12 @@ export async function proveStickyCopyClocksAfterExpiry(cwd, shiftMs, fail) {
   if (
     before?.first_ingest_ts_ms !== earlyIngestMs ||
     before?.first_exposure_ts_ms !== earlyExposureMs ||
+    before?.first_server_received_at_ms !== 0 ||
     before?.activation_ingest_ts_ms !== activationIngestMs
   ) {
-    fail("deduped_exposures TTL fixture must start with sticky day-1 clocks before Copy replace");
+    fail(
+      "deduped_exposures TTL fixture must start with sticky day-1 clocks and epoch receipt sentinel before Copy replace",
+    );
   }
 
   const beforeVariants = await queryVariantEvidence(cwd, fail);
@@ -60,12 +63,14 @@ export async function proveStickyCopyClocksAfterExpiry(cwd, shiftMs, fail) {
   const after = await queryDedupedTtlEntity(cwd, fail);
   if (
     after?.targeting_key_hash !== "tk_ttl_repeat" ||
+    after.targeting_key_version !== "tk_ttl_repeat" ||
     after.first_ingest_ts_ms !== earlyIngestMs ||
     after?.first_exposure_ts_ms !== earlyExposureMs ||
+    after?.first_server_received_at_ms !== 0 ||
     after?.activation_ingest_ts_ms !== activationIngestMs
   ) {
     fail(
-      `Copy replace after raw TTL must keep sticky clocks; got first_ingest_ts_ms=${after?.first_ingest_ts_ms}, first_exposure_ts_ms=${after?.first_exposure_ts_ms}, activation_ingest_ts_ms=${after?.activation_ingest_ts_ms}`,
+      `Copy replace after raw TTL must keep sticky clocks and preserve legacy epoch receipt sentinel; got first_ingest_ts_ms=${after?.first_ingest_ts_ms}, first_exposure_ts_ms=${after?.first_exposure_ts_ms}, first_server_received_at_ms=${after?.first_server_received_at_ms}, activation_ingest_ts_ms=${after?.activation_ingest_ts_ms}`,
     );
   }
 
@@ -132,8 +137,10 @@ async function queryDedupedTtlEntity(cwd, fail) {
       "sql",
       `SELECT
         targeting_key_hash,
+        targeting_key_version,
         toUnixTimestamp64Milli(first_ingest_ts) AS first_ingest_ts_ms,
         toUnixTimestamp64Milli(first_exposure_ts) AS first_exposure_ts_ms,
+        toUnixTimestamp64Milli(first_server_received_at) AS first_server_received_at_ms,
         toUnixTimestamp64Milli(activation_ingest_ts) AS activation_ingest_ts_ms
       FROM deduped_exposures
       WHERE app_id = 'app_ttl_activation'
@@ -228,6 +235,13 @@ async function assertDeletedSnapshotsDropped(cwd, fail) {
       runId: "run_delay_del",
       entityFamilyHash: "v1:gggg-delay",
       label: "snapshot built under an older Entity cutoff",
+    },
+    {
+      appId: "app_skewed_delayed_del_exposure",
+      runId: "run_skew_delay_del",
+      entityFamilyHash: "v1:hhhh-both",
+      label:
+        "first_server_received_at <= delete_before_ts with both skewed first_exposure_ts and delayed first_ingest_ts",
     },
   ];
   for (const deleted of cases) {

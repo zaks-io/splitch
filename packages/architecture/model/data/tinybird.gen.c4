@@ -54,7 +54,7 @@ model {
     }
     deduped_exposures = datasource "deduped_exposures" {
       #generated
-      summary "14 columns"
+      summary "16 columns"
       description """
         | Column | Type |
         | --- | --- |
@@ -65,8 +65,10 @@ model {
         | id_type | String |
         | targeting_key_hash | String |
         | entity_family_hash | String |
+        | targeting_key_version | LowCardinality(String) |
         | variant | String |
         | first_exposure_ts | DateTime64(3) |
+        | first_server_received_at | DateTime64(3) |
         | first_ingest_ts | DateTime64(3) |
         | activation_ingest_ts | DateTime64(3) |
         | snapshot_ts | DateTime64(3) |
@@ -94,8 +96,10 @@ model {
         | server_received_at | DateTime64(3) |
         | targeting_key_hash | String |
         | entity_family_hash | String |
+        | targeting_key_version | LowCardinality(String) |
         | dedup_key | String |
         | canonical_state | AggregateFunction(argMin, Tuple(String, String, String, String, String, DateTime64(3), DateTime64(6)), DateTime64(6)) |
+        | numeric_fields_state | AggregateFunction(argMin, Map(String, Float64), DateTime64(6)) |
 
         - Engine `AggregatingMergeTree`
         - Partition key `toYYYYMM(event_date)`
@@ -177,7 +181,9 @@ model {
         | id_type | LowCardinality(String) |
         | targeting_key_hash | String |
         | entity_family_hash | String |
+        | targeting_key_version | LowCardinality(String) |
         | fields | String |
+        | numeric_fields | Map(String, Float64) |
         | dimensions | String |
         | server_received_at | DateTime64(3) |
         | ingest_ts | DateTime64(6) |
@@ -217,7 +223,7 @@ model {
     }
     raw_events = datasource "raw_events" {
       #generated
-      summary "20 columns"
+      summary "21 columns"
       description """
         | Column | Type |
         | --- | --- |
@@ -229,6 +235,7 @@ model {
         | id_type | String |
         | targeting_key_hash | String |
         | entity_family_hash | String |
+        | targeting_key_version | LowCardinality(String) |
         | variant | Nullable(String) |
         | type | LowCardinality(String) |
         | event_id | String |
@@ -548,10 +555,8 @@ model {
   splitch.tinybird.app_identity_generation_tombstones -[feeds]-> splitch.tinybird.serve_deduped_metric_events "Input"
   splitch.tinybird.deduped_metric_events_state -[feeds]-> splitch.tinybird.serve_deduped_metric_events "Input"
   splitch.tinybird.entity_deletions -[feeds]-> splitch.tinybird.serve_deduped_metric_events "Input"
-  splitch.tinybird.app_identity_generation_tombstones -[feeds]-> splitch.tinybird.materialize_deduped_metric_events "Input"
   splitch.tinybird.metric_events -[feeds]-> splitch.tinybird.materialize_deduped_metric_events "Input"
   splitch.tinybird.materialize_deduped_metric_events -[feeds]-> splitch.tinybird.deduped_metric_events_state "Append"
-  splitch.tinybird.app_identity_generation_tombstones -[feeds]-> splitch.tinybird.materialize_environment_exposure_status "Input"
   splitch.tinybird.raw_events -[feeds]-> splitch.tinybird.materialize_environment_exposure_status "Input"
   splitch.tinybird.materialize_environment_exposure_status -[feeds]-> splitch.tinybird.environment_exposure_status_state "Append"
   splitch.tinybird.app_identity_generation_tombstones -[feeds]-> splitch.tinybird.cp_deduped_exposures "Input"

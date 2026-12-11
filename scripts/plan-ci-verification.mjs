@@ -37,11 +37,13 @@ const TINYBIRD_INPUTS = new Set([
   "scripts/lib/tinybird-analysis-scope-proof.mjs",
   "scripts/lib/tinybird-app-audit-proof.mjs",
   "scripts/lib/tinybird-copy-token-proof.mjs",
+  "scripts/lib/tinybird-entity-delete-proof.mjs",
   "scripts/lib/tinybird-exposure-status-contract.mjs",
   "scripts/lib/tinybird-fixture-clock.mjs",
   "scripts/lib/tinybird-forward-query-cleanup-contract.mjs",
   "scripts/lib/tinybird-local-workspace.mjs",
   "scripts/lib/tinybird-metric-stub-tripwire.mjs",
+  "scripts/lib/tinybird-numeric-fields-proof.mjs",
   "scripts/lib/tinybird-process.mjs",
   "scripts/lib/tinybird-sticky-copy-clocks-proof.mjs",
   "scripts/machine-lock.mjs",
@@ -64,6 +66,7 @@ export function classifyCiChanges(paths) {
           path.startsWith("packages/db/") ||
           path === "scripts/check-d1-local.mjs" ||
           path === "scripts/check-d1-populated.mjs" ||
+          path === "scripts/check-d1-populated-0048.mjs" ||
           path === "scripts/check-d1-populated-pat.mjs",
       ),
     productionVite: productionPlan.workerPackages.some(
