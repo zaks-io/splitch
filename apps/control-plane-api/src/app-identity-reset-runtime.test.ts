@@ -1,6 +1,9 @@
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { productionAppIdentityResetPurgers } from "./app-identity-reset-runtime";
+import {
+  productionAppIdentityResetPurgers,
+  productionAppIdentityResetReleasers,
+} from "./app-identity-reset-runtime";
 import type { ControlPlaneApiEnv } from "./env";
 
 describe("App identity reset privacy ledger redaction", () => {
@@ -109,6 +112,67 @@ describe("App identity reset analytics generation inventory", () => {
       ["local-v1", "v1", "app-v1"],
       "reset_1",
     );
+  });
+
+  it("attempts snapshot purge and release for every Environment before throwing AggregateError", async () => {
+    const db = (env as typeof env & { DB: D1Database }).DB;
+    await db.batch([
+      db.prepare(
+        "INSERT OR IGNORE INTO organizations (id, name, slug, plan, created_at, updated_at) VALUES ('org_1', 'Org', 'org-1', 'free', '2026-08-28T00:00:00.000Z', '2026-08-28T00:00:00.000Z')",
+      ),
+      app(db, "app_multi", "app-multi"),
+      db.prepare(
+        "INSERT INTO environments (id, app_id, key, name, created_at, updated_at) VALUES ('env_1', 'app_multi', 'dev', 'Dev', '2026-08-28T00:00:00.000Z', '2026-08-28T00:00:00.000Z')",
+      ),
+      db.prepare(
+        "INSERT INTO environments (id, app_id, key, name, created_at, updated_at) VALUES ('env_2', 'app_multi', 'prod', 'Prod', '2026-08-28T00:00:00.000Z', '2026-08-28T00:00:00.000Z')",
+      ),
+    ]);
+    const purged: string[] = [];
+    const released: string[] = [];
+    const stubEnv = {
+      DB: db,
+      CONFIG_STORE_WRITER: {
+        getByName: (name: string) => ({
+          purgeEnvironmentSnapshotForIdentityReset: async ({
+            environmentId,
+          }: {
+            environmentId: string;
+          }) => {
+            purged.push(name);
+            if (environmentId === "env_1") throw new Error("env_1 purge boom");
+          },
+          releaseEnvironmentSnapshotAfterIdentityReset: async ({
+            environmentId,
+          }: {
+            environmentId: string;
+          }) => {
+            released.push(name);
+            if (environmentId === "env_1") throw new Error("env_1 release boom");
+          },
+        }),
+      },
+      EVALUATION_API: { completeAppIdentityReset: vi.fn(async () => undefined) },
+    } as unknown as ControlPlaneApiEnv;
+
+    const purgers = productionAppIdentityResetPurgers(stubEnv, "reset_multi");
+    await expect(
+      purgers.delivery({
+        appId: "app_multi",
+        currentVersion: "app-v1",
+        destroyedVersions: ["app-v1"],
+      }),
+    ).rejects.toBeInstanceOf(AggregateError);
+    expect(purged.sort()).toEqual(["app_multi:env_1", "app_multi:env_2"]);
+
+    const releasers = productionAppIdentityResetReleasers(stubEnv, "app_multi", "reset_multi");
+    await expect(
+      releasers.evaluation({
+        appId: "app_multi",
+        currentVersion: "app-v2",
+      } as never),
+    ).rejects.toBeInstanceOf(AggregateError);
+    expect(released.sort()).toEqual(["app_multi:env_1", "app_multi:env_2"]);
   });
 });
 

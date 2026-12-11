@@ -17,9 +17,9 @@ import {
 } from "./assignment/kv-assignment-store";
 import { RecordingAssignmentStore } from "./evaluate/evaluate-path-test-fixtures";
 import type { AssembledExposure } from "./evaluate/exposure-assembly";
-import type { ConfigUpdateListener } from "./provider/config-updates";
+import { EnvironmentSnapshotProvider } from "./provider/environment-snapshot-provider";
 import { experimentConfigKV, flagConfigKV, runConfigKV } from "./provider/fixtures";
-import { APP_ID, EXPERIMENT_ID, makeSdkRouteHarness } from "./sdk-route-test-fixtures";
+import { APP_ID, EXPERIMENT_ID, FLAG_KEY, makeSdkRouteHarness } from "./sdk-route-test-fixtures";
 
 const IDENTITY = { appId: APP_ID, idType: "user", targetingKey: "user-1" };
 const PRIOR_EXPOSURE_TIME = "2026-07-01T00:00:00Z";
@@ -34,6 +34,7 @@ export async function firstTouchWorker(options: {
   onAssignmentHop?: (path: string) => void;
   interruptDelivery?: () => boolean;
   routeOptions?: RouteOptions;
+  extraFlagKeys?: readonly string[];
 }) {
   const script = await writerBundle();
   const attempts: ReservedExposure[] = [];
@@ -107,24 +108,13 @@ export async function firstTouchWorker(options: {
     putHashed: store.putHashed.bind(store),
   });
 
-  let activeRun = 42;
-  let status: "running" | "ended" | "archived" = "running";
-  let listener: ConfigUpdateListener | undefined;
+  const config = runSnapshots(options.extraFlagKeys);
   const harness = await makeSdkRouteHarness({
     liveRun: true,
     saltStore,
     assignmentStore,
     firstExposure: store,
-    providerOptions: {
-      configUpdates: {
-        async ensureSubscribed(_appId, _environmentId, subscribed) {
-          listener = subscribed;
-        },
-        async readCurrentFlagConfig(_app, _environment, key) {
-          return currentConfig(key, activeRun, status);
-        },
-      },
-    },
+    providerForRequest: () => config.snapshots.forRequest(() => {}),
     ...options.routeOptions,
   });
   const identity = await hashedAssignmentIdentity(saltStore, IDENTITY);
@@ -139,14 +129,8 @@ export async function firstTouchWorker(options: {
     assignmentHops,
     appInventory: new DurableHoldoverWriteAppInventoryClient(inventory),
     targetingKeyHash,
-    endRun: (next: "ended" | "archived") => {
-      status = next;
-      listener?.onReconnect();
-    },
-    useRun: (run: 41 | 42) => {
-      activeRun = run;
-      listener?.onReconnect();
-    },
+    endRun: config.endRun,
+    useRun: config.useRun,
     writer,
     winningAssignment: async () => {
       const response = await writer.fetch("https://assignment-store.local/export");
@@ -214,27 +198,72 @@ async function observeAdmission(
   }
 }
 
-function currentConfig(key: string, activeRun: number, status: "running" | "ended" | "archived") {
-  const experimentId = key === "checkout-banner" ? EXPERIMENT_ID : `exp-${key}`;
+function runSnapshots(extraFlagKeys: readonly string[] = []) {
+  let activeRun = 42;
+  let version = 1;
+  let status: "running" | "ended" | "archived" = "running";
+  const snapshots = new EnvironmentSnapshotProvider(
+    { get: async () => null },
+    {
+      async ensureSubscribed(_appId, _environmentId, subscribed) {
+        subscribed.onReconnect(version);
+      },
+      async readSnapshot(appId, environmentId, environmentVersion) {
+        const configs = [FLAG_KEY, ...extraFlagKeys].map((key) =>
+          currentConfig(key, activeRun, status),
+        );
+        return new TextEncoder().encode(
+          JSON.stringify({
+            schemaVersion: 1,
+            appId,
+            environmentId,
+            environmentVersion,
+            flags: configs.map((config) => config.flag),
+            experiments: configs.map((config) => config.experiment),
+            runs: configs.flatMap((config) => (config.run ? [config.run] : [])),
+          }),
+        ).buffer;
+      },
+    },
+  );
   return {
-    flag: flagConfigKV({ key, id: `flag-${key}`, experimentId }),
+    snapshots,
+    endRun: (next: "ended" | "archived") => {
+      status = next;
+      version += 1;
+    },
+    useRun: (run: 41 | 42) => {
+      activeRun = run;
+      version += 1;
+    },
+  };
+}
+
+function currentConfig(key: string, activeRun: number, status: "running" | "ended" | "archived") {
+  const experimentId = key === FLAG_KEY ? EXPERIMENT_ID : `exp-${key}`;
+  const flagId = `flag-${key}`;
+  const runId = key === FLAG_KEY ? `run-${activeRun}` : `run-${activeRun}-${key}`;
+  return {
+    flag: flagConfigKV({ key, id: flagId, experimentId }),
     experiment: experimentConfigKV({
       id: experimentId,
+      flagId,
       status,
-      liveRunId: status === "running" ? `run-${activeRun}` : null,
+      liveRunId: status === "running" ? runId : null,
     }),
     run:
       status !== "running"
         ? null
-        : runConfigKV({
-            id: `run-${activeRun}`,
-            experimentId,
-            allocation:
-              activeRun === 41 ? { control: 100, treatment: 0 } : { control: 0, treatment: 100 },
-            targetingRules: [],
-          }),
-    runNumber: activeRun - 40,
-    version: activeRun,
+        : {
+            ...runConfigKV({
+              id: runId,
+              experimentId,
+              allocation:
+                activeRun === 41 ? { control: 100, treatment: 0 } : { control: 0, treatment: 100 },
+              targetingRules: [],
+            }),
+            runNumber: activeRun - 40,
+          },
   };
 }
 

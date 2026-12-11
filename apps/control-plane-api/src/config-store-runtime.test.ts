@@ -24,6 +24,21 @@ function runtime() {
   });
 }
 
+it("retains a typed write refusal when reconciliation cannot read D1", async () => {
+  getEnvironment.mockResolvedValueOnce(row);
+  const warn = vi.fn();
+  const deps = {
+    ...runtime(),
+    logger: { warn, error: vi.fn() },
+    reconcileSnapshotRefusal: async () => {
+      throw new Error("D1 unavailable");
+    },
+  };
+  const refusal = { ok: false, reason: "FLAG_NOT_FOUND" } as const;
+  await expect(runEnvironmentMutation(deps, input, async () => refusal)).resolves.toEqual(refusal);
+  expect(warn).toHaveBeenCalledOnce();
+});
+
 it("blocks unclassified publication while allowing reads and removals", async () => {
   const deps = runtime();
   await expect(deps.kv.put("unknown", "snapshot")).rejects.toThrow("Environment kind");

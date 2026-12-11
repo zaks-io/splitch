@@ -122,25 +122,33 @@ function startInput(approval: ApprovalCommit, startedAt: string) {
       startedAt,
       createdAt: NOW,
     },
+
+    expectedResetId: null,
+    snapshotPayload: JSON.stringify({
+      app_id: seed.a.appId,
+      environment_id: seed.a.environmentId,
+      experiment_id: seed.a.experimentId,
+      run_id: "run_start_new",
+    }),
     endedAt: NOW,
     updatedAt: NOW,
     approval,
   };
 }
 
-describe("startRun refuses to report success when its Approval Review did not land", () => {
-  it("throws instead of returning ok when the Run lands but the Review does not", async () => {
+describe("guarded Run Start batch", () => {
+  it("rejects a Start whose Approval Review would be skipped", async () => {
     const requestId = await seedPendingRequest();
     const scope = envScope(seed.a.appId, seed.a.environmentId);
-    // The Review insert is bound to the Run it authorized by `started_at =
-    // reviewedAt`. A caller that starts the Run at a different instant lands the
-    // Run and loses the Review — the exact divergence this check exists for.
+    // The Review insert binds to the Run by `started_at = reviewedAt`.
     const approval = commitFor(requestId, "2026-07-03T15:00:01.000Z");
 
     await expect(repo.experiments.startRun(scope, startInput(approval, NOW))).rejects.toThrow(
-      "startRun: the Run started but its Approval Review did not land",
+      "startRun: Approval does not match the frozen Run",
     );
 
+    expect(await repo.experiments.getRun(scope, approval.resultingResourceId)).toBeNull();
+    expect(await snapshotPayload(approval.resultingResourceId)).toBeNull();
     const request = await local.d1
       .prepare("SELECT status FROM approval_requests WHERE id = ?")
       .bind(requestId)
@@ -165,6 +173,9 @@ describe("startRun refuses to report success when its Approval Review did not la
     expect(request?.status).toBe("applied");
     const reviews = await local.d1.prepare("SELECT id, outcome FROM approval_reviews").all();
     expect(reviews.results).toMatchObject([{ id: "rev_start_01", outcome: "applied" }]);
+    expect(await snapshotPayload(approval.resultingResourceId)).toBe(
+      startInput(approval, NOW).snapshotPayload,
+    );
   });
 
   it("a reviewer without an App role starts nothing at all", async () => {
@@ -177,5 +188,60 @@ describe("startRun refuses to report success when its Approval Review did not la
       reason: "stale_draft",
     });
     expect(await repo.experiments.getRun(scope, "run_start_new")).toBeNull();
+    expect(await snapshotPayload(approval.resultingResourceId)).toBeNull();
   });
+
+  it("identifies a completed reset that cleared a prepared live Run", async () => {
+    const scope = envScope(seed.a.appId, seed.a.environmentId);
+    const requestId = await seedPendingRequest();
+    const input = startInput(commitFor(requestId, NOW), NOW);
+    await local.d1
+      .prepare("INSERT INTO run_start_resets (app_id, reset_id, blocked) VALUES (?, ?, 0)")
+      .bind(seed.a.appId, "reset_after_prepare")
+      .run();
+    const result = await repo.experiments.startRun(scope, {
+      ...input,
+      expectedDraft: { ...input.expectedDraft, liveRunId: "run_closed_by_reset" },
+    });
+    expect(result).toEqual({ ok: false, reason: "identity_reset" });
+    expect(await snapshotPayload(input.run.id)).toBeNull();
+  });
+
+  it.each([false, true])(
+    "rolls back Start if its scoped Snapshot cannot be written (approval=%s)",
+    async (approved) => {
+      const requestId = await seedPendingRequest();
+      const scope = envScope(seed.a.appId, seed.a.environmentId);
+      const approval = commitFor(requestId, NOW);
+      const input = startInput(approval, NOW);
+      const snapshot = JSON.parse(input.snapshotPayload);
+      await expect(
+        repo.experiments.startRun(scope, {
+          ...input,
+          approval: approved ? approval : undefined,
+          snapshotPayload: JSON.stringify({ ...snapshot, app_id: seed.b.appId }),
+        }),
+      ).rejects.toThrow(/CHECK constraint failed/u);
+      expect(await repo.experiments.getRun(scope, input.run.id)).toBeNull();
+      expect(await snapshotPayload(input.run.id)).toBeNull();
+      expect(await repo.experiments.getExperiment(scope, input.experimentId)).toMatchObject({
+        draftAllocation: input.expectedDraft.draftAllocation,
+        liveRunId: null,
+      });
+      expect(
+        await local.d1
+          .prepare("SELECT status FROM approval_requests WHERE id = ?")
+          .bind(requestId)
+          .first("status"),
+      ).toBe("pending");
+      expect(await local.d1.prepare("SELECT id FROM approval_reviews").first()).toBeNull();
+    },
+  );
 });
+
+function snapshotPayload(runId: string) {
+  return local.d1
+    .prepare("SELECT payload FROM run_snapshot_deliveries WHERE run_id = ?")
+    .bind(runId)
+    .first("payload");
+}

@@ -70,9 +70,11 @@ Avoid: bucketing or hashing as domain terms.
 
 **Provider**:
 A stateless read-side resolver that retrieves Flag and Run configuration. The Evaluation Worker
-uses `KvProvider`; local Convex and Cloudflare integrations use `configSnapshotProvider` from
-`@splitch/evaluation-core`. The shared evaluate path owns rule matching and Fractional Evaluation.
-The Provider may cache flag config, never per-Entity assignment memory.
+uses `EnvironmentSnapshotProvider`, which reads version-pinned Environment snapshots per request
+(`KvProvider` is not the Worker's runtime path); local Convex and Cloudflare integrations use
+`configSnapshotProvider` from `@splitch/evaluation-core`. The shared evaluate path owns rule
+matching and Fractional Evaluation. The Provider may cache flag config, never per-Entity assignment
+memory.
 
 Per-Entity holdover state lives in the Assignment Store, a sibling seam, not behind the Provider.
 

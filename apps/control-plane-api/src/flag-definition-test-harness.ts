@@ -6,7 +6,7 @@ import { ALLOW_POLICY } from "./app-environment-model";
 import type { ConfigStoreAccess } from "./config-store-access";
 import type { EnvironmentExposureStatusCleanup } from "./environment-exposure-status-cleanup";
 import { type FixtureSigner, makeFixtureSigner } from "./fixture-signer";
-import type { RunSnapshotDelivery } from "./run-snapshot";
+import type { RunSnapshotDelivery } from "./run-snapshot-delivery";
 import { makeTestApp as createApp } from "./test-app-fixture";
 import { AUDIENCE, ISSUER, NOW_MS } from "./test-constants";
 import type { LocalBindings } from "./test-fixtures";
@@ -158,7 +158,7 @@ export async function createDefaultApp(h: FlagDefinitionHarness) {
   });
   expect(res.status, await res.clone().text()).toBe(200);
   return (await res.json()) as {
-    app: { id: string };
+    app: { id: string; organizationId: string };
     environments: Array<{ id: string; key: string }>;
   };
 }

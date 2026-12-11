@@ -14,6 +14,7 @@ import {
   nowIso,
 } from "./app-environment-model";
 import { EnvironmentExposureStatusCleanupError } from "./environment-exposure-status-cleanup";
+import { EnvironmentSnapshotCleanupError } from "./environment-snapshot-cleanup";
 import {
   type HoldoverWriteOutboxCleanup,
   HoldoverWriteOutboxCleanupError,
@@ -25,6 +26,16 @@ export function renderAppDeleteCleanupError(
   requestId: string,
   appDeleted = false,
 ): Response | null {
+  if (cause instanceof EnvironmentSnapshotCleanupError) {
+    return renderError(
+      {
+        code: "SERVICE_UNAVAILABLE",
+        message: cause.message,
+        details: { retryAfterMs: 30_000, mutationCommitted: true },
+      },
+      { requestId },
+    );
+  }
   if (cause instanceof EnvironmentExposureStatusCleanupError) {
     return renderError(
       {
@@ -85,6 +96,7 @@ export async function deleteAppRowsWithHoldoverSaga(
     holdoverCleanup,
     holdoverInput,
   );
+  await deps.configStore?.purgeDeletedEnvironmentSnapshots?.({ appId });
   await deletePrivacyExportsIfBound(privacyExports, appId);
   await holdoverCleanup.markD1Deleted(holdoverInput);
   await holdoverCleanup.finalize(holdoverInput);
@@ -225,6 +237,7 @@ export async function resumeHoldoverFinalizeAfterAppGone(
     );
   }
   if (saga.phase === "complete") {
+    await deps.configStore?.purgeDeletedEnvironmentSnapshots?.({ appId });
     await deletePrivacyExportsIfBound(deps.privacyExports, appId);
     await deps.repo.identity.completeAppDeletionSaga({
       appId,
@@ -234,6 +247,7 @@ export async function resumeHoldoverFinalizeAfterAppGone(
     return Response.json({ deleted: true });
   }
   const activeSaga = requireActiveSaga(saga);
+  await deps.configStore?.purgeDeletedEnvironmentSnapshots?.({ appId });
   const privacyExports = deps.privacyExports;
 
   const holdoverCleanup = deps.holdoverWriteOutboxCleanup;

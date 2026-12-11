@@ -30,12 +30,26 @@ export function productionAppIdentityResetPurgers(
     runs_and_credentials: scoped(async (appId) => {
       const now = new Date().toISOString();
       await env.DB.batch([
+        env.DB.prepare(`INSERT INTO run_start_resets (app_id, reset_id, blocked) VALUES (?, ?, 1)
+          ON CONFLICT (app_id) DO UPDATE SET reset_id = excluded.reset_id, blocked = 1`).bind(
+          appId,
+          resetId,
+        ),
         env.DB.prepare(
           "UPDATE runs SET status = 'ended', ended_at = ?, end_reason = 'identity_reset' WHERE app_id = ? AND status = 'running'",
         ).bind(now, appId),
         env.DB.prepare(
           "UPDATE experiments SET live_run_id = NULL, updated_at = ? WHERE app_id = ? AND live_run_id IS NOT NULL",
         ).bind(now, appId),
+        // Prevent a bootstrap from recreating the pre-reset version key, even
+        // when the App had no live Run to advance its Environment version.
+        env.DB.prepare(
+          "UPDATE environments SET config_version = config_version + 1 WHERE app_id = ?",
+        ).bind(appId),
+        env.DB.prepare("DELETE FROM run_snapshot_deliveries WHERE app_id = ?").bind(appId),
+        env.DB.prepare("DELETE FROM environment_snapshot_publications WHERE app_id = ?").bind(
+          appId,
+        ),
       ]);
       const rows = await environmentRows();
       for (const environment of rows) {
@@ -55,6 +69,18 @@ export function productionAppIdentityResetPurgers(
       if (resetAppId && resetAppId !== appId)
         throw new Error("App identity purgers changed App scope");
       resetAppId = appId;
+      await forEachEnvironment(
+        await environmentRows(),
+        (environment) =>
+          env.CONFIG_STORE_WRITER.getByName(
+            `${appId}:${environment.id}`,
+          ).purgeEnvironmentSnapshotForIdentityReset({
+            appId,
+            environmentId: environment.id,
+            resetId,
+          }),
+        "Failed to purge one or more Environment snapshots for App identity reset",
+      );
       const configKeys =
         (await deleteKvPrefix(env.CONFIG_STORE, `app:${appId}:`)) +
         (await deleteKvPrefix(env.CONFIG_STORE, `live_run:${appId}:`));
@@ -127,13 +153,47 @@ export function productionAppIdentityResetReleasers(
   return {
     evaluation: async (record) => {
       await env.EVALUATION_API.completeAppIdentityReset(appId, resetId, record.currentVersion);
+      const repo = createRepository(env.DB);
+      await forEachEnvironment(
+        await repo.identity.listEnvironments(appScope(appId)),
+        (environment) =>
+          env.CONFIG_STORE_WRITER.getByName(
+            `${appId}:${environment.id}`,
+          ).releaseEnvironmentSnapshotAfterIdentityReset({
+            appId,
+            environmentId: environment.id,
+            resetId,
+          }),
+        "Failed to release one or more Environment snapshots after App identity reset",
+      );
       return `evaluation-release:${record.currentVersion}`;
     },
     event_ingest: async (record) => {
       await env.EVENT_INGEST_API.completeAppIdentityReset(appId, resetId, record.currentVersion);
+      await env.DB.prepare(
+        "UPDATE run_start_resets SET blocked = 0 WHERE app_id = ? AND reset_id = ?",
+      )
+        .bind(appId, resetId)
+        .run();
       return `event-ingest-release:${record.currentVersion}`;
     },
   };
+}
+
+async function forEachEnvironment<T>(
+  environments: readonly T[],
+  action: (environment: T) => Promise<void>,
+  message: string,
+): Promise<void> {
+  const failures: unknown[] = [];
+  for (const environment of environments) {
+    try {
+      await action(environment);
+    } catch (cause) {
+      failures.push(cause);
+    }
+  }
+  if (failures.length > 0) throw new AggregateError(failures, message);
 }
 
 async function deleteKvPrefix(kv: KVNamespace, prefix: string): Promise<number> {

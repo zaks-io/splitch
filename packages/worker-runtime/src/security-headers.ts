@@ -14,13 +14,13 @@ export const WORKER_BASELINE_SECURITY_HEADERS = {
 } as const satisfies Record<string, string>;
 
 /**
- * Per-host HSTS for Splitch's production custom hostnames. Subdomains and
- * preload stay off until the whole zone has an independently verified HTTPS
- * inventory and an explicit preload rollout.
+ * HSTS for Splitch's production custom hostnames, covering their subdomains.
+ * Every splitch.dev hostname is HTTPS-only (inventory checked 2026-12-11).
+ * Preload stays off until an explicit preload rollout.
  */
 export const HOSTED_PRODUCTION_SECURITY_HEADERS = {
   ...WORKER_BASELINE_SECURITY_HEADERS,
-  "strict-transport-security": "max-age=31536000",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
 } as const satisfies Record<string, string>;
 
 /**

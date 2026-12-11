@@ -1,9 +1,13 @@
-import type { ApprovalRequest } from "@splitch/contracts";
+import type { ApprovalRequest, Variant } from "@splitch/contracts";
 import { type ApprovalCommit, appScope, type Repository } from "@splitch/db";
-import { applyFlagDelete } from "./approval-application-flag-delete";
 import { applyExperimentStart } from "./approval-application-experiment-start";
+import { applyFlagDelete } from "./approval-application-flag-delete";
 import type { ApplicationOutcome } from "./approval-service-types";
 import type { ConfigStoreAccess } from "./config-store-access";
+import {
+  assertVariantCreateSnapshotFits,
+  assertVariantUpdateSnapshotFits,
+} from "./config-store-catalog-snapshot-size";
 import {
   type VariantDeleteRefusal,
   type VariantWriteRefusal,
@@ -14,7 +18,7 @@ import {
 } from "./flag-definition-errors";
 import { targetingRulesReferencingVariant } from "./flag-definition-guards";
 import { resyncFlagSnapshots } from "./flag-definition-handler-utils";
-import type { RunSnapshotDelivery } from "./run-snapshot";
+import type { RunSnapshotDelivery } from "./run-snapshot-delivery";
 import { republishApplicationError } from "./segment-republication";
 import { applyApprovedSegmentUpdate } from "./segment-update";
 
@@ -123,6 +127,20 @@ async function applyVariant(
   }
   if (typeof proposed.name !== "string") return malformedProposal("name");
   if (proposed.value === undefined) return malformedProposal("value");
+  const nextDescription = typeof proposed.description === "string" ? proposed.description : null;
+  await assertVariantUpdateSnapshotFits(
+    deps.repo,
+    request.appId,
+    commit.reviewedAt,
+    variant.flagId,
+    variant.id,
+    variant.name,
+    {
+      name: proposed.name,
+      value: proposed.value as Variant["value"],
+      description: nextDescription,
+    },
+  );
   const updated = await deps.repo.flags.updateVariant(
     appScope(request.appId),
     variant.flagId,
@@ -219,6 +237,14 @@ async function applyVariantCreate(
   if (typeof flagId !== "string") return malformedProposal("flagId");
   if (typeof proposed.name !== "string") return malformedProposal("name");
   if (proposed.value === undefined) return malformedProposal("value");
+  await assertVariantCreateSnapshotFits(deps.repo, request.appId, commit.reviewedAt, flagId, {
+    id: request.target.id,
+    name: proposed.name,
+    value: proposed.value as Variant["value"],
+    ...(typeof proposed.description === "string" && proposed.description
+      ? { description: proposed.description }
+      : {}),
+  });
   const created = await deps.repo.flags.addVariant(
     appScope(request.appId),
     flagId,

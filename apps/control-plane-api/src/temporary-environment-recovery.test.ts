@@ -1,5 +1,11 @@
+import { MAX_CONFIG_SNAPSHOT_BYTES } from "@splitch/contracts";
 import { appScope, envScope } from "@splitch/db";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  measuredSnapshotBytes,
+  reserveSnapshotCapacity,
+  snapshotCapacityIssue,
+} from "../test/environment-snapshot-capacity-fixture";
 import { ids, NOW, temporaryEnvironmentHarness } from "./temporary-environment-test-harness";
 
 let h: Awaited<ReturnType<typeof temporaryEnvironmentHarness>>;
@@ -106,4 +112,59 @@ it("deletes a Flag's configuration from an expired Temporary Environment", async
   expect({ status: response.status, faults: h.faults }).toEqual({ status: 200, faults: [] });
   expect(await h.repo.flags.getFlagConfig(scope, flag.id)).toBeNull();
   expect(await h.repo.flags.listTargetingRules(scope, flag.id)).toEqual([]);
+});
+
+it("refuses growth and accepts unchanged and shrinking Syncs when already over capacity", async () => {
+  const created = await h.create();
+  expect(created.status).toBe(200);
+  const target = await created.json();
+  await reserveSnapshotCapacity(h.d1, target.id, -1_024);
+  const scope = envScope(ids.appId, target.id);
+  const writer = h.writerFor(ids.appId, target.id);
+  const sync = (fromEnvironmentId: string) =>
+    writer.syncFlagConfig({
+      appId: ids.appId,
+      environmentId: target.id,
+      flagId: ids.flagId,
+      fromEnvironmentId,
+      actor: { ref: "user_temporary", via: "control-plane-token" },
+      initialConfig: { defaultVariantId: ids.controlVariantId },
+      deferEnvironmentSnapshot: true,
+    });
+  const synced = await sync(ids.devEnvironmentId);
+  expect(synced.ok).toBe(true);
+  const before = await h.repo.flags.listTargetingRules(scope, ids.flagId);
+  expect(before).toHaveLength(1);
+  await h.d1
+    .prepare("UPDATE targeting_rules SET conditions = ? WHERE environment_id = ? AND flag_id = ?")
+    .bind(
+      JSON.stringify([{ attribute: "plan", operator: "eq", value: "larger than pro" }]),
+      ids.devEnvironmentId,
+      ids.flagId,
+    )
+    .run();
+  const refused = await sync(ids.devEnvironmentId);
+  expect(refused).toMatchObject({ ok: false, reason: snapshotCapacityIssue.code });
+  expect(await h.repo.flags.listTargetingRules(scope, ids.flagId)).toEqual(before);
+  expect((await sync(ids.environmentId)).ok).toBe(true);
+  expect(await h.repo.flags.listTargetingRules(scope, ids.flagId)).toEqual([]);
+  expect(await measuredSnapshotBytes(h.d1, target.id)).toBeGreaterThan(MAX_CONFIG_SNAPSHOT_BYTES);
+}, 20_000);
+
+it("renders an oversized Sync as a validation error", async () => {
+  const target = await (await h.create()).json();
+  const writerFor = h.configStore.writerFor;
+  vi.spyOn(h.configStore, "writerFor").mockImplementation((appId, environmentId) => ({
+    ...writerFor(appId, environmentId),
+    async syncFlagConfig() {
+      return {
+        ok: false,
+        reason: "ENVIRONMENT_SNAPSHOT_TOO_LARGE",
+        message: "Environment snapshot exceeds 20 MiB.",
+      };
+    },
+  }));
+  const response = await h.request(`/envs/${target.id}/sync`, "POST", { fromEnvironmentId: "dev" });
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({ details: { issues: [snapshotCapacityIssue] } });
 });

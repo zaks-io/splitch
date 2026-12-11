@@ -508,6 +508,7 @@ model {
         "apps/control-plane-api/src/experiment-plan-handler.test.ts",
         "apps/control-plane-api/src/experiment-results-analysis-compat.test.ts",
         "apps/control-plane-api/src/experiment-results-version-integrity.test.ts",
+        "apps/control-plane-api/src/experiment-start-analysis.test.ts",
         "apps/control-plane-api/src/experiment-start-decision-spec.test.ts",
         "apps/control-plane-api/src/flag-change-diff-parse.test.ts",
         "apps/control-plane-api/src/flag-change-handlers.test.ts",
@@ -543,10 +544,10 @@ model {
         "apps/control-plane-api/src/path-selector-resolution.test.ts",
         "apps/control-plane-api/src/privacy-export-download.test.ts",
         "apps/control-plane-api/src/rate-limit.test.ts",
-        "apps/control-plane-api/src/reserved-exposure-miniflare.test.ts",
         "apps/control-plane-api/src/resolved-environment.test.ts",
         "apps/control-plane-api/src/route-surface-mounting.test.ts",
         "apps/control-plane-api/src/run-preregistration-resolve.test.ts",
+        "apps/control-plane-api/src/run-snapshot-fault.test.ts",
         "apps/control-plane-api/src/scheduled-due-work-gating.test.ts",
         "apps/control-plane-api/src/scheduled-fault-rethrow.test.ts",
         "apps/control-plane-api/src/sentry-change-payload.test.ts",
@@ -592,6 +593,10 @@ model {
         "apps/control-plane-api/test/credential-cache-writer-do.test.ts",
         "apps/control-plane-api/test/demo-reaper.test.ts",
         "apps/control-plane-api/test/entity-privacy-export-r2.test.ts",
+        "apps/control-plane-api/test/environment-snapshot-preflight-queries.test.ts",
+        "apps/control-plane-api/test/environment-snapshot-run-capacity.test.ts",
+        "apps/control-plane-api/test/environment-snapshot-segment-capacity.test.ts",
+        "apps/control-plane-api/test/environment-snapshot-write-capacity.test.ts",
         "apps/control-plane-api/test/evaluation-entrypoint-security.test.ts",
         "apps/control-plane-api/test/event-definition-publication.test.ts",
         "apps/control-plane-api/test/event-definition-routes.test.ts",
@@ -691,6 +696,7 @@ model {
         "apps/control-plane-api/test/principal-flag-list.test.ts",
         "apps/control-plane-api/test/privacy-request-membership-wide.test.ts",
         "apps/control-plane-api/test/run-snapshot-delivery.test.ts",
+        "apps/control-plane-api/test/run-start-activation-publication.test.ts",
         "apps/control-plane-api/test/sec495-cross-tenant.test.ts",
         "apps/control-plane-api/test/segments-create-retry.test.ts",
         "apps/control-plane-api/test/targeting-rule-rollout-salt.test.ts",
@@ -717,7 +723,13 @@ model {
   }
   extend splitch.control-plane-api.app-identity-reset {
     metadata {
-      unitTests ["apps/control-plane-api/src/app-identity-reset-runtime.test.ts"]
+      unitTests [
+        "apps/control-plane-api/src/app-identity-reset-runtime.test.ts",
+        "apps/control-plane-api/test/environment-create-identity-reset.test.ts",
+        "apps/control-plane-api/test/environment-snapshot-cleanup.test.ts",
+        "apps/control-plane-api/test/run-snapshot-recovery.test.ts",
+        "apps/control-plane-api/test/run-start-reset.test.ts"
+      ]
     }
   }
   extend splitch.control-plane-api.approvals {
@@ -785,6 +797,7 @@ model {
         "apps/control-plane-api/test/config-store-temporary-environment-sync.test.ts",
         "apps/control-plane-api/test/config-store-temporary-environment.test.ts",
         "apps/control-plane-api/test/config-store.test.ts",
+        "apps/control-plane-api/test/environment-snapshot-recovery.test.ts",
         "apps/control-plane-api/test/flag-config-run-freeze-writer-sweep.test.ts",
         "apps/control-plane-api/test/targeting-rule-identity.test.ts",
         "apps/control-plane-api/test/temporary-environment-teardown.test.ts",
@@ -809,7 +822,7 @@ model {
         "apps/control-plane-api/src/experiment-conclusion-duration.test.ts",
         "apps/control-plane-api/src/experiment-conclusion-guard-race.test.ts",
         "apps/control-plane-api/src/experiment-conclusion-handler.test.ts",
-        "apps/control-plane-api/src/run-snapshot-fault.test.ts",
+        "apps/control-plane-api/src/reserved-exposure-miniflare.test.ts",
         "apps/control-plane-api/src/run-snapshot.test.ts",
         "apps/control-plane-api/src/temporary-environment-refusals.test.ts"
       ]
@@ -858,8 +871,10 @@ model {
         "apps/control-plane-api/test/approval-archive-read-back.test.ts",
         "apps/control-plane-api/test/approval-archive-reads.test.ts",
         "apps/control-plane-api/test/approval-archive-worker.test.ts",
+        "apps/control-plane-api/test/flag-create-snapshot-publication.test.ts",
         "apps/control-plane-api/test/integration-delivery-cron-policy.test.ts",
         "apps/control-plane-api/test/personal-access-token-retention.test.ts",
+        "apps/control-plane-api/test/run-snapshot-recovery.test.ts",
         "apps/control-plane-api/test/worker-fault-real-d1.test.ts"
       ]
     }
@@ -904,7 +919,6 @@ model {
         "apps/evaluation-api/src/kv-read-spans.test.ts",
         "apps/evaluation-api/src/local-ticket-key.test.ts",
         "apps/evaluation-api/src/metric-event-delegation.test.ts",
-        "apps/evaluation-api/src/provider/cache.test.ts",
         "apps/evaluation-api/src/provider/capturing-provider.test.ts",
         "apps/evaluation-api/src/provider/resolve.test.ts",
         "apps/evaluation-api/src/reason-parity.test.ts",
@@ -1051,7 +1065,8 @@ model {
         "apps/evaluation-api/src/evaluation-usage-workerd.test.ts",
         "apps/evaluation-api/src/exposure-queue-workerd.test.ts",
         "apps/evaluation-api/src/ofrep/billing.test.ts",
-        "apps/evaluation-api/src/ofrep/conformance.test.ts"
+        "apps/evaluation-api/src/ofrep/conformance.test.ts",
+        "apps/evaluation-api/src/provider/environment-snapshot-provider.test.ts"
       ]
     }
   }
@@ -1060,6 +1075,7 @@ model {
       unitTests [
         "apps/evaluation-api/src/evaluate-test-eval-parity.test.ts",
         "apps/evaluation-api/src/provider/config-updates.test.ts",
+        "apps/evaluation-api/src/provider/environment-snapshot-provider.test.ts",
         "apps/evaluation-api/src/provider/kv-provider-fail-loud.test.ts",
         "apps/evaluation-api/src/provider/kv-provider.test.ts",
         "apps/evaluation-api/src/provider/runtime-provider.test.ts",
@@ -1457,6 +1473,7 @@ model {
         "packages/observability/src/fault-serialization-wiring.test.ts",
         "packages/observability/src/golden-leak-surfaces.test.ts",
         "packages/observability/src/hosted-worker-security-wiring.test.ts",
+        "packages/observability/src/hosted-worker-static-asset-headers.test.ts",
         "packages/observability/src/performance-spans.test.ts",
         "packages/observability/src/request-error-sentry.test.ts",
         "packages/observability/src/sentry-span-links.test.ts",

@@ -1,16 +1,19 @@
 import {
-  SegmentSchema,
   type ApprovalPolicyContext,
   type ApprovalRequest,
+  ConditionSchema,
+  SegmentSchema,
 } from "@splitch/contracts";
 import { type ApprovalCommit, appScope } from "@splitch/db";
 import type { Principal } from "@splitch/worker-runtime";
 import { renderError } from "@splitch/worker-runtime";
 import { createApproval, replayApprovalIfExists } from "./approval-service";
+import type { ApplicationOutcome } from "./approval-service-types";
 import { environmentPolicyContexts, requiresReview } from "./approval-target";
+import { assertSegmentEnvironmentsSnapshotFit } from "./config-store-snapshot-size";
 import { configStoreUnavailable } from "./experiment-errors";
 import { readEnvironmentPolicy } from "./flag-config-policy";
-import { type MetricSegmentDeps, segmentResponse, type SegmentRow } from "./metric-segment-shared";
+import { type MetricSegmentDeps, type SegmentRow, segmentResponse } from "./metric-segment-shared";
 import { type SegmentDependencies, segmentDependencies } from "./segment-dependencies";
 import {
   frozenDependentsRefusal,
@@ -18,7 +21,6 @@ import {
   republishFlagConfigurations,
   type SegmentRepublishFailure,
 } from "./segment-republication";
-import type { ApplicationOutcome } from "./approval-service-types";
 
 interface SegmentUpdateInput {
   name?: string;
@@ -176,6 +178,15 @@ async function commitSegmentUpdate(
   if (body.conditions !== undefined) {
     const frozen = await frozenDependentsRefusal(deps, appId, dependencies);
     if (frozen) return { ok: false, republishFailure: frozen };
+    const now = approval?.reviewedAt ?? deps.nowIso?.() ?? new Date().toISOString();
+    await assertSegmentEnvironmentsSnapshotFit(
+      deps.repo,
+      appId,
+      dependencies.flagConfigurations.map((dep) => dep.environmentId),
+      now,
+      segment.id,
+      ConditionSchema.array().parse(body.conditions),
+    );
   }
   const updated = await deps.repo.flags.updateSegment(
     appScope(appId),

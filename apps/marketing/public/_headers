@@ -1,0 +1,9 @@
+# Workers Assets responses skip wrapWorkerHandler, so they carry the same policy
+# here: HOSTED_PRODUCTION_SECURITY_HEADERS plus anti-framing
+# (@splitch/worker-runtime). hosted-worker-static-asset-headers.test.ts enforces it.
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY

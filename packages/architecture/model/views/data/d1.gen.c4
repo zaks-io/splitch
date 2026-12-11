@@ -5,7 +5,7 @@ views "4 Data / D1" {
 
   view d1 of splitch.d1 {
     title "D1 overview"
-    description "D1 is the source of truth for the control plane: 41 tables in 13 schema modules. Arrows between modules are foreign keys; open a module for its columns."
+    description "D1 is the source of truth for the control plane: 46 tables in 15 schema modules. Arrows between modules are foreign keys; open a module for its columns."
     include *
   }
 
@@ -26,6 +26,13 @@ views "4 Data / D1" {
   view d1-credentials of splitch.d1.credentials {
     title "Credentials"
     description "The 2 tables in packages/db/src/schema/credentials.ts, with the tables their foreign keys reference and the components that write them."
+    include *
+    autoLayout LeftRight
+  }
+
+  view d1-environment-snapshots of splitch.d1.environment-snapshots {
+    title "Environment snapshots"
+    description "The 3 tables in packages/db/src/schema/environment-snapshots.ts, with the tables their foreign keys reference and the components that write them."
     include *
     autoLayout LeftRight
   }
@@ -96,6 +103,13 @@ views "4 Data / D1" {
   view d1-privacy of splitch.d1.privacy {
     title "Privacy"
     description "The 3 tables in packages/db/src/schema/privacy.ts, with the tables their foreign keys reference and the components that write them."
+    include *
+    autoLayout LeftRight
+  }
+
+  view d1-run-snapshot-deliveries of splitch.d1.run-snapshot-deliveries {
+    title "Run snapshot deliveries"
+    description "The 2 tables in packages/db/src/schema/run-snapshot-deliveries.ts, with the tables their foreign keys reference and the components that write them."
     include *
     autoLayout LeftRight
   }

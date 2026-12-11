@@ -1,16 +1,15 @@
 import type { ApprovalRequest, ErrorCode } from "@splitch/contracts";
 import { type ApprovalCommit, envScope } from "@splitch/db";
 import type { ApprovalApplicationDeps } from "./approval-application";
-import { syncExperimentConfigFromD1 } from "./experiment-handler-shared";
 import { json } from "./experiment-model";
-import { prepareStart } from "./experiment-start";
-import { decisionSpecFromProposal, runCommitmentColumns } from "./experiment-start-decision-spec";
+import { prepareStart, startResetUnavailable } from "./experiment-start";
+import { commitExperimentStart } from "./experiment-start-commit";
+import { decisionSpecFromProposal } from "./experiment-start-decision-spec";
 import {
   lockedGoalMetricIdsFromPrepared,
   resolveStartPreRegistration,
   runMetricIdsFromPrepared,
 } from "./experiment-start-preregistration";
-import { shipCommittedRunSnapshot } from "./run-snapshot";
 
 export async function applyExperimentStart(
   deps: ApprovalApplicationDeps,
@@ -47,62 +46,32 @@ export async function applyExperimentStart(
     lockedGoalMetricIdsFromPrepared(prepared.value),
   );
   if (!preRegistration.ok) return await responseError(preRegistration.response);
-  const preRegistrationJson = preRegistration.value === null ? null : json(preRegistration.value);
-  const committed = await deps.repo.experiments.startRun(scope, {
-    experimentId: experiment.id,
-    flagId: experiment.flagId,
-    expectedDraft: {
-      draftAllocation: experiment.draftAllocation,
-      draftSalt: experiment.draftSalt,
-      draftTargetingRules: experiment.draftTargetingRules,
-      draftSegmentIds: experiment.draftSegmentIds,
-      defaultVariantId: prepared.value.controlVariantId,
-      liveRunId: experiment.liveRunId,
-      metricSnapshots: prepared.value.metricSnapshots,
-      metrics: experiment.metrics,
-      guardrailMetrics: experiment.guardrailMetrics,
-      conversionWindowMs: experiment.conversionWindowMs,
-    },
-    run: {
-      id: commit.resultingResourceId,
-      targetingKeyField: experiment.targetingKeyField,
-      targetingKeyType: experiment.targetingKeyType,
-      // The Activation Metric defines the Run's analysis entry population and
-      // window anchor, so both Start doors must freeze it identically.
-      activationMetricId: experiment.activationMetricId,
-      salt: prepared.value.salt,
-      allocation: json(prepared.value.allocation),
-      variantSet: json(prepared.value.variantSet),
-      targetingRules: json(prepared.value.targetingRules),
-      confidenceLevel: experiment.confidenceLevel,
-      ...runCommitmentColumns(decisionSpec, preRegistrationJson),
-      decisionFamily: json(prepared.value.decisionFamily),
-      guardrailDecisions: json(prepared.value.guardrailDecisions),
-      metricVarianceConfig: json(prepared.value.metricVarianceConfig),
-      configHash: prepared.value.configHash,
-      startedAt: commit.reviewedAt,
+  const committed = await commitExperimentStart(
+    deps,
+    deps.configStore,
+    scope,
+    experiment,
+    prepared.value,
+    {
+      actor: { approval: commit },
       startReason:
         typeof request.diff.proposed.startReason === "string"
           ? request.diff.proposed.startReason
-          : undefined,
-      createdAt: commit.reviewedAt,
-      createdBy: commit.reviewedBy,
+          : null,
+      decisionSpec,
+      preRegistrationJson: preRegistration.value === null ? null : json(preRegistration.value),
     },
-    endedAt: commit.reviewedAt,
-    updatedAt: commit.reviewedAt,
-    updatedBy: commit.reviewedBy,
-    approval: commit,
-  });
-  if (!committed.ok) return { ok: false as const, notApplied: true as const };
-  await syncExperimentConfigFromD1(deps.configStore, scope, experiment.id);
-  await shipCommittedRunSnapshot(
-    deps.runSnapshotDelivery,
-    committed.run,
-    scope,
-    prepared.value.metricQueryConfig,
-    committed.run.startedAt,
   );
-  return { ok: true as const };
+  return approvalStartOutcome(committed, commit.reviewId);
+}
+
+function approvalStartOutcome(
+  result: Awaited<ReturnType<typeof commitExperimentStart>>,
+  reviewId: string,
+) {
+  if (result.ok) return { ok: true as const };
+  if (result.reason === "identity_reset") return responseError(startResetUnavailable(reviewId));
+  return { ok: false as const, notApplied: true as const };
 }
 
 /** `prepareStart` validates and reads only; it refuses before `startRun` writes. */

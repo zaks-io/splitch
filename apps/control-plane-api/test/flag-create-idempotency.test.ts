@@ -116,7 +116,7 @@ describe("flags_create idempotency", () => {
     ).toHaveLength(1);
   });
 
-  it("resumes after a failure leaves a partial Variant catalog", async () => {
+  it("resumes a partial Variant catalog left by an older Worker", async () => {
     const createdApp = await createDefaultApp(h);
     const jwt = await appToken(h, createdApp.app.id);
     const repo = createRepository(h.bindings.d1);
@@ -124,9 +124,10 @@ describe("flags_create idempotency", () => {
       ...repo,
       flags: {
         ...repo.flags,
-        ensureCreateVariants: async (scope, flagId, values) => {
-          const first = values[0];
-          if (first) await repo.flags.ensureCreateVariant(scope, flagId, first);
+        createFlag: async (scope, flag, values) => {
+          const legacy = await repo.flags.createFlag(scope, flag);
+          const first = values?.[0];
+          if (legacy.ok && first) await repo.flags.ensureCreateVariant(scope, flag.id, first);
           throw new Error("injected Variant provisioning failure");
         },
       },
@@ -173,14 +174,14 @@ function synchronizeFirstTwoIdempotencyLookups(harness: FlagDefinitionHarness): 
 function synchronizeFirstTwoCreateAttempts(harness: FlagDefinitionHarness): void {
   const repo = createRepository(harness.bindings.d1);
   let lookups = 0;
-  let variantWrites = 0;
+  let initialWrites = 0;
   let releaseLookups!: () => void;
-  let releaseVariants!: () => void;
+  let releaseCreates!: () => void;
   const lookupGate = new Promise<void>((resolve) => {
     releaseLookups = resolve;
   });
-  const variantGate = new Promise<void>((resolve) => {
-    releaseVariants = resolve;
+  const createGate = new Promise<void>((resolve) => {
+    releaseCreates = resolve;
   });
   const synchronized: Repository = {
     ...repo,
@@ -194,11 +195,11 @@ function synchronizeFirstTwoCreateAttempts(harness: FlagDefinitionHarness): void
         await lookupGate;
         return result;
       },
-      ensureCreateVariants: async (...args) => {
-        variantWrites += 1;
-        if (variantWrites === 2) releaseVariants();
-        if (variantWrites <= 2) await variantGate;
-        return repo.flags.ensureCreateVariants(...args);
+      createFlag: async (...args) => {
+        initialWrites += 1;
+        if (initialWrites === 2) releaseCreates();
+        if (initialWrites <= 2) await createGate;
+        return repo.flags.createFlag(...args);
       },
     },
   };

@@ -14,6 +14,17 @@ model {
       link ../../../contracts/src/storage-keys-kv.ts "Key builders"
       link ../../../contracts/src/storage-schemas-kv.ts "Value schema"
     }
+    configSnapshotKey = keyFamily "configSnapshotKey" {
+      #generated
+      summary "config:snapshot:{appId}:{environmentId}:{environmentVersion}"
+      description """
+        Key pattern `config:snapshot:{appId}:{environmentId}:{environmentVersion}`
+
+        Immutable version-addressed ConfigSnapshot JSON for one App and Environment.
+      """
+      link ../../../contracts/src/storage-keys-kv.ts "Key builders"
+      link ../../../contracts/src/config-snapshot.ts "Value schema"
+    }
     controlPlaneFlagConfigKey = keyFamily "controlPlaneFlagConfigKey" {
       #generated
       summary "app:{appId}:{environmentId}:control-plane-flag-config:{flagId}"

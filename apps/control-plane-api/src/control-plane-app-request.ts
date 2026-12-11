@@ -24,8 +24,7 @@ import {
 } from "./integration-delivery-mutation";
 import { makeSessionCacheMemberProfileResolver } from "./member-profile-cache";
 import { rateLimiterForTarget } from "./rate-limit";
-import { runSnapshotDeliveryFromEnv } from "./run-snapshot";
-import { reportRunSnapshotFault } from "./run-snapshot-fault";
+import { runSnapshotDeliveryFromEnv } from "./run-snapshot-delivery";
 
 export async function handleControlPlaneAppRequest(input: {
   request: Request;
@@ -68,10 +67,7 @@ export async function handleControlPlaneAppRequest(input: {
     credentialCacheWriter: durableCredentialCacheWriterAccess(env.CREDENTIAL_CACHE_WRITER),
     configStore,
     eventDefinitionStore: env.CONFIG_STORE,
-    runSnapshotDelivery: {
-      ...runSnapshotDeliveryFromEnv(env),
-      onFault: (detail) => reportRunSnapshotFault(env, ctx, detail),
-    },
+    runSnapshotDelivery: runSnapshotDeliveryFromEnv(env, ctx),
     logger: console,
     memberProfileResolver: makeSessionCacheMemberProfileResolver(env.SESSION_STORE),
     observability: createWorkerObservability(

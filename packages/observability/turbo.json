@@ -7,10 +7,14 @@
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/*/wrangler.jsonc",
+        "$TURBO_ROOT$/apps/*/public/_headers",
         "$TURBO_ROOT$/apps/*/src/**",
-        "$TURBO_ROOT$/packages/*/wrangler.jsonc",
-        "$TURBO_ROOT$/packages/*/src/**"
+        "$TURBO_ROOT$/apps/*/vite.config.*",
+        "$TURBO_ROOT$/apps/*/wrangler.jsonc",
+        "$TURBO_ROOT$/packages/*/public/_headers",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/packages/*/vite.config.*",
+        "$TURBO_ROOT$/packages/*/wrangler.jsonc"
       ]
     }
   }

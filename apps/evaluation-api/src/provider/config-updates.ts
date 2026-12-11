@@ -1,27 +1,20 @@
 import {
-  type DeltaNudge,
-  DeltaNudgeSchema,
-  type ExperimentConfigKV,
-  type FlagConfigKV,
-  type RunConfigKV,
+  CONFIG_SNAPSHOT_LIVE_PATH,
+  CONFIG_SNAPSHOT_VERSION_HEADER,
+  ConfigSnapshotVersionSchema,
+  type VersionedDeltaNudge,
+  VersionedDeltaNudgeSchema,
 } from "@splitch/contracts";
 
-export interface EvaluationConfigSnapshot {
-  experiment: ExperimentConfigKV | null;
-  flag: FlagConfigKV;
-  run: RunConfigKV | null;
-  /** Absent on snapshots from older Control Plane Workers. */
-  runNumber?: number | null;
-  version: number;
+interface Scope {
+  appId: string;
+  environmentId: string;
 }
 
 interface ConfigStoreStub {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
-  readFlagConfigForEvaluation(input: {
-    appId: string;
-    environmentId: string;
-    flagKey: string;
-  }): Promise<EvaluationConfigSnapshot | null>;
+  readEnvironmentVersion(input: Scope): Promise<number>;
+  readEnvironmentSnapshot(input: Scope & { version: number }): Promise<ArrayBuffer | null>;
   readAppIdentity?(
     appId: string,
     options?: { readonly lease: true },
@@ -34,135 +27,128 @@ export interface ConfigStoreNamespace {
 }
 
 export interface ConfigUpdateListener {
-  onNudge(nudge: DeltaNudge): void;
-  onReconnect(): void;
+  onNudge(nudge: VersionedDeltaNudge): void;
+  onReconnect(version: number): void;
 }
 
 export type WaitUntil = (promise: Promise<unknown>) => void;
 
-/**
- * The platform cancels a `ctx.waitUntil` promise about 30 seconds after its
- * request responds. Re-subscribe below that bound so a request always runs on a
- * socket whose I/O context is still alive.
- * https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil
- */
+// waitUntil ends 30 seconds after the connecting request finishes.
 const PIN_WINDOW_MS = 25_000;
+const POLL_INTERVAL_MS = 1_000;
 
 interface Subscription {
-  // waitUntil on the connecting request keeps the socket's I/O context alive
-  // across later isolate requests until close/error. Concurrent cold reads share
-  // one connect promise so siblings await readiness instead of failing loud.
   connected: boolean;
-  connecting: Promise<void> | undefined;
-  // Sticky: a subscription that ever worked degrades gracefully for the whole
-  // outage, not just its first failing request.
-  everConnected: boolean;
-  listener: ConfigUpdateListener;
+  connecting?: Promise<void>;
   pinnedAt: number;
-  socket: WebSocket | undefined;
+  socket?: WebSocket;
+  failures: number;
+  retryAt: number;
+  protocolFailure?: Error;
+  poll?: Promise<number>;
+  polling?: boolean;
+  pollAt: number;
+  listener: ConfigUpdateListener;
 }
 
-/** Evaluation-side client for the existing hibernating Config Store DO. */
+class ConfigVersionHandshakeError extends Error {}
+
 export class DurableConfigUpdates {
   private readonly subscriptions = new Map<string, Subscription>();
-  private waitUntil: WaitUntil | undefined;
 
   constructor(
     private readonly namespace: ConfigStoreNamespace,
-    private readonly logger: Pick<Console, "error" | "info"> = console,
+    private readonly logger: Pick<Console, "error"> & Partial<Pick<Console, "info">> = console,
     private readonly now: () => number = Date.now,
+    private readonly random: () => number = Math.random,
   ) {}
-
-  /** Refresh the per-request waitUntil seam used to pin open live-update sockets. */
-  setWaitUntil(waitUntil: WaitUntil | undefined): void {
-    this.waitUntil = waitUntil;
-  }
 
   async ensureSubscribed(
     appId: string,
     environmentId: string,
     listener: ConfigUpdateListener,
+    waitUntil?: WaitUntil,
   ): Promise<void> {
     const key = scopeKey(appId, environmentId);
-    const state = this.subscriptions.get(key) ?? {
-      connected: false,
-      connecting: undefined,
-      everConnected: false,
-      listener,
-      pinnedAt: 0,
-      socket: undefined,
-    };
-    state.listener = listener;
-    this.subscriptions.set(key, state);
-
+    let state = this.subscriptions.get(key);
+    if (!state) {
+      state = {
+        connected: false,
+        pinnedAt: 0,
+        failures: 0,
+        retryAt: 0,
+        pollAt: -Infinity,
+        listener,
+      };
+      this.subscriptions.set(key, state);
+    }
     const pinAgeMs = this.now() - state.pinnedAt;
     if (state.connected && pinAgeMs < PIN_WINDOW_MS) return;
-    if (state.connecting !== undefined) {
-      return this.settle(appId, environmentId, state, state.connecting, state.everConnected);
+    if (!state.connecting && this.now() >= state.retryAt) {
+      const scope = { appId, environmentId };
+      const current = state;
+      if (current.connected)
+        this.logger.info?.("evaluation_config_resubscribed", { ...scope, pinAgeMs });
+      this.retire(current);
+      current.connecting = this.connect(scope, current, waitUntil)
+        .catch((cause: unknown) => {
+          if (cause instanceof ConfigVersionHandshakeError) current.protocolFailure = cause;
+          current.failures++;
+          const delay = Math.min(5_000, 250 * 2 ** Math.min(current.failures - 1, 5));
+          current.retryAt = this.now() + delay * (0.5 + this.random() * 0.5);
+          this.logger.error("evaluation_config_resubscribe_failed", { ...scope, cause });
+        })
+        .finally(() => {
+          current.connecting = undefined;
+        });
     }
-
-    // A pin older than the window has been canceled, which kills the socket's
-    // I/O context without ever firing close or error, so `connected` is not
-    // liveness. Reconnect and re-pin on the request that got us here.
-    const reSubscribe = state.everConnected;
-    if (reSubscribe) {
-      // A healthy isolate re-pins on schedule, so this is the only signal that
-      // PIN_WINDOW_MS still sits below the platform's waitUntil cancellation.
-      this.logger.info("evaluation_config_resubscribed", { appId, environmentId, pinAgeMs });
-    }
-    state.connected = false;
-    const connecting = this.connect(appId, environmentId, state);
-    state.connecting = connecting;
-    try {
-      await this.settle(appId, environmentId, state, connecting, reSubscribe);
-    } finally {
-      if (state.connecting === connecting) state.connecting = undefined;
-    }
+    await state.connecting;
+    if (state.connected) return;
+    if (state.protocolFailure) throw state.protocolFailure;
+    await this.confirmPolledVersion({ appId, environmentId }, state, listener);
   }
 
-  /**
-   * Siblings share the owner's connect, so they must share its failure handling
-   * too. Awaiting `state.connecting` directly hands a sibling the rejection and
-   * fails it loud even when the subscription is degradable.
-   */
-  private async settle(
-    appId: string,
-    environmentId: string,
+  private async confirmPolledVersion(
+    scope: Scope,
     state: Subscription,
-    connecting: Promise<void>,
-    reSubscribe: boolean,
-  ): Promise<void> {
+    listener: ConfigUpdateListener,
+  ) {
+    let version: number;
     try {
-      await connecting;
+      version = await this.pollVersion(scope, state);
     } catch (cause) {
-      if (!reSubscribe) throw cause;
-      // The nudge channel is down but the authoritative Config Store read is
-      // not, so drop the Environment cache and let reads go to the DO rather
-      // than serve a value nothing can invalidate.
-      this.logger.error("evaluation_config_resubscribe_failed", {
-        appId,
-        environmentId,
-        cause,
-      });
-      state.listener.onReconnect();
+      if (state.connected) return;
+      throw cause;
     }
+    if (!state.connected) listener.onReconnect(version);
   }
 
-  readCurrentFlagConfig(
-    appId: string,
-    environmentId: string,
-    flagKey: string,
-  ): Promise<EvaluationConfigSnapshot | null> {
-    return this.stub(appId, environmentId).readFlagConfigForEvaluation({
+  private pollVersion(scope: Scope, state: Subscription): Promise<number> {
+    if (state.poll && (state.polling || this.now() - state.pollAt < POLL_INTERVAL_MS)) {
+      return state.poll;
+    }
+    state.pollAt = this.now();
+    state.polling = true;
+    state.poll = Promise.resolve()
+      .then(() => this.stub(scope).readEnvironmentVersion(scope))
+      .then((version) => ConfigSnapshotVersionSchema.parse(version))
+      .finally(() => {
+        state.polling = false;
+      });
+    return state.poll;
+  }
+
+  readSnapshot(appId: string, environmentId: string, version: number) {
+    return this.stub({ appId, environmentId }).readEnvironmentSnapshot({
       appId,
       environmentId,
-      flagKey,
+      version,
     });
   }
 
-  private async connect(appId: string, environmentId: string, state: Subscription): Promise<void> {
-    const response = await this.stub(appId, environmentId).fetch(
-      "https://config-store.internal/live",
+  private async connect(scope: Scope, state: Subscription, waitUntil?: WaitUntil): Promise<void> {
+    const response = await this.stub(scope).fetch(
+      `https://config-store.internal${CONFIG_SNAPSHOT_LIVE_PATH}`,
       {
         headers: {
           upgrade: "websocket",
@@ -170,73 +156,97 @@ export class DurableConfigUpdates {
             version: 1,
             authentication: "control-plane",
             principalId: "evaluation-api",
-            appId,
-            environmentId,
+            ...scope,
           }),
         },
+        signal: AbortSignal.timeout(2_000),
       },
     );
     const socket = response.webSocket;
-    if (response.status !== 101 || socket === null) {
+    if (response.status !== 101 || !socket) {
       throw new Error(`config update subscription refused with status ${response.status}`);
     }
+    const header = response.headers.get(CONFIG_SNAPSHOT_VERSION_HEADER);
+    const version = ConfigSnapshotVersionSchema.safeParse(
+      header !== null && /^\d+$/.test(header) ? Number(header) : undefined,
+    );
 
-    socket.addEventListener("message", (event) => this.receive(state, socket, event.data));
-    socket.addEventListener("close", () => this.disconnect(state, socket));
-    socket.addEventListener("error", () => this.disconnect(state, socket));
-    // Adopt the socket before accepting it, so a close dispatched during accept
-    // matches the identity guard and retires this subscription instead of
-    // leaving `connected` true on a dead socket.
+    let finish: () => void = () => {};
+    const closed = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const disconnect = () => {
+      finish();
+      if (state.socket === socket) this.retire(state, false);
+    };
+    socket.addEventListener("message", (event) => {
+      if (state.socket === socket) this.receive(state, socket, event.data);
+    });
+    socket.addEventListener("close", disconnect);
+    socket.addEventListener("error", disconnect);
+    // accept() can dispatch close synchronously.
     state.socket = socket;
     state.connected = true;
-    state.everConnected = true;
-    // Pin the originating request's I/O context for the socket lifetime so
-    // DeltaNudge delivery survives across Evaluation requests in this isolate.
     state.pinnedAt = this.now();
-    socket.accept();
-    this.waitUntil?.(untilSocketClosed(socket));
-    state.listener.onReconnect();
+    try {
+      socket.accept();
+      if (!version.success)
+        throw new ConfigVersionHandshakeError(
+          "Missing or invalid Environment version in Config Store handshake",
+        );
+      if (state.socket !== socket) throw new Error("Config Store socket closed during accept");
+      state.listener.onReconnect(version.data);
+      waitUntil?.(closed);
+      state.protocolFailure = undefined;
+      state.failures = 0;
+      state.retryAt = 0;
+      state.poll = undefined;
+    } catch (cause) {
+      this.retire(state);
+      throw cause;
+    }
   }
 
   private receive(state: Subscription, socket: WebSocket, raw: unknown): void {
     const parsed = parseNudge(raw);
-    if (parsed === null) {
+    if (!parsed) {
       this.logger.error("evaluation_config_nudge_invalid");
+      this.retire(state, false);
       socket.close(1003, "invalid config nudge");
       return;
     }
     state.listener.onNudge(parsed);
   }
 
-  private disconnect(state: Subscription, socket: WebSocket): void {
-    // A superseded socket can still emit close; it must not retire the live one.
-    if (state.socket !== socket) return;
+  private retire(state: Subscription, close = true): void {
+    const socket = state.socket;
+    state.socket = undefined;
     state.connected = false;
+    state.pinnedAt = 0;
+    if (close && socket) {
+      try {
+        socket.close(1000, "subscription retired");
+      } catch {
+        // The previous request's socket I/O may already be canceled.
+      }
+    }
   }
 
-  private stub(appId: string, environmentId: string): ConfigStoreStub {
+  private stub({ appId, environmentId }: Scope): ConfigStoreStub {
     return this.namespace.getByName(`${appId}:${environmentId}`);
   }
 }
 
-function untilSocketClosed(socket: WebSocket): Promise<void> {
-  return new Promise((resolve) => {
-    const done = () => resolve();
-    socket.addEventListener("close", done);
-    socket.addEventListener("error", done);
-  });
-}
-
-function parseNudge(raw: unknown): DeltaNudge | null {
+function parseNudge(raw: unknown): VersionedDeltaNudge | null {
   if (typeof raw !== "string") return null;
   try {
-    const parsed = DeltaNudgeSchema.safeParse(JSON.parse(raw));
+    const parsed = VersionedDeltaNudgeSchema.safeParse(JSON.parse(raw));
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
 }
 
-function scopeKey(appId: string, environmentId: string): string {
+export function scopeKey(appId: string, environmentId: string): string {
   return `${appId}\u0000${environmentId}`;
 }

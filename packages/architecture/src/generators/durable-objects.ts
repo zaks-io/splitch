@@ -15,6 +15,10 @@ const sources: Record<string, { className: string; parents: readonly string[] }>
     className: "AuthAbuseRateLimitDurableObject",
     parents: ["splitch.auth-api.abuse-rate-limit"],
   },
+  "apps/control-plane-api/src/config-store-environment-snapshot.ts": {
+    className: "ConfigStoreDurableObject",
+    parents: ["splitch.control-plane-api.config-store-writer"],
+  },
   "apps/control-plane-api/src/panel-delegation-replay-do.ts": {
     className: "PanelDelegationReplayDurableObject",
     parents: ["splitch.control-plane-api.panel-delegation-replay"],

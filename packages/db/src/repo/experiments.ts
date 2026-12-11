@@ -35,7 +35,7 @@ export function makeExperimentRepo(db: Db, d1: D1Database) {
     remove: runsTable.remove,
   };
   const metricsTable = scopedTable(db, metrics);
-  const startRun = makeStartRun(d1, experimentsTable, runsTable);
+  const startRun = makeStartRun(db, d1, experimentsTable, runsTable);
   const endRun = makeEndRun(d1, experimentsTable, runsTable);
   const archiveExperiment = makeArchiveExperiment(d1);
   const purgeArchivedExperimentsInEnvironment = makePurgeArchivedExperimentsInEnvironment(d1);

@@ -137,9 +137,9 @@ not move queue or Tinybird ownership into `@splitch/worker-runtime`.
 - Hosted production fetches enforce HTTPS in that same wrapper before Sentry or
   the app handler can inspect credentials or request bodies. Plaintext requests
   receive a method-preserving 308 redirect to the same URL over HTTPS. HTTPS
-  responses receive `Strict-Transport-Security: max-age=31536000`. The HSTS
-  policy is per hostname: it does not opt the whole zone into `includeSubDomains`
-  or browser preload. Local, PR CI, and shared-preview behavior does not change.
+  responses receive `Strict-Transport-Security: max-age=31536000; includeSubDomains`.
+  Served from the apex, it covers every `splitch.dev` hostname, all of which are
+  HTTPS-only. Browser preload stays off. Local, PR CI, and shared-preview behavior does not change.
   Cloudflare's zone-level Always Use HTTPS control remains the primary edge
   redirect and must be enabled separately in production.
 

@@ -16,12 +16,14 @@ import type { RunAttentionReader } from "./attention-analysis-reader";
 import { unavailableRunAttention } from "./attention-analysis-reader";
 import { makeAttentionRollupHandler } from "./attention-rollup";
 import type { ConfigStoreAccess } from "./config-store-access";
+import { isSnapshotSizeRefusal, renderSnapshotSizeError } from "./config-store-snapshot-size";
 import type { CredentialCacheWriterAccess } from "./credential-cache";
 import { makeCredentialHandlers } from "./credential-handlers";
 import { type DelegationBindings, mountDelegatedRoutes } from "./delegated-routes";
 import type { EntityPrivacyConsumer } from "./entity-privacy-consumer";
 import { mountEntityPrivacyRoutes } from "./entity-privacy-handlers";
 import type { PrivacyJobMessage } from "./entity-privacy-jobs";
+import { renderIdentityResetWriteRefusal } from "./environment-create-conflict";
 import type { EnvironmentExposureStatusCleanup } from "./environment-exposure-status-cleanup";
 import { registerEventDefinitionRoutes } from "./event-definition-handlers";
 import { makeExperimentHandlers } from "./experiment-handlers";
@@ -78,7 +80,7 @@ export interface AppDeps extends IntegrationRouteDeps {
   credentialCacheWriter?: CredentialCacheWriterAccess;
   configStore?: ConfigStoreAccess;
   eventDefinitionStore?: KVNamespace;
-  runSnapshotDelivery?: import("./run-snapshot").RunSnapshotDelivery;
+  runSnapshotDelivery?: import("./run-snapshot-delivery").RunSnapshotDelivery;
   memberProfileResolver?: MemberProfileResolver;
   nowIso?: () => string;
   defaultHeaders?: Record<string, string>;
@@ -120,7 +122,19 @@ export function controlPlaneRegistrar(deps: AppDeps): Registrar {
     defaultHeaders: deps.defaultHeaders,
     observability: deps.observability,
   };
-  return createRegistrar(registrarDeps);
+  const registrar = createRegistrar(registrarDeps);
+  return {
+    mount(app, contract, handler) {
+      registrar.mount(app, contract, async (args) => {
+        try {
+          return await handler(args);
+        } catch (cause) {
+          if (isSnapshotSizeRefusal(cause)) return renderSnapshotSizeError(args.requestId);
+          return renderIdentityResetWriteRefusal(cause, args.requestId);
+        }
+      });
+    },
+  };
 }
 
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: route mounting stays explicit so no operation can be silently omitted

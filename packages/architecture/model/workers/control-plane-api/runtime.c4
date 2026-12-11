@@ -9,6 +9,19 @@ model {
       binding "CONFIG_STORE"
     }
   }
+  splitch.control-plane-api.config-store-writer -> splitch.evaluation-api.provider "Announces the current Environment version over the subscription"
+  splitch.control-plane-api.scheduled-jobs -[rpc]-> splitch.control-plane-api.config-store-writer "retries deleted Environment snapshot cleanup" {
+    metadata { binding "CONFIG_STORE_WRITER" }
+  }
+  splitch.control-plane-api.app-identity-reset -[rpc]-> splitch.control-plane-api.config-store-writer "Fences and purges Environment snapshots" {
+    metadata { binding "CONFIG_STORE_WRITER" }
+  }
+  splitch.control-plane-api.flags -[rpc]-> splitch.control-plane-api.config-store-writer "schedules recovery before committing a new Flag" {
+    metadata { binding "CONFIG_STORE_WRITER" }
+  }
+  splitch.control-plane-api.scheduled-jobs -[rpc]-> splitch.control-plane-api.config-store-writer "recovers due Environment snapshot publications" {
+    metadata { binding "CONFIG_STORE_WRITER" }
+  }
   splitch.control-plane-api.measurement -[writes]-> splitch.kv.config-store "projects published Event Definition Versions" {
     metadata { binding "CONFIG_STORE" }
   }

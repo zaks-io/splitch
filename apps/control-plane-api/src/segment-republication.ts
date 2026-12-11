@@ -158,6 +158,8 @@ function writeFailure(
   failure: FlagConfigWriteFailure,
 ): NotRepublishedFlagConfiguration {
   switch (failure.reason) {
+    case "ENVIRONMENT_SNAPSHOT_TOO_LARGE":
+      return { ...identity, reason: "CONFIG_STORE_UNAVAILABLE" };
     case "ENVIRONMENT_EXPIRED":
       return { ...identity, reason: failure.reason, expiredAt: failure.expiredAt };
     case "RUN_FROZEN":
