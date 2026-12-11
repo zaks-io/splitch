@@ -136,6 +136,7 @@ function unauthorizedResponse(url: URL, refused?: string): Response {
 
 function serviceUnavailableResponse(reference: string): Response {
   const headers = corsHeaders();
+  headers.set("access-control-expose-headers", "retry-after");
   headers.set("retry-after", "5");
   return new Response(
     `Service Unavailable: authentication verification is temporarily unavailable (reference ${reference}). Retry shortly.`,

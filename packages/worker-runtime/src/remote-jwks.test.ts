@@ -170,11 +170,13 @@ describe("remote JWKS resolver isolation and failures", () => {
   it("contains attacker-controlled signature failures but leaves JWKS faults loud", async () => {
     const trusted = await keypair("trusted");
     const attacker = await keypair("attacker");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json(trusted.jwks)),
-    );
+    const fetchJwks = vi.fn(async () => Response.json(trusted.jwks));
+    vi.stubGlobal("fetch", fetchJwks);
     const verifier = remoteJwksSignatureVerifier(uniqueJwksUri());
+
+    const unsupportedCrit = `${encode({ alg: "RS256", crit: ["x-unsupported"], "x-unsupported": 1 })}.${encode({ sub: "forged" })}.sig`;
+    await expect(verifier.verify(unsupportedCrit)).resolves.toBe(false);
+    expect(fetchJwks).not.toHaveBeenCalled();
 
     await expect(verifier.verify(await sign(attacker, { sub: "forged" }))).resolves.toBe(false);
 

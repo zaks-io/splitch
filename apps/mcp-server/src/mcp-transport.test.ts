@@ -98,6 +98,7 @@ describe("MCP upstream JWKS transport fault handling", () => {
 
       expect(response.status).toBe(503);
       expect(response.headers.get("retry-after")).toBe("5");
+      expect(response.headers.get("access-control-expose-headers")).toBe("retry-after");
       expect(response.headers.get("access-control-allow-origin")).toBe("*");
       expect(response.headers.get("www-authenticate")).toBeNull();
       const text = await response.text();
@@ -144,6 +145,44 @@ describe("MCP upstream JWKS transport fault handling", () => {
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toContain('Bearer realm="splitch"');
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 without reporting an outage for an unsupported critical JWT header through the remote JOSE verifier", async () => {
+    const onError = vi.fn();
+    const reportFault = mcpFaultReporter({ onError }, "trace_unsupported_crit");
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      const verifier = makeHttpMcpAccessTokenVerifier({
+        issuer: "https://splitch.authkit.test",
+        jwksUrl: `https://splitch.authkit.test/oauth2/jwks?case=${crypto.randomUUID()}`,
+        profile: "authkit",
+      });
+      const unsupportedCrit = `${b64u({ alg: "RS256", typ: "JWT", crit: ["x-unsupported"], "x-unsupported": 1 })}.${b64u({ sub: owner })}.sig`;
+
+      const response = await handleMcpServerRequest({
+        request: new Request("https://mcp.test/mcp", {
+          method: "DELETE",
+          headers: {
+            authorization: `Bearer ${unsupportedCrit}`,
+            "mcp-session-id": "sess_1",
+          },
+        }),
+        service,
+        platformTarget: "local",
+        sessionStore: memorySessionStore(),
+        tokenVerifier: verifier,
+        revocations: { isRevoked: async () => false },
+        reportFault,
+      });
+
+      expect(response.status).toBe(401);
+      expect(response.headers.get("www-authenticate")).toContain('Bearer realm="splitch"');
+      expect(onError).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
