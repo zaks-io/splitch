@@ -88,11 +88,11 @@ export const idempotencyTopic: SdkTopic = {
   blocks: [
     {
       kind: "prose",
-      text: "`idempotencyKey` is optional on `evaluate` and `evaluateDetails`. When you omit it, the SDK calls `crypto.randomUUID()` once for that call and sends the UUID on the required wire header.",
+      text: "`idempotencyKey` is optional on `evaluate` and `evaluateDetails`. When you omit it, the SDK calls `crypto.randomUUID()` once for that call and sends the UUID in the `Idempotency-Key` header.",
     },
     {
       kind: "prose",
-      text: "If your application may resend a request after an uncertain outcome, such as a timeout or dropped connection, supply one non-empty key and reuse it for every attempt. The platform deduplicates the Exposure, so the subject is counted once. The SDK refuses `retries` and never retries an Exposure-bearing Evaluation automatically.",
+      text: "If your application may resend a request after an uncertain outcome, such as a timeout or dropped connection, supply one non-empty key and reuse it for every attempt. The platform deduplicates the Exposure. Each successful remote response counts as an Evaluation, including a retry. The SDK refuses `retries` and never retries an Exposure-bearing Evaluation automatically.",
     },
     {
       kind: "prose",

@@ -24,7 +24,7 @@ EvaluationContext {
 ```
 
 When `idempotencyKey` is omitted, the SDK calls `crypto.randomUUID()` once for that Evaluation and
-sends the generated UUID on the required wire header. The SDK preserves an explicit non-empty key,
+sends the generated UUID in the `Idempotency-Key` header. The SDK preserves an explicit non-empty key,
 which lets an application reuse one logical Evaluation identity when retrying an uncertain request.
 The SDK does not retry Exposure-bearing Evaluations automatically. An empty or non-string explicit
 key throws `SDK_CONTEXT_INVALID`; an omitted key throws `SDK_IDEMPOTENCY_KEY_UNAVAILABLE` when
