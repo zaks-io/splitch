@@ -31,7 +31,7 @@ describe("hosted Worker static-asset security headers", () => {
   it("requires HSTS, nosniff, and referrer policy everywhere, anti-framing on app hosts", () => {
     for (const name of ["splitch-marketing", "splitch-control-panel", "splitch-specs"]) {
       expect(staticAssetSecurityPolicy(name).required).toMatchObject({
-        "strict-transport-security": "max-age=31536000",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
         "x-content-type-options": "nosniff",
         "referrer-policy": "strict-origin-when-cross-origin",
       });
@@ -70,7 +70,7 @@ describe("static-asset header gate failures", () => {
 
   const complete = [
     "/*",
-    "  Strict-Transport-Security: max-age=31536000",
+    "  Strict-Transport-Security: max-age=31536000; includeSubDomains",
     "  X-Content-Type-Options: nosniff",
     "  Referrer-Policy: strict-origin-when-cross-origin",
     "  Content-Security-Policy: frame-ancestors 'none'",
@@ -100,7 +100,7 @@ describe("static-asset header gate failures", () => {
       fixtureWorker(
         complete
           .replace("  X-Frame-Options: DENY\n", "")
-          .replace("max-age=31536000", "max-age=31536000; includeSubDomains; preload"),
+          .replace("max-age=31536000; includeSubDomains", "max-age=31536000"),
       ),
     ]);
     expect(failures).toEqual([
@@ -113,7 +113,9 @@ describe("static-asset header gate failures", () => {
     const failures = staticAssetHeaderFailures([
       fixtureWorker(complete.replace("/*\n", "/*\n  Strict-Transport-Security: max-age=0\n")),
     ]);
-    expect(failures).toEqual([expect.stringContaining('is "max-age=0, max-age=31536000"')]);
+    expect(failures).toEqual([
+      expect.stringContaining('is "max-age=0, max-age=31536000; includeSubDomains"'),
+    ]);
   });
 
   it("fails when a narrower rule detaches or repeats a policy header, indented or not", () => {

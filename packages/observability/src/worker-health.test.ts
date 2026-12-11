@@ -27,7 +27,9 @@ describe("Worker health fast path", () => {
     expect(head.status).toBe(get.status);
     expect([...head.headers]).toEqual([...get.headers]);
     expect(get.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(get.headers.get("strict-transport-security")).toBe("max-age=31536000");
+    expect(get.headers.get("strict-transport-security")).toBe(
+      "max-age=31536000; includeSubDomains",
+    );
     expect(await get.json()).toEqual({ ok: true });
     expect(respond).toHaveBeenCalledWith(env);
     expect(loadSentry).not.toHaveBeenCalled();

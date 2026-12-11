@@ -93,9 +93,9 @@ binding.
   cover only `/agent/identity` (ADR-0034).
 - **Transport security:** `wrapWorkerHandler` redirects `http:` to `https:` (`308`) before auth or
   body reads on production Worker requests and sets `X-Content-Type-Options: nosniff`,
-  `Referrer-Policy: strict-origin-when-cross-origin`, and per-host one-year HSTS
-  (`Strict-Transport-Security: max-age=31536000`; `includeSubDomains` and `preload` stay disabled
-  until full-zone HTTPS inventory review). Static assets served directly by Cloudflare Assets on
+  `Referrer-Policy: strict-origin-when-cross-origin`, and one-year HSTS covering subdomains
+  (`Strict-Transport-Security: max-age=31536000; includeSubDomains`; every `splitch.dev` hostname is
+  HTTPS-only, and `preload` stays disabled until an explicit preload rollout). Static assets served directly by Cloudflare Assets on
   `app.splitch.dev` and `splitch.dev` bypass Worker `fetch()`, so each app's `public/_headers`
   carries the same HSTS and baseline plus `frame-ancestors 'none'` / `X-Frame-Options: DENY` (and
   `X-Robots-Tag: noindex, nofollow` on the Control Panel) on every asset path.
@@ -398,7 +398,7 @@ The build and release pipeline is a trust boundary (ADR-0035):
 | Same-site `*.splitch.dev` CSRF / clickjacking / WS   | 7        | `panelServerFnCsrfMiddleware` + `rejectCrossOriginWrite`; `HttpOnly`/`SameSite=Lax`; `frame-ancestors`                                              | Control Panel tests + daily Semgrep rules; see `__Host-`, CSP, and WS staleness gaps          |
 | Secret or PII leak in source, logs, or telemetry     | 3, Priv  | Gitleaks; `redact_query_string`; `strictTraceContinuation`; `@splitch/privacy` scrubbers; Event allowlists                                          | Gitleaks PR/hook gate; `hosted-worker-security-wiring.test.ts`; Semgrep daily advisory        |
 | Compromised App identity key or deleted-data revival | Priv     | `app_entity_identity_key` + 10 s leases + 7-store reset proof chain; immediate tombstones & RW lock                                                 | Privacy lifecycle tests; User/Org/App endpoints & operator reset HTTP door pending            |
-| Plaintext credential transport                       | 1, 7     | Production `308` HTTPS redirect + per-host 1-year HSTS in `wrapWorkerHandler`                                                                       | `hosted-worker-security-wiring.test.ts`; `hosted-worker-static-asset-headers.test.ts`         |
+| Plaintext credential transport                       | 1, 7     | Production `308` HTTPS redirect + 1-year `includeSubDomains` HSTS in `wrapWorkerHandler`                                                            | `hosted-worker-security-wiring.test.ts`; `hosted-worker-static-asset-headers.test.ts`         |
 | Malicious dependency, CVE, or repointed Action tag   | Supply   | pnpm 3-day quarantine + `blockExoticSubdeps`; `pnpm audit`; SHA-pinned Actions; Harden-Runner; OIDC                                                 | `ci.yml` Verify + `privileged-toolchain-pin.test.mjs`; OSV/Trivy/Semgrep/CodeQL parked        |
 
 ## Tracked hardening gaps and residual risks
