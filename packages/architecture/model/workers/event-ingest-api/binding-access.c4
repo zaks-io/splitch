@@ -14,6 +14,9 @@ model {
   splitch.event-ingest-api.evaluation-commits -[reads]-> splitch.kv.config-store "validates the Experiment and Run on Exposure rows" {
     metadata { binding "CONFIG_STORE" }
   }
+  splitch.event-ingest-api.evaluation-commits -[rpc]-> splitch.control-plane-api.config-store-writer "checks the Targeting Key type frozen for a retained Run" {
+    metadata { binding "CONFIG_STORE_WRITER" }
+  }
   splitch.event-ingest-api.metric-identity -[rpc]-> splitch.control-plane-api.config-store-writer "resolves App identity for Metric Events" {
     metadata { binding "CONFIG_STORE_WRITER" }
   }

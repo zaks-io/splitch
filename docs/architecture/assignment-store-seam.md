@@ -111,7 +111,7 @@ so the canonical control-plane/data-plane split applies. Verified against Cloudf
                 getAll(key)                                put(key, ...)
                      |                                        |
                      v                                        v
-              +-------------+      write-through      +-----------------------+
+              +-------------+      alarm projection   +-----------------------+
               |  Workers KV | <---------------------- |  Durable Object       |
               | (read repl) |                         | id = app:idType:hash  |
               +-------------+                         |  get-then-put-if-absent|
@@ -121,36 +121,31 @@ so the canonical control-plane/data-plane split applies. Verified against Cloudf
 ```
 
 - **`getAll` → Workers KV only.** Edge-local ~10ms, eventually consistent, the read-replica fan-out. The
-  Assignment Store read path; first-touch writes and identity validation use Durable Objects.
+  initial Assignment Store read. On an ambiguous miss, Evaluation calls `getWinners` on the per-Entity writer.
 - **`put` → one Durable Object per `(appId, idType, targetingKeyHash)`.** Single-threaded and globally
   unique per key, so its `get`-then-`put-if-absent` is atomic — two POPs racing the same Entity's
-  first-touch cannot both win. On commit the DO write-throughs to KV.
+  first-touch cannot both win. After the commit the DO publishes all confirmed winners to KV.
 
 **One writer per Entity protects the merged KV map.** `assignmentWriterName` in
 `@splitch/contracts` is the canonical address. `AssignmentStoreDurableObjectV2` stores a winner per
-Experiment within that instance and awaits the KV write-through before responding. Separate
-per-Experiment writers would race on the shared Entity blob and overwrite sibling entries. A retry
-of an existing winner retries a failed mirror write. Inline evaluate failures return an error for
-retry. Exposure Ticket redemption uses a durable holdover outbox; the App inventory coordinates
-writes with privacy reset.
+Experiment. The App inventory admits writes concurrently for distinct Entities and takes
+exclusive sections for reset, deletion and inventory snapshots. Its legacy outbox callbacks run
+outside the exclusive section. The Entity writer batches confirmed winners into one KV projection
+at most once per second per key. Legacy `put` waits for this projection.
 
 ### The consistency window
 
-KV-only reads accept a transient window: for up to ~60s after a Run-boundary first-touch, a concurrent
-cross-POP read may miss the holdover and compute a fresh `assign()` instead of replaying, bounded to
-_returning Entity × live Run boundary × cross-POP × within propagation_. For a new Entity it is harmless —
-`assign()` is deterministic (ADR-0001), so a stale miss computes the identical Variant the DO is about to
-store. For an Entity held over across a Run boundary it is not cosmetic: evaluate seals the new Run's
-Exposure before `put` reports the earlier winner, so the Entity can count in both Runs (SPL-812). ADR-0064
-withdrew ADR-0009's "no Run's dataset is ever corrupted"; the DO still yields exactly one first-touch winner
-per Entity and Experiment. A DO read-fallback on every KV miss was rejected: a miss is the normal new-Entity
-case, so it would pay a hop on the common path.
+An Assignment can be missing in a POP's KV replica after the writer commits it. Exposing remote
+calls reserve at the writer before ingest even on Run 1. Bulk prefetch can read the winner from
+the writer on a later-Run miss without taking the reservation. The writer retains pending delivery
+data until Event Ingest confirms it. See
+[ADR-0064](../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md).
 
 ### Implementation correctness rule (not re-litigable)
 
 The DO's first-touch must keep `get → decide → put` free of intervening non-storage I/O (e.g. `fetch()`),
-or wrap it in `blockConcurrencyWhile`, so the input gate's atomicity holds. The write path follows durable Event Ingest acceptance, then the
-App inventory, Assignment Store DO, and awaited KV write-through. Exposure Ticket redemption also
-uses a durable holdover outbox. Activation checks
-that cannot accept a stale mirror read every retained identity map first, then consult the current
-identity's authoritative instance once when no usable Assignment was found (ADR-0007).
+or wrap it in `blockConcurrencyWhile`, so the input gate's atomicity holds. The remote write path uses the App inventory, reserves the winner and its payload at the
+Assignment Store DO, and hands off to Event Ingest. The writer checkpoints the confirmation and
+its alarm publishes the winner to KV. Legacy delivery still uses a durable holdover outbox. Activation checks
+that cannot accept a stale mirror read every retained identity map first. If none has a usable
+Assignment, Activation consults the retained writers in parallel (ADR-0007).

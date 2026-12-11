@@ -163,6 +163,13 @@ async function handleRequest(
     env,
     workerObservabilityWithWaitUntil("evaluation-api", ctx),
   );
+  const assignmentStore = new KvAssignmentStore(
+    observedKvReads(env.ASSIGNMENTS_KV, tracing, "assignments"),
+    env.ASSIGNMENT_STORE_WRITER,
+    saltStore,
+    undefined,
+    requiredHoldoverWriteAppInventoryBinding(env.HOLDOVER_WRITE_APP_INVENTORY),
+  );
   const app = createApp({
     door: authority ? "binding" : "public",
     authResolver: requestAuthResolver(env, url, authority),
@@ -180,13 +187,8 @@ async function handleRequest(
       tracing,
       (promise) => ctx.waitUntil(promise),
     ),
-    assignmentStore: new KvAssignmentStore(
-      observedKvReads(env.ASSIGNMENTS_KV, tracing, "assignments"),
-      env.ASSIGNMENT_STORE_WRITER,
-      saltStore,
-      undefined,
-      requiredHoldoverWriteAppInventoryBinding(env.HOLDOVER_WRITE_APP_INVENTORY),
-    ),
+    assignmentStore,
+    firstExposure: assignmentStore,
     holdoverWrite: new DurableHoldoverWriteCoordinator(holdoverWriteOutbox),
     holdoverWriteOutboxCleanup: {
       assignmentsKv: env.ASSIGNMENTS_KV,

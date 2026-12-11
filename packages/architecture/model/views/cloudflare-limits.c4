@@ -56,7 +56,7 @@ views "8 Cloudflare limits" {
       group "Data plane" {
         include
           splitch.evaluation-api with {
-            summary "EVALUATION_RATE_LIMITER allows 3000 tokens per 10 seconds per key in each location via a sequential debit loop, capping any credential at 100 rps. Flushes isolate Flag cache every 25 s on WebSocket re-pin (hitting Config Store DO and D1), serializes first-touch holdover in one App inventory DO, and routes redemptions through one DO per Environment"
+            summary "EVALUATION_RATE_LIMITER allows 3000 tokens per 10 seconds per key in each location via a sequential debit loop, capping any credential at 100 rps. Flushes isolate Flag cache every 25 s on WebSocket re-pin (hitting Config Store DO and D1), admits concurrent first-touch writes through one inventory DO per App, and routes redemptions through one claims DO per Environment"
             color red
             navigateTo evaluation-limits
           }
@@ -384,7 +384,7 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.evaluation-api.evaluate with {
-          summary "Hot path for single-Flag resolution. Today hits credential KV, looped rate limiter, Config Store DO (every 25 s re-pin), App identity DO (every 10 s), synchronous Event Ingest commit, and per-App holdover inventory DO on first touch"
+          summary "Hot path for single-Flag resolution. Hits credential KV, looped rate limiter, Config Store DO (every 25 s re-pin), App identity DO (every 10 s), and synchronous usage commit. First touch reserves through the App inventory and delivers through the Entity writer"
         }
       include
         splitch.evaluation-api.evaluate-all with {
@@ -396,7 +396,7 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.evaluation-api.exposure-redemption with {
-          summary "Makes up to 3 RPCs (/claim, /markSealed, /acknowledge) to one per-Environment claims DO plus an Event Ingest Exposure post"
+          summary "Makes up to 3 RPCs (/claim, /markSealed, /acknowledge) to one per-Environment claims DO. First-touch Tickets use the Entity writer for Exposure delivery"
         }
       include
         splitch.evaluation-api.credential-auth with {
@@ -416,7 +416,7 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.evaluation-api.assignment with {
-          summary "Reads holdover from ASSIGNMENTS_KV (1 read per retained identity generation). Sends first-touch writes through the single per-App inventory DO"
+          summary "Reads holdover from ASSIGNMENTS_KV (1 read per retained identity generation) and checks durable winners on a miss when required. Sends first-touch reservations through the per-App inventory DO"
         }
       include
         splitch.evaluation-api.commit-sink with {
@@ -424,11 +424,11 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.evaluation-api.holdover-write-app-inventory with {
-          summary "One DO per App (appId). Wraps /put-assignment in a per-App promise lock (sagaSection) while awaiting ASSIGNMENT_STORE_WRITER, serializing every first-touch holdover write in the App (~1,000 req/s soft DO limit, lower with nested RPC)"
+          summary "One DO per App (appId) shares admission across Entities and drains admitted writes before deletion or identity reset. All first-touch reservations still pass through this object (~1,000 req/s soft DO limit)"
         }
       include
         splitch.evaluation-api.assignment-store-writer with {
-          summary "One DO per (App, idType, targetingKeyHash): spreads horizontally across Entities. Uses blockConcurrencyWhile per Entity and writes ASSIGNMENTS_KV (1 write/s per key)"
+          summary "One DO per (App, idType, targetingKeyHash) serializes reservations and delivers the winning Exposure. Coalesces confirmed winners within the ASSIGNMENTS_KV limit of 1 write/s per key"
         }
       include
         splitch.evaluation-api.holdover-write-outbox with {
@@ -563,7 +563,7 @@ views "8 Cloudflare limits" {
       }
     include
       splitch.evaluation-api.assignment -> splitch.evaluation-api.holdover-write-app-inventory with {
-        title "every first-touch write serializes per App"
+        title "every first-touch reservation shares one App inventory"
         color red
       }
     include
@@ -572,13 +572,22 @@ views "8 Cloudflare limits" {
       }
     include
       splitch.evaluation-api.holdover-write-app-inventory -> splitch.evaluation-api.assignment-store-writer with {
-        title "awaited inside per-App sagaSection lock"
+        title "concurrent admission across Entities"
         color red
       }
     include splitch.evaluation-api.holdover-write-outbox -> splitch.evaluation-api.holdover-write-app-inventory
     include
+      splitch.evaluation-api.assignment -> splitch.evaluation-api.assignment-store-writer with {
+        title "reads or delivers the durable winner"
+      }
+    include
       splitch.evaluation-api.assignment-store-writer -> splitch.kv.assignments with {
-        title "1 write/s per Entity key"
+        title "coalesces confirmed winners at 1 write/s per Entity key"
+      }
+    include
+      splitch.evaluation-api.assignment-store-writer -> splitch.event-ingest-api with {
+        title "synchronous queue admission for the winning Exposure"
+        color red
       }
     include
       splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims with {
@@ -587,12 +596,12 @@ views "8 Cloudflare limits" {
       }
     include
       splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api with {
-        title "synchronous Exposure intake"
+        title "synchronous Exposure intake for the legacy path"
         color red
       }
     include
       splitch.evaluation-api.commit-sink -> splitch.event-ingest-api with {
-        title "synchronous commit seal + activation"
+        title "synchronous usage commit seal and activation"
         color red
       }
 
@@ -665,7 +674,7 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.event-ingest-api.evaluation-commit-outbox with {
-          summary "One DO per commit identity (spreads horizontally). Takes 3 synchronous RPCs per remote evaluate (lookup, commit, activate) and enqueues usage + Exposures"
+          summary "One DO per commit identity (spreads horizontally). Takes 3 synchronous RPCs per remote evaluate (lookup, commit, activate) and enqueues usage. Also drains Exposure rows from combined commits sent by older Evaluation Workers"
         }
       include
         splitch.event-ingest-api.evaluation-usage-replay-window with {
@@ -740,7 +749,10 @@ views "8 Cloudflare limits" {
         color red
       }
     include splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.evaluation-commits
-    include splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.exposure-ingest
+    include
+      splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.exposure-ingest with {
+        title "sealed and reserved Exposure intake"
+      }
     include splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.evaluation-usage
     include splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.credential-auth
     include splitch.event-ingest-api.credential-auth -> splitch.event-ingest-api.metric-event-intake

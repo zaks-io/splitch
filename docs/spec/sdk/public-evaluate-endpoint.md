@@ -47,11 +47,10 @@ purposes. The pipeline hashes this value with its authenticated Organization/App
 and a UTC 24-hour replay window before storing it. A replay only deduplicates within that scope and
 window; the raw value never reaches Tinybird.
 
-For a successful fresh live-Run resolution, Event Ingest atomically seals that scoped Evaluation claim,
-the resolved-result fingerprint, the retry-stable Exposure `event_id`, and the canonical `raw_events`
-outbox payload. An exact retry returns the original logical result without creating another Exposure
-payload. Reusing the key with different canonical Evaluation content fails loud. A failed seal commits
-none of the claim, payload, or Assignment Store side effect.
+For a fresh live-Run resolution, the Assignment writer reserves the Entity's first touch for the
+Experiment and stores the exact Exposure. A retry delivers that payload or replays the winner.
+The caller's idempotency key identifies Evaluation usage. Reusing it across Entities cannot
+change which Entity owns an Exposure.
 
 **`app_id` authority — credential is the sole source.** The route carries no `:appId` path
 parameter (`/api/sdk/evaluate`, not `/apps/:appId/evaluate`): the only `app_id` that reaches
@@ -131,16 +130,16 @@ design. This is a hard endpoint-design constraint, not a later policy bolt-on.
 
 ## Exposure side effect
 
-Calling this endpoint (via the `evaluate` SDK accessor) for a successful live Experiment Run
-resolution fires an Exposure as a side effect. Before returning `200`, the Evaluation Worker waits
-for the retry-stable Exposure and payload to be sealed in the Event Ingest `raw_events` outbox,
-then awaits the Assignment Store first-touch write and KV write-through. A holdover-write failure
-returns `503 SERVICE_UNAVAILABLE` after the Exposure has committed; the caller must reuse its
-idempotency key for a retry. Queue publication and Tinybird remain asynchronous. Outbox-seal
-failure returns a fail-loud error and
-begins no Assignment Store write. The client never appends the Exposure. Disabled Flags, Flags without
-a controlling Experiment, Experiments without a live Run, holdovers, and failed resolutions record no
-new Exposure.
+For a fresh live-Run resolution the Assignment writer stores the winner and its Exposure before
+calling Event Ingest. Event Ingest acknowledges the Exposure after Cloudflare Queue accepts it.
+The writer checkpoints that acknowledgment and publishes the winner to KV. The request then
+records usage and returns the winning Variant. A competing request serves the same winner.
+
+If delivery or KV publication fails, the request returns `503 SERVICE_UNAVAILABLE`. The writer
+keeps the payload and its alarm retries the pending work. The caller can retry with its original
+idempotency key. Alarm retries carry only the Exposure. Disabled Flags, Flags without a
+controlling Experiment, Experiments without a live Run, and holdover replays create no new
+Exposure.
 See [exposure-accessor.md](./exposure-accessor.md) for the full accessor contract.
 
 The `peekVariant` accessor calls a **separate** peek endpoint that does NOT fire the Exposure.
@@ -286,8 +285,7 @@ else render(d.value);
 - **Failure contract (fail-loud, ADR-0036):** credential invalid → 401; flag missing → 404 +
   Default Variant with `reason: ERROR`; Provider unreachable → 503 + Default Variant with
   `reason: ERROR`. Every failure-fallback carries `reason: ERROR` + `errorCode` and is
-  logged loudly — never a silent default. The Exposure outbox seal precedes the Assignment Store
-  write; Queue/Tinybird and the later DO write are not one distributed transaction (ADR-0006).
+  logged loudly — never a silent default. The Assignment writer retains its Exposure across Queue handoff and KV publication failures.
 - **Logical Evaluation identity:** `Idempotency-Key` is required on this Exposure-bearing route.
   The SDK generates its value when the caller omits `idempotencyKey`. Applications that retry an
   uncertain request supply and reuse the same value for every attempt of the same logical

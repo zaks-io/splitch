@@ -23,12 +23,11 @@ import {
 } from "./entity-metric-privacy-handler";
 import { EntityMetricPrivacyDurableObject } from "./entity-metric-privacy-store";
 import { renderError } from "./errors";
-import { handleEvaluationCommit } from "./evaluation-commit";
 import { EvaluationCommitOutboxDurableObject } from "./evaluation-commit-outbox";
 import { EvaluationUsageReplayWindowDurableObject } from "./evaluation-usage-replay-window";
-import { handleEvaluationIngest, handleIngest } from "./ingest";
 import { IngestAdmissionGateDurableObject } from "./ingest-admission-gate";
 import { createIngestPhaseTiming, ingestTimingOutcomeFor } from "./ingest-phase-timing";
+import { internalRoutes } from "./internal-routes";
 import {
   adoptMetricEventClaimRetention,
   MetricEventClaimRetentionBackfillDurableObject,
@@ -43,9 +42,6 @@ import { handleRawEventQueue } from "./raw-event-queue";
 import type { Env } from "./types";
 
 const service = "splitch-event-ingest-api";
-const ingestPath = "/api/internal/exposures";
-const evaluationIngestPath = "/api/internal/evaluations";
-const evaluationCommitPath = "/api/internal/evaluation-commits";
 const metricEventPath = "/api/sdk/events";
 const activationPath = "/api/sdk/activations";
 const rawEventQueueNames = new Set([
@@ -80,34 +76,6 @@ const entityPrivacyRoutes = entityPrivacyOperations.map((operationId) => {
   return route;
 });
 
-/**
- * Binding-only writes the Evaluation Worker makes for its own App and
- * Environment scope: sealed Exposures, Evaluation commits and Evaluation
- * usage. The public hostname never mounts these paths. The shared token is
- * defense in depth on the binding door, not a public credential, and each
- * handler re-derives Organization, App, and Environment scope from the
- * request only after that compare succeeds.
- */
-const internalRoutes: Readonly<
-  Record<
-    string,
-    {
-      requestId: string;
-      handle(request: Request, env: Env): Promise<Response>;
-    }
-  >
-> = {
-  [ingestPath]: { requestId: "ingest-request", handle: handleIngest },
-  [evaluationIngestPath]: {
-    requestId: "evaluation-ingest-request",
-    handle: handleEvaluationIngest,
-  },
-  [evaluationCommitPath]: {
-    requestId: "evaluation-commit-request",
-    handle: handleEvaluationCommit,
-  },
-};
-
 const handler = {
   async fetch(_request, env): Promise<Response> {
     requirePlatformTarget(env.SPLITCH_PLATFORM_TARGET);
@@ -132,11 +100,8 @@ async function handleQueue(batch: MessageBatch<Record<string, unknown>>, env: En
  * Everything `splitch-evaluation-api` may send over the single `EVENT_INGEST`
  * service binding.
  *
- * One binding carries four operations, so this entrypoint has to recognise all
- * four or the ones it misses fail closed on deploy: the three internal sinks
- * above, plus the delegated `sdk_track` Metric Event whose Client Key the
- * Evaluation Worker already authorized at the public edge. A second binding
- * would give the same caller two identities for no gain.
+ * This entrypoint accepts the internal sinks above and delegated Metric Events.
+ * The Evaluation Worker authorizes Client Keys at the public edge.
  */
 const delegatedHandler = {
   async fetch(request, env, ctx): Promise<Response> {

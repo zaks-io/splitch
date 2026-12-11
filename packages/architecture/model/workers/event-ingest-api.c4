@@ -49,7 +49,7 @@ model {
     }
 
     evaluation-commits = component "Evaluation commit intake" {
-      description "Reserves capacity and seals usage and Exposure rows together before the Evaluation Worker commits holdover."
+      description "Reserves capacity and seals Evaluation usage. Also drains combined usage and Exposure commits from older Evaluation Workers."
       link ../../../../apps/event-ingest-api/src/evaluation-commit.ts "Source"
     }
 
@@ -230,8 +230,11 @@ model {
   splitch.event-ingest-api.exposure-ingest -[reads]-> splitch.kv.config-store "validates the Experiment and Run" {
     metadata { binding "CONFIG_STORE" }
   }
-  splitch.event-ingest-api.activation -[reads]-> splitch.kv.assignments "assignments for Activation" {
+  splitch.event-ingest-api.activation -[reads]-> splitch.kv.assignments "legacy Assignment projections during writer rollout" {
     metadata { binding "ASSIGNMENTS_KV" }
+  }
+  splitch.event-ingest-api.exposure-ingest -[rpc]-> splitch.control-plane-api.config-store-writer "checks the Targeting Key type frozen for a retained Run" {
+    metadata { binding "CONFIG_STORE_WRITER" }
   }
   splitch.event-ingest-api.activation -[rpc]-> splitch.evaluation-api.assignment-store-writer "checks authoritative Entity Assignments" {
     metadata { binding "ASSIGNMENT_STORE_WRITER" }

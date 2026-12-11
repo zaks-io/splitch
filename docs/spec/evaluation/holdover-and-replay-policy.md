@@ -7,8 +7,8 @@ assignment-for-experience from assignment-for-analysis.
 ## Holdover definition
 
 An Entity is a **holdover** if and only if it has a first-touch Exposure recorded under a
-Run of the same Experiment, including the current Run, i.e. `AssignmentStore.getAll()` returns a record for
-this `(appId, experimentId, idType, targetingKey)`.
+Run of the same Experiment, including the current Run. Evaluation replays the recorded Assignment for
+this `(appId, experimentId, idType, targetingKey)` when KV or the authoritative writer returns it.
 
 The predicate is purely fact-based: "does an Exposure record exist?" Because Assignment is
 pure and leaves no trace (ADR-0001), there is no "assigned but unexposed" ambiguity. An
@@ -36,9 +36,7 @@ allocation may be archived or deleted; recomputing is impossible without them. T
 | **Experience** (what to show)              | Replay prior Variant; no mid-experiment flip                                       |
 | **Analysis** (what Run counts this Entity) | Exposures remain attributed to `holdoverRecord.runId`; not accrued to the live Run |
 
-Run N+1's dataset is pure: it contains only Entities first-exposed under Run N+1's config.
-Holdovers cannot pollute it because they fire no new Exposures (nothing stamped with
-`runId = N+1`).
+An Entity whose earlier Assignment has reached the writer fires no new Exposure under Run N+1.
 
 ## No re-counting invariant
 
@@ -54,16 +52,19 @@ This is a load-bearing implementation invariant. The pipeline must enforce it:
 - If the pipeline ever fires an Exposure for a holdover with the new `runId`, that Entity
   would appear in two Runs' denominators — a silent analysis corruption. Fail-loud if detected.
 
-## Run-boundary KV window
+## Run-boundary resolution
 
-For up to ~60s after a Run-boundary first-touch write, a concurrent cross-POP KV read may
-miss the holdover and fall through to `assign(liveRun, targetingKey)` instead of replaying.
-Since `assign()` is deterministic, a brand-new Entity gets the identical Variant the DO is
-about to store — no corruption. A _returning_ holdover in this exact window may get a fresh
-assignment under the new Run instead of a replay. That is not only momentary experience: evaluate
-seals the new Run's Exposure before `put` returns the earlier Run's winner, so the Entity can count
-in both Runs against ADR-0006. ADR-0064 withdrew ADR-0009's "no Run dataset is corrupted"; SPL-812
-tracks the fix.
+For up to about 60 seconds after a writer commit, a cross-POP read can miss the holdover in KV.
+For remote single-Flag Evaluation and Ticket redemption, every Exposure candidate, including one
+from the first Run, contends for the same per-Entity Experiment slot. Only the reserved payload
+reaches ingest. An inline Evaluation that finds a retained winner can replay its Variant while its original
+Exposure is pending. A caller that competes for a pending reservation waits for its delivery.
+A competing Ticket returns `suppressed` after delivery is confirmed. If confirmation fails,
+redemption releases the claim and returns a retryable rejection.
+
+Bulk prefetch can check the winner before minting on a later or unknown Run. It makes no
+reservation, so a Ticket minted before first touch can later lose. See
+[ADR-0064](../../adr/0064-assignment-store-is-app-scoped-with-one-writer-per-entity.md).
 
 ## Sources
 

@@ -84,9 +84,9 @@ function readQueueMaxRetries(): number {
 
 function readRoutedInternalPaths(): Set<string> {
   const source = stripComments(
-    readFileSync(join(REPO_ROOT, "apps/event-ingest-api/src/index.ts"), "utf8"),
+    readFileSync(join(REPO_ROOT, "apps/event-ingest-api/src/internal-routes.ts"), "utf8"),
   );
-  const start = source.indexOf("const internalRoutes");
+  const start = source.indexOf("export const internalRoutes");
   const end = source.indexOf("\n};", start);
   if (start === -1 || end === -1) throw new Error("event-ingest-api has no internalRoutes table");
   const paths = new Set<string>();

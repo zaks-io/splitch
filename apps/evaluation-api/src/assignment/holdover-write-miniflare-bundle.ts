@@ -10,6 +10,11 @@ import {
   resolveHoldoverWriteMiniflareOptions,
 } from "./holdover-write-miniflare-options";
 import {
+  assignmentDoSource,
+  assignmentLegacyInventorySource,
+  assignmentProjectionSource,
+  assignmentTestClock,
+  firstExposureModule,
   readSource,
   stripExport,
   stripImport,
@@ -69,6 +74,8 @@ function readWorkerSources() {
       ),
     ),
     inventoryEntityPort: stripImports(readSource("holdover-write-app-inventory-entity-port.ts"), [
+      "@splitch/contracts",
+      "./kv-assignment-store",
       "./holdover-write-outbox",
       "./holdover-write-app-deletion-saga-cancel",
       "./holdover-write-app-deletion-saga-finalize",
@@ -83,14 +90,18 @@ function readWorkerSources() {
       stripImport(readSource("assignment-store-input.ts"), "./assignment-store"),
     ),
     appAssignment: stripImports(readSource("holdover-write-app-assignment.ts"), [
+      "./assignment-legacy-snapshot",
+      "./first-exposure",
       "@splitch/privacy",
-      "./assignment-store",
       "./assignment-store-input",
       "./holdover-write-app-inventory",
       "./kv-assignment-store",
     ]),
     inventoryDo: stripImports(readSource("holdover-write-app-inventory-do.ts"), [
+      "@splitch/privacy",
       "cloudflare:workers",
+      "./assignment-legacy-inventory",
+      "./assignment-legacy-snapshot",
       "./assignment-store",
       "./holdover-write-app-assignment",
       "./holdover-write-app-inventory",
@@ -139,18 +150,15 @@ function readWorkerSources() {
       "./holdover-write-outbox-binding",
     ]),
     writer: stripImports(readSource("assignment-store-writer.ts"), [
+      "./first-exposure",
       "./assignment-store",
+      "./assignment-legacy-import",
+      "./assignment-legacy-snapshot",
+      "./assignment-winner-storage",
+      "./assignment-projection",
       "./app-identity-reset-fence",
     ]),
-    assignmentDo: stripIsRecordHelpers(
-      stripImports(readSource("assignment-store-do.ts"), [
-        "cloudflare:workers",
-        "./assignment-store",
-        "./app-identity-reset-fence",
-        "./assignment-store-input",
-        "./assignment-store-writer",
-      ]),
-    ),
+    assignmentDo: assignmentDoSource(),
   };
 }
 
@@ -199,6 +207,9 @@ function renderWorkerSource(
   } = options;
   return `
 import { DurableObject } from "cloudflare:workers";
+${assignmentTestClock()}
+${firstExposureModule}
+const { parseFirstExposureInput, firstExposureAssignment, firstExposureReceipt, makeHttpExposureIngestSink } = firstExposureModule;
 ${holdoverWriteInventoryClientStubs(
   registerFailsRemaining,
   suppressPutFailsRemaining,
@@ -228,12 +239,15 @@ ${stripExport(inventoryEntityPort)}
 ${stripExport(identityReset)}
 ${stripExport(assignmentInput)}
 ${stripExport(appAssignment)}
+${assignmentLegacyInventorySource()}
+${stripExport(readSource("../../../../packages/privacy/src/delivery-reset-lock.ts"))}
 ${inventoryDo}
 ${stripExport(core)}
 ${stripExport(ensure)}
 ${stripExport(fetchHandler)}
 ${stripExport(outbox)}
 ${outboxDo}
+${assignmentProjectionSource()}
 ${stripExport(writer)}
 ${assignmentDo}
 ${holdoverWriteFaultHooks(

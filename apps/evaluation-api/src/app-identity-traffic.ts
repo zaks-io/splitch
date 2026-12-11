@@ -71,12 +71,26 @@ export async function appIdentityAdmissionValidationError(
 export function admittedAssignmentStore(
   store: AssignmentStoreReader,
   admission: AppIdentityAdmission,
+  reservesFirstExposure = false,
 ): AssignmentStoreReader {
+  const readWinners = store.getWinners?.bind(store);
   return {
     getAll: (input) =>
       guardedAssignmentCall(admission, input, () =>
         store.getAll({ ...input, identityVersion: admission.identityVersion }),
       ),
+    getWinners:
+      readWinners === undefined
+        ? undefined
+        : (input) =>
+            guardedAssignmentCall(admission, input, () =>
+              readWinners({
+                ...input,
+                identityVersion: admission.identityVersion,
+                retainedEpochsOnly:
+                  input.retainedEpochsOnly || (input.canReserve && reservesFirstExposure),
+              }),
+            ),
     put: (input) =>
       guardedAssignmentCall(admission, input, () =>
         store.put({ ...input, identityVersion: admission.identityVersion }),
