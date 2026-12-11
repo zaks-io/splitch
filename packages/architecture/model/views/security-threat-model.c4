@@ -1,0 +1,1173 @@
+// Where untrusted input, cross-App state, credentials, and outbound egress meet trusted platform
+// boundaries. Node and edge text states the security control, secret or delegation mechanism, and
+// tracked hardening gaps at that boundary. Amber marks an enforcement seam (#trust-boundary); red
+// marks a high-blast-radius boundary or tracked hardening gap documented in security-model.md.
+// packages/architecture/src/security.test.ts checks reachability, coverage, and Wrangler parity.
+
+global {
+  styleGroup securityColors {
+    style element.kind = queue, element.kind = bucket, element.kind = kvNamespace, element.kind = database, element.kind = durableObject {
+      color neutral
+    }
+    style element.tag = #trust-boundary {
+      color amber
+    }
+  }
+}
+
+views "9 Security and threat model" {
+  global style securityColors
+
+  view security-threat-model {
+    title "Threat model and trust boundaries"
+    order 1
+    description """
+      System-wide security topology across all eight capability Workers, external identity and
+      telemetry services, customer runtimes, and backing stores. Amber marks an active security
+      control or isolation seam; red highlights high-blast-radius secrets or tracked hardening gaps
+      recorded in the Security model. Drill into each plane for internal guards, replay DOs, and
+      outbound SSRF controls: [[view:security-public-edge-and-integrations]],
+      [[view:security-auth-and-delegation]], or [[view:security-isolation-and-privacy]].
+
+      All hosted Workers set `workers_dev: false`, wrap entrypoints with `wrapWorkerHandler`
+      (production 308 HTTPS redirect, `nosniff`, `Referrer-Policy`, per-host 1-year HSTS, Sentry
+      `strictTraceContinuation`), and set `observability.redact_query_string: true`. Static assets
+      on `app.splitch.dev` and `splitch.dev` bypass `fetch()` today and are tracked as a header gap.
+    """
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/security-model.md "Security model"
+    link https://github.com/zaks-io/splitch/blob/main/docs/architecture/system-architecture.md "System architecture"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0035-security-automation-and-supply-chain-integrity-are-an-enforced-ci-contract.md "ADR-0035 · Security automation and supply chain"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0046-a-routes-public-address-follows-its-credential-not-its-owner.md "ADR-0046 · Public routing by credential"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0065-mcp-reaches-every-owner-worker-through-the-control-plane.md "ADR-0065 · MCP delegates only via Control Plane"
+
+    group "Untrusted callers and customer runtimes" {
+      include
+        human with {
+          summary "Browser sign-in through WorkOS AuthKit or CLI device login; subject to live D1 membership and Environment Policies"
+        }
+      include
+        agent with {
+          summary "Reaches MCP via WorkOS AuthKit OAuth or PAT, CLI via SPLITCH_TOKEN, or anonymous Door B behind Turnstile"
+        }
+      include
+        customer.browser with {
+          summary "Untrusted browser holding a public Client Key (open by default with loud warning; optional origin allowlist) and Exposure Tickets"
+        }
+      include
+        customer.server with {
+          summary "Trusted customer runtime holding a secret API Key (or Client Key) for evaluate, peek, verify, track, and activate"
+        }
+      include
+        customer.convex with {
+          summary "Customer Convex deployment: API-Key pull sync, HMAC-verified signed nudges with callback.verify challenge, and batched Exposure delivery"
+        }
+      include
+        customer.cloudflare with {
+          summary "Customer Cloudflare Worker: API-Key registration, signed config pushes, and batched Exposure delivery (gap: no callback challenge or deleteEntity yet)"
+          color red
+        }
+    }
+
+    group "Public edge and front-door Workers" {
+      include
+        splitch.evaluation-api with {
+          summary "edge.splitch.dev (Boundary 1): Client Key / API Key auth via CREDENTIAL_STORE + permanent revoked:* markers, origin allowlist, 32 KiB bounded JSON, EVALUATION_RATE_LIMITER, HMAC Exposure Tickets, and deterministic integration Exposure verification"
+          color amber
+          navigateTo security-public-edge-and-integrations
+        }
+      include
+        splitch.event-ingest-api with {
+          summary "ingest.splitch.dev serves health only (404 elsewhere). Intake arrives strictly via EvaluationEntrypoint (SPLITCH_EVENT_INGEST_TOKEN or re-verified SDK key), enforced by INGEST_ADMISSION_GATE and Event Definition PII allowlists"
+          color amber
+          navigateTo security-public-edge-and-integrations
+        }
+      include
+        splitch.auth-api with {
+          summary "auth.splitch.dev (Boundary 4): Turnstile + AuthAbuseRateLimit DO, WorkOS device flow + 300 s pat-management step-up, RS256 JWKS, global_fetch_strictly_public. Door A (ID-JAG) paused"
+          color amber
+          navigateTo security-auth-and-delegation
+        }
+      include
+        splitch.control-panel with {
+          summary "app.splitch.dev (Boundary 7): WorkOS AuthKit, HttpOnly/SameSite=Lax host-only cookie, same-site *.splitch.dev CSRF middleware, frame-ancestors 'none', SignedControlPanelEntrypoint. Gaps: no __Host- prefix, no XSS CSP, static assets bypass headers"
+          color red
+          navigateTo security-auth-and-delegation
+        }
+      include
+        splitch.mcp-server with {
+          summary "mcp.splitch.dev (Boundary 4 & 5): AuthKit OAuth PRM (503 on JWKS fault) or PAT -> signed McpEntrypoint. Zero D1, Tinybird, R2, or data-plane bindings. Gap: no pre-KV rate limiter"
+          color amber
+          navigateTo security-auth-and-delegation
+        }
+      include
+        splitch.marketing with {
+          summary "splitch.dev: stateless public site with ASSETS only and zero DB, KV, DO, secret, or service bindings. Gap: static assets outside / bypass Worker HSTS/headers"
+          color neutral
+        }
+    }
+
+    group "Control, analysis, and isolation plane" {
+      include
+        splitch.control-plane-api with {
+          summary "api.splitch.dev (Boundaries 3, 4, 5, 6): PAT/JWT live D1 membership, 16-shard Panel/MCP replay DOs, Environment Policies, encrypted integration KEKs, and 7-store identity reset. Gaps: Policy downgrade unaudited, missing global_fetch_strictly_public, WS staleness"
+          color red
+          navigateTo security-auth-and-delegation
+        }
+      include
+        splitch.analysis-api with {
+          summary "Binding-only Worker (no public route, no D1, no SESSION_STORE): enforces mandatory app_id/organization_id Tinybird injection + post-query scope assertions behind ControlPlaneEntrypoint"
+          color amber
+          navigateTo security-isolation-and-privacy
+        }
+    }
+
+    group "Platform stores and external dependencies" {
+      include
+        splitch.d1 with {
+          summary "Single primary SQLite DB with no DB-level RLS (Boundary 2): App isolation enforced by minted createRepository scopes (depcruise gate; gap: raw DB.prepare in app-identity-reset-runtime.ts)"
+          color red
+          navigateTo security-isolation-and-privacy
+        }
+      include
+        splitch.kv.credential-store with {
+          summary "SHA-256 keyed Client Key / API Key cache + permanent revoked:* terminal markers serialized by CredentialCacheWriter DO"
+          navigateTo security-isolation-and-privacy
+        }
+      include
+        splitch.kv.session-store with {
+          summary "SHA-256 Panel sessions, revoked:{sub} markers (1 h TTL), device refresh sessions, and PAT fast-reject cache"
+          navigateTo security-auth-and-delegation
+        }
+      include
+        splitch.kv.jti-cache with {
+          summary "TTL-bounded replay markers for Auth API security-event receipts and paused ID-JAG assertion ids"
+          navigateTo security-auth-and-delegation
+        }
+      include
+        splitch.r2.privacy-exports with {
+          summary "Target-isolated private R2 bucket (24 h retention, 1 d multipart abort). Downloads use 15 m HMAC capability URLs (gap: unauthenticated/un-rate-limited download route)"
+          color red
+          navigateTo security-isolation-and-privacy
+        }
+      include
+        splitch.tinybird with {
+          summary "Append-only analytics store: mandatory app_id/organization_id parameters + SQL WHERE predicates (with app_id-first sorting key for scan performance). Gap: TINYBIRD_DELETE_TOKEN, TINYBIRD_READ_TOKEN (reads cross-App backfill pipe), and TINYBIRD_COPY_TOKEN lack datafile token scopes"
+          color red
+          navigateTo security-isolation-and-privacy
+        }
+      include
+        workos with {
+          summary "External human/MCP identity provider (AuthKit OAuth, device authorization, JWKS, and signed security events)"
+        }
+      include
+        turnstile with {
+          summary "Server-side siteverify bot challenge before anonymous Door B provisions any WorkOS or D1 row"
+        }
+      include
+        sentry with {
+          summary "Scrubbed telemetry (strictTraceContinuation: true) and Organization-level X-Sentry-Signature flag change webhooks"
+        }
+    }
+
+    exclude * -> *
+
+    include
+      human -> splitch.control-panel with {
+        title "WorkOS AuthKit + HttpOnly cookie + CSRF + WS origin check"
+      }
+    include
+      human -> splitch.control-plane-api with {
+        title "RS256 bearer / PAT / 15 m HMAC export download URL"
+      }
+    include
+      agent -> splitch.mcp-server with {
+        title "AuthKit OAuth JWT or PAT (no bearer passthrough)"
+      }
+    include
+      agent -> splitch.auth-api with {
+        title "Door B Turnstile + claim / Door C device login"
+      }
+    include
+      agent -> splitch.marketing with {
+        title "public unauthenticated docs and llms.txt"
+      }
+    include
+      customer.browser -> splitch.evaluation-api with {
+        title "Client Key + optional origin allowlist + Exposure Tickets"
+      }
+    include
+      customer.server -> splitch.evaluation-api with {
+        title "API Key or Client Key (32 KiB bounded JSON)"
+      }
+    include
+      customer.convex -> splitch.evaluation-api with {
+        title "API Key snapshot pull + deterministic Exposure batch check"
+      }
+    include
+      customer.cloudflare -> splitch.evaluation-api with {
+        title "API Key deterministic Exposure batch check"
+      }
+    include
+      splitch.evaluation-api -> splitch.event-ingest-api with {
+        title "EvaluationEntrypoint: SPLITCH_EVENT_INGEST_TOKEN + delegated SDK key"
+        color cobalt
+      }
+    include
+      splitch.evaluation-api -> splitch.control-plane-api with {
+        title "EvaluationEntrypoint: delegated API-Key integration routes + verification RPCs"
+        color cobalt
+      }
+    include
+      splitch.control-panel -> splitch.control-plane-api with {
+        title "SignedControlPanelEntrypoint (HMAC + 16-shard replay DO) + WS"
+        color amber
+      }
+    include
+      splitch.mcp-server -> splitch.control-plane-api with {
+        title "McpEntrypoint (operation-bound HMAC + 16-shard replay DO)"
+        color amber
+      }
+    include
+      splitch.control-plane-api -> splitch.analysis-api with {
+        title "ControlPlaneEntrypoint (binding-only delegated identity)"
+        color cobalt
+      }
+    include
+      splitch.control-plane-api -> splitch.evaluation-api with {
+        title "ControlPlaneEntrypoint: dry-run test-eval + privacy/reset RPCs"
+        color cobalt
+      }
+    include
+      splitch.control-plane-api -> splitch.event-ingest-api with {
+        title "ControlPlaneEntrypoint: Entity privacy + App identity reset RPCs"
+        color cobalt
+      }
+    include
+      splitch.control-plane-api -> splitch.d1 with {
+        title "minted app_id repository seam (gap: raw DB.prepare in reset)"
+        color red
+      }
+    include
+      splitch.control-panel -> splitch.d1 with {
+        title "membership and navigation reads via createRepository"
+      }
+    include
+      splitch.auth-api -> splitch.d1 with {
+        title "provisional Orgs, claim digests, device refresh hashes, trusted IdPs"
+      }
+    include
+      splitch.control-plane-api -> splitch.kv.credential-store with {
+        title "serialized via CredentialCacheWriter DO + permanent revoked:*"
+      }
+    include
+      splitch.evaluation-api -> splitch.kv.credential-store with {
+        title "parallel credential + revoked:* lookup (no D1 fallback)"
+      }
+    include
+      splitch.control-plane-api -> splitch.kv.session-store with {
+        title "PAT cache + 60 s Panel WS revalidation"
+      }
+    include
+      splitch.auth-api -> splitch.kv.session-store with {
+        title "revoked:{sub} (1 h TTL) + refresh session cache"
+      }
+    include
+      splitch.auth-api -> splitch.kv.jti-cache with {
+        title "SET receipt and paused ID-JAG replay markers"
+      }
+    include
+      splitch.mcp-server -> splitch.kv.session-store with {
+        title "PAT fast-reject + revoked:{sub} check"
+      }
+    include
+      splitch.control-panel -> splitch.kv.session-store with {
+        title "SHA-256 __session + OAuth state lookup"
+      }
+    include
+      splitch.control-plane-api -> splitch.r2.privacy-exports with {
+        title "streamed Entity exports (24 h TTL) + 15 m HMAC download"
+        color red
+      }
+    include
+      splitch.event-ingest-api -> splitch.tinybird with {
+        title "TINYBIRD_INGEST_TOKEN / READ / COPY microbatches"
+      }
+    include
+      splitch.analysis-api -> splitch.tinybird with {
+        title "app_id-injected reads + broad TINYBIRD_DELETE_TOKEN"
+        color red
+      }
+    include
+      splitch.control-plane-api -> splitch.tinybird with {
+        title "scoped Run Snapshot + Approval archive tokens"
+      }
+    include
+      splitch.auth-api -> workos with {
+        title "global_fetch_strictly_public OAuth, JWKS, and revocation"
+      }
+    include
+      splitch.auth-api -> turnstile with {
+        title "single-use 300 s siteverify challenge (fail closed)"
+      }
+    include
+      splitch.control-panel -> workos with {
+        title "AuthKit OAuth sign-in and server-side refresh"
+      }
+    include
+      splitch.mcp-server -> workos with {
+        title "AuthKit JWKS (503 + Retry-After on fault)"
+      }
+    include
+      splitch.control-plane-api -> customer.convex with {
+        title "HTTPS/443 + callback.verify + HMAC nudge (redirect: manual)"
+        color amber
+      }
+    include
+      splitch.control-plane-api -> customer.cloudflare with {
+        title "HMAC snapshot push (gap: no challenge or dispatch recheck)"
+        color red
+      }
+    include
+      splitch.control-plane-api -> sentry with {
+        title "X-Sentry-Signature + *.sentry.io dispatch recheck (no PII)"
+        color amber
+      }
+
+    exclude splitch, splitch.kv, splitch.queues, splitch.r2, customer
+    autoLayout TopBottom 110 60
+  }
+
+  view security-public-edge-and-integrations {
+    title "Data plane, public edge, and integrations"
+    order 2
+    description """
+      Boundaries 1 and 6: untrusted browser/server requests entering `edge.splitch.dev`, internal
+      delegation to health-only `event-ingest-api`, Exposure Ticket anti-forgery, strict Event
+      Definition intake, and outbound/inbound security for Convex, Cloudflare Workers, and Sentry
+      integrations. Back to [[view:security-threat-model]].
+    """
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/security-model.md "Security model"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/pipeline/edge-ingest-contract.md "Edge ingest contract"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/convex-integration-api.md "Convex integration API"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/cloudflare-integration-api.md "Cloudflare integration API"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/sdk/sentry-integration.md "Sentry integration"
+
+    group "Untrusted and customer runtimes" {
+      include customer.browser.browser-sdk, customer.server.server-sdk
+      include
+        customer.convex.convex-component with {
+          summary "Verifies Splitch-Signature (300 s skew, 30 d claim dedup) and passes callback.verify challenge; deletes Entity outbox via deleteEntity"
+        }
+      include
+        customer.cloudflare with {
+          summary "Customer Cloudflare Worker: API-Key registration, signed config pushes, and batched Exposure delivery"
+          color red
+        }
+      include
+        customer.cloudflare.splitch-state with {
+          summary "Verifies Splitch-Signature push (1 MiB cap, 300 s skew, 30 d dedup). Gap: no deleteEntity RPC or dual push-secret rotation"
+          color red
+        }
+      include
+        sentry with {
+          summary "Verifies X-Sentry-Signature HMAC-SHA256 on Organization flag change webhooks (opaque WorkOS actor IDs, no PII)"
+        }
+    }
+
+    group "Evaluation Worker (edge.splitch.dev)" {
+      include
+        splitch.evaluation-api.public-door with {
+          summary "32 KiB bounded JSON, depth <= 64, application/json enforced; production 308 HTTPS redirect + 1-year HSTS"
+        }
+      include
+        splitch.evaluation-api.credential-auth with {
+          summary "SHA-256 lookup in CREDENTIAL_STORE + permanent revoked:* check; enforces Temporary Environment 410 expiry, API-Key-only peek, and Client Key origin allowlist (403 ORIGIN_NOT_ALLOWED)"
+        }
+      include
+        splitch.evaluation-api.rate-limiter with {
+          summary "EVALUATION_RATE_LIMITER: 3000 tokens / 10 s per POP per (keyHash, class); default 100 rps; corrupt overrides fail closed"
+        }
+      include
+        splitch.evaluation-api.evaluate with {
+          summary "Single-Flag resolution: non-revealing reasons under Client Key; tiered /verify (ADR-0037); API-Key-only /peek; fences on 10 s App identity lease"
+        }
+      include
+        splitch.evaluation-api.evaluate-all with {
+          summary "Non-exposing Precomputed Evaluations minting HMAC-SHA256 Exposure Tickets (EXPOSURE_TICKET_KEY, 24 h TTL). Gap: If-None-Match: * computes without billing"
+          color red
+        }
+      include
+        splitch.evaluation-api.exposure-redemption with {
+          summary "Validates Exposure Ticket MAC, TTL, (app_id, environment_id), and identity_version before single-use claim and Event Ingest submission"
+        }
+      include
+        splitch.evaluation-api.exposure-redemption-claims with {
+          summary "Per-(App, Environment) SQLite DO preventing duplicate Exposure Ticket and integration Exposure redemption (30 s pending lease, 24 h claim TTL)"
+        }
+      include
+        splitch.evaluation-api.integration-exposures with {
+          summary "API-Key-only batch intake (max 25 items, 32 KiB): verifies active installation in D1, timestamp bounds, and deterministic Run recomputation"
+        }
+      include
+        splitch.evaluation-api.event-delegation with {
+          summary "Delegates authorized track/activate to Event Ingest and API-Key Convex/Cloudflare routes to Control Plane after edge credential checks"
+        }
+      include
+        splitch.evaluation-api.commit-sink with {
+          summary "Seals Evaluation usage and Exposures over EVENT_INGEST using timing-safe SPLITCH_EVENT_INGEST_TOKEN"
+        }
+    }
+
+    group "Event Ingest Worker (ingest.splitch.dev = health only)" {
+      include
+        splitch.event-ingest-api.evaluation-door with {
+          summary "Binding-only intake door: /api/internal/* checks SPLITCH_EVENT_INGEST_TOKEN; delegated track/activate verify x-splitch-delegated-identity"
+        }
+      include
+        splitch.event-ingest-api.credential-auth with {
+          summary "Re-verifies delegated Client Key or API Key hash, revocation marker, expiry, data-plane:write scope, and (appId, envId) agreement in CREDENTIAL_STORE"
+        }
+      include
+        splitch.event-ingest-api.metric-event-intake with {
+          summary "Enforces 32 KiB cap, published Event Definition allowlists (no free-form strings, 38 banned PII keys), and uniform 409 ACTIVATION_NOT_AVAILABLE under Client Keys"
+        }
+      include
+        splitch.event-ingest-api.metric-event-rate-limit with {
+          summary "Per-credential 1 s fixed-window SQLite DO when explicit rateLimitRps is set (default null skips this DO)"
+        }
+      include
+        splitch.event-ingest-api.ingest-admission-gate with {
+          summary "Per-(App, Environment, stream) SQLite dual token bucket capping rows/s and bytes/s ahead of shared single-concurrency Tinybird queues"
+        }
+      include
+        splitch.event-ingest-api.entity-metric-privacy with {
+          summary "ADR-0056 writer-preferred delivery-reset lock and Entity suppression check before Metric Event acceptance or Tinybird delivery"
+        }
+    }
+
+    group "Control Plane egress & verification" {
+      include
+        splitch.control-plane-api.evaluation-door with {
+          summary "Binding-only EvaluationEntrypoint: receives API-Key Convex/Cloudflare routes and Exposure verification RPCs from Evaluation Worker"
+        }
+      include
+        splitch.control-plane-api.installations with {
+          summary "Encrypts webhook/push secrets under CONVEX_WEBHOOK_KEK & INTEGRATION_SECRET_KEK; validates Convex HTTPS/443 + own-domain deny + callback.verify; gap: Cloudflare lacks challenge and dispatch recheck"
+          color red
+        }
+      include
+        splitch.control-plane-api.integration-delivery with {
+          summary "Per-Environment alarm coordinator delivering signed Convex nudges and Cloudflare pushes with redirect: manual and 5 s timeout"
+        }
+      include
+        splitch.control-plane-api.scheduled-jobs with {
+          summary "Dispatches Sentry webhooks (dispatch-time *.sentry.io recheck), Convex 404 probes (*.convex.site -> .convex.cloud/version), and cron-mode pushes (gap: no cron-mode timeout or global_fetch_strictly_public)"
+          color red
+        }
+      include
+        splitch.kv.credential-store with {
+          summary "Authoritative hot cache + permanent revoked:* terminal markers"
+        }
+    }
+
+    exclude * -> *
+    include
+      customer.browser.browser-sdk -> splitch.evaluation-api.public-door with {
+        title "Client Key: evaluate-all, Exposure Ticket redemption"
+      }
+    include
+      customer.server.server-sdk -> splitch.evaluation-api.public-door with {
+        title "API Key or Client Key: evaluate, peek, verify, track, activate, OFREP"
+      }
+    include
+      customer.convex.convex-component -> splitch.evaluation-api.public-door with {
+        title "API Key: snapshot pull + batched Exposures"
+      }
+    include
+      customer.cloudflare -> splitch.evaluation-api.public-door with {
+        title "API Key: batched Exposures"
+      }
+    include
+      splitch.evaluation-api.public-door -> splitch.evaluation-api.evaluate with {
+        title "single-Flag evaluate, peek, verify"
+      }
+    include
+      splitch.evaluation-api.public-door -> splitch.evaluation-api.evaluate-all with {
+        title "non-exposing Precomputed Evaluations"
+      }
+    include
+      splitch.evaluation-api.public-door -> splitch.evaluation-api.exposure-redemption with {
+        title "Exposure Ticket redemption"
+      }
+    include
+      splitch.evaluation-api.public-door -> splitch.evaluation-api.integration-exposures with {
+        title "Convex and Cloudflare Exposure batches"
+      }
+    include
+      splitch.evaluation-api.public-door -> splitch.evaluation-api.event-delegation with {
+        title "delegated track, activate, and integration CRUD"
+      }
+    include
+      splitch.evaluation-api.evaluate -> splitch.evaluation-api.credential-auth with {
+        title "checks key, revoked:*, expiry, origin"
+      }
+    include
+      splitch.evaluation-api.evaluate -> splitch.evaluation-api.rate-limiter with {
+        title "per-POP per-key debit"
+      }
+    include
+      splitch.evaluation-api.evaluate -> splitch.evaluation-api.commit-sink with {
+        title "seals usage + Exposure before holdover"
+      }
+    include
+      splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.credential-auth with {
+        title "checks key, revoked:*, expiry, origin"
+      }
+    include
+      splitch.evaluation-api.evaluate-all -> splitch.evaluation-api.rate-limiter with {
+        title "per-POP per-key debit"
+      }
+    include
+      splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.credential-auth with {
+        title "verifies credential matches ticket scope"
+      }
+    include
+      splitch.evaluation-api.exposure-redemption -> splitch.evaluation-api.exposure-redemption-claims with {
+        title "single-use ticket + fingerprint claim"
+      }
+    include
+      splitch.evaluation-api.integration-exposures -> splitch.evaluation-api.exposure-redemption with {
+        title "claims deterministically verified Exposures"
+      }
+    include
+      splitch.evaluation-api.integration-exposures -> splitch.control-plane-api.evaluation-door with {
+        title "RPC: verifies active installation + frozen Run config"
+        color cobalt
+      }
+    include
+      splitch.evaluation-api.event-delegation -> splitch.evaluation-api.credential-auth with {
+        title "authorizes SDK key before binding delegation"
+      }
+    include
+      splitch.evaluation-api.event-delegation -> splitch.event-ingest-api.evaluation-door with {
+        title "delegated track/activate over EVENT_INGEST"
+        color cobalt
+      }
+    include
+      splitch.evaluation-api.event-delegation -> splitch.control-plane-api.evaluation-door with {
+        title "API-Key integration registration & snapshot pull"
+        color cobalt
+      }
+    include
+      splitch.control-plane-api.evaluation-door -> splitch.control-plane-api.installations with {
+        title "handles API-Key installation CRUD, snapshot, & verification"
+      }
+    include
+      splitch.evaluation-api.commit-sink -> splitch.event-ingest-api.evaluation-door with {
+        title "Bearer SPLITCH_EVENT_INGEST_TOKEN"
+        color cobalt
+      }
+    include
+      splitch.evaluation-api.exposure-redemption -> splitch.event-ingest-api.evaluation-door with {
+        title "Bearer SPLITCH_EVENT_INGEST_TOKEN"
+        color cobalt
+      }
+    include
+      splitch.evaluation-api.credential-auth -> splitch.kv.credential-store with {
+        title "parallel credential + revoked:* read"
+      }
+    include
+      splitch.event-ingest-api.evaluation-door -> splitch.event-ingest-api.credential-auth with {
+        title "re-checks delegated SDK key"
+      }
+    include
+      splitch.event-ingest-api.credential-auth -> splitch.kv.credential-store with {
+        title "verifies revoked:*, expiry, data-plane:write"
+      }
+    include
+      splitch.event-ingest-api.credential-auth -> splitch.event-ingest-api.metric-event-intake with {
+        title "passes App + Environment scoped event"
+      }
+    include
+      splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.metric-event-rate-limit with {
+        title "explicit override rate-limit check"
+      }
+    include
+      splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.ingest-admission-gate with {
+        title "charges row + byte capacity"
+      }
+    include
+      splitch.event-ingest-api.metric-event-intake -> splitch.event-ingest-api.entity-metric-privacy with {
+        title "checks Entity suppression + RW lock"
+      }
+    include
+      splitch.control-plane-api.installations -> splitch.control-plane-api.integration-delivery with {
+        title "wakes Environment delivery coordinator"
+      }
+    include
+      splitch.control-plane-api.scheduled-jobs -> splitch.control-plane-api.integration-delivery with {
+        title "sweeps due Environment deliveries"
+      }
+    include
+      splitch.control-plane-api.integration-delivery -> customer.convex.convex-component with {
+        title "HMAC nudge (HTTPS/443, redirect: manual, 5 s)"
+        color amber
+      }
+    include
+      splitch.control-plane-api.integration-delivery -> customer.cloudflare.splitch-state with {
+        title "HMAC push (gap: no challenge or dispatch recheck)"
+        color red
+      }
+    include
+      splitch.control-plane-api.scheduled-jobs -> sentry with {
+        title "X-Sentry-Signature + *.sentry.io dispatch recheck"
+        color amber
+      }
+
+    exclude splitch, splitch.evaluation-api, splitch.event-ingest-api, splitch.control-plane-api, splitch.kv, customer, customer.browser, customer.server, customer.convex
+    autoLayout LeftRight 100 50
+  }
+
+  view security-auth-and-delegation {
+    title "Identity doors, delegation, and authorization"
+    order 3
+    description """
+      Boundaries 3, 4, 5, and 7: every identity door resolving to one WorkOS user principal, browser
+      cookie and CSRF controls on `app.splitch.dev`, signed single-use inter-Worker delegations for
+      Control Panel and MCP, PAT step-up and recovery, and Environment Policy / Approval gates.
+      Back to [[view:security-threat-model]].
+    """
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/security-model.md "Security model"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/auth-doors.md "Auth doors"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/access-control-matrix.md "Access control matrix"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/personal-access-tokens.md "Personal Access Tokens"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/worker-runtime.md "Worker runtime request guard"
+
+    group "Identity and front doors" {
+      include
+        workos with {
+          summary "WorkOS AuthKit: interactive OAuth, device authorization, MCP JWKS, and signed security events"
+        }
+      include
+        turnstile with {
+          summary "Turnstile siteverify (5 s timeout, fail closed) gating anonymous Door B registration"
+        }
+      include
+        splitch.auth-api.registration with {
+          summary "Door B anonymous registration: Turnstile -> AuthAbuseRateLimit DO -> 24 h provisional Org/App + 15 m HMAC assertion"
+        }
+      include
+        splitch.auth-api.claims with {
+          summary "Claim ceremony: SHA-256 D1 digests, max 5 OTP attempts, interaction_required consent at CONTROL_PANEL_ORIGIN, atomic D1 transfer"
+        }
+      include
+        splitch.auth-api.device-login with {
+          summary "Door C device login: splitch-cli allowlist, AuthAbuseRateLimit DO, two-pass ID-before-key selector resolution, membership-wide-read, and 300 s pat-management step-up"
+        }
+      include
+        splitch.auth-api.token-issuance with {
+          summary "RS256 access tokens (ACCESS_TOKEN_SECRET) + HMAC assertions (ASSERTION_SIGNING_SECRET). Gap: single RSA key reused for device-grant HMAC"
+          color red
+        }
+      include
+        splitch.auth-api.revocation with {
+          summary "Revokes WorkOS sessions + refresh rows, writes revoked:{sub} (1 h TTL), records WorkOS SETs in JTI_CACHE (invalidation paused)"
+        }
+      include
+        splitch.auth-api.abuse-rate-limit with {
+          summary "Global SQLite DOs (anonymous-create & device-authorization): 10/hr per hashed IP, 10,000/hr global"
+        }
+      include
+        splitch.control-panel.sign-in with {
+          summary "WorkOS AuthKit OAuth + HttpOnly/SameSite=Lax host-only __session + same-site CSRF middleware. Gaps: no __Host- prefix, no PKCE, no XSS CSP"
+          color red
+        }
+      include
+        splitch.control-panel.live-updates with {
+          summary "Validates Origin === url.origin, empty query, and __session before upgrading live-update WebSocket to ConfigStoreDurableObject"
+        }
+      include
+        splitch.mcp-server.authentication with {
+          summary "Verifies AuthKit RS256 JWT (exact iss/aud, 503 on JWKS fault) or PAT against SESSION_STORE (local MCP methods rely on KV; delegated tool calls verify authoritatively in D1)"
+        }
+      include
+        splitch.mcp-server.tool-dispatch with {
+          summary "ADR-0065: routes every MCP tool through McpEntrypoint with a fresh 30 s operation/body/jti-bound HMAC delegation"
+        }
+      include
+        splitch.mcp-server.sessions with {
+          summary "McpSessionDurableObject: 24 h TTL, strictly locked to caller subject (gap: no pre-session creation rate limit)"
+        }
+    }
+
+    group "Control Plane API authorization & governance" {
+      include
+        splitch.control-plane-api.public-door with {
+          summary "Public bearer/PAT door: verifies RS256 JWT (ADR-0054 JWKS cache), PAT D1 live membership, and Splitch-PAT-Authorization step-up"
+        }
+      include
+        splitch.control-plane-api.panel-door with {
+          summary "SignedControlPanelEntrypoint: rejects caller Authorization, verifies HMAC x-splitch-panel-delegation (30 s TTL, body SHA-256), never mounts PAT CRUD"
+        }
+      include
+        splitch.control-plane-api.mcp-door with {
+          summary "McpEntrypoint: verifies HMAC x-splitch-mcp-delegation (30 s TTL, operationId + body SHA-256), never mounts PAT CRUD"
+        }
+      include
+        splitch.control-plane-api.authorization with {
+          summary "Fixed 10-step guard: live D1 Org/App membership, PAT grant narrowing, co-scope checks, and replay-DO claims"
+        }
+      include
+        splitch.control-plane-api.actor-rate-limiter with {
+          summary "CONTROL_PLANE_ACTOR_RATE_LIMITER: 600 req/60 s per actor + per-IP PAT attempt counter in production only (gap: unbound in shared-preview)"
+          color red
+        }
+      include
+        splitch.control-plane-api.panel-delegation-replay with {
+          summary "16-shard SQLite DO claiming each Panel delegation nonce once"
+        }
+      include
+        splitch.control-plane-api.mcp-delegation-replay with {
+          summary "16-shard SQLite DO claiming each MCP delegation jti once"
+        }
+      include
+        splitch.control-plane-api.credentials with {
+          summary "API Key hash-only storage (never read back), PAT single-use D1 step-up claims + rotation claims, Client Key origin allowlists"
+        }
+      include
+        splitch.control-plane-api.credential-cache-writer with {
+          summary "Serializes CREDENTIAL_STORE writes, enforces Temporary Environment expiry, and writes permanent revoked:* markers fail-loud"
+        }
+      include
+        splitch.control-plane-api.approvals with {
+          summary "Second-person Review gate for Policy-gated changes (blocks self-review, excludes temporary-only PATs). Gap: Policy PATCH itself needs no approval or audit"
+          color red
+        }
+      include
+        splitch.control-plane-api.config-store-writer with {
+          summary "Live-update WebSocket host: rechecks panel-session in SESSION_STORE every 60 s. Gap: bearer sockets never revalidate; panel-session ignores D1 removal/revocation"
+          color red
+        }
+      include
+        splitch.evaluation-api.control-plane-auth with {
+          summary "Verifies Control Plane RS256 JWTs + SESSION_STORE revocations for non-exposing dry-run test evaluation"
+        }
+    }
+
+    group "Session and replay stores" {
+      include
+        splitch.kv.session-store with {
+          summary "Panel sessions, revoked:{sub} (1 h TTL), device refresh sessions, PAT fast-reject cache"
+        }
+      include
+        splitch.kv.jti-cache with {
+          summary "WorkOS SET receipts (8 d TTL) and paused ID-JAG jti cache"
+        }
+    }
+
+    exclude * -> *
+    include
+      splitch.auth-api.registration -> turnstile with {
+        title "single-use siteverify"
+      }
+    include
+      splitch.auth-api.registration -> splitch.auth-api.abuse-rate-limit with {
+        title "10/hr IP, 10,000/hr global"
+      }
+    include
+      splitch.auth-api.registration -> splitch.auth-api.token-issuance with {
+        title "mints 15 m HMAC assertion"
+      }
+    include
+      splitch.auth-api.claims -> splitch.auth-api.token-issuance with {
+        title "verifies assertion, mints claimed JWT"
+      }
+    include
+      splitch.auth-api.claims -> workos with {
+        title "OTP verification + WorkOS JWT check"
+      }
+    include
+      splitch.auth-api.device-login -> splitch.auth-api.abuse-rate-limit with {
+        title "10/hr IP, 10,000/hr global"
+      }
+    include
+      splitch.auth-api.device-login -> workos with {
+        title "WorkOS device flow (splitch-cli)"
+      }
+    include
+      splitch.auth-api.device-login -> splitch.auth-api.token-issuance with {
+        title "mints RS256 access & 300 s step-up JWT"
+      }
+    include
+      splitch.auth-api.device-login -> splitch.kv.session-store with {
+        title "hashed refresh session cache"
+      }
+    include
+      splitch.auth-api.revocation -> workos with {
+        title "revokes session + verifies SETs"
+      }
+    include
+      splitch.auth-api.revocation -> splitch.kv.session-store with {
+        title "writes revoked:{sub} (1 h TTL)"
+      }
+    include
+      splitch.auth-api.revocation -> splitch.kv.jti-cache with {
+        title "records SET receipts once"
+      }
+    include
+      splitch.control-panel.sign-in -> workos with {
+        title "AuthKit OAuth sign-in & refresh"
+      }
+    include
+      splitch.control-panel.sign-in -> splitch.kv.session-store with {
+        title "stores SHA-256 __session (30 d cap)"
+      }
+    include
+      splitch.control-panel.live-updates -> splitch.kv.session-store with {
+        title "checks __session before upgrade"
+      }
+    include
+      splitch.control-panel.live-updates -> splitch.control-plane-api.config-store-writer with {
+        title "upgrades WS with panel-session context"
+        color red
+      }
+    include
+      splitch.mcp-server.authentication -> workos with {
+        title "AuthKit JWKS (503 on fault)"
+      }
+    include
+      splitch.mcp-server.authentication -> splitch.kv.session-store with {
+        title "checks PAT cache + revoked:{sub}"
+      }
+    include
+      splitch.mcp-server.tool-dispatch -> splitch.control-plane-api.mcp-door with {
+        title "signed 30 s operation-bound HMAC delegation"
+        color amber
+      }
+    include
+      splitch.control-plane-api.public-door -> splitch.control-plane-api.authorization with {
+        title "bearer JWT / PAT / Splitch-PAT-Authorization"
+      }
+    include
+      splitch.control-plane-api.panel-door -> splitch.control-plane-api.authorization with {
+        title "verifies signed Panel delegation"
+      }
+    include
+      splitch.control-plane-api.mcp-door -> splitch.control-plane-api.authorization with {
+        title "verifies signed MCP delegation"
+      }
+    include
+      splitch.control-plane-api.authorization -> splitch.control-plane-api.actor-rate-limiter with {
+        title "600/60 s per actor + IP PAT limit (prod only)"
+        color red
+      }
+    include
+      splitch.control-plane-api.authorization -> splitch.control-plane-api.panel-delegation-replay with {
+        title "claims Panel nonce once (16 shards)"
+      }
+    include
+      splitch.control-plane-api.authorization -> splitch.control-plane-api.mcp-delegation-replay with {
+        title "claims MCP jti once (16 shards)"
+      }
+    include
+      splitch.control-plane-api.authorization -> splitch.kv.session-store with {
+        title "checks revoked:{sub} + PAT cache"
+      }
+    include
+      splitch.control-plane-api.authorization -> splitch.control-plane-api.credentials with {
+        title "authorizes key & PAT lifecycle"
+      }
+    include
+      splitch.control-plane-api.authorization -> splitch.control-plane-api.approvals with {
+        title "authorizes Approval Requests & Reviews"
+      }
+    include
+      splitch.control-plane-api.credentials -> splitch.control-plane-api.credential-cache-writer with {
+        title "fail-loud revoke + permanent marker"
+      }
+    include
+      splitch.control-plane-api.credentials -> splitch.kv.session-store with {
+        title "writes PAT cache + rotation tombstones"
+      }
+    include
+      splitch.control-plane-api.config-store-writer -> splitch.kv.session-store with {
+        title "60 s panel-session revalidation"
+        color red
+      }
+    include
+      splitch.evaluation-api.control-plane-auth -> splitch.kv.session-store with {
+        title "checks revoked:{sub} for test-eval"
+      }
+
+    exclude splitch, splitch.auth-api, splitch.control-panel, splitch.mcp-server, splitch.control-plane-api, splitch.evaluation-api, splitch.kv
+    autoLayout LeftRight 100 50
+  }
+
+  view security-isolation-and-privacy {
+    title "App isolation, privacy, and identity reset"
+    order 4
+    description """
+      Boundary 2 and Privacy: how App data stays isolated across D1, KV, Durable Objects, Tinybird,
+      and R2 without database-level RLS, how `app_entity_identity_key` (AES-256-GCM wrapped under
+      `EVALUATION_PRIVACY_SALT`) pseudonymizes Entities via 10 s authority leases, and how Entity
+      privacy jobs and the 7-store compromised-key reset purge every store before reopening traffic.
+      Back to [[view:security-threat-model]].
+    """
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/security-model.md "Security model"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/multi-tenant-isolation.md "App and Organization isolation"
+    link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Privacy data lifecycle"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0018-identity-and-operational-state-in-d1-hot-validation-in-kv-audit-in-tinybird.md "ADR-0018 · App-enforced isolation"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0056-privacy-durable-objects-exclude-reset-from-delivery-not-delivery-from-itself.md "ADR-0056 · Delivery-reset locking"
+    link https://github.com/zaks-io/splitch/blob/main/docs/adr/0057-evaluation-hot-path-uses-identity-leases-and-a-usage-outbox.md "ADR-0057 · Identity traffic leases"
+
+    group "Control Plane privacy & reset orchestration" {
+      include
+        splitch.control-plane-api.privacy-requests with {
+          summary "Entity export & delete intake (raw Targeting Key resolved in memory, never written to D1/Queue/R2); User/Org/App routes still return 503"
+        }
+      include
+        splitch.control-plane-api.privacy-jobs-consumer with {
+          summary "Consumes request-ID-only privacy jobs, fans out to Evaluation, Event Ingest, and Analysis, and streams 100-row pages to R2"
+        }
+      include
+        splitch.control-plane-api.config-store-writer with {
+          summary "Sole authority for per-App app-identity:{appId} wrapped keys and 10 s traffic leases; fences new leases before compromised-key purge"
+        }
+      include
+        splitch.control-plane-api.app-identity-reset with {
+          summary "7-store destructive reset proof chain (runs/creds, delivery/KV, assignments, analytics, retry claims, entity_deletions, subject_ref/R2). Gaps: raw DB.prepare and RPC on EvaluationEntrypoint"
+          color red
+        }
+      include
+        splitch.control-plane-api.credential-cache-writer with {
+          summary "Serializes credential cache revocations during teardown and App identity reset"
+        }
+    }
+
+    group "Owner Workers (binding-only privacy & analytics)" {
+      include
+        splitch.analysis-api.control-plane-door with {
+          summary "Binding-only entrypoint (no public route, no D1, no SESSION_STORE): validates delegated identity before Tinybird queries"
+        }
+      include
+        splitch.analysis-api.results with {
+          summary "Injects mandatory app_id + environment_id from delegated scope and verifies returned rows stay in scope"
+        }
+      include
+        splitch.analysis-api.entity-privacy with {
+          summary "Commits immediate entity_deletions tombstones and purges matching Tinybird rows using regex-validated identifiers"
+        }
+      include
+        splitch.analysis-api.app-identity-reset with {
+          summary "Purges retired App identity epochs across 9 Tinybird datasources and verifies zero remaining rows"
+        }
+      include
+        splitch.evaluation-api.control-plane-door with {
+          summary "Binding-only ControlPlaneEntrypoint: serves Entity Assignment privacy routes and App identity reset RPCs for Control Plane"
+        }
+      include
+        splitch.evaluation-api.identity with {
+          summary "Reads 10 s App identity leases from ConfigStoreDurableObject (never KV replicas in hosted targets)"
+        }
+      include
+        splitch.evaluation-api.entity-privacy with {
+          summary "Exports and deletes per-Entity holdover Assignments and cancels pending holdover outbox writes"
+        }
+      include
+        splitch.evaluation-api.app-identity-reset with {
+          summary "Fences holdover writers and purges App Assignments and Exposure redemption retry claims"
+        }
+      include
+        splitch.event-ingest-api.control-plane-door with {
+          summary "Binding-only ControlPlaneEntrypoint: serves Entity Metric Event privacy routes and App identity reset RPCs for Control Plane"
+        }
+      include
+        splitch.event-ingest-api.metric-identity with {
+          summary "Reads 10 s App identity leases from ConfigStoreDurableObject to derive HMAC Targeting Key hashes"
+        }
+      include
+        splitch.event-ingest-api.privacy with {
+          summary "Coordinates Entity Metric Event suppression/export/deletion and App identity delivery purges"
+        }
+      include
+        splitch.event-ingest-api.entity-metric-privacy with {
+          summary "Per-App & per-Entity DO holding ADR-0056 RW lock and durable delivery permits so queued rows cannot resurrect deleted data"
+        }
+    }
+
+    group "Isolated platform stores" {
+      include
+        splitch.d1 with {
+          summary "App-enforced app_id scoping via createRepository (depcruise blocks raw drizzle-orm/d1; gap: app-identity-reset-runtime.ts uses raw DB.prepare)"
+          color red
+        }
+      include
+        splitch.kv.config-store with {
+          summary "app:{appId}:{envId}:* configuration cache (purged on App reset & Temporary Environment teardown)"
+        }
+      include
+        splitch.kv.credential-store with {
+          summary "Credential cache + permanent revoked:* terminal markers"
+        }
+      include
+        splitch.kv.assignments with {
+          summary "assignment:{appId}:{idType}:{targetingKeyHash} holdover store (never stores raw Targeting Key)"
+        }
+      include
+        splitch.queues.privacy-jobs with {
+          summary "Carries requestId only (never raw Targeting Key or PII); batch size 1, 7 retries"
+        }
+      include
+        splitch.r2.privacy-exports with {
+          summary "Per-target private R2 bucket (24 h TTL); 15 m HMAC download URLs (gap: unauthenticated bearer URL without rate limit)"
+          color red
+        }
+      include
+        splitch.tinybird with {
+          summary "Mandatory app_id/organization_id parameters + SQL WHERE predicates (with app_id-first sorting key for scan performance). Gap: broad TINYBIRD_DELETE_TOKEN & unscoped READ/COPY tokens"
+          color red
+        }
+    }
+
+    exclude * -> *
+    include
+      splitch.control-plane-api.privacy-requests -> splitch.queues.privacy-jobs with {
+        title "enqueues requestId only"
+      }
+    include
+      splitch.control-plane-api.privacy-requests -> splitch.r2.privacy-exports with {
+        title "streams export via 15 m HMAC URL"
+        color red
+      }
+    include
+      splitch.queues.privacy-jobs -> splitch.control-plane-api.privacy-jobs-consumer with {
+        title "delivers 1 privacy request per batch"
+      }
+    include
+      splitch.control-plane-api.privacy-jobs-consumer -> splitch.control-plane-api.config-store-writer with {
+        title "records Entity deletion suppression"
+      }
+    include
+      splitch.control-plane-api.privacy-jobs-consumer -> splitch.r2.privacy-exports with {
+        title "streams 100-row JSON pages (24 h TTL)"
+      }
+    include
+      splitch.control-plane-api.privacy-jobs-consumer -> splitch.analysis-api.control-plane-door with {
+        title "ControlPlaneEntrypoint: Entity analytics export/delete"
+        color cobalt
+      }
+    include
+      splitch.control-plane-api.privacy-jobs-consumer -> splitch.evaluation-api.control-plane-door with {
+        title "ControlPlaneEntrypoint: Entity Assignment export/delete"
+        color cobalt
+      }
+    include
+      splitch.control-plane-api.privacy-jobs-consumer -> splitch.event-ingest-api.control-plane-door with {
+        title "ControlPlaneEntrypoint: Entity Metric Event export/delete"
+        color cobalt
+      }
+    include
+      splitch.control-plane-api.config-store-writer -> splitch.control-plane-api.app-identity-reset with {
+        title "executes 7-store reset after 10 s lease drain"
+      }
+    include
+      splitch.control-plane-api.app-identity-reset -> splitch.d1 with {
+        title "ends Runs, purges deletions, redacts subject_ref (gap: raw DB.prepare)"
+        color red
+      }
+    include
+      splitch.control-plane-api.app-identity-reset -> splitch.kv.config-store with {
+        title "purges App serving projections"
+      }
+    include
+      splitch.control-plane-api.app-identity-reset -> splitch.kv.credential-store with {
+        title "revokes all App credentials"
+      }
+    include
+      splitch.control-plane-api.app-identity-reset -> splitch.r2.privacy-exports with {
+        title "deletes App export artifacts"
+      }
+    include
+      splitch.control-plane-api.app-identity-reset -> splitch.analysis-api.control-plane-door with {
+        title "RPC: purgeAppIdentityAnalytics"
+        color cobalt
+      }
+    include
+      splitch.control-plane-api.app-identity-reset -> splitch.evaluation-api.control-plane-door with {
+        title "RPC: purge Assignments & retry claims"
+        color cobalt
+      }
+    include
+      splitch.control-plane-api.app-identity-reset -> splitch.event-ingest-api.control-plane-door with {
+        title "RPC: purge delivery state"
+        color cobalt
+      }
+    include
+      splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.entity-privacy with {
+        title "delegated Entity Assignment privacy"
+      }
+    include
+      splitch.evaluation-api.control-plane-door -> splitch.evaluation-api.app-identity-reset with {
+        title "RPC: purge Assignments & retry claims"
+      }
+    include
+      splitch.event-ingest-api.control-plane-door -> splitch.event-ingest-api.privacy with {
+        title "delegated Entity privacy & App reset"
+      }
+    include
+      splitch.control-plane-api.credential-cache-writer -> splitch.kv.credential-store with {
+        title "writes permanent revoked:* markers"
+      }
+    include
+      splitch.analysis-api.control-plane-door -> splitch.analysis-api.results with {
+        title "delegated Results read"
+      }
+    include
+      splitch.analysis-api.control-plane-door -> splitch.analysis-api.entity-privacy with {
+        title "delegated Entity privacy"
+      }
+    include
+      splitch.analysis-api.control-plane-door -> splitch.analysis-api.app-identity-reset with {
+        title "RPC: purgeAppIdentityAnalytics"
+      }
+    include
+      splitch.analysis-api.results -> splitch.tinybird with {
+        title "mandatory app_id + env_id pipe reads"
+      }
+    include
+      splitch.analysis-api.entity-privacy -> splitch.tinybird with {
+        title "entity_deletions tombstone + scoped delete"
+        color red
+      }
+    include
+      splitch.analysis-api.app-identity-reset -> splitch.tinybird with {
+        title "TINYBIRD_DELETE_TOKEN 9-datasource purge + /v0/sql check"
+        color red
+      }
+    include
+      splitch.evaluation-api.identity -> splitch.control-plane-api.config-store-writer with {
+        title "10 s App identity lease (no KV replica reads)"
+        color amber
+      }
+    include
+      splitch.evaluation-api.entity-privacy -> splitch.kv.assignments with {
+        title "reads/deletes hashed Entity holdovers"
+      }
+    include
+      splitch.evaluation-api.app-identity-reset -> splitch.kv.assignments with {
+        title "purges retired App Assignments"
+      }
+    include
+      splitch.event-ingest-api.metric-identity -> splitch.control-plane-api.config-store-writer with {
+        title "10 s App identity lease (no KV replica reads)"
+        color amber
+      }
+    include
+      splitch.event-ingest-api.privacy -> splitch.event-ingest-api.entity-metric-privacy with {
+        title "exclusive reset/delete lock + permit drain"
+      }
+
+    exclude splitch, splitch.control-plane-api, splitch.analysis-api, splitch.evaluation-api, splitch.event-ingest-api, splitch.kv, splitch.queues, splitch.r2
+    autoLayout LeftRight 100 50
+  }
+}

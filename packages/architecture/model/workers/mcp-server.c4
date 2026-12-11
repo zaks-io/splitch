@@ -16,6 +16,7 @@ model {
     }
 
     authentication = component "Bearer authentication" {
+      #trust-boundary
       description "Checks AuthKit access tokens, revocations, and Personal Access Token validity before processing an MCP request."
       link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/access-control-matrix.md "Access control matrix"
       link ../../../../apps/mcp-server/src/mcp-authentication.ts "Source"
@@ -121,6 +122,7 @@ model {
     }
 
     sessions = durableObject "MCP sessions" {
+      #trust-boundary
       description "Per-session MCP state, including the active App and Environment context."
       metadata {
         class "McpSessionDurableObject"

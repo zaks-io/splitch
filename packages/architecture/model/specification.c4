@@ -301,6 +301,11 @@ specification {
   tag bottleneck {
     color red
   }
+  // An authentication gate, replay guard, isolation seam, rate/admission limit, outbound egress
+  // validator, or privacy reset control tracked in the 9 Security and threat model views.
+  tag trust-boundary {
+    color amber
+  }
 
   deploymentNode wranglerTarget {
     notation "Wrangler target"
