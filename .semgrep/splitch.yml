@@ -120,7 +120,6 @@ rules:
         - "**/*.test.ts"
         - "**/*.test.tsx"
         - "**/control-panel/src/lib/sessions/session-cookie.ts"
-        - "**/control-panel/src/lib/sessions/session-functions.ts"
         - "**/control-panel/src/lib/sessions/last-visited-scope-cookie.ts"
 
   - id: splitch-control-panel-route-write-handler-csrf
@@ -138,6 +137,10 @@ rules:
       - pattern: "{ ..., PUT: $H, ... }"
       - pattern: "{ ..., PATCH: $H, ... }"
       - pattern: "{ ..., DELETE: $H, ... }"
+      - pattern: "{ ..., POST, ... }"
+      - pattern: "{ ..., PUT, ... }"
+      - pattern: "{ ..., PATCH, ... }"
+      - pattern: "{ ..., DELETE, ... }"
       - pattern: "{ ..., POST(...) { ... }, ... }"
       - pattern: "{ ..., PUT(...) { ... }, ... }"
       - pattern: "{ ..., PATCH(...) { ... }, ... }"

@@ -57,3 +57,21 @@ test("privileged workflow and composite files no longer use the mutable installe
     assert.doesNotMatch(source, /astral\.sh\/uv\/install/, `${path} uses the mutable uv installer`);
   }
 });
+
+test("every package publish workflow validates live release state before checking or publishing to npm", () => {
+  for (const target of ["sdk", "cli", "convex", "cloudflare"]) {
+    const path = `.github/workflows/${target}-publish.yml`;
+    const source = readFileSync(path, "utf8");
+    const validateAt = source.indexOf(`scripts/release/validate-live-publish-state.mjs ${target}`);
+    const checkVersionAt = source.indexOf("scripts/release/check-published-version.mjs");
+    const npmPublishAt = source.indexOf("npm publish ");
+
+    assert.ok(validateAt !== -1, `${path} does not run validate-live-publish-state.mjs ${target}`);
+    assert.ok(checkVersionAt !== -1, `${path} does not run check-published-version.mjs`);
+    assert.ok(npmPublishAt !== -1, `${path} does not run npm publish`);
+    assert.ok(
+      validateAt < checkVersionAt && checkVersionAt < npmPublishAt,
+      `${path} must validate live release state before npm version check and npm publish`,
+    );
+  }
+});

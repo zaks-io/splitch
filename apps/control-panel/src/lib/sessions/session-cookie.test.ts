@@ -1,14 +1,17 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { createOAuthState, OAUTH_STATE_COOKIE_NAME } from "#lib/auth/oauth-state";
 import {
   LAST_VISITED_COOKIE_NAME,
   serializeLastVisitedCookie,
 } from "#lib/sessions/last-visited-scope";
+import { setHttpOnlyResponseCookie } from "#lib/sessions/last-visited-scope-cookie";
 import { createSession, SESSION_COOKIE_NAME } from "#lib/sessions/session";
 import {
+  appendHttpOnlyCookie,
   PANEL_COOKIE_ATTRIBUTES,
   type SerializedHttpOnlyCookie,
   serializeHttpOnlyCookie,
@@ -16,16 +19,16 @@ import {
 import { MemoryKv, NOW, sessionPrincipal } from "#lib/sessions/session-test-harness";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /**
- * Approved files permitted to write a `Set-Cookie` header directly.
- * All cookie values still originate from `serializeHttpOnlyCookie`.
+ * Exact two `Set-Cookie` header write sites permitted in the Control Panel.
+ * Both take a branded `SerializedHttpOnlyCookie` enforced by TypeScript.
  */
-const APPROVED_SET_COOKIE_WRITERS = new Set([
-  "lib/sessions/session-cookie.ts",
-  "lib/sessions/session-functions.ts",
+const EXPECTED_SET_COOKIE_SITES = [
   "lib/sessions/last-visited-scope-cookie.ts",
-]);
+  "lib/sessions/session-cookie.ts",
+] as const;
 
 /**
  * Direct route write handlers that ride the `__session` cookie.
@@ -54,6 +57,26 @@ function relative(path: string): string {
 
 function stripComments(source: string): string {
   return source.replaceAll(/\/\*[\s\S]*?\*\//g, "").replaceAll(/^[ \t]*\/\/.*$/gm, "");
+}
+
+function parseFile(file: string, text: string): ts.SourceFile {
+  const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
+}
+
+function visit(node: ts.Node, onNode: (n: ts.Node) => void): void {
+  onNode(node);
+  ts.forEachChild(node, (child) => visit(child, onNode));
+}
+
+function propertyNameText(name: ts.PropertyName): string | null {
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)) {
+    return name.text;
+  }
+  if (ts.isComputedPropertyName(name) && ts.isStringLiteralLike(name.expression)) {
+    return name.expression.text;
+  }
+  return null;
 }
 
 /** Hardcoded expected attributes — not the constant under test (B6). */
@@ -97,29 +120,62 @@ function cookieConstructionViolation(source: string): string | null {
   return null;
 }
 
-function fileCookieViolations(file: string): string[] {
+function collectSetCookieLiteralSites(file: string): string[] {
   const rel = relative(file);
-  const source = stripComments(readFileSync(file, "utf8"));
-  const violations: string[] = [];
+  const sf = parseFile(file, readFileSync(file, "utf8"));
+  const hits: string[] = [];
+  visit(sf, (node) => {
+    if (
+      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+      node.text.toLowerCase() === "set-cookie"
+    ) {
+      hits.push(rel);
+    }
+  });
+  return hits;
+}
 
-  if (rel !== "lib/sessions/session-cookie.ts") {
-    const construction = cookieConstructionViolation(source);
-    if (construction) violations.push(`${rel}: ${construction}`);
+function inspectHandlerProperty(
+  rel: string,
+  prop: ts.ObjectLiteralElementLike,
+  isHandlersObj: boolean,
+): string | null {
+  if (ts.isSpreadAssignment(prop)) {
+    return isHandlersObj ? `${rel}: spread inside handlers` : null;
   }
-  if (!APPROVED_SET_COOKIE_WRITERS.has(rel) && /["'`]set-cookie["'`]/i.test(source)) {
-    violations.push(`${rel}: raw Set-Cookie header reference outside approved writers`);
+  const key = propertyNameText(prop.name);
+  if (key === null) {
+    return isHandlersObj ? `${rel}: dynamic property inside handlers` : null;
   }
-  return violations;
+  return WRITE_METHODS.has(key) ? rel : null;
+}
+
+function routeHandlersWriteFindings(file: string): string[] {
+  const rel = relative(file);
+  const sf = parseFile(file, readFileSync(file, "utf8"));
+  const found = new Set<string>();
+  visit(sf, (node) => {
+    if (!ts.isObjectLiteralExpression(node)) return;
+    const isHandlersObj =
+      ts.isPropertyAssignment(node.parent) && propertyNameText(node.parent.name) === "handlers";
+    for (const prop of node.properties) {
+      const finding = inspectHandlerProperty(rel, prop, isHandlersObj);
+      if (finding) found.add(finding);
+    }
+  });
+  return [...found];
 }
 
 describe("panel cookie attributes", () => {
-  it("pins the exact serializer output including host-only (no Domain)", () => {
+  it("pins the exact serializer output and branded cookie write signatures", () => {
     const cookie = serializeHttpOnlyCookie("__probe", "value", { maxAge: 60 });
 
     expect(cookie).toBe("__probe=value; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=60");
     expect(PANEL_COOKIE_ATTRIBUTES).toEqual(["HttpOnly", "Secure", "SameSite=Lax", "Path=/"]);
     expectTypeOf<string>().not.toExtend<SerializedHttpOnlyCookie>();
     expectTypeOf(serializeHttpOnlyCookie).returns.toEqualTypeOf<SerializedHttpOnlyCookie>();
+    expectTypeOf(appendHttpOnlyCookie).parameter(1).toEqualTypeOf<SerializedHttpOnlyCookie>();
+    expectTypeOf(setHttpOnlyResponseCookie).parameter(0).toEqualTypeOf<SerializedHttpOnlyCookie>();
   });
 
   it("applies the same attributes to every cookie the panel sets", async () => {
@@ -133,16 +189,23 @@ describe("panel cookie attributes", () => {
     assertCookieAttributes(lastVisited, LAST_VISITED_COOKIE_NAME);
   });
 
-  it("builds every cookie value through serializeHttpOnlyCookie and restricts Set-Cookie writes", () => {
-    expect(sourceFiles(SRC).flatMap(fileCookieViolations)).toEqual([]);
+  it("builds every cookie value through serializeHttpOnlyCookie and pins exact Set-Cookie sites", () => {
+    const files = sourceFiles(SRC);
+    const constructionViolations = files.flatMap((file) => {
+      const rel = relative(file);
+      if (rel === "lib/sessions/session-cookie.ts") return [];
+      const violation = cookieConstructionViolation(stripComments(readFileSync(file, "utf8")));
+      return violation ? [`${rel}: ${violation}`] : [];
+    });
+    const setCookieSites = files.flatMap(collectSetCookieLiteralSites).sort();
+
+    expect(constructionViolations).toEqual([]);
+    expect(setCookieSites).toEqual([...EXPECTED_SET_COOKIE_SITES]);
   });
 
   it("restricts direct route write handlers to reviewed Origin-guarded routes", () => {
     const routeWriteFiles = sourceFiles(join(SRC, "routes"))
-      .filter((file) =>
-        /\b(?:POST|PUT|PATCH|DELETE)\s*(?::|\()/.test(stripComments(readFileSync(file, "utf8"))),
-      )
-      .map(relative)
+      .flatMap(routeHandlersWriteFindings)
       .sort();
 
     expect(routeWriteFiles).toEqual([...REVIEWED_ROUTE_WRITE_HANDLERS].sort());

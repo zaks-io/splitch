@@ -111,6 +111,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.github/workflows/cli-*.yml",
+        "$TURBO_ROOT$/.github/workflows/cloudflare-*.yml",
         "$TURBO_ROOT$/.github/workflows/convex-*.yml",
         "$TURBO_ROOT$/.github/workflows/sdk-*.yml",
         "$TURBO_ROOT$/apps/cli/LICENSE.md",
