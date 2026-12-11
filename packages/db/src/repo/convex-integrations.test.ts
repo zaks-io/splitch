@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRepository, envScope, wasConvexInstallationCreated } from "../index";
+import {
+  convexInstallationEnvironmentVersion,
+  createRepository,
+  envScope,
+  wasConvexInstallationCreated,
+} from "../index";
 import { createLocalD1, type LocalD1 } from "./test-d1-pool";
 import { type SeededTenants, seedSiblingEnvironment, seedTwoTenants } from "./test-seed";
 
@@ -125,11 +130,22 @@ describe("Convex integration repository", () => {
   });
 
   it("creates and reads an installation in one D1 batch and distinguishes fresh inserts from conflicts", async () => {
+    const scope = envScope(seed.a.appId, seed.a.environmentId);
     const batchSpy = vi.spyOn(local.d1, "batch");
     const created = await install("a", FIRST_INSTALLATION_ID, NOW);
     expect(batchSpy).toHaveBeenCalledTimes(1);
     expect(created.deploymentCheckedAt).toBe(NOW);
     expect(wasConvexInstallationCreated(created)).toBe(true);
+    expect(convexInstallationEnvironmentVersion(created)).toBe(
+      await repo.convex.environmentVersion(scope),
+    );
+
+    await local.d1
+      .prepare(
+        "UPDATE environments SET config_version = config_version + 1 WHERE app_id = ? AND id = ?",
+      )
+      .bind(seed.a.appId, seed.a.environmentId)
+      .run();
 
     batchSpy.mockClear();
     const duplicate = await install("a", FIRST_INSTALLATION_ID, LATER);
@@ -137,5 +153,16 @@ describe("Convex integration repository", () => {
     expect(duplicate.installationId).toBe(FIRST_INSTALLATION_ID);
     expect(duplicate.deploymentCheckedAt).toBe(NOW);
     expect(wasConvexInstallationCreated(duplicate)).toBe(false);
+    expect(convexInstallationEnvironmentVersion(duplicate)).toBe(
+      await repo.convex.environmentVersion(scope),
+    );
+
+    batchSpy.mockClear();
+    const checked = await repo.convex.recordDeploymentCheck(scope, FIRST_INSTALLATION_ID, LATER);
+    expect(batchSpy).toHaveBeenCalledTimes(1);
+    if (!checked) throw new Error("expected deployment check row");
+    expect(convexInstallationEnvironmentVersion(checked)).toBe(
+      await repo.convex.environmentVersion(scope),
+    );
   });
 });

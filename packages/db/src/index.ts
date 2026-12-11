@@ -26,6 +26,7 @@ export type {
 export {
   type ConvexInstallationRow,
   type ConvexInstallationWrite,
+  convexInstallationEnvironmentVersion,
   wasConvexInstallationCreated,
 } from "./repo/convex-integrations";
 export type { FlagChangeEventRow } from "./repo/flag-change-events";

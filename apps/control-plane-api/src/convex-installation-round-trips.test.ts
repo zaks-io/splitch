@@ -77,8 +77,10 @@ let local: LocalD1;
 let counted: CountedD1;
 let repo: ReturnType<typeof createRepository>;
 let app: ReturnType<typeof createApp>;
+let onVerifyCallback: (() => Promise<void>) | null = null;
 
 beforeEach(async () => {
+  onVerifyCallback = null;
   local = await createLocalD1();
   await seedOrgApp(local.d1, {
     orgId: "org",
@@ -114,6 +116,7 @@ beforeEach(async () => {
       webhookKeyVersion: "v1",
       now: () => NOW,
       fetcher: async (_url, init) => {
+        await onVerifyCallback?.();
         const { installationId, challenge } = JSON.parse(init?.body as string);
         const hex = await signIntegrationPayload(
           BODY.webhookSecret,
@@ -193,5 +196,68 @@ describe("POST /api/integrations/convex/installations D1 round-trip budget", () 
 
     expect(response.status).toBe(200);
     expect(recordCheck).toHaveBeenCalledOnce();
+  });
+});
+
+describe("POST /api/integrations/convex/installations version freshness", () => {
+  it("reports a version committed while fresh receiver verification is in flight without extra D1 round trips", async () => {
+    onVerifyCallback = async () => {
+      await local.d1
+        .prepare("UPDATE environments SET config_version = 8 WHERE app_id = 'app' AND id = 'env'")
+        .run();
+    };
+    counted.reset();
+    const response = await app.request(PATH, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(BODY),
+    });
+
+    expect(response.status).toBe(200);
+    expect(ConvexInstallationSchema.parse(await response.json())).toMatchObject({
+      installationId: BODY.installationId,
+      environmentVersion: 8,
+      status: "active",
+    });
+    expect(counted.totalRoundTrips()).toBe(3);
+  });
+
+  it("reports a version committed while dormant reinstall verification is in flight", async () => {
+    await app.request(PATH, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(BODY),
+    });
+    const checked = await repo.convex.recordDeploymentCheck(
+      envScope("app", "env"),
+      BODY.installationId,
+      NOW.toISOString(),
+    );
+    if (!checked) throw new Error("expected deployment check row");
+    await repo.convex.markDeploymentMissing(
+      BODY.installationId,
+      checked.probeToken,
+      NOW.toISOString(),
+    );
+
+    onVerifyCallback = async () => {
+      await local.d1
+        .prepare("UPDATE environments SET config_version = 9 WHERE app_id = 'app' AND id = 'env'")
+        .run();
+    };
+    const response = await app.request(PATH, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(BODY),
+    });
+
+    expect(response.status).toBe(200);
+    expect(ConvexInstallationSchema.parse(await response.json())).toMatchObject({
+      installationId: BODY.installationId,
+      environmentVersion: 9,
+      status: "active",
+    });
+    const stored = await repo.convex.getInstallation(envScope("app", "env"), BODY.installationId);
+    expect(stored?.deploymentMissingAt).toBeNull();
   });
 });

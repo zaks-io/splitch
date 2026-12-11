@@ -57,6 +57,7 @@ export interface ConfigWebhookDeliveryRow {
 }
 
 const freshlyCreatedInstallations = new WeakSet<ConvexInstallationRow>();
+const observedEnvironmentVersions = new WeakMap<object, number>();
 
 /**
  * True only for a row returned from `createInstallation` whose `INSERT OR IGNORE`
@@ -66,11 +67,25 @@ export function wasConvexInstallationCreated(row: ConvexInstallationRow): boolea
   return freshlyCreatedInstallations.has(row);
 }
 
+/**
+ * Environment `config_version` read atomically in the same D1 batch as a
+ * `createInstallation` or `recordDeploymentCheck` write, when available.
+ */
+export function convexInstallationEnvironmentVersion(row: object): number | undefined {
+  return observedEnvironmentVersions.get(row);
+}
+
+function recordEnvironmentVersion(row: object, configVersion: unknown): void {
+  if (typeof configVersion === "number") {
+    observedEnvironmentVersions.set(row, configVersion);
+  }
+}
+
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: This cohesive D1 adapter keeps all Convex integration SQL behind one scoped repository seam.
 export function makeConvexIntegrationRepo(d1: D1Database) {
   return {
     deliveryLag: (now: string) => readIntegrationDeliveryLag(d1, "convex", now),
-    ...makeConvexDeploymentRepo(d1),
+    ...makeConvexDeploymentRepo(d1, recordEnvironmentVersion),
     async environmentVersion(scope: EnvScope): Promise<number> {
       assertMintedScope(scope);
       const row = await d1
@@ -122,7 +137,7 @@ export function makeConvexIntegrationRepo(d1: D1Database) {
       input: ConvexInstallationWrite,
     ): Promise<ConvexInstallationRow> {
       assertMintedScope(scope);
-      const [insertResult, selectResult] = await d1.batch([
+      const [insertResult, selectResult, versionResult] = await d1.batch([
         d1
           .prepare(`INSERT OR IGNORE INTO convex_installations (
           installation_id, app_id, environment_id, callback_url, secret_ciphertext,
@@ -145,9 +160,17 @@ export function makeConvexIntegrationRepo(d1: D1Database) {
             `${INSTALLATION_SELECT} WHERE app_id = ? AND environment_id = ? AND installation_id = ?`,
           )
           .bind(scope.appId, scope.environmentId, input.installationId),
+        d1
+          .prepare(
+            "SELECT config_version AS configVersion FROM environments WHERE app_id = ? AND id = ?",
+          )
+          .bind(scope.appId, scope.environmentId),
       ]);
       const row = (selectResult?.results?.[0] as ConvexInstallationRow | undefined) ?? null;
       if (!row) throw new Error("convex integrations: installation insert did not produce a row");
+      const version = (versionResult?.results?.[0] as { configVersion: number } | undefined)
+        ?.configVersion;
+      recordEnvironmentVersion(row, version);
       if ((insertResult?.meta?.changes ?? 0) > 0) {
         freshlyCreatedInstallations.add(row);
       }
