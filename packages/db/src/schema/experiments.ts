@@ -1,5 +1,13 @@
 import { sql } from "drizzle-orm";
-import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 import { createdAt, updatedAt, userRef } from "./columns";
 import { flags } from "./flags";
 import { apps, environments } from "./identity";
@@ -74,6 +82,7 @@ export const experiments = sqliteTable(
   },
   (t) => [
     uniqueIndex("experiments_app_env_key_unique").on(t.appId, t.environmentId, t.key),
+    index("experiments_app_env_status_idx").on(t.appId, t.environmentId, t.status),
     uniqueIndex("experiments_one_running_per_flag_unique")
       .on(t.appId, t.environmentId, t.flagId)
       .where(sql`${t.status} = 'running'`),
@@ -148,6 +157,7 @@ export const runs = sqliteTable(
     // salt unique per Experiment; run numbers dense + unique per Experiment.
     uniqueIndex("runs_experiment_salt_unique").on(t.experimentId, t.salt),
     uniqueIndex("runs_experiment_run_number_unique").on(t.experimentId, t.runNumber),
+    index("runs_app_env_status_idx").on(t.appId, t.environmentId, t.status),
     uniqueIndex("runs_one_running_per_experiment_unique")
       .on(t.experimentId)
       .where(sql`${t.status} = 'running'`),
@@ -209,5 +219,8 @@ export const runSrmAlarms = sqliteTable(
       .notNull()
       .references(() => environments.id),
   },
-  (t) => [primaryKey({ columns: [t.runId, t.srmKind] })],
+  (t) => [
+    primaryKey({ columns: [t.runId, t.srmKind] }),
+    index("run_srm_alarms_app_idx").on(t.appId),
+  ],
 );

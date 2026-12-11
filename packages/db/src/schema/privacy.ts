@@ -1,5 +1,5 @@
-import { sql } from "drizzle-orm";
-import { primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { isNotNull, sql } from "drizzle-orm";
+import { index, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { apps, organizations } from "./identity";
 
 /**
@@ -44,31 +44,46 @@ export const privacyRequests = sqliteTable(
     uniqueIndex("privacy_requests_org_idempotency_unique")
       .on(t.orgId, t.requestedBy, t.requestType, t.idempotencyKey)
       .where(sql`${t.appId} IS NULL AND ${t.idempotencyKey} IS NOT NULL`),
+    index("privacy_requests_org_app_idx").on(t.orgId, t.appId),
   ],
 );
 
-export const privacyJobs = sqliteTable("privacy_jobs", {
-  jobId: text("job_id").primaryKey(),
-  requestId: text("request_id")
-    .notNull()
-    .unique()
-    .references(() => privacyRequests.requestId),
-  kind: text("kind").notNull(),
-  status: text("status").notNull(),
-  storeStatusJson: text("store_status_json").notNull(),
-  deleteBeforeTs: text("delete_before_ts"),
-  identityVersion: text("identity_version").notNull(),
-  idType: text("id_type"),
-  entityFamilyHash: text("entity_family_hash"),
-  leaseExpiresAt: text("lease_expires_at"),
-  claimToken: text("claim_token"),
-  artifactKey: text("artifact_key"),
-  artifactSha256: text("artifact_sha256"),
-  artifactExpiresAt: text("artifact_expires_at"),
-  errorCode: text("error_code"),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
-});
+export const privacyJobs = sqliteTable(
+  "privacy_jobs",
+  {
+    jobId: text("job_id").primaryKey(),
+    requestId: text("request_id")
+      .notNull()
+      .unique()
+      .references(() => privacyRequests.requestId),
+    kind: text("kind").notNull(),
+    status: text("status").notNull(),
+    storeStatusJson: text("store_status_json").notNull(),
+    deleteBeforeTs: text("delete_before_ts"),
+    identityVersion: text("identity_version").notNull(),
+    idType: text("id_type"),
+    entityFamilyHash: text("entity_family_hash"),
+    leaseExpiresAt: text("lease_expires_at"),
+    claimToken: text("claim_token"),
+    artifactKey: text("artifact_key"),
+    artifactSha256: text("artifact_sha256"),
+    artifactExpiresAt: text("artifact_expires_at"),
+    errorCode: text("error_code"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [
+    index("privacy_jobs_reconcile_status_idx")
+      .on(t.status, t.updatedAt)
+      .where(sql`${t.status} IN ('queued', 'failed')`),
+    index("privacy_jobs_running_lease_idx")
+      .on(t.leaseExpiresAt)
+      .where(sql`${t.status} = 'running'`),
+    index("privacy_jobs_artifact_expiry_idx")
+      .on(t.artifactExpiresAt, t.jobId)
+      .where(isNotNull(t.artifactKey)),
+  ],
+);
 
 /**
  * Entity deletion tombstones for immediate analysis exclusion + async physical

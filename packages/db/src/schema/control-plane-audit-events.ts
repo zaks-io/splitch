@@ -1,4 +1,4 @@
-import { isNotNull } from "drizzle-orm";
+import { isNotNull, isNull } from "drizzle-orm";
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { userRef } from "./columns";
 
@@ -26,7 +26,7 @@ export const controlPlaneAuditEvents = sqliteTable(
     forwardedAt: text("forwarded_at"),
   },
   (table) => [
-    index("control_plane_audit_events_pending_idx").on(table.forwardedAt, table.seq),
+    index("control_plane_audit_events_pending_idx").on(table.seq).where(isNull(table.forwardedAt)),
     index("control_plane_audit_events_app_seq_idx").on(table.appId, table.seq),
     index("control_plane_audit_events_retention_idx")
       .on(table.changedAt)

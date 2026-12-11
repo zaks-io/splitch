@@ -1,4 +1,11 @@
-import { integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 import { approvalRequests } from "./approvals";
 import { userRef } from "./columns";
 import { runs } from "./experiments";
@@ -45,6 +52,7 @@ export const experimentConclusions = sqliteTable(
       table.concludedBy,
       table.idempotencyKey,
     ),
+    index("experiment_conclusions_app_exp_idx").on(table.appId, table.experimentId),
   ],
 );
 
@@ -66,5 +74,6 @@ export const conclusionApprovalRequests = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.conclusionId, table.ordinal] }),
     uniqueIndex("conclusion_approval_requests_request_unique").on(table.approvalRequestId),
+    index("conclusion_approval_requests_app_idx").on(table.appId),
   ],
 );
