@@ -6,10 +6,11 @@ import {
   type EnvironmentSnapshotScope,
   versionedEnvironmentNudge,
 } from "./config-store-environment-snapshot-rpc";
+import { reportDeferredSnapshotPublication } from "./config-store-failure";
 import {
   clearStoredSnapshot,
-  EnvironmentSnapshotPublicationTooLargeError,
   readSnapshotBytes,
+  recordSnapshotRetry,
   retireExpiredSnapshotKeys,
   type StoredSnapshot,
   storedSnapshotKey,
@@ -73,7 +74,9 @@ export class EnvironmentSnapshots {
   async recover(scope: EnvironmentSnapshotScope): Promise<number> {
     if (await this.waitingToRetry())
       throw new Error("config-store: Environment snapshot recovery is waiting to retry");
-    return this.publish(scope);
+    const result = await this.publish(scope);
+    if ("cause" in result) throw result.cause;
+    return result.version;
   }
 
   private async waitingToRetry(): Promise<boolean> {
@@ -85,10 +88,14 @@ export class EnvironmentSnapshots {
     return true;
   }
 
-  async publish(scope: EnvironmentSnapshotScope, nudge?: DeltaNudge): Promise<number> {
+  private async publish(
+    scope: EnvironmentSnapshotScope,
+    nudge?: DeltaNudge,
+  ): Promise<{ version: number } | { cause: unknown }> {
     await this.invalidate(scope);
+    let version: number | undefined;
     try {
-      const version = await this.publishRevision(scope);
+      version = await this.publishRevision(scope);
       // A restart can repeat the nudge after the immutable bytes are written.
       this.announce(versionedEnvironmentNudge(scope, version, nudge));
       // D1 retains unacknowledged work for the minute sweep after a successful nudge.
@@ -106,32 +113,19 @@ export class EnvironmentSnapshots {
       }
       this.sql.exec("DELETE FROM environment_snapshot_pending");
       this.sql.exec("DELETE FROM environment_snapshot_retry");
-      return version;
+      return { version };
     } catch (cause) {
-      const prior = this.sql
-        .exec<{ attempts: number }>("SELECT attempts FROM environment_snapshot_retry")
-        .toArray()[0];
-      const attempts = Math.min((prior?.attempts ?? 0) + 1, 7);
-      const due = Date.now() + Math.min(60_000, RETRY_MS * 2 ** (attempts - 1));
-      this.sql.exec(
-        "INSERT OR REPLACE INTO environment_snapshot_retry VALUES (1, ?, ?)",
-        attempts,
-        due,
-      );
-      await this.schedule(due);
-      if (!prior) this.retireSubscriptions();
-      throw cause;
+      this.retireSubscriptions();
+      await this.schedule(recordSnapshotRetry(this.sql, RETRY_MS));
+      // Only snapshot preparation/publication can be deferred after a Flag write.
+      if (version !== undefined) throw cause;
+      return { cause };
     }
   }
 
   async publishAfterWrite(scope: EnvironmentSnapshotScope, nudge: DeltaNudge): Promise<void> {
-    try {
-      await this.publish(scope, nudge);
-    } catch (cause) {
-      if (!(cause instanceof EnvironmentSnapshotPublicationTooLargeError)) throw cause;
-      // A committed reduction can still be over the limit; keep recovery armed and emit a trace.
-      console.warn("environment_snapshot_publication_too_large", scope, serializeFault(cause));
-    }
+    const result = await this.publish(scope, nudge);
+    if ("cause" in result) reportDeferredSnapshotPublication(scope, nudge, result.cause);
   }
 
   async discardUnchanged(scope: EnvironmentSnapshotScope): Promise<void> {
