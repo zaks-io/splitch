@@ -1,3 +1,5 @@
+import { createControlPlaneSdk } from "@splitch/control-plane-sdk";
+import { createMcpOperationAdapter } from "@splitch/control-plane-sdk/mcp-operation-adapter";
 import { appScope } from "@splitch/db";
 import { describe, expect, it, vi } from "vitest";
 import { createRunAttentionReader, type RunAttentionReader } from "./attention-analysis-reader";
@@ -73,6 +75,17 @@ describe("attention rollup Organization isolation", { timeout: ATTENTION_TEST_TI
       code: "SERVICE_UNAVAILABLE",
       details: { retryAfterMs: 30_000 },
     });
+  });
+
+  it("rejects an unknown include value before reading Run summaries", async () => {
+    const read = vi.fn<RunAttentionReader["read"]>();
+    const app = harness({ read }, authFor(ids.appId, USER_ID));
+    const response = await app.request(`/apps/${ids.appId}/attention-rollup?include=unknown`, {
+      headers: { authorization: "Bearer valid" },
+    });
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(read).not.toHaveBeenCalled();
   });
 
   // Layer consistency with Analysis Worker results.ts: a Run-provenance mismatch
@@ -185,28 +198,49 @@ it.each(["missing", "stale"] as const)(
       }),
       authFor(ids.appId, USER_ID),
     );
-    const response = await app.request(`/apps/${ids.appId}/attention-rollup`, {
-      headers: { authorization: "Bearer valid" },
+    const path = `/apps/${ids.appId}/attention-rollup`;
+    const legacy = await app.request(path, { headers: { authorization: "Bearer valid" } });
+    expect(legacy.status).toBe(503);
+    expect(legacy.headers.get("retry-after")).toBe("30");
+    await expect(legacy.json()).resolves.toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      outcome: "retryable",
     });
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
-      items: expect.arrayContaining([
-        {
-          environmentId: ids.devEnvironmentId,
-          state: "unavailable",
-          srm: false,
-          guardrail: false,
-          unavailableRuns: [
-            {
-              experimentId: "exp_attention_dev",
-              runId: "run_attention_dev",
-              reason,
-              retryable: true,
-            },
-          ],
-        },
-        { environmentId: ids.environmentId, state: "attention", srm: true, guardrail: false },
-      ]),
+
+    const options = {
+      baseUrl: "https://control-plane.test",
+      fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+        app.request(new Request(input, init)),
+    };
+    const input = { appId: ids.appId };
+    const typed = await createControlPlaneSdk(options).apps.getAttentionRollup(input);
+    const dynamic = await createMcpOperationAdapter(options).callOperationById(
+      "app_attention_rollup_get",
+      input,
+    );
+    expect(dynamic).toEqual(typed);
+    expect(typed).toMatchObject({
+      ok: true,
+      status: 200,
+      data: {
+        items: expect.arrayContaining([
+          {
+            environmentId: ids.devEnvironmentId,
+            state: "unavailable",
+            srm: false,
+            guardrail: false,
+            unavailableRuns: [
+              {
+                experimentId: "exp_attention_dev",
+                runId: "run_attention_dev",
+                reason,
+                retryable: true,
+              },
+            ],
+          },
+          { environmentId: ids.environmentId, state: "attention", srm: true, guardrail: false },
+        ]),
+      },
     });
   },
   ATTENTION_TEST_TIMEOUT,
