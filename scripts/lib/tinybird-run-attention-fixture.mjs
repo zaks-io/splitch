@@ -7,6 +7,7 @@ export const ENVIRONMENT = "env_attention_proof";
 const EXPERIMENT = "exp_attention_proof";
 export const RUN = "run_attention_proof";
 export const OTHER_RUN = "run_attention_sibling";
+export const RATIO_RUN = "run_attention_ratio";
 export const RETENTION_RUN = "run_attention_retention";
 export const ENTITY = `app-v1:${"1".repeat(64)}`;
 
@@ -42,15 +43,45 @@ export async function createRunAttentionFixture(cwd, shiftMs) {
     dimensions: "[]",
     metric_query_config: JSON.stringify([
       {
+        metric_id: "metric_attention",
         metric_type: metricType,
+        window_duration_ms: 86_400_000,
+        ...(metricType === "retention"
+          ? { window_offset_ms: 0, horizon_start_ms: 0, horizon_end_ms: 86_400_000 }
+          : {}),
         event_definition_id: `event_${runId}`,
         cuped_lookback_ms: 86_400_000,
       },
     ]),
   });
   await append("run_snapshots", snapshot(APP, RUN));
-  await append("run_snapshots", snapshot(APP, OTHER_RUN));
-  await append("run_snapshots", snapshot(APP, RETENTION_RUN, "retention"));
+  await append("run_snapshots", {
+    ...snapshot(APP, OTHER_RUN),
+    metric_query_config: snapshot(APP, RUN).metric_query_config,
+  });
+  await append("run_snapshots", {
+    ...snapshot(APP, RETENTION_RUN, "retention"),
+    activation_metric_id: "metric_activation",
+  });
+  const ratioConfig = JSON.stringify([
+    {
+      metric_id: "metric_ratio",
+      metric_type: "ratio",
+      window_duration_ms: 86_400_000,
+      cuped_lookback_ms: 0,
+      numerator: {
+        metric_id: "metric_numerator",
+        metric_type: "binomial",
+        event_definition_id: `event_${RUN}`,
+      },
+      denominator: {
+        metric_id: "metric_denominator",
+        metric_type: "binomial",
+        event_definition_id: "event_denominator",
+      },
+    },
+  ]);
+  await append("run_snapshots", { ...snapshot(APP, RATIO_RUN), metric_query_config: ratioConfig });
   await append("run_snapshots", snapshot(OTHER, RUN));
 
   const exposureSnapshot = (appId, runId, watermark, hash = ENTITY) => ({
@@ -68,18 +99,32 @@ export async function createRunAttentionFixture(cwd, shiftMs) {
     watermark_ts: watermark,
   });
   await append("deduped_exposures", exposureSnapshot(APP, RUN, cutoff));
-  await append("deduped_exposures", exposureSnapshot(APP, OTHER_RUN, cutoff));
-  await append("deduped_exposures", exposureSnapshot(APP, RETENTION_RUN, cutoff));
+  await append(
+    "deduped_exposures",
+    exposureSnapshot(APP, OTHER_RUN, cutoff, `app-v2:${"4".repeat(64)}`),
+  );
+  for (const run of [RATIO_RUN, RETENTION_RUN]) {
+    // A delayed first-touch survives the cutoff even though the earlier outcome receipt does not.
+    await append("deduped_exposures", {
+      ...exposureSnapshot(APP, run, cutoff),
+      first_server_received_at: cutoff,
+      first_ingest_ts: cutoff,
+    });
+  }
   await append("deduped_exposures", exposureSnapshot(OTHER, RUN, cutoff));
 
   async function versions(appId) {
-    const keys = [RUN, OTHER_RUN, RETENTION_RUN].map((runId) => [ENVIRONMENT, EXPERIMENT, runId]);
+    const keys = [RUN, OTHER_RUN, RETENTION_RUN, RATIO_RUN].map((runId) => [
+      ENVIRONMENT,
+      EXPERIMENT,
+      runId,
+    ]);
     const data = await endpoint(cwd, "analysis_run_attention_evidence", {
       app_id: appId,
       run_keys: JSON.stringify(keys),
       read_at: readAt,
     });
-    assert.equal(data.length, appId === APP ? 3 : 1);
+    assert.equal(data.length, appId === APP ? 4 : 1);
     assert.ok(data.every((row) => row.app_id === appId && row.environment_id === ENVIRONMENT));
     for (const row of data) assert.match(row.evidence_version, /^\d+$/u);
     return Object.fromEntries(data.map((row) => [row.run_id, row.evidence_version]));
@@ -112,7 +157,27 @@ export async function createRunAttentionFixture(cwd, shiftMs) {
     counterfactual: 0,
     is_holdover: 0,
   };
+  const activations = () =>
+    endpoint(cwd, "analysis_activation_rows", {
+      app_id: APP,
+      ...scoped,
+      run_id: RETENTION_RUN,
+      ingest_watermark_ts: nextCutoff.slice(0, -1).replace("T", " "),
+    });
+  const ratioValues = () =>
+    endpoint(cwd, "analysis_metric_values_batch", {
+      app_id: APP,
+      ...scoped,
+      run_id: RATIO_RUN,
+      activation_gated: "0",
+      metric_query_config: ratioConfig,
+      from_ts: startedAt.slice(0, -1).replace("T", " "),
+      to_ts: readAt,
+      ingest_watermark_ts: nextCutoff.slice(0, -1).replace("T", " "),
+    });
   return {
+    ratioValues,
+    activations,
     append,
     versions,
     exposures,

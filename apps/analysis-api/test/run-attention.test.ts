@@ -63,9 +63,12 @@ it("bounds production to four Runs per alarm and reads 200 unchanged summaries w
   ).toBe(true);
   expect(fixture.current.calls).toEqual(["analysis_run_attention_evidence"]);
 
+  fixture.current.probeSizes.length = 0;
   await expect(runDurableObjectAlarm(stub())).resolves.toBe(true);
   expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(4);
   for (let batch = 1; batch < 50; batch += 1) await runDurableObjectAlarm(stub());
+
+  expect(fixture.current.probeSizes.reduce((total, n) => total + n, 0)).toBe(400);
 
   fixture.current.calls.length = 0;
   const first = await read(APP_ID, runs);
@@ -175,11 +178,13 @@ it("expires a warmed summary at the same wall-clock boundary as Results", async 
   });
 });
 
-it("fails closed on Entity suppression and physical deletion until it has a fresh summary", async () => {
-  await read(APP_ID);
+it("refreshes only the suppressed Entity’s Run and retains the fresh summary through physical deletion", async () => {
+  const runs = [RUN, { ...RUN, runId: "unaffected" }];
+  await read(APP_ID, runs);
   await runDurableObjectAlarm(stub());
   expect((await read(APP_ID))[0]?.reading.state).toBe("ready");
 
+  fixture.current.calls.length = 0;
   for (const operation of ["suppress", "delete"] as const) {
     const privacyRoute = getRoute(
       operation === "suppress"
@@ -210,14 +215,16 @@ it("fails closed on Entity suppression and physical deletion until it has a fres
       ),
     );
     expect(response.status).toBe(200);
-    expect((await read(APP_ID))[0]?.reading).toEqual({
-      state: "unavailable",
-      reason: "stale",
-      retryable: true,
-    });
+    const [affected, sibling] = await read(APP_ID, runs);
+    expect(sibling?.reading.state).toBe("ready");
+    expect(affected?.reading).toEqual(
+      operation === "suppress"
+        ? { state: "unavailable", reason: "stale", retryable: true }
+        : { state: "no_data" },
+    );
     await runDurableObjectAlarm(stub());
   }
-  expect((await read(APP_ID))[0]?.reading).toEqual({ state: "no_data" });
+  expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(1);
 });
 
 it("keeps colliding Run references in separate App stores and rejects a queued pre-reset publication", async () => {

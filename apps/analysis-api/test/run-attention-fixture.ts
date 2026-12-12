@@ -1,4 +1,10 @@
-import { APP_ID, DATA_WATERMARK, RUN_CONFIG_HASH, rowsByPipe } from "../src/results-test-support";
+import {
+  APP_ID,
+  DATA_WATERMARK,
+  RUN_CONFIG_HASH,
+  RUN_ID,
+  rowsByPipe,
+} from "../src/results-test-support";
 
 // Keep real Workerd timers from firing while tests drive the alarms explicitly.
 export const NOW = Date.parse("2100-08-15T00:00:00.000Z");
@@ -10,6 +16,7 @@ type Config = { hash: string; version: string | null };
 
 export class TinybirdFixture {
   readonly calls: string[] = [];
+  readonly probeSizes: number[] = [];
   readonly versions = new Map<string, string>();
   readonly configs = new Map<string, Config>();
   readonly missing = new Set<string>();
@@ -18,8 +25,7 @@ export class TinybirdFixture {
     "analysis_provenance" | "invalid_analysis_inputs" | "analysis_unavailable"
   >();
   pauseEvidence: (() => Promise<void>) | undefined;
-  private deleted = false;
-  private privacyVersion = "retained";
+  private suppressed = false;
   pauseInputs: (() => Promise<void>) | undefined;
 
   fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -44,13 +50,10 @@ export class TinybirdFixture {
   private privacyResponse(url: URL): Response | undefined {
     if (url.pathname === "/v0/events") {
       const datasource = url.searchParams.get("name");
-      if (datasource === "entity_deletions") this.privacyVersion = "suppressed";
-      if (datasource === "app_identity_generation_tombstones") this.privacyVersion = "reset";
+      if (datasource === "entity_deletions") this.suppressed = true;
       return Response.json({ successful_rows: 1, quarantined_rows: 0 });
     }
     if (url.pathname.endsWith("/delete")) {
-      this.deleted ||= url.pathname.includes("/raw_events/");
-      this.privacyVersion += "-deleted";
       return Response.json({ status: "done" });
     }
     if (url.pathname === "/v0/sql") {
@@ -64,6 +67,7 @@ export class TinybirdFixture {
 
   private evidenceResponse(appId: string, keys: string): Response {
     const runs = JSON.parse(keys) as [string, string, string][];
+    this.probeSizes.push(runs.length);
     const available =
       appId === APP_ID ? runs.filter(([_env, _exp, run]) => !this.missing.has(run)) : runs;
     return Response.json({
@@ -76,7 +80,7 @@ export class TinybirdFixture {
           run_id: run,
           evidence_version:
             appId === APP_ID
-              ? `${this.versions.get(run) ?? "initial"}:${this.privacyVersion}`
+              ? `${this.versions.get(run) ?? "initial"}:${run === RUN_ID && this.suppressed}`
               : "isolated",
           config_hash: config.hash,
           analysis_version: config.version,
@@ -87,7 +91,12 @@ export class TinybirdFixture {
   }
 
   private resultsResponse(pipe: string, appId: string, runId: string): Response {
-    if (appId === APP_ID && this.deleted && pipe === "analysis_deduped_exposures") {
+    if (
+      appId === APP_ID &&
+      runId === RUN_ID &&
+      this.suppressed &&
+      pipe === "analysis_deduped_exposures"
+    ) {
       return Response.json({ data: [] });
     }
     const rows = (rowsByPipe()[pipe] ?? []).map((row) => ({

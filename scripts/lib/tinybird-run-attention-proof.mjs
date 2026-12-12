@@ -8,6 +8,7 @@ import {
   ENVIRONMENT,
   OTHER,
   OTHER_RUN,
+  RATIO_RUN,
   RETENTION_RUN,
   RUN,
 } from "./tinybird-run-attention-fixture.mjs";
@@ -158,6 +159,23 @@ async function proveQueuedEvidence(fixture) {
 
 async function provePrivacyEvidence(fixture, configured, isolatedApp) {
   const { append, versions, exposures, raw, cutoff, nextCutoff, cwd } = fixture;
+  const deleteBefore = new Date(
+    (Date.parse(raw.exposure_at) + Date.parse(cutoff)) / 2,
+  ).toISOString();
+  await append("raw_events", {
+    ...raw,
+    run_id: RETENTION_RUN,
+    type: "activation",
+    activation_ts: deleteBefore,
+    server_received_at: deleteBefore,
+    ingest_ts: nextCutoff,
+  });
+  assert.equal((await fixture.activations()).length, 1);
+  assert.deepEqual(
+    (await fixture.ratioValues()).map((row) => row.num_value),
+    [1],
+  );
+  const beforeSuppression = await versions(APP);
   const retained = await exposures(APP);
   assert.ok(retained.length > 0);
   await append("entity_deletions", {
@@ -165,7 +183,7 @@ async function provePrivacyEvidence(fixture, configured, isolatedApp) {
     id_type: "user",
     targeting_key_hash: ENTITY,
     entity_family_hash: ENTITY,
-    delete_before_ts: cutoff,
+    delete_before_ts: deleteBefore,
     requested_at: cutoff,
   });
   const suppressed = await versions(APP);
@@ -173,6 +191,26 @@ async function provePrivacyEvidence(fixture, configured, isolatedApp) {
     suppressed[RUN],
     configured[RUN],
     "suppression changes evidence before physical deletion",
+  );
+  assert.equal(
+    suppressed[OTHER_RUN],
+    configured[OTHER_RUN],
+    "an unrelated Entity leaves the sibling Run current",
+  );
+  assert.deepEqual(
+    (await fixture.ratioValues()).map((row) => row.num_value),
+    [0],
+  );
+  assert.notEqual(
+    suppressed[RATIO_RUN],
+    beforeSuppression[RATIO_RUN],
+    "removing a Ratio operand changes evidence with the Exposure retained",
+  );
+  assert.deepEqual(await fixture.activations(), []);
+  assert.notEqual(
+    suppressed[RETENTION_RUN],
+    beforeSuppression[RETENTION_RUN],
+    "suppressing only an Activation changes the gated Run's evidence",
   );
   const entityExposures = async () =>
     (await exposures(APP)).filter((row) => row.targeting_key_hash === ENTITY);
@@ -225,7 +263,13 @@ async function provePrivacyEvidence(fixture, configured, isolatedApp) {
     reset_id: "attention-reset",
     created_at: nextCutoff,
   });
-  assert.notEqual((await versions(APP))[RUN], beforeReset[RUN]);
+  const afterReset = await versions(APP);
+  assert.notEqual(afterReset[RUN], beforeReset[RUN]);
+  assert.equal(
+    afterReset[OTHER_RUN],
+    beforeReset[OTHER_RUN],
+    "retiring a generation leaves other generations current",
+  );
   const newEntity = `app-v1:${"2".repeat(64)}`;
   await append("raw_events", {
     ...raw,

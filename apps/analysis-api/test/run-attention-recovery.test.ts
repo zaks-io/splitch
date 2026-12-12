@@ -151,23 +151,59 @@ it("backs off repeated retryable failures up to the 15-minute recheck cap", asyn
   });
 });
 
-it("probes more than four unchanged Runs in one evidence batch while capping recomputes at four", async () => {
-  const runs = Array.from({ length: 6 }, (_, index) => ({
+it("batches warm probes and bounds evidence reads when the entire warm backlog changes", async () => {
+  const runs = Array.from({ length: 64 }, (_, index) => ({
     ...RUN,
     runId: `run_batch_${index}`,
   }));
   await read(APP_ID, runs);
-  fixture.current.calls.length = 0;
-  await runDurableObjectAlarm(stub());
-  expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(4);
-  vi.setSystemTime(NOW + 1_000);
-  await runDurableObjectAlarm(stub());
-  expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(6);
+  for (let pass = 0; pass < 16; pass++) await runDurableObjectAlarm(stub());
 
+  fixture.current.probeSizes.length = 0;
   fixture.current.calls.length = 0;
-  vi.setSystemTime(NOW + 1_000 + RECHECK_MS);
+  vi.setSystemTime(NOW + RECHECK_MS);
   await runDurableObjectAlarm(stub());
-  expect(fixture.current.calls).toEqual(["analysis_run_attention_evidence"]);
+  await runDurableObjectAlarm(stub());
+  expect(fixture.current.probeSizes).toEqual([50, 14]);
+  expect(fixture.current.calls).toEqual(Array(2).fill("analysis_run_attention_evidence"));
+
+  fixture.current.probeSizes.length = 0;
+  for (const { runId } of runs) fixture.current.versions.set(runId, "changed");
+  vi.setSystemTime(NOW + 2 * RECHECK_MS);
+  for (let pass = 0; pass < 16; pass++) {
+    fixture.current.calls.length = 0;
+    await runDurableObjectAlarm(stub());
+    expect(fixture.current.calls.filter((pipe) => pipe === "analysis_run_inputs")).toHaveLength(4);
+  }
+  // A changed Run may be discovered in a wide sweep, then probed before and after its compute.
+  expect(fixture.current.probeSizes.reduce((total, n) => total + n, 0)).toBeLessThanOrEqual(
+    3 * runs.length,
+  );
+  expect((await read(APP_ID, runs)).every(({ reading }) => reading.state === "ready")).toBe(true);
+});
+
+it("keeps the reason and retry backoff for a failing Run waiting behind a full alarm", async () => {
+  const runs = Array.from({ length: 6 }, (_, index) => ({ ...RUN, runId: `failing_${index}` }));
+  for (const { runId } of runs) fixture.current.faults.set(runId, "analysis_unavailable");
+  await read(APP_ID, runs);
+  await runDurableObjectAlarm(stub());
+  await runDurableObjectAlarm(stub());
+
+  vi.setSystemTime(NOW + 30_000);
+  await runDurableObjectAlarm(stub());
+  const readings = await read(APP_ID, runs);
+  for (const { reading } of readings) {
+    expect(reading).toEqual({
+      state: "unavailable",
+      reason: "analysis_unavailable",
+      retryable: true,
+    });
+  }
+  await runDurableObjectAlarm(stub());
+  await runInDurableObject(stub(), (_instance, state) => {
+    const rows = state.storage.sql.exec("SELECT retry_count, next_attempt FROM runs").toArray();
+    expect(rows).toEqual(runs.map(() => ({ retry_count: 2, next_attempt: NOW + 90_000 })));
+  });
 });
 
 it("backs off exponentially when evidence probes fail repeatedly", async () => {
