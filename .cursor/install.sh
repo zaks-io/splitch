@@ -244,3 +244,6 @@ require_version pnpm "$PNPM_VERSION" pnpm --version
 require_version gitleaks "$GITLEAKS_VERSION" gitleaks version
 require_version tinybird "$TINYBIRD_CLI_VERSION" tb --no-version-warning --version
 require_version docker "$DOCKER_VERSION" docker --version
+
+# The cloud worker has its own home and cannot inherit a developer's global skills.
+npx --yes skills@1.7.0 add zaks-io/skills -g -a cursor --skill '*' -y

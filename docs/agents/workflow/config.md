@@ -314,11 +314,11 @@ real package API boundary.
 - Default worker path: unset.
 - Orchestrator recurring mechanism: none configured yet (Claude Code `/loop`,
   schedule, or wake-up timer when adopted).
-- Run `node .agents/skills/ziw-orchestrate/scripts/tick.mjs --config docs/agents/workflow/planner.json`
+- Run `node "$HOME/.agents/skills/ziw-orchestrate/scripts/tick.mjs" --config docs/agents/workflow/planner.json`
   to collect facts and print the plan. The selected tickets and worker observations
   live in `.ziw/state.json`. Ticket bodies and triage snapshots also stay under the
   git-ignored `.ziw/` directory. Follow the
-  [Orchestrate skill](../../../.agents/skills/ziw-orchestrate/SKILL.md) to set
+  global `ziw-orchestrate` skill to set
   the scope and record confirmed handoffs.
 - Merge method: use GitHub squash merge through `gh pr merge --squash` with
   `--match-head-commit <sha>` after refreshing PR head, base, checks, reviews,
@@ -338,14 +338,8 @@ real package API boundary.
 - Claude: repo-local integration uses `AGENTS.md` as the workflow pointer and
   `CLAUDE.md` as its `@AGENTS.md` import.
 - Claude Code source of truth: `AGENTS.md`, imported by `CLAUDE.md`.
-- Claude Code skill registration: tracked `.claude/skills/ziw-*` relative
-  symlinks point to the generated `.agents/skills/ziw-*` source tree so every
-  Git worktree registers the same skills without duplicating their content.
-- Workflow skill distribution: project skills, committed generated copies from
-  `zaks-io/skills`.
-- Workflow skill lockfile: `skills-lock.json`.
-- Project skill paths: `.agents/skills/ziw-*`.
-- Generated shared skill copies: `.agents/skills/ziw-*` is the supported tree.
+- Install or refresh the global `ziw-*` skills once per worker account with
+  `npx --yes skills@1.7.0 add zaks-io/skills -g -a codex claude-code cursor --skill '*' -y`.
 - Review model policy: strongest configured path for orchestration/review;
   cheaper paths only for mechanical inventory reads.
 
