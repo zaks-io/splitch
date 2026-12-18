@@ -15,7 +15,6 @@ reviews:
     - "!**/.stryker-tmp/**"
     - "!**/worker-configuration.d.ts"
     - "!**/*.gen.ts"
-    - "!skills-lock.json"
     - "!packages/db/migrations/meta/*_snapshot.json"
     - "!packages/db/migrations/meta/_journal.json"
   path_instructions:
