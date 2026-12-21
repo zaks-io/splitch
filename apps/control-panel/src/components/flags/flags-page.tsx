@@ -1,5 +1,9 @@
 import { EnvironmentSegmentedControl } from "#components/environments/environment-segmented-control";
-import { CreateFlagDialog, CreateFlagTrigger } from "#components/flags/create-flag-dialog";
+import {
+  CreateFlagDialog,
+  CreateFlagTrigger,
+  useCreateFlagHandle,
+} from "#components/flags/create-flag-dialog";
 import { FlagsEmptyState } from "#components/flags/flags-empty-state";
 import { FlagsTable } from "#components/flags/flags-table";
 import { FlagsTruncatedNotice } from "#components/flags/flags-truncated-notice";
@@ -26,50 +30,51 @@ type FlagsPageProps = {
 };
 
 export function FlagsPage(props: FlagsPageProps) {
+  const createFlag = useCreateFlagHandle();
   return (
-    <CreateFlagDialog
-      appId={props.appId}
-      environmentId={props.environmentId}
-      settingsHref={scopedHref(
-        { orgSlug: props.orgSlug, appSlug: props.appSlug, env: props.env },
-        "settings",
-      )}
-    >
-      <section aria-labelledby="flags-title">
-        <PanelPageHeader
-          environmentControl={
-            <EnvironmentSegmentedControl
-              active={props.env}
-              appSlug={props.appSlug}
-              environments={props.environments}
-              orgSlug={props.orgSlug}
-              section="flags"
-            />
-          }
-          actions={props.items.length > 0 ? <CreateFlagTrigger /> : undefined}
-          environment={{ env: props.env, guarded: props.guarded }}
-          id="flags-title"
-          title="Flags"
-        />
+    <section aria-labelledby="flags-title">
+      <CreateFlagDialog
+        appId={props.appId}
+        environmentId={props.environmentId}
+        handle={createFlag}
+        settingsHref={scopedHref(
+          { orgSlug: props.orgSlug, appSlug: props.appSlug, env: props.env },
+          "settings",
+        )}
+      />
+      <PanelPageHeader
+        environmentControl={
+          <EnvironmentSegmentedControl
+            active={props.env}
+            appSlug={props.appSlug}
+            environments={props.environments}
+            orgSlug={props.orgSlug}
+            section="flags"
+          />
+        }
+        actions={props.items.length > 0 ? <CreateFlagTrigger handle={createFlag} /> : undefined}
+        environment={{ env: props.env, guarded: props.guarded }}
+        id="flags-title"
+        title="Flags"
+      />
 
-        <PanelPageBody className="grid gap-6">
-          {props.readTruncated ? (
-            <FlagsTruncatedNotice readLimit={props.readLimit} shownCount={props.items.length} />
-          ) : null}
+      <PanelPageBody className="grid gap-6">
+        {props.readTruncated ? (
+          <FlagsTruncatedNotice readLimit={props.readLimit} shownCount={props.items.length} />
+        ) : null}
 
-          {props.items.length === 0 ? (
-            <FlagsEmptyState />
-          ) : (
-            <FlagsTable
-              appId={props.appId}
-              env={props.env}
-              environmentId={props.environmentId}
-              items={props.items}
-              scopeHref={props.scopeHref}
-            />
-          )}
-        </PanelPageBody>
-      </section>
-    </CreateFlagDialog>
+        {props.items.length === 0 ? (
+          <FlagsEmptyState createFlag={createFlag} />
+        ) : (
+          <FlagsTable
+            appId={props.appId}
+            env={props.env}
+            environmentId={props.environmentId}
+            items={props.items}
+            scopeHref={props.scopeHref}
+          />
+        )}
+      </PanelPageBody>
+    </section>
   );
 }

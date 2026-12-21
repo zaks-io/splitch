@@ -24,6 +24,8 @@ export interface AppSettingsCapabilities {
   readonly canManageAccess: boolean;
   /** Delete the App: owner only. */
   readonly canDelete: boolean;
+  /** Manage SDK credentials, which includes reading the Client Key: owner, admin. */
+  readonly canManageCredentials: boolean;
 }
 
 export function appSettingsCapabilities(viewerRole: UserRole): AppSettingsCapabilities {
@@ -35,6 +37,7 @@ export function appSettingsCapabilities(viewerRole: UserRole): AppSettingsCapabi
     canGrantOwner: isOwner,
     canManageAccess: isOwner,
     canDelete: isOwner,
+    canManageCredentials: isOwner || isAdmin,
   };
 }
 

@@ -150,6 +150,9 @@ test.describe("App home", () => {
     await toggle.click();
     const gate = page.locator("[data-approval-gate]");
     await expect(gate).toBeVisible();
+    // The gate must dim the page like every other dialog; a dialog root that
+    // wraps the page would make the gate a nested dialog with no backdrop.
+    await expect(page.locator("[data-slot='dialog-overlay']")).toBeVisible();
     await expect(gate).toContainText("Cancelling leaves the proposal pending in the audit log");
     await gate.getByRole("button", { name: "Cancel" }).click();
     await expect(gate).toHaveCount(0);

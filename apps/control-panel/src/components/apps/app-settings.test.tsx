@@ -68,6 +68,20 @@ describe("AppSettings", () => {
     expect(html).toContain('data-testid="app-grant-not-permitted"');
   });
 
+  it("tells a member who holds the Client Key instead of loading one it cannot read", () => {
+    const html = render("member", { candidates: undefined });
+
+    expect(html).toContain('data-testid="app-setup-client-key-withheld"');
+    expect(html).not.toContain("Loading your Client Key");
+  });
+
+  it("loads the Client Key for an admin", () => {
+    const html = render("admin");
+
+    expect(html).toContain("Loading your Client Key");
+    expect(html).not.toContain('data-testid="app-setup-client-key-withheld"');
+  });
+
   it("throws when a grant-capable viewer's payload omits candidates", () => {
     expect(() =>
       renderToStaticMarkup(
