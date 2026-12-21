@@ -76,7 +76,9 @@ jobs:
     name: Mutation (${{ matrix.name }})
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # A full contracts run takes about 3.5 hours on a 4 vCPU runner, and the
+    # incremental baseline is only cached after a run completes.
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -124,7 +126,7 @@ jobs:
         run: pnpm turbo run build --filter="${{ matrix.workspace }}"
 
       - name: Mutation test
-        timeout-minutes: 18
+        timeout-minutes: 285
         shell: bash
         run: |
           set -o pipefail

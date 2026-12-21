@@ -204,14 +204,6 @@ scoped fixes and regression coverage. The final suppression predicate and its
 owner, revocation and unexpired-lease guards received local author QA. These are
 working-tree reviews, not independent evidence for a committed PR.
 
-The initial `pnpm verify:push` gate was blocked by `EACCES` when Knip's Vite
-config loader read the worktree's `.env.local` link under Unix user `dev`.
-Provisioning was repaired before the resumed verification: the T3 session now
-runs as `p-splitch` and the existing Splitch dotenv link is readable. No secret
-contents were printed and no access controls or hooks were bypassed. The required
-`pnpm verify:push --concurrency=2` gate passed after access was restored. Normal
-commit/push hooks remain enabled for PR handoff.
-
 ## References
 
 - [Unresolved Sentry dashboard](https://zaksio.sentry.io/issues/?project=4511677909762048&query=is%3Aunresolved)

@@ -60,9 +60,13 @@ it a `stryker.config.mjs` + `test:mutation` script and a `vitest.config.ts`; do 
 shells, generated output, or barrels.
 
 `@splitch/stats` mutates against `vitest.mutation.config.ts` rather than its default config. That
-config drops the Monte Carlo simulations, whose signal is a realized error rate over thousands of
-trials rather than a claim a single mutant can answer, and the `verify:ci` wiring contract, which
-reads the repo root `package.json` by a path the sandbox does not have.
+config drops the Monte Carlo simulations (including the sequential CI property suite), whose signal
+is a realized error rate over thousands of trials rather than a claim a single mutant can answer,
+and the `verify:ci` wiring contract, which
+reads the repo root `package.json` by a path the sandbox does not have. `@splitch/sdk` mutates against
+its own `vitest.mutation.config.ts`, which resolves the contract-surface mirrors' relative
+`../../contracts/src` imports through the linked `@splitch/contracts` package, because those
+relative paths do not exist inside the sandbox copy.
 
 Generated reports (`reports/mutation/`) and the incremental cache
 (`reports/mutation/stryker-incremental.json`) are gitignored CI artifacts, not committed files.

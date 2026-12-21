@@ -1,5 +1,4 @@
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -10,6 +9,7 @@ import {
   readViteWorkerConfig,
   resolveViteSentryRelease,
 } from "../../scripts/lib/vite-worker-sentry-config";
+import { homepagePrerenderHeader } from "./src/homepage-asset";
 
 const wranglerConfig = readViteWorkerConfig(
   resolve(import.meta.dirname, "wrangler.jsonc"),
@@ -38,20 +38,9 @@ export default defineConfig(({ mode }) => {
     plugins: [
       tailwindcss(),
       // `pnpm dev` starts every dev server at once; probing for 9229 races.
-      cloudflare({
-        inspectorPort: 0,
-        viteEnvironment: { name: "ssr" },
-        // Prerender through Start directly, before the homepage asset exists.
-        experimental: {
-          prerenderWorker: {
-            config: {
-              name: "splitch-marketing-prerender",
-              main: fileURLToPath(import.meta.resolve("@tanstack/react-start/server-entry")),
-            },
-            viteEnvironment: { name: "prerender" },
-          },
-        },
-      }),
+      // Prerendering runs through this Worker: Start only gives the `ssr` environment the
+      // client build manifest, so any other environment emits the dev client entry.
+      cloudflare({ inspectorPort: 0, viteEnvironment: { name: "ssr" } }),
       tanstackStart({
         prerender: {
           enabled: true,
@@ -59,6 +48,7 @@ export default defineConfig(({ mode }) => {
           autoStaticPathsDiscovery: false,
           crawlLinks: false,
           failOnError: true,
+          headers: { [homepagePrerenderHeader]: "1" },
         },
         pages: [
           { path: "/", prerender: { enabled: true, outputPath: "/index.html" } },
