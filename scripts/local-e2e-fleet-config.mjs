@@ -68,7 +68,8 @@ export function localE2eWorkers(persistPath, { full = false } = {}) {
         "--inspector-port",
         "0",
         "--persist-to",
-        persistPath,
+        // Analysis has no shared bindings. Isolate Miniflare's SQLite stores.
+        join(persistPath, "analysis"),
         "--var",
         "TINYBIRD_API_URL:http://127.0.0.1:18788",
         "--var",
