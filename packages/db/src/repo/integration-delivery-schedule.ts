@@ -5,13 +5,13 @@ import {
   buildDueCloudflareDeliveriesQuery,
   buildDueConvexDeliveriesQuery,
 } from "./scheduled-due-predicates";
-import { assertMintedScope, type EnvScope, type TenantScope } from "./scope";
+import { assertMintedScope, type EnvScope } from "./scope";
 
 export function makeIntegrationDeliveryScheduleRepo(db: Db) {
   return {
     outstandingSummary: (scope: EnvScope, nowMs: number) =>
       readIntegrationDeliverySummary(db, scope, nowMs),
-    async environmentsWithDueDeliveries(input: { now: string; scope?: TenantScope }) {
+    async environmentsWithDueDeliveries(input: { now: string; scope?: EnvScope }) {
       const [rows] = await db.batch([buildDueDeliveryEnvironmentsQuery(db, input)]);
       return rows;
     },
@@ -70,7 +70,7 @@ export function makeIntegrationDeliveryScheduleRepo(db: Db) {
 
 export function buildDueDeliveryEnvironmentsQuery(
   db: Db,
-  input: { now: string; scope?: TenantScope },
+  input: { now: string; scope?: EnvScope },
 ) {
   const convex = buildDueConvexDeliveriesQuery(input.now, input.scope);
   const cloudflare = buildDueCloudflareDeliveriesQuery(input.now, input.scope);

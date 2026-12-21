@@ -227,7 +227,7 @@ Revoked or removed state makes queued callbacks inert, and removing the componen
 Operators can also request delivery for one Environment with
 `splitch integration-deliveries create --app <app> --env <environment> --json` or MCP
 `integration_deliveries_create`. Both require integration-management authority and return the
-outstanding Convex/Cloudflare delivery summary. Cron mode reports an explicit `cron_noop`.
+outstanding Convex and Cloudflare delivery summary with `wake: "scheduled"`.
 
 ## When to use `@splitch/sdk` instead
 

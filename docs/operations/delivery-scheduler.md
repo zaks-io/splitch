@@ -4,18 +4,21 @@
 
 Convex configuration nudges and Cloudflare configuration pushes run on a delivery coordinator
 for each App and Environment. D1 remains the transactional outbox and source of delivery state.
-Successful mutating Control Plane requests wake due Environments in the resolved App;
-installation registration and Convex secret rotation wake their credential-bound Environment.
+After a configuration write commits, the writer wakes only the Environments where the transaction
+created delivery work. This includes applied Approval Requests and App-wide changes to Flags,
+Variants, or Segments. Cloudflare installation setup and terminal retries, Convex deployment
+reactivation, and Convex secret rotation that clears an outstanding delivery's preparation
+cooldown wake the installation's Environment.
 The minute cron recovers dropped wakes by waking due Environments. Its `scheduledDueWork` probe
 batches due-job checks, due delivery scopes, and both providers' lag rows in one D1 call. The
-coordinator path uses 11 statements; idle ticks start no gated jobs. A failed or incomplete probe
+minute probe uses 13 statements. The same probe independently gates Run Snapshot retries and
+cleanup for deleted Environment snapshots. Idle ticks start no gated jobs. A failed or incomplete probe
 reports a fault and falls back to standalone reads and ungated work. Sentry keeps its separate
 Organization-scoped cursor and minute dispatch.
 
-Every Wrangler environment selects `INTEGRATION_DELIVERY_MODE=coordinator`. The global cron
-dispatcher remains available as a rollback mode. Both modes share D1 leases that exclude concurrent
-claims of an unexpired leased row. Delivery remains at-least-once. Convex nudges contain only an
-Environment version, and duplicate or out-of-order nudges are idempotent.
+Coordinators use D1 leases to exclude concurrent claims of an unexpired leased row. Delivery remains
+at-least-once. Convex nudges carry an Environment version, so receivers can disregard duplicate or
+out-of-order nudges.
 
 A terminal Convex response suppresses older pending versions and expired older leases, just as a
 successful acknowledgment does. Invalid installation secrets defer Convex preparation for 30
@@ -92,8 +95,7 @@ POST /apps/{appId}/envs/{environmentId}/integrations/deliveries
 
 The operation wakes only that Environment and returns `wake: "scheduled"`. It does not wait for
 receivers. The response includes each provider's pending count, leased count, and oldest
-outstanding age. In cron mode it returns `wake: "cron_noop"` and the same summary without waking
-or dispatching. A rejected coordinator wake reports `integration_delivery_wake_failed` with App,
+outstanding age. A rejected coordinator wake reports `integration_delivery_wake_failed` with App,
 Environment, and request scope, then returns `503 SERVICE_UNAVAILABLE` with `retryAfterMs: 30000`.
 The operation does not reactivate dormant installations or rearm terminal deliveries.
 
@@ -122,16 +124,13 @@ require explicit approval. Repair installation secrets through the owning instal
 authenticated rotation operation and matching receiver update; do not replace the shared KEK or
 patch ciphertext as a shortcut.
 
-## Mode rollback
+## Release rollback
 
-With explicit production approval, set production `INTEGRATION_DELIVERY_MODE` to `cron` and deploy
-the configuration change. This restores global minute dispatch and immediate App-scoped
-Cloudflare dispatch. Existing coordinator alarms send nothing while cron mode is selected.
-The shared leases exclude concurrent claims while unexpired, but cannot guarantee exactly-once
-sending: a cron Cloudflare request has no timeout and can outlive its lease.
-
-Compare healthy delivery latency, outstanding age, provider outcome logs, and D1 contention
-after either mode change. Keep the cron dispatcher available until a separate removal decision.
+The coordinator rollout and the dispatcher removal share the existing D1 tables, lease format,
+and coordinator identity and alarm storage. Roll back to the previous coordinator release with
+explicit production approval if necessary. Pending rows and unexpired leases survive the rollback.
+Compare healthy delivery latency, outstanding age, provider outcomes, and D1 contention after
+the rollback.
 
 ## Local workerd load test
 

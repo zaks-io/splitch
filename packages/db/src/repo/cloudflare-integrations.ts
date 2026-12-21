@@ -2,13 +2,14 @@ import {
   type CloudflareDeliveryFinish,
   claimDueCloudflareDeliveries,
   finishCloudflareDelivery,
-  retryTerminalCloudflareDelivery,
   renewCloudflareDeliveryLease,
+  retryTerminalCloudflareDelivery,
 } from "./cloudflare-deliveries";
 import { type DeliveryRetentionInput, pruneCloudflareDeliveries } from "./delivery-retention";
 import { readIntegrationDeliveryLag } from "./integration-delivery-lag";
+import type { OnDeliveryWork } from "./integration-delivery-writes";
 import { listPushInstallations, listPushInstallationsByIds } from "./push-installation-list";
-import type { EnvScope, TenantScope } from "./scope";
+import type { EnvScope } from "./scope";
 import { assertMintedScope } from "./scope";
 
 export interface CloudflareInstallationWrite {
@@ -51,7 +52,7 @@ export interface CloudflareDeliveryRow {
   registeredAt: string;
 }
 
-export function makeCloudflareIntegrationRepo(d1: D1Database) {
+export function makeCloudflareIntegrationRepo(d1: D1Database, onDeliveryWork?: OnDeliveryWork) {
   return {
     deliveryLag: (now: string) => readIntegrationDeliveryLag(d1, "cloudflare", now),
     pruneDeliveries(input: DeliveryRetentionInput) {
@@ -100,7 +101,7 @@ export function makeCloudflareIntegrationRepo(d1: D1Database) {
       input: CloudflareInstallationWrite,
     ): Promise<CloudflareInstallationRow> {
       assertMintedScope(scope);
-      await d1.batch([
+      const [, delivery] = await d1.batch([
         d1
           .prepare(`INSERT OR IGNORE INTO cloudflare_installations (
           installation_id, app_id, environment_id, endpoint, secret_ciphertext,
@@ -121,25 +122,33 @@ export function makeCloudflareIntegrationRepo(d1: D1Database) {
           .prepare(`INSERT OR IGNORE INTO cloudflare_config_deliveries (
           delivery_id, installation_id, app_id, environment_id, environment_version,
           state, attempt_count, next_attempt_at, created_at
-        ) SELECT ?, ?, app_id, id, config_version, 'pending', 0, ?, ?
-          FROM environments WHERE app_id = ? AND id = ?`)
+        ) SELECT ?, installation.installation_id, environment.app_id, environment.id,
+          environment.config_version, 'pending', 0, ?, ?
+          FROM cloudflare_installations installation JOIN environments environment
+            ON environment.app_id = installation.app_id AND environment.id = installation.environment_id
+          WHERE installation.app_id = ? AND installation.environment_id = ?
+            AND installation.installation_id = ? AND installation.status = 'active'`)
           .bind(
             crypto.randomUUID(),
-            input.installationId,
             input.now,
             input.now,
             scope.appId,
             scope.environmentId,
+            input.installationId,
           ),
       ]);
+      if (delivery?.meta.changes) onDeliveryWork?.([scope]);
       const row = await this.getInstallation(scope, input.installationId);
       if (!row)
         throw new Error("cloudflare integrations: installation insert did not produce a row");
       return row;
     },
 
-    retryTerminalDelivery: (scope: EnvScope, installationId: string, now: string) =>
-      retryTerminalCloudflareDelivery(d1, scope, installationId, now),
+    async retryTerminalDelivery(scope: EnvScope, installationId: string, now: string) {
+      if (await retryTerminalCloudflareDelivery(d1, scope, installationId, now)) {
+        onDeliveryWork?.([scope]);
+      }
+    },
 
     async revokeInstallation(scope: EnvScope, installationId: string, now: string): Promise<void> {
       assertMintedScope(scope);
@@ -186,7 +195,7 @@ export function makeCloudflareIntegrationRepo(d1: D1Database) {
       leaseOwner: string,
       leaseExpiresAt: string,
       limit: number,
-      scope?: TenantScope,
+      scope: EnvScope,
     ): Promise<CloudflareDeliveryRow[]> {
       return claimDueCloudflareDeliveries(d1, now, leaseOwner, leaseExpiresAt, limit, scope);
     },

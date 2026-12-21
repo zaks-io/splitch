@@ -189,9 +189,7 @@ model {
         Both crons run privacy reconciliation, privacy export expiry, and Personal Access Token
         retention when due. The minute cron also monitors delivery lag, tears down Temporary
         Environments, retries Environment snapshot publication and deletion, retries Run Snapshots, forwards audit events,
-        and dispatches Sentry webhooks. It sweeps due
-        Environment coordinators in coordinator mode or dispatches Convex webhooks and Cloudflare
-        pushes in cron mode.
+        and dispatches Sentry webhooks. It sweeps due Environment coordinators so they can recover missed wakes.
 
         The daily cron runs at 08:00 UTC. It reprobes dormant Convex deployments, reaps expired
         demos, adopts Metric Event claim retention, archives decided Approval Requests, and prunes
@@ -210,8 +208,6 @@ model {
           "runAuditEventForwarding",
           "runScheduledRunSnapshotDelivery",
           "runIntegrationDeliverySweep",
-          "runConvexWebhookDispatch",
-          "runCloudflarePushDispatch",
           "runSentryWebhookDispatch",
           "runConvexDeploymentReprobes",
           "runDemoReaper",
@@ -348,6 +344,11 @@ model {
   splitch.control-plane-api.credentials -[rpc]-> splitch.control-plane-api.credential-cache-writer "refreshes or revokes cached credentials" {
     metadata { binding "CREDENTIAL_CACHE_WRITER" }
   }
+  splitch.control-plane-api.flags -[uses]-> splitch.control-plane-api.integration-delivery "wakes Environments with new Flag delivery work through the repository callback"
+  splitch.control-plane-api.experiments -[uses]-> splitch.control-plane-api.integration-delivery "wakes the Environment with new Run delivery work through the repository callback"
+  splitch.control-plane-api.measurement -[uses]-> splitch.control-plane-api.integration-delivery "wakes Environments with new Segment delivery work through the repository callback"
+  splitch.control-plane-api.config-store-writer -[uses]-> splitch.control-plane-api.integration-delivery "wakes the Environment with new configuration delivery work through the repository callback"
+  splitch.control-plane-api.approvals -[uses]-> splitch.control-plane-api.integration-delivery "wakes Environments with new approved catalog delivery work through the repository callback"
   splitch.control-plane-api.privacy-requests -[rpc]-> splitch.control-plane-api.config-store-writer "records the privacy request under the App identity" {
     metadata { binding "CONFIG_STORE_WRITER" }
   }

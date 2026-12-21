@@ -16,7 +16,6 @@ beforeEach(async () => {
   wake.mockReset().mockResolvedValue(undefined);
   getByName.mockClear();
   env = {
-    INTEGRATION_DELIVERY_MODE: "coordinator",
     DB: local.d1,
     SESSION_STORE: local.kv,
     INTEGRATION_DELIVERY: { getByName },

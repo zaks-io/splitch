@@ -55,6 +55,7 @@ describe("Cloudflare integration repository", () => {
       "lease-owner",
       "2099-01-01T00:01:00.000Z",
       25,
+      scope,
     );
     expect(leased.map((delivery) => delivery.environmentVersion)).toEqual([environmentVersion + 1]);
     const latest = leased.find(
@@ -215,7 +216,7 @@ describe("Cloudflare delivery retry on re-registration", () => {
     await expect(
       repo.cloudflare.deliveryHealth(scope, REVOKED_INSTALLATION_ID, Date.parse(LATER)),
     ).resolves.toMatchObject({ pendingCount: 0, terminalCount: 1 });
-    const claimed = await repo.cloudflare.claimDueDeliveries(LATER, "owner", LATER, 25);
+    const claimed = await repo.cloudflare.claimDueDeliveries(LATER, "owner", LATER, 25, scope);
     expect(claimed).toEqual([
       expect.objectContaining({
         installationId: FIRST_INSTALLATION_ID,

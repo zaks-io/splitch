@@ -3,7 +3,7 @@ import { count, getTableColumns, getTableName, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { Db } from "./client";
 import type { EnvScope, ScopeColumns, TenantScope } from "./scope";
-import { assertMintedScope, withScope } from "./scope";
+import { appScope, assertMintedScope, withScope } from "./scope";
 import { crossEnvironmentPredicate, validatedReadLimit } from "./scoped-table-read";
 
 /**
@@ -160,8 +160,20 @@ function scopeValues(columns: ScopeColumns, scope: TenantScope): Record<string, 
  * ONLY way the repository touches this table; the raw `db` and `table` are
  * captured in the closure and never escape.
  */
-export function scopedTable<T extends AppScopedTable>(db: Db, table: T): ScopedTable<T> {
+export function scopedTable<T extends AppScopedTable>(
+  db: Db,
+  table: T,
+  createsConfigDeliveries = false,
+): ScopedTable<T> {
   const columns = scopeColumns(table);
+  function write(
+    scope: RequiredScope<T>,
+    statement: Parameters<Db["writeConfig"]>[1],
+  ): Promise<Row<T>[]> {
+    if (!createsConfigDeliveries) return Promise.resolve(statement) as Promise<Row<T>[]>;
+    const deliveryScope = columns.environmentId ? scope : appScope(scope.appId);
+    return db.writeConfig(deliveryScope, statement);
+  }
 
   const facade: ScopedTableCore<T> & {
     findManyAcrossEnvironments(
@@ -249,7 +261,7 @@ export function scopedTable<T extends AppScopedTable>(db: Db, table: T): ScopedT
       // over any forged value in the input — a write lands in the issuing scope,
       // never the caller's claimed one.
       const stamped = { ...values, ...scopeValues(columns, scope) } as Insert<T>;
-      const rows = (await db.insert(table).values(stamped).returning()) as Row<T>[];
+      const rows = await write(scope, db.insert(table).values(stamped).returning());
       const inserted = rows[0];
       if (!inserted) {
         throw new Error(`scopedTable.insert: no row returned for ${getTableName(table)}`);
@@ -273,18 +285,24 @@ export function scopedTable<T extends AppScopedTable>(db: Db, table: T): ScopedT
           `scopedTable.update: cannot set scope column "${columns.environmentIdKey}" — rows are immutable across Environments`,
         );
       }
-      return db
-        .update(table)
-        .set(values)
-        .where(withScope(columns, scope, extra))
-        .returning() as Promise<Row<T>[]>;
+      return write(
+        scope,
+        db
+          .update(table)
+          .set(values)
+          .where(withScope(columns, scope, extra))
+          .returning(),
+      );
     },
 
     async remove(scope, extra) {
-      const rows = (await db
-        .delete(table)
-        .where(withScope(columns, scope, extra))
-        .returning()) as Row<T>[];
+      const rows = await write(
+        scope,
+        db
+          .delete(table)
+          .where(withScope(columns, scope, extra))
+          .returning(),
+      );
       return rows.length;
     },
   };

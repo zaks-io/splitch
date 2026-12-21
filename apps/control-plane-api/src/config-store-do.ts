@@ -25,6 +25,7 @@ import { makeDurableConfigStoreProjectionJournal } from "./config-store-projecti
 import { makeDurableSnapshotRevisionAllocator } from "./config-store-snapshot-revision";
 import { readEvaluationFlagSnapshot } from "./config-store-snapshot-source";
 import type { ControlPlaneApiEnv } from "./env";
+import { integrationDeliveryWake } from "./integration-delivery-mutation";
 
 export class ConfigStoreDurableObject
   extends DurableObject<ControlPlaneApiEnv>
@@ -281,7 +282,7 @@ export class ConfigStoreDurableObject
 
   private store(): ConfigStoreWriter {
     this.#configStore ??= makeConfigStore({
-      repo: createRepository(this.env.DB),
+      repo: createRepository(this.env.DB, integrationDeliveryWake(this.env, this.ctx)),
       kv: this.env.CONFIG_STORE,
       projectionJournal: makeDurableConfigStoreProjectionJournal(this.ctx.storage),
       broadcaster: { broadcast: (nudge) => this.#liveUpdates.broadcast(nudge) },

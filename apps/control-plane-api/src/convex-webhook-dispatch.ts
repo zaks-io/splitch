@@ -39,7 +39,7 @@ export function emptyConvexDispatchSummary(): ConvexDispatchSummary {
 
 export interface ConvexWebhookDispatchDeps {
   repo: Repository;
-  scope?: EnvScope;
+  scope: EnvScope;
   webhookKek?: string;
   webhookKeyVersion?: string;
   fetcher?: typeof fetch;

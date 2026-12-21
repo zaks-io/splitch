@@ -7,7 +7,7 @@ import {
   variants,
 } from "../schema/index";
 import type { Db } from "./client";
-import { assertMintedScope, type TenantScope } from "./scope";
+import { appScope, assertMintedScope, type TenantScope } from "./scope";
 import type { ScopedTable } from "./scoped-table";
 
 type InitialVariant = Omit<typeof variants.$inferInsert, "flagId">;
@@ -76,7 +76,7 @@ async function insertFlagWithInitialState(
         ),
       ),
   );
-  const [inserted] = await db.batch([
+  const [inserted] = await db.batchConfigWrites(appScope(scope.appId), [
     db.insert(flags).values(flag).returning(),
     ...catalogWrites,
     configs,

@@ -1,5 +1,5 @@
 import { configurationCallbackUrlError } from "@splitch/contracts";
-import { DELIVERY_SEND_TIMEOUT_MS, deliverySendSignal } from "./integration-delivery-limits";
+import { DELIVERY_SEND_TIMEOUT_MS } from "./integration-delivery-limits";
 import { postWebhook, type WebhookPost, type WebhookPostResult } from "./webhook-transport";
 
 export function configurationCallbackDestinationError(value: string): string | null {
@@ -17,7 +17,7 @@ export function configurationCallbackDestinationError(value: string): string | n
 
 export async function postConfigurationCallback(
   request: WebhookPost,
-  sendTimeoutMs: number | null = DELIVERY_SEND_TIMEOUT_MS,
+  sendTimeoutMs: number = DELIVERY_SEND_TIMEOUT_MS,
 ): Promise<WebhookPostResult> {
   const error = configurationCallbackDestinationError(request.url);
   if (error) return { outcome: "rejected", status: 400, retryable: false };
@@ -26,6 +26,6 @@ export async function postConfigurationCallback(
   // https://developers.cloudflare.com/workers/reference/security-model/
   return postWebhook({
     ...request,
-    signal: deliverySendSignal(sendTimeoutMs),
+    signal: AbortSignal.timeout(sendTimeoutMs),
   });
 }

@@ -1,3 +1,4 @@
+import type { Db } from "./client";
 import { assertMintedScope, type EnvScope } from "./scope";
 
 /**
@@ -7,11 +8,12 @@ import { assertMintedScope, type EnvScope } from "./scope";
  * batch so a declined Review cannot destroy retained rows.
  */
 
-export function makePurgeArchivedExperimentsInEnvironment(d1: D1Database) {
+export function makePurgeArchivedExperimentsInEnvironment(db: Db) {
+  const d1 = db.$client;
   return async function purgeArchivedExperimentsInEnvironment(scope: EnvScope): Promise<void> {
     assertMintedScope(scope);
     const scopeParams = [scope.appId, scope.environmentId] as const;
-    await d1.batch([
+    await db.batchConfigStatements(scope, [
       d1
         .prepare(
           `DELETE FROM run_srm_alarms

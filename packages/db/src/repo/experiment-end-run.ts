@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { experiments, runs } from "../schema/index";
 import { type AuditContext, auditStatement } from "./audit-event-write";
+import type { Db } from "./client";
 import type { EnvScope } from "./scope";
 import { assertMintedScope } from "./scope";
 import type { ScopedTable } from "./scoped-table";
@@ -25,7 +26,7 @@ export type EndRunResult =
   | { ok: false; reason: "run_not_found" | "not_running" };
 
 export function makeEndRun(
-  d1: D1Database,
+  db: Db,
   experimentsTable: ScopedTable<typeof experiments>,
   runsTable: ScopedTable<typeof runs>,
 ) {
@@ -34,7 +35,7 @@ export function makeEndRun(
     const state = await loadEndState(experimentsTable, runsTable, scope, input);
     if (!state.ok) return state;
 
-    const committed = await runEndBatch(d1, scope, input, state.run.configHash);
+    const committed = await runEndBatch(db, scope, input, state.run.configHash);
     if (!committed) return { ok: false, reason: "not_running" };
 
     const run = await runsTable.findOne(scope, eq(runs.id, input.runId));
@@ -63,14 +64,15 @@ async function loadEndState(
 }
 
 async function runEndBatch(
-  d1: D1Database,
+  db: Db,
   scope: EnvScope,
   input: EndRunInput,
   configHash: string,
 ): Promise<boolean> {
+  const d1 = db.$client;
   const liveGuardParams = liveExperimentGuardParams(scope, input);
   const runGuardParams = runGuardParamsFor(scope, input);
-  const batch = await d1.batch([
+  const batch = await db.batchConfigStatements(scope, [
     endRunStatement(d1, input, runGuardParams, liveGuardParams),
     clearExperimentLiveRunStatement(d1, input, liveGuardParams, runGuardParams),
     auditStatement(d1, scope, {

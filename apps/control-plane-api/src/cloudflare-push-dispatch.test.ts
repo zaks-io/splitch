@@ -1,18 +1,14 @@
-import { cronDeliveryPolicy } from "./integration-delivery-limits";
 import { inspect } from "node:util";
-import { createRepository, type Repository } from "@splitch/db";
+import { createRepository, envScope, type Repository } from "@splitch/db";
 import { serializeFault } from "@splitch/observability/worker";
 import { describe, expect, it, vi } from "vitest";
 import { dispatchCloudflarePushes } from "./cloudflare-push-dispatch";
+import { coordinatorDeliveryPolicy } from "./integration-delivery-limits";
 import { encryptIntegrationSecret, signIntegrationPayload } from "./integration-secret";
 
 const KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 const NOW = new Date("2026-08-25T12:00:00.000Z");
-const POLICY = cronDeliveryPolicy(
-  "cloudflare",
-  () => NOW,
-  () => NOW,
-);
+const POLICY = coordinatorDeliveryPolicy(() => NOW);
 const DELIVERY_ID = "00000000-0000-4000-8000-000000000001";
 
 describe("Cloudflare dispatch fault detail", () => {
@@ -33,6 +29,7 @@ describe("Cloudflare dispatch fault detail", () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const failure = await dispatchCloudflarePushes({
+        scope: envScope("app_1", "env_1"),
         repo,
         secretKek: KEY,
         policy: POLICY,
@@ -109,7 +106,13 @@ describe("Cloudflare configuration push dispatch", () => {
     });
 
     await expect(
-      dispatchCloudflarePushes({ repo, secretKek: KEY, fetcher, policy: POLICY }),
+      dispatchCloudflarePushes({
+        scope: envScope("app_1", "env_1"),
+        repo,
+        secretKek: KEY,
+        fetcher,
+        policy: POLICY,
+      }),
     ).resolves.toBe(1);
     expect(finishes).toEqual([
       expect.objectContaining({ state: "delivered", appliedVersion: 2, now: NOW.toISOString() }),
@@ -119,6 +122,7 @@ describe("Cloudflare configuration push dispatch", () => {
   it("retries a success response that does not prove the target version was applied", async () => {
     const { repo, finishes } = await fixture();
     await dispatchCloudflarePushes({
+      scope: envScope("app_1", "env_1"),
       repo,
       secretKek: KEY,
       fetcher: async () => new Response(null, { status: 204 }),
@@ -134,6 +138,7 @@ describe("Cloudflare configuration push dispatch", () => {
   it("records the transport error name", async () => {
     const { repo, finishes } = await fixture();
     await dispatchCloudflarePushes({
+      scope: envScope("app_1", "env_1"),
       repo,
       secretKek: KEY,
       fetcher: async () => {
@@ -164,7 +169,13 @@ describe("Cloudflare configuration push dispatch", () => {
     );
 
     await expect(
-      dispatchCloudflarePushes({ repo, secretKek: KEY, fetcher, policy: POLICY }),
+      dispatchCloudflarePushes({
+        scope: envScope("app_1", "env_1"),
+        repo,
+        secretKek: KEY,
+        fetcher,
+        policy: POLICY,
+      }),
     ).resolves.toBe(2);
 
     expect(fetcher).toHaveBeenCalledTimes(1);
@@ -188,6 +199,7 @@ describe("Cloudflare configuration push dispatch", () => {
     ] as const) {
       const { repo, finishes } = await fixture();
       await dispatchCloudflarePushes({
+        scope: envScope("app_1", "env_1"),
         repo,
         secretKek: KEY,
         fetcher: async () => new Response(null, { status }),
@@ -210,6 +222,7 @@ describe("Cloudflare first setup push window", () => {
       // A high attempt count would have exhausted the old count-based allowance.
       Object.assign(deliveries[0] ?? {}, { lastAppliedVersion, registeredAt, attemptCount: 5 });
       await dispatchCloudflarePushes({
+        scope: envScope("app_1", "env_1"),
         repo,
         secretKek: KEY,
         fetcher: async () => new Response(null, { status: 404 }),
@@ -230,6 +243,7 @@ describe("Cloudflare first setup push window", () => {
       const { repo, finishes, deliveries } = await fixture();
       Object.assign(deliveries[0] ?? {}, { lastAppliedVersion, registeredAt, attemptCount: 6 });
       await dispatchCloudflarePushes({
+        scope: envScope("app_1", "env_1"),
         repo,
         secretKek: KEY,
         fetcher: async () => new Response(null, { status }),
@@ -245,7 +259,13 @@ describe("Cloudflare first setup push window", () => {
     const fetcher = vi.fn(async () => new Response(null, { status: 404 }));
 
     await expect(
-      dispatchCloudflarePushes({ repo, secretKek: KEY, fetcher, policy: POLICY }),
+      dispatchCloudflarePushes({
+        scope: envScope("app_1", "env_1"),
+        repo,
+        secretKek: KEY,
+        fetcher,
+        policy: POLICY,
+      }),
     ).rejects.toThrow("1 Cloudflare delivery lease updates failed");
     expect(fetcher).not.toHaveBeenCalled();
     expect(finishes).toEqual([]);

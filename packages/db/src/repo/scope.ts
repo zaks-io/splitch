@@ -74,6 +74,11 @@ export function assertMintedScope(scope: TenantScope): void {
   }
 }
 
+export function assertMintedEnvScope(scope: EnvScope): void {
+  assertMintedScope(scope);
+  if (!scope.environmentId) throw new Error("scope: an Environment scope is required");
+}
+
 /** Mint an App-level scope. Fails loud on an empty/blank appId. */
 export function appScope(appId: string): TenantScope {
   if (!appId) {

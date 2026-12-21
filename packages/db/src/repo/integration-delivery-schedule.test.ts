@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { appScope, createRepository, envScope } from "../index";
+import { createRepository, envScope } from "../index";
 import {
   DELIVERY_PROVIDERS,
   insertDelivery,
@@ -66,7 +66,7 @@ describe("integration delivery schedule", () => {
       expect(
         await repo.integrationDeliverySchedule.environmentsWithDueDeliveries({
           now: NOW,
-          scope: appScope(seed.a.appId),
+          scope: envScope(seed.a.appId, seed.a.environmentId),
         }),
       ).toEqual([scopes[0]]);
       const claimed = await repo[provider].claimDueDeliveries(

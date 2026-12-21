@@ -125,7 +125,13 @@ describe("Cloudflare installation registration", () => {
       completed_at: null,
       last_error_json: null,
     });
-    const claimed = await repo.cloudflare.claimDueDeliveries(NOW, "recovered-owner", NOW, 25);
+    const claimed = await repo.cloudflare.claimDueDeliveries(
+      NOW,
+      "recovered-owner",
+      NOW,
+      25,
+      envScope(ALPHA.appId, ENVIRONMENT_ID),
+    );
     expect(claimed).toEqual([expect.objectContaining({ deliveryId: restored.delivery_id })]);
     expect((await register()).status).toBe(200);
     expect(await currentDelivery()).toMatchObject({

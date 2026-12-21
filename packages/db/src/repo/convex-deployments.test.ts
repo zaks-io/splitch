@@ -49,6 +49,7 @@ async function terminalReceipt(owner: string) {
     owner,
     "2099-01-02T00:00:00.000Z",
     1,
+    scope(),
   );
   if (!delivery) throw new Error("Expected a claimed delivery");
   expect(
@@ -97,6 +98,7 @@ describe("Convex deployment dormancy on real D1", () => {
       "owner",
       "2099-01-02T00:00:00.000Z",
       1,
+      scope(),
     );
     await changeConfig();
     await install("healthy");
@@ -128,6 +130,7 @@ describe("Convex deployment dormancy on real D1", () => {
           "next",
           "2099-01-04T00:00:00.000Z",
           25,
+          scope(),
         )
       ).map((row) => row.installationId),
     ).toEqual(["healthy"]);

@@ -26,15 +26,12 @@ const idle = {
   environmentSnapshotPublication: false,
   auditEventForwarding: false,
   runSnapshotDelivery: false,
-  convexWebhookDispatch: false,
-  cloudflarePushDispatch: false,
   sentryWebhookDispatch: false,
 };
 beforeEach(async () => {
   local = await makePoolBindings();
   await resetDueWork(local.d1);
   env = {
-    INTEGRATION_DELIVERY_MODE: "cron",
     DB: local.d1,
     SESSION_STORE: local.kv,
   } as ControlPlaneApiEnv;
@@ -53,22 +50,35 @@ it.each(PROBE_CASES)("does not flag $name before it is due", async ({ seed }) =>
   await seed(local.d1, false);
   expect(await scheduledDueWork(env, event, ctx)).toEqual(idle);
 });
-it.each(["cron", "coordinator"] as const)(
-  "uses one D1 batch on an idle %s minute tick",
-  async (mode) => {
-    env.INTEGRATION_DELIVERY_MODE = mode;
-    const batch = vi.spyOn(local.d1, "batch");
-    const prepare = vi.spyOn(local.d1, "prepare");
-    const pending: Promise<unknown>[] = [];
-    runControlPlaneScheduled(event, env, {
-      waitUntil: (promise) => pending.push(promise),
-    } as unknown as ExecutionContext);
-    await Promise.all(pending);
-    expect(batch).toHaveBeenCalledTimes(1);
-    expect(prepare).toHaveBeenCalledTimes(mode === "coordinator" ? 14 : 15);
-    expect(batch.mock.calls[0]?.[0]).toHaveLength(mode === "coordinator" ? 13 : 14);
+it("uses one D1 batch on an idle minute tick", async () => {
+  const batch = vi.spyOn(local.d1, "batch");
+  const prepare = vi.spyOn(local.d1, "prepare");
+  await tick();
+  expect(batch).toHaveBeenCalledTimes(1);
+  expect(prepare).toHaveBeenCalledTimes(14);
+  expect(batch.mock.calls[0]?.[0]).toHaveLength(13);
+});
+it.each(["convex", "cloudflare"] as const)(
+  "sweep sees due %s retries and expired leases",
+  async (provider) => {
+    await delivery(local.d1, provider, false);
+    await expectNoDueDeliveries();
+    await resetDueWork(local.d1);
+    await delivery(local.d1, provider, true);
+    await expectDueEnvironment();
+    await resetDueWork(local.d1);
+    await delivery(local.d1, provider, true, true);
+    await expectDueEnvironment();
   },
 );
+async function expectNoDueDeliveries() {
+  expect((await scheduledDueWork(env, event, ctx, true)).delivery?.scopes).toEqual([]);
+}
+async function expectDueEnvironment() {
+  expect((await scheduledDueWork(env, event, ctx, true)).delivery?.scopes).toEqual([
+    { appId: "app_probe", environmentId: "env_probe" },
+  ]);
+}
 it("keeps referenced step-up uses until their rotation can be removed", async () => {
   await insertProbeRow(local.d1, "personal_access_token_step_up_uses", {
     jti: "use_probe",
@@ -84,12 +94,12 @@ it("honors Convex preparation backoff", async () => {
   await local.d1
     .prepare("UPDATE convex_installations SET preparation_retry_at = '2026-10-22T08:01:00.000Z'")
     .run();
-  expect(await scheduledDueWork(env, event, ctx)).toEqual(idle);
+  await expectNoDueDeliveries();
 });
 it.each(["convex", "cloudflare"] as const)("ignores revoked %s installations", async (provider) => {
   await delivery(local.d1, provider, true);
   await local.d1.prepare(`UPDATE ${provider}_installations SET status = 'revoked'`).run();
-  expect(await scheduledDueWork(env, event, ctx)).toEqual(idle);
+  await expectNoDueDeliveries();
 });
 it.each(["convex", "cloudflare"] as const)(
   "does not dispatch an older %s version ahead of the newest retry",
@@ -108,7 +118,7 @@ it.each(["convex", "cloudflare"] as const)(
       created_at: OLD,
       ...(provider === "convex" ? { body_json: "{}" } : {}),
     });
-    expect(await scheduledDueWork(env, event, ctx)).toEqual(idle);
+    await expectNoDueDeliveries();
   },
 );
 it.each(["temporary", "consumed", "revoked", "foreign"])(
@@ -146,7 +156,7 @@ it("keeps Convex work behind any unexpired installation lease", async () => {
     lease_expires_at: "2026-10-22T08:01:00.000Z",
     created_at: OLD,
   });
-  expect(await scheduledDueWork(env, event, ctx)).toEqual(idle);
+  await expectNoDueDeliveries();
 });
 async function tick() {
   const pending: Promise<unknown>[] = [];
@@ -184,15 +194,9 @@ it("cleans terminal PAT rotations through a real minute tick", async () => {
   ).toBeNull();
 });
 
-it.each([
-  ["convex", "cron"],
-  ["cloudflare", "cron"],
-  ["convex", "coordinator"],
-  ["cloudflare", "coordinator"],
-] as const)(
-  "reports real D1 %s lag in %s mode while an unexpired lease keeps dispatch idle",
-  async (provider, mode) => {
-    env.INTEGRATION_DELIVERY_MODE = mode;
+it.each(["convex", "cloudflare"] as const)(
+  "reports real D1 %s lag while an unexpired lease keeps delivery idle",
+  async (provider) => {
     await delivery(local.d1, provider, false, true);
     const table =
       provider === "convex" ? "config_webhook_deliveries" : "cloudflare_config_deliveries";

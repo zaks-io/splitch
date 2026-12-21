@@ -1,4 +1,6 @@
-import { createRepository, envScope } from "@splitch/db";
+import { env } from "cloudflare:workers";
+import { configSnapshotKey } from "@splitch/contracts";
+import { appScope, createRepository, envScope } from "@splitch/db";
 import { afterEach, expect, it, vi } from "vitest";
 import { productionAppIdentityResetPurgers } from "../src/app-identity-reset-runtime";
 import type { ControlPlaneApiEnv } from "../src/env";
@@ -15,6 +17,7 @@ import { makeAppForRepo } from "../src/flag-definition-test-harness";
 import type { RunSnapshotRow } from "../src/run-snapshot";
 import { attemptRunSnapshot, retryRunSnapshots } from "../src/run-snapshot-delivery";
 import { runControlPlaneScheduled } from "../src/scheduled";
+import { seedEnvironment } from "../src/test-seeds";
 import { makePoolBindings } from "./pool-bindings";
 
 const ACK = { successful_rows: 1, quarantined_rows: 0 };
@@ -33,7 +36,7 @@ afterEach(async () => {
 });
 
 it.each(doors)(
-  "recovers a lost Tinybird acknowledgment after %s Start using a fresh scheduled Worker invocation",
+  "recovers a lost Tinybird acknowledgment after %s Start and purges a deleted Environment snapshot in the same minute tick",
   async (door) => {
     const appends: string[] = [];
     const { ctx, fx, experiment, ref, requestBody, body } = await start(door, async (_, init) => {
@@ -78,11 +81,14 @@ it.each(doors)(
     await tick();
     expect(outbound).not.toHaveBeenCalled();
     now = START + MINUTE;
-    await Promise.all([tick(), tick()]);
+    const { key, scope } = await queueDeletedEnvironmentSnapshot(d1, fx.appId);
+    await tick();
     expect(appends).toEqual([original.payload, original.payload]);
     expect(await pendingDelivery(d1, ref.runId)).toBeNull();
+    expect(await env.CONFIG_STORE.get(key)).toBeNull();
 
     const restarted = createRepository(d1);
+    expect(await restarted.environmentSnapshotDeletions.listForEnvironment(scope)).toEqual([]);
     await expect(
       restarted.experiments.listRunsForExperiment(
         envScope(fx.appId, fx.environmentId),
@@ -94,7 +100,7 @@ it.each(doors)(
       .bind(fx.appId)
       .all();
     expect(reviews.results).toHaveLength(door === "direct" ? 0 : 1);
-    await tick();
+    await Promise.all([tick(), tick()]);
     expect(outbound).toHaveBeenCalledOnce();
   },
 );
@@ -285,20 +291,28 @@ async function deliveryRow(d1: D1Database, runId: string) {
   return row;
 }
 
+async function queueDeletedEnvironmentSnapshot(d1: D1Database, appId: string) {
+  const scope = envScope(appId, `env_${crypto.randomUUID()}`);
+  await seedEnvironment(d1, { ...scope, key: scope.environmentId });
+  const writer = env.CONFIG_STORE_WRITER.getByName(`${scope.appId}:${scope.environmentId}`);
+  const version = await writer.readEnvironmentVersion(scope);
+  const key = configSnapshotKey(scope.appId, scope.environmentId, version);
+  expect(await env.CONFIG_STORE.get(key)).not.toBeNull();
+  const repo = createRepository(d1);
+  await repo.identity.deleteEnvironment(appScope(appId), scope.environmentId);
+  expect(await repo.environmentSnapshotDeletions.listForEnvironment(scope)).toHaveLength(1);
+  return { key, scope };
+}
+
 function scheduledTick(d1: D1Database, now: number) {
   const pending: Promise<unknown>[] = [];
   runControlPlaneScheduled(
     { scheduledTime: now, cron: "* * * * *" } as ScheduledController,
     {
       DB: d1,
-      INTEGRATION_DELIVERY_MODE: "cron",
       TINYBIRD_API_URL: transport.apiUrl,
       TINYBIRD_RUN_SNAPSHOT_TOKEN: transport.token,
-      CONFIG_STORE_WRITER: {
-        getByName: () => ({
-          readAppIdentity: async () => ({ value: null, expiresAt: now + 10_000 }),
-        }),
-      },
+      CONFIG_STORE_WRITER: env.CONFIG_STORE_WRITER,
     } as unknown as ControlPlaneApiEnv,
     { waitUntil: (promise) => pending.push(promise) } as unknown as ExecutionContext,
   );

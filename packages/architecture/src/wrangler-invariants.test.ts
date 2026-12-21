@@ -257,6 +257,12 @@ describe("Cross-worker Wrangler security and secret invariants", () => {
     expect(privacyBuckets.size).toBe(ALL_TARGETS.length);
   });
 
+  it("keeps the retired integration delivery mode out of every Control Plane target", () => {
+    for (const [targetName, target] of targetEntries(loadConfig("control-plane-api"))) {
+      expect(target.vars, targetName).not.toHaveProperty("INTEGRATION_DELIVERY_MODE");
+    }
+  });
+
   it("pins distinct hosted control-plane-api JWT trust roots and export signing secrets", () => {
     const config = loadConfig("control-plane-api");
     const authConfig = loadConfig("auth-api");

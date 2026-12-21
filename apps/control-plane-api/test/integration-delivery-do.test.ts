@@ -73,6 +73,7 @@ it.each(["convex", "cloudflare"] as const)(
     if (provider === "convex") await bump(environmentB);
     const host = provider === "convex" ? "https://retry.convex.site" : "https://retry.workers.dev";
     statuses.set(new URL(host).hostname, 500);
+    const logs = vi.spyOn(console, "info").mockImplementation(() => {});
     await coordinator(environmentB).wake(appId, environmentB);
     await runDurableObjectAlarm(coordinator(environmentB));
     const table =
@@ -83,6 +84,9 @@ it.each(["convex", "cloudflare"] as const)(
     expect(row?.attempts).toBe(1);
     expect(await alarmAt(environmentB)).toBe(Date.parse(row?.retryAt ?? ""));
     expect(Date.parse(row?.retryAt ?? "") - Date.now()).toBeLessThanOrEqual(1000);
+    expect(logs).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "integration-delivery-run", nextWakeAt: row?.retryAt }),
+    );
   },
 );
 

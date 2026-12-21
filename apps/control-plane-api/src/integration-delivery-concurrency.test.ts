@@ -1,21 +1,17 @@
-import { coordinatorDeliveryPolicy, cronDeliveryPolicy } from "./integration-delivery-limits";
 import { envScope, type Repository } from "@splitch/db";
 import { expect, it, vi } from "vitest";
 import { dispatchCloudflarePushes } from "./cloudflare-push-dispatch";
 import { encryptConvexSecret } from "./convex-secret";
 import { dispatchConvexWebhooks } from "./convex-webhook-dispatch";
 import { wakeIntegrationDelivery } from "./integration-delivery-access";
+import { coordinatorDeliveryPolicy } from "./integration-delivery-limits";
 
 const KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
-it.each([
-  ["convex", "coordinator", 6],
-  ["cloudflare", "coordinator", 6],
-  ["convex", "cron", 25],
-  ["cloudflare", "cron", 25],
-] as const)(
-  "%s %s claims and concurrently sends exactly %i rows",
-  async (provider, mode, limit) => {
+it.each(["convex", "cloudflare"] as const)(
+  "%s claims and concurrently sends exactly six rows",
+  async (provider) => {
+    const limit = 6;
     const secret = await encryptConvexSecret("synthetic-secret", KEY, "v1");
     const deliveries = Array.from({ length: limit }, (_, index) => ({
       deliveryId: `delivery${index}`,
@@ -45,8 +41,7 @@ it.each([
     let active = 0;
     let peak = 0;
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      if (provider === "cloudflare" && mode === "cron") expect(init?.signal).toBeUndefined();
-      else expect(init?.signal).toBeInstanceOf(AbortSignal);
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
       active++;
       peak = Math.max(peak, active);
       await new Promise((resolve) => setTimeout(resolve, 5));
@@ -54,7 +49,7 @@ it.each([
       return new Response(null, { status: 200, headers: { "splitch-environment-version": "1" } });
     });
     const deps = {
-      policy: mode === "cron" ? cronDeliveryPolicy(provider) : coordinatorDeliveryPolicy(),
+      policy: coordinatorDeliveryPolicy(),
       repo,
       scope: envScope("app", "env"),
       fetcher,

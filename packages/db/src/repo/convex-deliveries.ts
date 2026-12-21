@@ -4,7 +4,7 @@ import { createDb } from "./client";
 import type { ConfigWebhookDeliveryRow } from "./convex-integrations";
 import { renewDeliveryLease } from "./delivery-lease";
 import { buildDueConvexDeliveriesQuery } from "./scheduled-due-predicates";
-import type { EnvScope } from "./scope";
+import { assertMintedEnvScope, type EnvScope } from "./scope";
 
 /**
  * Claims go to the installation that has waited longest, counting a failing installation's wait
@@ -35,8 +35,9 @@ export async function claimDueConvexDeliveries(
   leaseOwner: string,
   leaseExpiresAt: string,
   limit: number,
-  scope?: EnvScope,
+  scope: EnvScope,
 ): Promise<ConfigWebhookDeliveryRow[]> {
+  assertMintedEnvScope(scope);
   if (!Number.isInteger(limit) || limit < 1)
     throw new Error("Convex delivery claim limit must be a positive integer");
   const due = buildDueConvexDeliveriesQuery(now, scope);

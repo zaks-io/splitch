@@ -19,10 +19,9 @@ let local: Awaited<ReturnType<typeof seedTwoTenants>>;
 let repo: ReturnType<typeof createRepository>;
 const wake = vi.fn().mockResolvedValue(undefined);
 const getByName = vi.fn(() => ({ wake }));
-const access = (mode = "coordinator") => ({
-  INTEGRATION_DELIVERY_MODE: mode,
+const access = {
   INTEGRATION_DELIVERY: { getByName },
-});
+};
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -44,7 +43,7 @@ it("wakes only the requested Environment and returns scoped pending, leased and 
   await seedDelivery("env_one", "leased", "leased", "2026-10-25T11:59:00.000Z");
   await seedDelivery("env_one", "terminal", "terminal", "2026-10-25T10:00:00.000Z");
   await seedDelivery("env_two", "two", "pending", "2026-10-25T10:00:00.000Z");
-  const handler = makeIntegrationDeliveryHandler({ repo, delivery: access(), nowMs: () => NOW });
+  const handler = makeIntegrationDeliveryHandler({ repo, delivery: access, nowMs: () => NOW });
   const response = await handler(input());
   expect(getByName).toHaveBeenCalledExactlyOnceWith(`${ALPHA.appId}:env_one`);
   expect(wake).toHaveBeenCalledExactlyOnceWith(ALPHA.appId, "env_one");
@@ -61,17 +60,8 @@ it("wakes only the requested Environment and returns scoped pending, leased and 
   expect(wake).toHaveBeenLastCalledWith(ALPHA.appId, "env_two");
 });
 
-it("returns the summary with an explicit cron no-op and never wakes", async () => {
-  const response = await makeIntegrationDeliveryHandler({ repo, delivery: access("cron") })(
-    input(),
-  );
-  expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ wake: "cron_noop" });
-  expect(getByName).not.toHaveBeenCalled();
-});
-
 it("denies members and removed membership despite admin token scopes", async () => {
-  const handler = makeIntegrationDeliveryHandler({ repo, delivery: access() });
+  const handler = makeIntegrationDeliveryHandler({ repo, delivery: access });
   expect((await handler(input(USER_MEMBER))).status).toBe(403);
   await local.d1.prepare("DELETE FROM app_memberships WHERE user_id = ?").bind(USER_ADMIN).run();
   expect((await handler(input())).status).toBe(403);
@@ -79,7 +69,7 @@ it("denies members and removed membership despite admin token scopes", async () 
 });
 
 it("does not wake an Environment outside the App", async () => {
-  const response = await makeIntegrationDeliveryHandler({ repo, delivery: access() })(
+  const response = await makeIntegrationDeliveryHandler({ repo, delivery: access })(
     input(USER_ADMIN, "env_missing"),
   );
   expect(response.status).toBe(404);
@@ -91,7 +81,7 @@ it("fails loudly when the coordinator rejects the wake", async () => {
   wake.mockRejectedValueOnce(error);
   const onFault = vi.fn();
   const request = input();
-  const response = await makeIntegrationDeliveryHandler({ repo, delivery: access(), onFault })(
+  const response = await makeIntegrationDeliveryHandler({ repo, delivery: access, onFault })(
     request,
   );
   expect(onFault).toHaveBeenCalledExactlyOnceWith("integration_delivery_wake_failed", {
@@ -114,7 +104,7 @@ it("mounts the public API operation through the registrar", async () => {
   const onIntegrationDeliveryFault = vi.fn();
   const app = createApp({
     repo,
-    integrationDelivery: access(),
+    integrationDelivery: access,
     onIntegrationDeliveryFault,
     authResolver: async () => ({
       ok: true as const,
@@ -162,7 +152,7 @@ it.each([false, true])(
     );
     const app = createApp({
       repo,
-      integrationDelivery: access(),
+      integrationDelivery: access,
       rateLimiter: () => ({ limited: false }),
       authResolver: () => ({
         ok: true,

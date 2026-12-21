@@ -72,6 +72,11 @@ const PROGRAM_HOOK_TIMEOUT_MS = 30_000;
 /** Current production code has five writers; dropping any is a reviewable change. */
 const MINIMUM_KNOWN_UPDATE_SITES = 5;
 
+const MUTATION_PATH = resolve(
+  FLAG_CONFIG_VERSION_SWEEP_SRC_ROOT,
+  "repo/spl350-writer-sweep-mutation.ts",
+);
+
 function siteKey(site: ResolvedUpdateSite): string {
   return `${site.file}:${site.line}`;
 }
@@ -113,3 +118,34 @@ describe("every flag_configs UPDATE bumps version", () => {
     ).toEqual([]);
   });
 });
+
+it(
+  "inspects a named SQL literal before allowing a raw call",
+  () => {
+    const content =
+      'import { sql } from "drizzle-orm";\n' +
+      'const statement = "UPDATE main/*scope*/. /*table*/flag_configs SET version = version";\n' +
+      "sql.raw(statement);";
+    expect(() => resolveFlagConfigUpdates([{ path: MUTATION_PATH, content }])).toThrowError(
+      /spl350-writer-sweep-mutation\.ts:3: raw SQL UPDATE of flag_configs/,
+    );
+  },
+  PROGRAM_HOOK_TIMEOUT_MS,
+);
+
+it(
+  "allows a bound string containing SQL and a named raw SELECT",
+  () => {
+    const source = [
+      'import { sql } from "drizzle-orm";',
+      'const note = "UPDATE flag_configs SET version = version";',
+      'const query = "SELECT 1";',
+      "sql`SELECT $" + "{note}`;",
+      "sql.raw(query);",
+    ].join("\n");
+    expect(() =>
+      resolveFlagConfigUpdates([{ path: MUTATION_PATH, content: source }]),
+    ).not.toThrow();
+  },
+  PROGRAM_HOOK_TIMEOUT_MS,
+);

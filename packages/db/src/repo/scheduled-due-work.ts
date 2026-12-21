@@ -16,8 +16,6 @@ import {
 import { buildDueDeliveryEnvironmentsQuery } from "./integration-delivery-schedule";
 import { dueRunSnapshotDeliveries } from "./run-snapshot-deliveries";
 import {
-  buildDueCloudflareDeliveriesQuery,
-  buildDueConvexDeliveriesQuery,
   buildDueSentryInstallationsPredicate,
   buildExpiredPersonalAccessTokenRotationsPredicate,
   buildExpiredPersonalAccessTokenStepUpUsesPredicate,
@@ -35,8 +33,6 @@ export interface ScheduledDueWork {
   temporaryEnvironmentTeardown: boolean;
   auditEventForwarding: boolean;
   runSnapshotDelivery: boolean;
-  convexWebhookDispatch: boolean;
-  cloudflarePushDispatch: boolean;
   sentryWebhookDispatch: boolean;
   environmentSnapshotDeletion: boolean;
   environmentSnapshotPublication: boolean;
@@ -46,12 +42,12 @@ export interface ScheduledDueWorkInput {
   now: string;
   privacyUpdatedBefore: string;
   rotationUpdatedBefore: string;
-  minuteDeliveryMode?: "coordinator" | "cron";
+  includeMinuteReads?: boolean;
 }
 
 export interface ScheduledDueWorkResult extends ScheduledDueWork {
   delivery?: {
-    scopes?: Array<{ appId: string; environmentId: string }>;
+    scopes: Array<{ appId: string; environmentId: string }>;
     lag: Record<"convex" | "cloudflare", IntegrationDeliveryLag[]>;
   };
 }
@@ -110,38 +106,22 @@ export async function probeScheduledDueWork(
     db.select({ due: sql`1` }).from(sql`sentry_installations`).where(sentry).limit(1),
     snapshotWork,
   ] as const;
-  const dispatch = { convexWebhookDispatch: false, cloudflarePushDispatch: false };
-  const legacyDispatch = () =>
-    [
-      db
-        .select({ due: sql`1` })
-        .from(sql`convex_installations installation ${buildDueConvexDeliveriesQuery(now)}`)
-        .limit(1),
-      db
-        .select({ due: sql`1` })
-        .from(sql`cloudflare_config_deliveries delivery ${buildDueCloudflareDeliveriesQuery(now)}`)
-        .limit(1),
-    ] as const;
-  const lag = () =>
-    [
-      buildIntegrationDeliveryLagQuery(db, "convex", now),
-      buildIntegrationDeliveryLagQuery(db, "cloudflare", now),
-    ] as const;
   const runSnapshots = () =>
     db
       .select({ due: sql`1` })
       .from(runSnapshotDeliveries)
       .where(dueRunSnapshotDeliveries(now))
       .limit(1);
-  let results: Array<Array<unknown>>;
+  let results: readonly unknown[][];
   let delivery: ScheduledDueWorkResult["delivery"];
   let runSnapshotDelivery = false;
   let snapshots: Awaited<typeof snapshotWork>[number] | undefined;
-  if (input.minuteDeliveryMode === "coordinator") {
+  if (input.includeMinuteReads) {
     const rows = await db.batch([
       ...statements,
       buildDueDeliveryEnvironmentsQuery(db, { now }),
-      ...lag(),
+      buildIntegrationDeliveryLagQuery(db, "convex", now),
+      buildIntegrationDeliveryLagQuery(db, "cloudflare", now),
       runSnapshots(),
     ]);
     assertCompleteBatch(rows, 13);
@@ -149,21 +129,10 @@ export async function probeScheduledDueWork(
     delivery = { scopes: rows[9], lag: { convex: rows[10], cloudflare: rows[11] } };
     runSnapshotDelivery = rows[12].length > 0;
     snapshots = rows[8][0];
-  } else if (input.minuteDeliveryMode === "cron") {
-    const rows = await db.batch([...statements, ...legacyDispatch(), ...lag(), runSnapshots()]);
-    assertCompleteBatch(rows, 14);
-    results = rows;
-    dispatch.convexWebhookDispatch = rows[9].length > 0;
-    dispatch.cloudflarePushDispatch = rows[10].length > 0;
-    delivery = { lag: { convex: rows[11], cloudflare: rows[12] } };
-    runSnapshotDelivery = rows[13].length > 0;
-    snapshots = rows[8][0];
   } else {
-    const rows = await db.batch([...statements, ...legacyDispatch()]);
-    assertCompleteBatch(rows, 11);
+    const rows = await db.batch(statements);
+    assertCompleteBatch(rows, 9);
     results = rows;
-    dispatch.convexWebhookDispatch = rows[9].length > 0;
-    dispatch.cloudflarePushDispatch = rows[10].length > 0;
     snapshots = rows[8][0];
   }
   const due = (index: number) => {
@@ -173,7 +142,6 @@ export async function probeScheduledDueWork(
   };
   if (!snapshots) throw new Error("scheduled due-work probe: missing snapshot D1 result");
   return {
-    ...dispatch,
     ...(delivery ? { delivery } : {}),
     privacyReconciliation: due(0),
     privacyArtifactPurge: due(1),

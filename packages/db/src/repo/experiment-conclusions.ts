@@ -65,7 +65,7 @@ export function makeExperimentConclusionRepo(db: Db, d1: D1Database) {
       assertMintedScope(scope);
       const statements = conclusionStatements(d1, scope, input);
       try {
-        const results = await d1.batch(statements);
+        const results = await db.batchConfigStatements(scope, statements);
         return { ok: true as const, results };
       } catch (cause) {
         const replay = await this.getByActorKey(

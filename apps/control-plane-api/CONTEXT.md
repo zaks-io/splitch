@@ -71,8 +71,8 @@ family after creation.
 **Integration delivery coordinator**:
 The per-`(App, Environment)` `IntegrationDeliveryDurableObject`, bound as `INTEGRATION_DELIVERY`,
 that delivers Convex nudges and Cloudflare pushes from D1 outbox rows. D1 owns delivery state; the
-coordinator persists its scope identity and alarm. In `coordinator` mode, mutations wake it and the
-minute cron sweeps for due work. The `cron` rollback mode uses the global dispatcher. Sentry delivery
+coordinator persists its scope identity and alarm. Committed writes that create or rearm
+delivery work wake the affected Environments. The minute cron sweeps for due work. Sentry delivery
 is Organization-scoped and separate. See
 [ADR-0061](../../docs/adr/0061-integration-delivery-runs-on-a-per-environment-coordinator.md).
 

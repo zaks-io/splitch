@@ -23,7 +23,7 @@ import {
   type FlagDeletionCodeRemovalRecord,
 } from "./flag-deletion-code-removal";
 import type { FlagInScope } from "./flag-variant-ops";
-import { envScope, type TenantScope } from "./scope";
+import { appScope, envScope, type TenantScope } from "./scope";
 
 type PendingGuard = ReturnType<typeof approvalPendingCondition>;
 
@@ -72,7 +72,10 @@ export function makeDeleteFlagCascade(db: Db, flagInScope: FlagInScope) {
         : []),
       ...codeRemovalClaimBatchStatements(db, scope, flag, codeRemoval, { approval }),
     ];
-    const results = await db.batch(batch as unknown as Parameters<Db["batch"]>[0]);
+    const results = await db.batchConfigWrites(
+      appScope(scope.appId),
+      batch as unknown as Parameters<Db["batch"]>[0],
+    );
     if (approval) return approvalReviewLanded(db, scope, approval);
     // Direct path: success only when THIS attempt's Flag DELETE returned a row.
     return (results[flagDeleteIndex]?.length ?? 0) > 0;

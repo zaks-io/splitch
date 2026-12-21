@@ -1,9 +1,9 @@
-import { cronDeliveryPolicy } from "./integration-delivery-limits";
 import { ConvexInstallationStatusSchema } from "@splitch/contracts";
-import type { Repository } from "@splitch/db";
+import { envScope, type Repository } from "@splitch/db";
 import { describe, expect, it, vi } from "vitest";
 import { encryptConvexSecret } from "./convex-secret";
 import { dispatchConvexWebhooks } from "./convex-webhook-dispatch";
+import { coordinatorDeliveryPolicy } from "./integration-delivery-limits";
 
 const KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 const NOW = new Date("2026-08-25T12:00:00.000Z");
@@ -35,14 +35,11 @@ describe("stored configuration callback destinations", () => {
         },
       } as unknown as Repository;
       await dispatchConvexWebhooks({
+        scope: envScope("app", "env"),
         repo,
         webhookKek: KEY,
         fetcher,
-        policy: cronDeliveryPolicy(
-          "convex",
-          () => NOW,
-          () => NOW,
-        ),
+        policy: coordinatorDeliveryPolicy(() => NOW),
       });
       expect(fetcher).toHaveBeenCalledOnce();
       expect(fetcher).toHaveBeenCalledWith(

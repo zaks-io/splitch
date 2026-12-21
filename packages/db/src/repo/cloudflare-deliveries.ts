@@ -4,8 +4,8 @@ import { createDb } from "./client";
 import type { CloudflareDeliveryRow } from "./cloudflare-integrations";
 import { renewDeliveryLease } from "./delivery-lease";
 import { buildDueCloudflareDeliveriesQuery } from "./scheduled-due-predicates";
-import type { EnvScope, TenantScope } from "./scope";
-import { assertMintedScope } from "./scope";
+import type { EnvScope } from "./scope";
+import { assertMintedEnvScope, assertMintedScope } from "./scope";
 
 export async function claimDueCloudflareDeliveries(
   d1: D1Database,
@@ -13,9 +13,9 @@ export async function claimDueCloudflareDeliveries(
   leaseOwner: string,
   leaseExpiresAt: string,
   limit: number,
-  scope?: TenantScope,
+  scope: EnvScope,
 ): Promise<CloudflareDeliveryRow[]> {
-  if (scope) assertMintedScope(scope);
+  assertMintedEnvScope(scope);
   if (!Number.isInteger(limit) || limit < 1)
     throw new Error("Cloudflare delivery claim limit must be a positive integer");
   const due = buildDueCloudflareDeliveriesQuery(now, scope);
@@ -98,9 +98,9 @@ export async function retryTerminalCloudflareDelivery(
   scope: EnvScope,
   installationId: string,
   now: string,
-): Promise<void> {
+): Promise<boolean> {
   assertMintedScope(scope);
-  await d1.batch([
+  const [created, rearmed] = await d1.batch([
     d1
       .prepare(`INSERT OR IGNORE INTO cloudflare_config_deliveries (
       delivery_id, installation_id, app_id, environment_id, environment_version,
@@ -131,6 +131,8 @@ export async function retryTerminalCloudflareDelivery(
         installationId,
       ),
   ]);
+  if (!created || !rearmed) throw new Error("Cloudflare delivery retry: incomplete D1 batch");
+  return created.meta.changes > 0 || rearmed.meta.changes > 0;
 }
 
 export async function finishCloudflareDelivery(
