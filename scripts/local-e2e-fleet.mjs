@@ -114,10 +114,13 @@ function runWrangler(args) {
     cwd: repoRoot,
     encoding: "utf8",
     env: { ...process.env, CI: "true" },
+    // `d1 migrations apply` reprints the whole table per migration: ~0.9 MiB for 61.
+    maxBuffer: 16 * 1024 * 1024,
   });
   if (result.status !== 0) {
+    const cause = result.error?.message ?? result.signal ?? `exit ${result.status}`;
     throw new Error(
-      `wrangler ${args.slice(0, 3).join(" ")} failed\n${result.stdout}${result.stderr}`,
+      `wrangler ${args.slice(0, 3).join(" ")} failed (${cause})\n${result.stdout?.slice(-4000)}${result.stderr}`,
     );
   }
 }
