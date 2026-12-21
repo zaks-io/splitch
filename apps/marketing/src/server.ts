@@ -5,6 +5,7 @@ import { withHomepageLinkHeaders } from "./agent-discovery";
 import { handleAgentSkillsRequest } from "./agent-skills";
 import { negotiateMarkdownRequest } from "./docs/negotiate-markdown";
 import { withVaryAccept } from "./docs/serve-markdown";
+import { fetchHomepageAsset } from "./homepage-asset";
 
 type MarketingWorkerEnv = {
   SPLITCH_DEPLOYED_COMMIT_SHA?: string;
@@ -33,12 +34,10 @@ const marketingHandler = {
       new URL(request.url).pathname === "/" &&
       (request.method === "GET" || request.method === "HEAD");
     const asset =
-      isHomepage && !import.meta.env.DEV ? await env.ASSETS.fetch(negotiation.request) : undefined;
-    // The build prerenders "/" through this Worker before index.html exists.
-    const response =
-      asset && asset.status !== 404
-        ? asset
-        : await startHandler.fetch(negotiation.request, env, ctx);
+      isHomepage && !import.meta.env.DEV
+        ? await fetchHomepageAsset(negotiation.request, env.ASSETS)
+        : undefined;
+    const response = asset ?? (await startHandler.fetch(negotiation.request, env, ctx));
     const negotiatedResponse = response.headers.get("content-type")?.startsWith("text/html")
       ? withVaryAccept(response)
       : response;

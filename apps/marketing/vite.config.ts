@@ -9,6 +9,7 @@ import {
   readViteWorkerConfig,
   resolveViteSentryRelease,
 } from "../../scripts/lib/vite-worker-sentry-config";
+import { homepagePrerenderHeader } from "./src/homepage-asset";
 
 const wranglerConfig = readViteWorkerConfig(
   resolve(import.meta.dirname, "wrangler.jsonc"),
@@ -47,6 +48,7 @@ export default defineConfig(({ mode }) => {
           autoStaticPathsDiscovery: false,
           crawlLinks: false,
           failOnError: true,
+          headers: { [homepagePrerenderHeader]: "1" },
         },
         pages: [
           { path: "/", prerender: { enabled: true, outputPath: "/index.html" } },
