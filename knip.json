@@ -48,7 +48,8 @@
         "src/contract-surface-assignability.ts",
         "src/openfeature/provider-assignability.ts"
       ],
-      "ignoreDependencies": ["@splitch/control-plane-sdk", "@splitch/evaluation-core"]
+      "ignoreDependencies": ["@splitch/control-plane-sdk", "@splitch/evaluation-core"],
+      "vitest": { "config": ["vitest.config.ts", "vitest.*.config.ts"] }
     },
     "packages/architecture": {
       "entry": ["src/site/customization.tsx"],
