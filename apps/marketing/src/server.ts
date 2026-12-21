@@ -32,9 +32,12 @@ const marketingHandler = {
     const isHomepage =
       new URL(request.url).pathname === "/" &&
       (request.method === "GET" || request.method === "HEAD");
+    const asset =
+      isHomepage && !import.meta.env.DEV ? await env.ASSETS.fetch(negotiation.request) : undefined;
+    // The build prerenders "/" through this Worker before index.html exists.
     const response =
-      isHomepage && !import.meta.env.DEV
-        ? await env.ASSETS.fetch(negotiation.request)
+      asset && asset.status !== 404
+        ? asset
         : await startHandler.fetch(negotiation.request, env, ctx);
     const negotiatedResponse = response.headers.get("content-type")?.startsWith("text/html")
       ? withVaryAccept(response)

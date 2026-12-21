@@ -54,6 +54,20 @@ describe("marketing Worker", () => {
     expect(assetsFetch).not.toHaveBeenCalled();
   });
 
+  it("renders the homepage through Start while the build prerenders it", async () => {
+    startFetch.mockResolvedValueOnce(
+      new Response("prerender source", { headers: { "content-type": "text/html" } }),
+    );
+    const assetsFetch = vi.fn(async () => new Response(null, { status: 404 }));
+    const response = await worker.fetch(
+      new Request("https://splitch.dev/") as never,
+      { ASSETS: { fetch: assetsFetch } as unknown as Fetcher },
+      ctx,
+    );
+    expect(assetsFetch).toHaveBeenCalledOnce();
+    expect(await response.text()).toBe("prerender source");
+  });
+
   it("still negotiates the homepage to markdown before assets", async () => {
     const assetsFetch = vi.fn();
     const response = await worker.fetch(
