@@ -158,6 +158,9 @@ function buildRequest(
   authorization: string | null | undefined,
 ): Request {
   const url = resolveControlPlaneUrl(baseUrl, buildPath(route, input));
+  if (route.operationId === "app_attention_rollup_get") {
+    url.searchParams.set("include", "unavailableRuns");
+  }
   appendQuery(url, route, input);
   const body = bodyForRoute(route, input);
   const headers = new Headers({ accept: "application/json" });

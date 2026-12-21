@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FlagChangeActionSchema, FlagChangeTargetTypeSchema } from "./flag-change-diff";
 import { EnvironmentPolicySchema } from "./leaf-schemas-runtime";
+import { RunAttentionUnavailableSchema } from "./run-attention";
 
 /**
  * The App Overview read: one Environment's "what needs my attention" rollup.
@@ -72,6 +73,10 @@ export const OverviewExperimentsSchema = z.discriminatedUnion("status", [
       needingDecision: z.array(OverviewDecisionExperimentSchema),
       failing: z.array(OverviewFailingExperimentSchema),
       noData: z.array(OverviewExperimentRefSchema),
+      unavailableRuns: z
+        .array(OverviewExperimentRefSchema.extend(RunAttentionUnavailableSchema.shape))
+        .nonempty()
+        .optional(),
     })
     .strict(),
   z

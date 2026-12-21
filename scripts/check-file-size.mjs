@@ -175,8 +175,6 @@ function stagedChanges() {
 }
 
 const IGNORED = [
-  // Vendored generated skill copies from zaks-io/skills; never hand-edited here.
-  (f) => f.startsWith(".agents/"),
   // Vendored shadcn component copies; upstream sizes, kept diffable for `shadcn add --diff`.
   (f) => f.startsWith("packages/ui/src/components/"),
   // Machine-generated (e.g. TanStack Router's routeTree.gen.ts): size tracks the

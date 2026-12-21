@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { homepageLinkHeader } from "./agent-discovery";
+import { homepagePrerenderHeader } from "./homepage-asset";
 import worker from "./server";
 
 const { startFetch } = vi.hoisted(() => ({ startFetch: vi.fn() }));
@@ -52,6 +53,32 @@ describe("marketing Worker", () => {
     );
     expect(await response.text()).toBe("dev homepage");
     expect(assetsFetch).not.toHaveBeenCalled();
+  });
+
+  it("renders the homepage through Start while the build prerenders it", async () => {
+    startFetch.mockResolvedValueOnce(
+      new Response("prerender source", { headers: { "content-type": "text/html" } }),
+    );
+    const assetsFetch = vi.fn(async () => new Response(null, { status: 404 }));
+    const response = await worker.fetch(
+      new Request("https://splitch.dev/", { headers: { [homepagePrerenderHeader]: "1" } }) as never,
+      { ASSETS: { fetch: assetsFetch } as unknown as Fetcher },
+      ctx,
+    );
+    expect(assetsFetch).toHaveBeenCalledOnce();
+    expect(await response.text()).toBe("prerender source");
+  });
+
+  it("fails loudly when a deployed asset bundle is missing the homepage", async () => {
+    const assetsFetch = vi.fn(async () => new Response(null, { status: 404 }));
+    await expect(
+      worker.fetch(
+        new Request("https://splitch.dev/") as never,
+        { ASSETS: { fetch: assetsFetch } as unknown as Fetcher },
+        ctx,
+      ),
+    ).rejects.toThrow("missing the prerendered index.html");
+    expect(startFetch).not.toHaveBeenCalled();
   });
 
   it("still negotiates the homepage to markdown before assets", async () => {

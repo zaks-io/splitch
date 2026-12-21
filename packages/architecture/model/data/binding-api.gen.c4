@@ -32,6 +32,17 @@ model {
       metadata { operations ["app_audit_list"] }
       link ../../../contracts/src/routes/routes-app-audit.ts "Route contracts"
     }
+    routes-attention = component "Attention" {
+      #generated
+      summary "1 operation"
+      description """
+        | Method | Path | operationId | Credential and permission | Delegated to |
+        | --- | --- | --- | --- | --- |
+        | POST | `/internal/apps/:appId/run-attention` | analysis_run_attention_batch | internal-worker |  |
+      """
+      metadata { operations ["analysis_run_attention_batch"] }
+      link ../../../contracts/src/routes/routes-attention.ts "Route contracts"
+    }
   }
   extend splitch.control-plane-api.evaluation-door {
     routes-cloudflare = component "Cloudflare" {

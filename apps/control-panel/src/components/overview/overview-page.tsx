@@ -6,6 +6,7 @@ import { OverviewEnvironmentCard } from "#components/overview/overview-environme
 import { OverviewFailureCard } from "#components/overview/overview-failure-card";
 import { OverviewFlagChangesCard } from "#components/overview/overview-flag-changes-card";
 import { OverviewNoDataCard } from "#components/overview/overview-no-data-card";
+import { OverviewUnavailable } from "#components/overview/overview-unavailable";
 import { isCalmOverview } from "#lib/overview/overview-view";
 
 export function OverviewPage({
@@ -47,6 +48,15 @@ export function OverviewPage({
           </div>
         ) : (
           <>
+            {overview.experiments.status === "ok" && overview.experiments.unavailableRuns ? (
+              <div className="lg:col-span-2">
+                <OverviewUnavailable
+                  experiments={overview.experiments}
+                  onRetry={onRetry}
+                  scopeHref={scopeHref}
+                />
+              </div>
+            ) : null}
             <OverviewDecisionCard
               experiments={overview.experiments}
               onRetry={onRetry}

@@ -22,12 +22,9 @@ describe("baseline security header policy", () => {
     expect(CONTROL_PANEL_SECURITY_HEADERS["x-robots-tag"]).toBe("noindex, nofollow");
   });
 
-  it("keeps production HSTS host-scoped and out of preload", () => {
+  it("covers subdomains in production HSTS and keeps it out of preload", () => {
     expect(HOSTED_PRODUCTION_SECURITY_HEADERS["strict-transport-security"]).toBe(
-      "max-age=31536000",
-    );
-    expect(HOSTED_PRODUCTION_SECURITY_HEADERS["strict-transport-security"]).not.toContain(
-      "includeSubDomains",
+      "max-age=31536000; includeSubDomains",
     );
     expect(HOSTED_PRODUCTION_SECURITY_HEADERS["strict-transport-security"]).not.toContain(
       "preload",

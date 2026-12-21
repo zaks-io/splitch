@@ -17,12 +17,14 @@ interface WranglerServiceBinding {
 interface WranglerEnv {
   name?: string;
   services?: WranglerServiceBinding[];
+  assets?: unknown;
 }
 
-interface WranglerConfig {
+export interface WranglerConfig {
   name?: string;
   main?: string;
   services?: WranglerServiceBinding[];
+  assets?: unknown;
   env?: Record<string, WranglerEnv | undefined>;
 }
 
@@ -141,13 +143,13 @@ function unwrappedBindingFailures(
     );
 }
 
-function isTestWranglerPath(rel: string): boolean {
+export function isTestWranglerPath(rel: string): boolean {
   return (
     /(^|[/\\])(tests?|__tests__|fixtures|__fixtures__)([/\\]|$)/.test(rel) || /\.test\./.test(rel)
   );
 }
 
-function listWranglerConfigs(root: string): string[] {
+export function listWranglerConfigs(root: string): string[] {
   return walkWranglerConfigs(root).sort();
 }
 
@@ -164,7 +166,7 @@ function walkWranglerConfigs(dir: string): string[] {
   return found;
 }
 
-function readWranglerConfig(path: string): WranglerConfig {
+export function readWranglerConfig(path: string): WranglerConfig {
   const parsed = parseConfigFileTextToJson(path, readFileSync(path, "utf8"));
   if (parsed.error) {
     throw new Error(parsed.error.messageText.toString());

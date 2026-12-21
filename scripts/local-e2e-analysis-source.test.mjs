@@ -6,14 +6,28 @@ import ts from "typescript";
 import { LOCAL_E2E_ANALYSIS_INPUTS } from "./local-e2e-analysis-inputs.mjs";
 import { createAnalysisSourceServer } from "./local-e2e-analysis-source.mjs";
 import { capturedChild } from "./local-e2e-fleet-supervisor.mjs";
+import { LOCAL_E2E_RUN_TIMELINE } from "./local-e2e-run-config.mjs";
 
-test("serves authenticated deterministic Tinybird rows and local JWT evidence", async (context) => {
+async function openSource(context) {
   const server = createAnalysisSourceServer("fixture-contract-test");
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   context.after(() => server.close());
   const address = server.address();
-  if (!address || typeof address === "string") throw new Error("missing fixture server address");
-  const base = `http://127.0.0.1:${address.port}`;
+  assert.ok(address && typeof address !== "string");
+  const origin = `http://127.0.0.1:${address.port}`;
+  return {
+    origin,
+    pipe: (name, params) =>
+      fetch(`${origin}/v0/pipes/${name}.json`, {
+        method: "POST",
+        headers: { authorization: "Bearer local-e2e-tinybird-read-token" },
+        body: new URLSearchParams(params),
+      }),
+  };
+}
+
+test("serves authenticated deterministic Tinybird rows and local JWT evidence", async (context) => {
+  const { origin: base } = await openSource(context);
 
   const unauthorized = await fetch(`${base}/v0/pipes/analysis_run_inputs.json`);
   assert.equal(unauthorized.status, 401);
@@ -39,7 +53,7 @@ test("serves authenticated deterministic Tinybird rows and local JWT evidence", 
   assert.equal(rows.data[0]?.run_id, "run_checkout_prod_e2e");
   assert.equal(rows.data[0]?.pre_registration, null);
   assert.match(rows.data[0]?.config_hash, /^sha256:[0-9a-f]{64}$/);
-  assert.equal(rows.data[0]?.data_watermark, "2026-07-20T00:00:00.000Z");
+  assert.equal(rows.data[0]?.data_watermark, LOCAL_E2E_RUN_TIMELINE.dataWatermark);
 
   const metricRows = await fetch(`${base}/v0/pipes/analysis_metric_values_batch.json`, {
     method: "POST",
@@ -57,7 +71,76 @@ test("serves authenticated deterministic Tinybird rows and local JWT evidence", 
   assert.equal(metricRows.data.length, 675);
 });
 
-test("every fixture Run supplies the Analysis Worker's required commitment columns", async (context) => {
+test("returns stable attention evidence for each requested Run in its exact App scope", async (context) => {
+  const { pipe } = await openSource(context);
+  const appId = "app_checkout_e2e";
+  const dev = ["env_checkout_dev_e2e", "experiment_checkout_dev_e2e", "run_checkout_dev_e2e"];
+  const previous = [dev[0], dev[1], "run_checkout_dev_previous_e2e"];
+  const prod = ["env_checkout_prod_e2e", "experiment_checkout_prod_e2e", "run_checkout_prod_e2e"];
+  const expectedRuns = [dev, previous, prod];
+  const runKeys = [
+    ...expectedRuns,
+    [dev[0], dev[1], "run_missing"],
+    [prod[0], dev[1], dev[2]],
+    [dev[0], prod[1], dev[2]],
+  ];
+  const readEvidence = async (app, keys) => {
+    const response = await pipe("analysis_run_attention_evidence", {
+      app_id: app,
+      run_keys: JSON.stringify(keys),
+    });
+    assert.equal(response.status, 200);
+    return (await response.json()).data;
+  };
+
+  const evidence = await readEvidence(appId, runKeys);
+  assert.deepEqual(
+    evidence.map((row) => [row.environment_id, row.experiment_id, row.run_id]).sort(),
+    expectedRuns.toSorted(),
+  );
+  assert.deepEqual(await readEvidence(appId, runKeys), evidence);
+  assert.deepEqual(await readEvidence("app_other_e2e", runKeys), []);
+
+  for (const row of evidence) {
+    assert.equal(row.app_id, appId);
+    assert.equal(typeof row.evidence_version, "string");
+    assert.ok(row.evidence_version.length > 0);
+    const response = await pipe("analysis_run_inputs", {
+      app_id: appId,
+      environment_id: row.environment_id,
+      experiment_id: row.experiment_id,
+      run_id: row.run_id,
+    });
+    assert.equal(response.status, 200);
+    const {
+      data: [input],
+    } = await response.json();
+    assert.equal(row.config_hash, input.config_hash);
+    assert.equal(row.analysis_version, input.analysis_version);
+    assert.equal(row.data_watermark, input.data_watermark);
+  }
+});
+
+test("Overview outage recovery still returns no evidence for its Run without data", async (context) => {
+  const { origin, pipe } = await openSource(context);
+  const params = {
+    app_id: "app_checkout_e2e",
+    run_keys: JSON.stringify([
+      ["env_checkout_setup_e2e", "experiment_checkout_setup_e2e", "run_checkout_setup_e2e"],
+    ]),
+  };
+  for (const unavailable of [true, false]) {
+    const control = await fetch(`${origin}/fixtures/overview-evidence?unavailable=${unavailable}`, {
+      method: "PUT",
+    });
+    assert.equal(control.status, 200);
+    const response = await pipe("analysis_run_attention_evidence", params);
+    assert.equal(response.status, unavailable ? 503 : 200);
+    if (!unavailable) assert.deepEqual(await response.json(), { data: [] });
+  }
+});
+
+test("every fixture Run supplies legacy commitments and retained Exposures", async (context) => {
   const workerUrl = new URL("../apps/analysis-api/src/results-run-commitments.ts", import.meta.url);
   const worker = ts.createSourceFile(
     workerUrl.pathname,
@@ -79,23 +162,16 @@ test("every fixture Run supplies the Analysis Worker's required commitment colum
     return field.text;
   });
 
-  const server = createAnalysisSourceServer("fixture-commitment-columns-test");
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  context.after(() => server.close());
-  const address = server.address();
-  assert.ok(address && typeof address !== "string");
-
+  const { pipe } = await openSource(context);
+  const outcomeRetentionMs = 90 * 86_400_000;
   for (const fixture of LOCAL_E2E_ANALYSIS_INPUTS) {
-    const params = new URLSearchParams({
+    const params = {
       app_id: fixture.appId,
       environment_id: fixture.environmentId,
       experiment_id: fixture.experimentId,
       run_id: fixture.runId,
-    });
-    const response = await fetch(
-      `http://127.0.0.1:${address.port}/v0/pipes/analysis_run_inputs.json?${params}`,
-      { headers: { authorization: "Bearer local-e2e-tinybird-read-token" } },
-    );
+    };
+    const response = await pipe("analysis_run_inputs", params);
     assert.equal(response.status, 200);
     const { data } = await response.json();
     assert.equal(data.length, 1, `missing fixture Run ${fixture.runId}`);
@@ -103,6 +179,16 @@ test("every fixture Run supplies the Analysis Worker's required commitment colum
     for (const column of requiredColumns) {
       assert.ok(Object.hasOwn(data[0], column), `${fixture.runId} omitted ${column}`);
       assert.equal(data[0][column], null, `${fixture.runId} must retain legacy ${column}`);
+    }
+    const oldestAllowed = Date.now() - outcomeRetentionMs;
+    const exposures = await pipe("analysis_deduped_exposures", params);
+    assert.equal(exposures.status, 200);
+    const { data: exposureRows } = await exposures.json();
+    assert.ok(exposureRows.length > 0, `missing Exposures for ${fixture.runId}`);
+    for (const exposure of exposureRows) {
+      assert.equal(exposure.first_exposure_ts, data[0].started_at);
+      assert.ok(Date.parse(exposure.first_exposure_ts) > oldestAllowed);
+      assert.ok(Date.parse(exposure.first_exposure_ts) <= Date.parse(data[0].data_watermark));
     }
   }
 });

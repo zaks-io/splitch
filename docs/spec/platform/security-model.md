@@ -43,12 +43,12 @@ Machine-checked architecture invariants enforcing these boundaries on every PR:
 - `packages/architecture/src/security.test.ts` verifies that all four views above stay reachable
   from System context, cover every deployed Worker and `#trust-boundary` element, match production
   Wrangler public/binding-only isolation, and stay in sync with the view IDs referenced here and in
-  [system-architecture.md](../../architecture/system-architecture.md).
-- `packages/architecture/src/wrangler-invariants.test.ts` enforces zero committed secrets in `vars`,
-  preview vs production cross-Worker binding isolation, `workers_dev: false` across hosted targets,
-  `observability.redact_query_string: true`, `auth-api` `global_fetch_strictly_public`, least-privilege
-  store isolation on `analysis-api`, `mcp-server`, and `marketing`, distinct hosted JWKS trust roots,
-  and dedicated per-target privacy export buckets.
+  [system-architecture.md](../../architecture/system-architecture.md). It also checks
+  `workers_dev: false` on hosted targets, `observability.redact_query_string: true`, and store
+  isolation on `analysis-api`, `mcp-server`, and `marketing`.
+- `packages/architecture/src/wrangler-invariants.test.ts` checks required secrets against
+  committed `vars`, cross-Worker bindings between preview and production, the Auth Worker's
+  `global_fetch_strictly_public` flag, hosted JWKS trust roots, and per-target privacy export buckets.
 - `packages/observability/src/hosted-worker-security-wiring.test.ts` verifies that every Worker
   default `fetch` handler and exported `WorkerEntrypoint` wraps requests with `wrapWorkerHandler`
   (production HTTPS 308 redirect, baseline security headers, HSTS, and Sentry `strictTraceContinuation`).
@@ -99,10 +99,12 @@ binding.
   cover only `/agent/identity` (ADR-0034).
 - **Transport security:** `wrapWorkerHandler` redirects `http:` to `https:` (`308`) before auth or
   body reads on production Worker requests and sets `X-Content-Type-Options: nosniff`,
-  `Referrer-Policy: strict-origin-when-cross-origin`, and per-host one-year HSTS
-  (`Strict-Transport-Security: max-age=31536000`; `includeSubDomains` and `preload` stay disabled
-  until full-zone HTTPS inventory review). Static assets served directly by Cloudflare Assets on
-  `app.splitch.dev` and `splitch.dev` currently bypass Worker `fetch()`; see tracked gaps below.
+  `Referrer-Policy: strict-origin-when-cross-origin`, and one-year HSTS covering subdomains
+  (`Strict-Transport-Security: max-age=31536000; includeSubDomains`; every `splitch.dev` hostname is
+  HTTPS-only, and `preload` stays disabled until an explicit preload rollout). Static assets served directly by Cloudflare Assets on
+  `app.splitch.dev` and `splitch.dev` bypass Worker `fetch()`, so each app's `public/_headers`
+  carries the same HSTS and baseline plus `frame-ancestors 'none'` / `X-Frame-Options: DENY` (and
+  `X-Robots-Tag: noindex, nofollow` on the Control Panel) on every asset path.
 - **Canonical contracts:** **ADR-0034**, **ADR-0037**, **ADR-0040**, **ADR-0042**, **ADR-0043**,
   **ADR-0048**, [`edge-ingest-contract`](../pipeline/edge-ingest-contract.md),
   [`evaluate-all-endpoint`](../sdk/evaluate-all-endpoint.md),
@@ -242,8 +244,8 @@ on live D1 membership and narrowed by token grants and Environment Policy.
 ### 5. Inter-Worker boundaries and service bindings
 
 Capability Workers are isolated trust boundaries (ADR-0017, ADR-0046, ADR-0065). All hosted targets
-set `workers_dev: false` and isolate preview vs production service and cross-script DO bindings
-(enforced by `wrangler-invariants.test.ts`).
+set `workers_dev: false`, verified by `security.test.ts`. The `wrangler-invariants.test.ts` suite
+checks that service and cross-script DO bindings point to the corresponding preview or production target.
 
 - **Signed, replay-guarded bindings:**
   - `control-panel` -> `control-plane-api.SignedControlPanelEntrypoint`: refuses caller
@@ -403,7 +405,7 @@ The build and release pipeline is a trust boundary (ADR-0035):
 | Same-site `*.splitch.dev` CSRF / clickjacking / WS   | 7        | `panelServerFnCsrfMiddleware` + `rejectCrossOriginWrite`; `HttpOnly`/`SameSite=Lax`; `frame-ancestors`                               | Control Panel tests + daily Semgrep rules; see `__Host-`, CSP, and WS staleness gaps          |
 | Secret or PII leak in source, logs, or telemetry     | 3, Priv  | Gitleaks; `redact_query_string`; `strictTraceContinuation`; `@splitch/privacy` scrubbers; Event allowlists                           | Gitleaks PR/hook gate; `hosted-worker-security-wiring.test.ts`; Semgrep daily advisory        |
 | Compromised App identity key or deleted-data revival | Priv     | `app_entity_identity_key` + 10 s leases + 7-store reset proof chain; immediate tombstones & RW lock                                  | Privacy lifecycle tests; User/Org/App endpoints & operator reset HTTP door pending            |
-| Plaintext credential transport                       | 1, 7     | Production `308` HTTPS redirect + per-host 1-year HSTS in `wrapWorkerHandler`                                                        | `hosted-worker-security-wiring.test.ts`; see static-asset `_headers` gap below                |
+| Plaintext credential transport                       | 1, 7     | Production `308` HTTPS redirect + 1-year `includeSubDomains` HSTS in `wrapWorkerHandler`                                             | `hosted-worker-security-wiring.test.ts`; `hosted-worker-static-asset-headers.test.ts`         |
 | Malicious dependency, CVE, or repointed Action tag   | Supply   | pnpm 3-day quarantine + `blockExoticSubdeps`; `pnpm audit`; SHA-pinned Actions; Harden-Runner; OIDC                                  | `ci.yml` Verify + `privileged-toolchain-pin.test.mjs`; OSV/Trivy/Semgrep/CodeQL parked        |
 
 ## Tracked hardening gaps and residual risks
@@ -417,7 +419,6 @@ enforcement:
 | High     | **Stale / indefinite live-update WebSockets:** `control-plane` bearer sockets never revalidate after upgrade, and `panel-session` sockets check only cached KV `session.orgs` (never live D1 membership or `revoked:{sub}`).                                                                                                                                           | 4, 7            | Revalidate bearer sockets on alarm/revocation, refresh or verify live D1 membership on Panel revalidation, and evict on WorkOS revocation.                             | `SPL-874`                                            |
 | High     | **Broad Tinybird tokens & cross-App backfill pipe:** `TINYBIRD_DELETE_TOKEN` (`/v0/sql` + multi-datasource delete), shared `TINYBIRD_READ_TOKEN` (reads `metric_event_claim_retention_backfill.pipe`), and `TINYBIRD_COPY_TOKEN` lack datafile-scoped `TOKEN` grants.                                                                                                  | 2, 3            | Define least-privilege datafile tokens per Worker and isolate system-sweep pipes from customer-read tokens.                                                            | `SPL-884`, `SPL-767`, `SPL-850`                      |
 | High     | **Outbound SSRF defense asymmetry:** `control-plane-api` omits `global_fetch_strictly_public`; Cloudflare integration lacks receiver challenge, `splitch-*.workers.dev` denial, and dispatch-time URL recheck.                                                                                                                                                         | 6               | Enable `global_fetch_strictly_public` on `control-plane-api` and align Cloudflare push validation with Convex callback verification.                                   | `SPL-885`                                            |
-| Medium   | **Static-asset security header bypass:** Cloudflare Assets on `app.splitch.dev` (`apps/control-panel/public/_headers` lacks security headers) and `splitch.dev` (`apps/marketing` has no `public/_headers`, `run_worker_first: ["/"]`) bypass `wrapWorkerHandler`.                                                                                                     | 1, 7            | Add baseline security headers and HSTS to `control-panel` and `marketing` `_headers` (or `run_worker_first`) and cover with tests.                                     | `SPL-886`                                            |
 | Medium   | **`resetCompromisedAppIdentity` RPC placement & raw D1 queries:** exposed on `ControlPlaneApi.EvaluationEntrypoint` (bound to internet-facing `evaluation-api`) with no audited operator HTTP route; `app-identity-reset-runtime.ts` uses raw `env.DB.prepare`.                                                                                                        | 2, 5, Priv      | Move reset orchestration behind an audited operator control-plane surface and migrate raw `env.DB.prepare` statements into `@splitch/db`.                              | `SPL-887`                                            |
 | Medium   | **Control Panel browser hardening:** cookies omit `__Host-` prefix (allowing same-site `*.splitch.dev` cookie shadowing), CSP omits script/default-src directives, and AuthKit login omits PKCE.                                                                                                                                                                       | 7               | Adopt `__Host-` cookies, add strict CSP directives, and enable PKCE on AuthKit sign-in.                                                                                | `SPL-888`                                            |
 | Medium   | **Bearer-URL privacy downloads & single-key rotation:** `GET /privacy/requests/:requestId/download` uses unauthenticated, un-rate-limited 15 m HMAC URLs; `ACCESS_TOKEN_SECRET` (also reused for device-grant HMAC), delegation secrets, and integration KEKs lack multi-key rotation (`EXPOSURE_TICKET_KEY` already supports `EXPOSURE_TICKET_KEY_PREVIOUS` overlap). | 3, 5, Priv      | Add rate limiting and optional dual-key `kid` rotation; separate device-grant HMAC key from RSA `ACCESS_TOKEN_SECRET`.                                                 | `SPL-890`, `SPL-891`                                 |

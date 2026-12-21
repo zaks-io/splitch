@@ -12,6 +12,38 @@ experiment health.
 - Variance, CUPED, FDR, and Dimension slicing terms.
 - Analysis versions and Run commitments used to interpret decision evidence.
 
+## Run attention summaries
+
+Analysis computes health and decision flags for each Run using the same statistics as Results.
+The App attention rollup and Panel Overview send up to 200 scoped Run references over the
+Control Plane service binding. Analysis reads one batch of evidence versions and returns current
+summary flags, a true collecting state, or typed unavailability.
+
+The evidence version binds the Run Snapshot and Analysis version, first-touch Exposure snapshot,
+visible raw Exposure and Activation facts, frozen Metric bindings and their canonical events,
+and App privacy tombstones. It preserves the Results ingest cutoff and accounts for Retention
+maturity at that cutoff. A summary with a retained outcome population expires at the same
+wall-clock deadline as Results. An Entity suppression or App identity tombstone changes the
+evidence even if the underlying fact rows have yet to be physically removed.
+
+Each App's Durable Object owns the SQLite summaries and alarm. A poll enrolls missing or stale
+Runs for recovery. Each alarm probes evidence for up to 50 due Runs in one batch and recomputes at
+most four Runs per invocation. During the 24-hour observation lease it rechecks evidence every 15
+minutes and recomputes only when the evidence changes or a transient failure needs retrying, with
+retryable failures backing off exponentially from 30 seconds up to the 15-minute recheck interval.
+Deterministic input or provenance refusals remain
+valid until the evidence changes. When the lease expires, the alarm deletes the summary and
+stops checking that Run. A missing Run Snapshot is a collecting Run. An unsupported Analysis
+version is reported as unavailable without scheduling computation. The alarm verifies the
+evidence again before publishing a computed summary. App identity reset clears summaries and
+invalidates older work.
+
+Analysis coalesces identical App and Run sets for five milliseconds before dispatching the evidence
+query. Requests arriving after dispatch get a new probe, so later requests observe committed privacy
+changes. Entity suppression and deletion also invalidate in-flight reads and refreshes before the
+privacy operation returns. The query still scans scoped facts. The Analysis trace records Tinybird
+rows read, bytes read, and elapsed time when the provider reports them.
+
 ## Metric terms
 
 **Metric**:

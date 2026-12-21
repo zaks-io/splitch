@@ -22,7 +22,7 @@ import {
   ResultsNotFoundError,
 } from "./results-errors";
 import { assertMetricQueryCoverage } from "./results-metric-query";
-import { assertOutcomeHistoryRetained } from "./results-outcome-retention";
+import { assertOutcomeHistoryRetained, outcomeHistoryExpiry } from "./results-outcome-retention";
 import { commitmentStatsBindings, frozenAnalysisVersion } from "./results-preregistration";
 import { retentionStatsInputFields } from "./results-retention-horizons";
 import {
@@ -119,26 +119,16 @@ export async function readStatsInputFromTinybird(
   return (await readResultsComputationFromTinybird(tinybird, scope)).statsInput;
 }
 
-async function readResultsComputationFromTinybird(
+export async function readResultsComputationFromTinybird(
   tinybird: TinybirdReadTransport,
   scope: ResultsScope,
+  options?: {
+    readAt: number;
+    onEvidence(configHash: string, analysisVersion: string | null, dataWatermark?: string): void;
+    onOutcomeExpiry(deadline: number | null): void;
+  },
 ): Promise<ResultsComputation> {
-  const baseParams = {
-    ...scopedPipeParams(scope),
-    ...watermarkPipeParams(scope.dataWatermark),
-  };
-  const runInputs = await readResultsRunRows(tinybird, baseParams);
-  if (scope.runId !== undefined && runInputs.length > 1) {
-    throw new ResultsInputError("analysis_run_inputs returned multiple Run rows");
-  }
-  const runInput = runInputs[0];
-  if (runInput === undefined) {
-    // Analysis only sees Tinybird. Empty run-input rows mean "no Run inputs
-    // here", not "no such Experiment" — Experiment existence is resolved on the
-    // Control Plane before the hop (SPL-305). Claiming EXPERIMENT_NOT_FOUND
-    // from this pipe alone conflated drafts with missing ids.
-    throw new ResultsNotFoundError("RUN_NOT_FOUND");
-  }
+  const runInput = await readResultsRunInput(tinybird, scope);
   const run = materializeProvenancedRun(runInput, scope.runId);
   const commitments = materializeRunCommitments(runInput);
   const runConfigHash = stringField(rowObject(runInput), "config_hash");
@@ -146,6 +136,7 @@ async function readResultsComputationFromTinybird(
     scope.dataWatermark,
     normalizeDataWatermark(optionalString(rowObject(runInput).data_watermark)),
   );
+  options?.onEvidence(runConfigHash, frozenAnalysisVersion(commitments), dataWatermark);
   const metricQueryConfig = materializeMetricQueryConfig(runInput);
   const params = {
     ...scopedPipeParams({ ...scope, runId: run.run_id }),
@@ -170,7 +161,7 @@ async function readResultsComputationFromTinybird(
   // accepted_at bounds the scan; ingest_watermark_ts freezes membership. Keep
   // this after the watermark so a row accepted and ingested exactly on the
   // inclusive evidence edge is not removed by the accepted_at < to_ts filter.
-  const toTs = tinybirdDateTime64(new Date().toISOString());
+  const toTs = tinybirdDateTime64(new Date(options?.readAt ?? Date.now()).toISOString());
   const { metricRows, prePeriodRows, activationRows } = await readDownstreamAnalysisRows({
     tinybird,
     params,
@@ -182,7 +173,9 @@ async function readResultsComputationFromTinybird(
   });
   // Check physical read time, after the queries: even historical/pinned reads
   // cannot reconstruct expired outcomes from a retained Exposure denominator.
-  assertOutcomeHistoryRetained({ exposures, hasAnalyzedMetrics, activationGated, now: Date.now() });
+  const outcomeExpiry = outcomeHistoryExpiry({ exposures, hasAnalyzedMetrics, activationGated });
+  options?.onOutcomeExpiry(outcomeExpiry);
+  assertOutcomeHistoryRetained(outcomeExpiry, Date.now());
   const metric_values = canonicalizeAnalysisRows(metricRows.map(materializeMetricRow));
   assertAnalysisInputsPresent({
     run_id: run.run_id,
@@ -223,6 +216,29 @@ async function readResultsComputationFromTinybird(
     runStartedAt: startedAt,
     ...(dataWatermark ? { dataWatermark } : {}),
   };
+}
+
+async function readResultsRunInput(
+  tinybird: TinybirdReadTransport,
+  scope: ResultsScope,
+): Promise<unknown> {
+  const baseParams = {
+    ...scopedPipeParams(scope),
+    ...watermarkPipeParams(scope.dataWatermark),
+  };
+  const runInputs = await readResultsRunRows(tinybird, baseParams);
+  if (scope.runId !== undefined && runInputs.length > 1) {
+    throw new ResultsInputError("analysis_run_inputs returned multiple Run rows");
+  }
+  const runInput = runInputs[0];
+  if (runInput === undefined) {
+    // Analysis only sees Tinybird. Empty run-input rows mean "no Run inputs
+    // here", not "no such Experiment" — Experiment existence is resolved on the
+    // Control Plane before the hop (SPL-305). Claiming EXPERIMENT_NOT_FOUND
+    // from this pipe alone conflated drafts with missing ids.
+    throw new ResultsNotFoundError("RUN_NOT_FOUND");
+  }
+  return runInput;
 }
 
 function materializeProvenancedRun(runInput: unknown, requestedRunId: string | undefined) {

@@ -18,6 +18,9 @@ model {
     link ../../../../apps/event-ingest-api/src/metric-event-claim-retention-backfill.ts "Claim retention backfill"
   }
 
+  splitch.analysis-api.run-attention -[reads]-> splitch.tinybird.analysis_run_attention_evidence "Checks current evidence for a batch of Runs" {
+    link ../../../../apps/analysis-api/src/run-attention-evidence.ts "Evidence batch"
+  }
   splitch.analysis-api.results -[reads]-> splitch.tinybird.analysis_run_inputs "Read Run inputs" {
     link ../../../../apps/analysis-api/src/results-bootstrap.ts "Run and Exposure inputs"
   }

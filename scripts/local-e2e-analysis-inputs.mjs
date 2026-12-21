@@ -1,4 +1,5 @@
-import { LOCAL_E2E_RUN_CONFIG } from "./local-e2e-run-config.mjs";
+import { createHash } from "node:crypto";
+import { LOCAL_E2E_RUN_CONFIG, LOCAL_E2E_RUN_TIMELINE } from "./local-e2e-run-config.mjs";
 
 /**
  * Tinybird-shaped inputs the local Analysis stub serves, one entry per seeded Run.
@@ -13,7 +14,10 @@ export const LOCAL_E2E_ANALYSIS_INPUTS = Object.freeze([
     "experiment_checkout_dev_e2e",
     "run_checkout_dev_e2e",
     { control: 10, treatment: 10 },
-    { configHash: LOCAL_E2E_RUN_CONFIG.hash.dev },
+    {
+      configHash: LOCAL_E2E_RUN_CONFIG.hash.dev,
+      allocation: LOCAL_E2E_RUN_CONFIG.allocation.checkoutExpanded,
+    },
   ),
   analysisInput(
     "env_checkout_prod_e2e",
@@ -28,7 +32,10 @@ export const LOCAL_E2E_ANALYSIS_INPUTS = Object.freeze([
     "experiment_checkout_dev_e2e",
     "run_checkout_dev_previous_e2e",
     { control: 6, treatment: 6 },
-    { configHash: LOCAL_E2E_RUN_CONFIG.hash.devPrevious },
+    {
+      configHash: LOCAL_E2E_RUN_CONFIG.hash.devPrevious,
+      startedAt: LOCAL_E2E_RUN_TIMELINE.previousStartedAt,
+    },
   ),
   // #200 replaced this fixture's previously-obvious split (5/100 vs 80/100
   // conversions) with these "more realistic" counts, but 300/1500 vs
@@ -127,54 +134,81 @@ function analysisInput(environmentId, experimentId, runId, counts, options = {})
     { metricId: options.decisionMetric, conversions: options.conversions },
     { metricId: options.guardrailMetric, conversions: options.guardrailConversions },
   ].filter((series) => series.metricId !== undefined && series.conversions !== undefined);
-  return {
-    appId: "app_checkout_e2e",
-    environmentId,
-    experimentId,
-    runId,
-    configHash: options.configHash,
-    dataWatermark: "2026-07-20T00:00:00.000Z",
-    counts,
-    decisionFamily,
-    guardrailDecisions,
+  const appId = "app_checkout_e2e";
+  const startedAt = options.startedAt ?? LOCAL_E2E_RUN_TIMELINE.startedAt;
+  const runInput = {
+    run_id: runId,
+    confidence_level: 0.95,
+    horizon: "sequential",
+    allocation: JSON.stringify(options.allocation ?? LOCAL_E2E_RUN_CONFIG.allocation.checkout),
+    control_variant: "control",
+    decision_family: JSON.stringify(decisionFamily),
+    guardrail_decisions: JSON.stringify(guardrailDecisions),
     // Binomial Metrics throughout, so every knob is the engine default and no
     // Metric needs an entry here.
-    metricVarianceConfig: [],
+    metric_variance_config: "[]",
     // Every analyzed Metric must appear here or the Analysis Worker refuses the
     // Run outright (assertMetricQueryCoverage). Binomial end-to-end, so the
     // event binding is nominal and the windows are unbounded.
-    metricQueryConfig: metricSeries.map((series) => ({
-      metric_id: series.metricId,
-      metric_type: "binomial",
-      event_definition_id: `event_${series.metricId}`,
-      event_field_name: null,
-      window_duration_ms: 0,
-      cuped_lookback_ms: 0,
-    })),
-    exposures: Object.entries(counts).flatMap(([variant, count]) =>
-      Array.from({ length: count }, (_, index) => ({
-        app_id: "app_checkout_e2e",
-        targeting_key_hash: `${environmentId}-${variant}-${index}`,
-        environment_id: environmentId,
-        id_type: "user",
-        run_id: runId,
-        variant,
-        first_exposure_ts: "2026-07-18T00:00:00.000Z",
-        window_anchor: "2026-07-18T00:00:00.000Z",
-        dimension_values: "{}",
+    metric_query_config: JSON.stringify(
+      metricSeries.map((series) => ({
+        metric_id: series.metricId,
+        metric_type: "binomial",
+        event_definition_id: `event_${series.metricId}`,
+        event_field_name: null,
+        window_duration_ms: 0,
+        cuped_lookback_ms: 0,
       })),
     ),
-    metricValues: metricSeries.flatMap((series) =>
-      Object.entries(series.conversions).flatMap(([variant, count]) =>
-        Array.from({ length: count }, (_, index) => ({
-          targeting_key_hash: `${environmentId}-${variant}-${index}`,
-          run_id: runId,
-          metric_id: series.metricId,
-          metric_type: "binomial",
-          value: 1,
-          in_window: 1,
-        })),
-      ),
+    started_at: startedAt,
+    dimensions: "[]",
+    config_hash: options.configHash,
+    data_watermark: LOCAL_E2E_RUN_TIMELINE.dataWatermark,
+    // The seeded D1 Runs predate Run commitments, so they read as legacy (ADR-0059).
+    analysis_version: null,
+    target_n: null,
+    target_n_source: null,
+    planned_duration_days: null,
+    planned_duration_override_reason: null,
+    pre_registration: null,
+  };
+  const exposures = Object.entries(counts).flatMap(([variant, count]) =>
+    Array.from({ length: count }, (_, index) => ({
+      app_id: appId,
+      targeting_key_hash: `${environmentId}-${variant}-${index}`,
+      environment_id: environmentId,
+      id_type: "user",
+      run_id: runId,
+      variant,
+      first_exposure_ts: startedAt,
+      window_anchor: startedAt,
+      dimension_values: "{}",
+    })),
+  );
+  const metricValues = metricSeries.flatMap((series) =>
+    Object.entries(series.conversions).flatMap(([variant, count]) =>
+      Array.from({ length: count }, (_, index) => ({
+        targeting_key_hash: `${environmentId}-${variant}-${index}`,
+        run_id: runId,
+        metric_id: series.metricId,
+        metric_type: "binomial",
+        value: 1,
+        in_window: 1,
+      })),
     ),
+  );
+  const evidenceVersion = createHash("sha256")
+    .update(JSON.stringify([runInput, exposures, metricValues]))
+    .digest("hex");
+  return {
+    appId,
+    environmentId,
+    experimentId,
+    runId,
+    counts,
+    runInput,
+    exposures,
+    metricValues,
+    evidenceVersion,
   };
 }

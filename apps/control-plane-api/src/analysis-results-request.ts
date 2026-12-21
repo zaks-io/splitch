@@ -60,7 +60,7 @@ export async function resolveExperimentResultsTarget(
 
 /**
  * The Run-scoped Analysis read the Control Plane makes on its own behalf, for the
- * Panel's Experiment list and the attention rollup.
+ * Panel's Experiment list and Conclude.
  *
  * Built through the same delegation protocol as the operator-addressed
  * `experiment_results_post` route (ADR-0046), so the Analysis Worker sees one

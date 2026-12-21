@@ -137,9 +137,9 @@ not move queue or Tinybird ownership into `@splitch/worker-runtime`.
 - Hosted production fetches enforce HTTPS in that same wrapper before Sentry or
   the app handler can inspect credentials or request bodies. Plaintext requests
   receive a method-preserving 308 redirect to the same URL over HTTPS. HTTPS
-  responses receive `Strict-Transport-Security: max-age=31536000`. The HSTS
-  policy is per hostname: it does not opt the whole zone into `includeSubDomains`
-  or browser preload. Local, PR CI, and shared-preview behavior does not change.
+  responses receive `Strict-Transport-Security: max-age=31536000; includeSubDomains`.
+  Served from the apex, it covers every `splitch.dev` hostname, all of which are
+  HTTPS-only. Browser preload stays off. Local, PR CI, and shared-preview behavior does not change.
   Cloudflare's zone-level Always Use HTTPS control remains the primary edge
   redirect and must be enabled separately in production.
 
@@ -185,14 +185,14 @@ a service layer.
 
 ## Worker participation
 
-| Worker                   | Uses runtime for                                                                      | Keeps local                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Control Plane API Worker | management routes, scopes, idempotency, `ErrorResponse` rendering                     | D1/KV writes, run lifecycle, promotion, policy gates, audit writes           |
-| Evaluation Worker        | Client Key/API Key evaluate routes, API-Key-only peek, and dry-run control-plane auth | Provider reads, Assignment Store orchestration, Exposure creation            |
-| Event Ingest Worker      | event intake validation, internal auth, rate-limit/error shape                        | Queueing, sharded Durable Object dedup, Tinybird writes                      |
-| Analysis Worker          | control-plane-authenticated result reads and Tinybird scope injection                 | Tinybird pipe calls, statistics/result interpretation                        |
-| Auth API Worker          | auth-door route validation, anonymous-registration edge checks                        | token issuance, token revocation, trusted IdP validation, provisional create |
-| MCP Worker               | not for MCP JSON-RPC transport; it calls the Control Plane SDK instead                | PRM/auth.md handshake, MCP registry, session transport                       |
+| Worker                   | Uses runtime for                                                                      | Keeps local                                                                            |
+| ------------------------ | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Control Plane API Worker | management routes, scopes, idempotency, `ErrorResponse` rendering                     | D1/KV writes, run lifecycle, promotion, policy gates, audit writes                     |
+| Evaluation Worker        | Client Key/API Key evaluate routes, API-Key-only peek, and dry-run control-plane auth | Provider reads, Assignment Store orchestration, Exposure creation                      |
+| Event Ingest Worker      | event intake validation, internal auth, rate-limit/error shape                        | Queueing, sharded Durable Object dedup, Tinybird writes                                |
+| Analysis Worker          | control-plane-authenticated result reads and Tinybird scope injection                 | Tinybird pipe calls, statistics/result interpretation, and per-Run attention summaries |
+| Auth API Worker          | auth-door route validation, anonymous-registration edge checks                        | token issuance, token revocation, trusted IdP validation, provisional create           |
+| MCP Worker               | not for MCP JSON-RPC transport; it calls the Control Plane SDK instead                | PRM/auth.md handshake, MCP registry, session transport                                 |
 
 The MCP Worker can import `@splitch/contracts` for tool schemas and `@splitch/control-plane-sdk` for
 calls, but it does not mount control-plane route contracts or bind domain D1/Tinybird stores.

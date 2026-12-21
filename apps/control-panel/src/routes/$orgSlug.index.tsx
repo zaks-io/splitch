@@ -5,6 +5,8 @@ import { PanelPageBody } from "#components/shell/panel-page-body";
 import { PanelPageHeader } from "#components/shell/panel-page-header";
 import { PanelShell } from "#components/shell/panel-shell";
 import { loginRedirect } from "#lib/auth/login-redirect";
+import { useRetryableRefresh } from "#lib/live-updates/use-retryable-refresh";
+import { hasRetryableAppAttention } from "#lib/organizations/org-app-list";
 import { loadOrgAppList } from "#lib/organizations/org-app-list-functions";
 import { loadPanelNavigation } from "#lib/sessions/session-functions";
 import { documentTitle } from "#lib/shell/document-title";
@@ -29,6 +31,8 @@ export const Route = createFileRoute("/$orgSlug/")({
 
 function OrganizationRoute() {
   const { panel, view } = Route.useLoaderData();
+  const { orgSlug } = Route.useParams();
+  useRetryableRefresh(orgSlug, view !== null && hasRetryableAppAttention(view.apps));
 
   if (!view) {
     return (

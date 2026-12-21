@@ -17,6 +17,7 @@ import {
   registerRedactedSecrets,
   run,
 } from "./lib/tinybird-process.mjs";
+import { proveRunAttentionEvidence } from "./lib/tinybird-run-attention-proof.mjs";
 import { proveStickyCopyClocksAfterExpiry } from "./lib/tinybird-sticky-copy-clocks-proof.mjs";
 import { acquireMachineLock } from "./machine-lock.mjs";
 
@@ -79,6 +80,7 @@ try {
   }
   await proveAppAuditBoundary(projectDir);
   await proveNumericFieldsEventsIngest(projectDir, staged.shiftMs, fail);
+  await proveRunAttentionEvidence(projectDir, staged.shiftMs);
   // COPY_MODE replace rewrites the whole deduped_exposures snapshot. Run after
   // fixture tests so the replace cannot change Variant quarantine / membership
   // that analysis_* yaml expectations pin to the staged fixtures.
@@ -258,10 +260,7 @@ function readDatasource(root, name) {
 }
 
 function hasTinybirdTests(path) {
-  if (!existsSync(path)) {
-    return false;
-  }
-  return readdirSync(path).some((file) => file.endsWith(".yaml") || file.endsWith(".yml"));
+  return existsSync(path) && readdirSync(path).some((file) => /\.ya?ml$/.test(file));
 }
 
 function requireColumns(contents, columns) {

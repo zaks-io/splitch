@@ -36,6 +36,8 @@ export async function buildEnvironmentSnapshot(
   throw new Error("config-store: Environment changed while building its snapshot");
 }
 
+export class EnvironmentSnapshotUnavailableError extends Error {}
+
 export async function readSourceVersion(repo: Repository, scope: EnvironmentSnapshotScope) {
   const environment = await repo.identity.getEnvironment(
     appScope(scope.appId),
@@ -45,6 +47,6 @@ export async function readSourceVersion(repo: Repository, scope: EnvironmentSnap
     !environment ||
     (environment.expiresAt !== null && !(Date.parse(environment.expiresAt) > Date.now()))
   )
-    throw new Error("config-store: Environment is unavailable");
+    throw new EnvironmentSnapshotUnavailableError("config-store: Environment is unavailable");
   return environment.configVersion;
 }

@@ -5,9 +5,11 @@
  */
 export const LOCAL_E2E_OVERVIEW_STATES = Object.freeze({
   experimentsUnavailable: {
+    // Setup QA has a seeded Run whose Analysis evidence is still absent.
+    appId: "app_checkout_e2e",
     appSlug: "checkout-api",
-    environmentKey: "dev",
-    environmentId: "env_checkout_dev_e2e",
+    environmentKey: "setup",
+    environmentId: "env_checkout_setup_e2e",
   },
   flagChanges: {
     appSlug: "checkout-api",

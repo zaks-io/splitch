@@ -24,7 +24,6 @@ export function buildIntegrationDeliveryLagQuery(
   const preparation = convex
     ? sql`AND (installation.preparation_retry_at IS NULL OR installation.preparation_retry_at <= ${now})`
     : sql``;
-  // Triggers use CURRENT_TIMESTAMP; application inserts use ISO timestamps.
   return db
     .select({
       appId: sql<string>`delivery.app_id`,

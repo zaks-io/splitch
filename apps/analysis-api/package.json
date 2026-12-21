@@ -12,7 +12,7 @@
     "lint": "biome lint src",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "wrangler:types": "wrangler types src/worker-configuration.d.ts"
+    "wrangler:types": "wrangler types src/worker-configuration.d.ts --include-runtime=false"
   },
   "dependencies": {
     "@splitch/contracts": "workspace:*",
@@ -21,5 +21,9 @@
     "@splitch/stats": "workspace:*",
     "@splitch/worker-runtime": "workspace:*",
     "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.3",
+    "vitest": "5.1.2"
   }
 }

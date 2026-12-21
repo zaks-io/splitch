@@ -10,7 +10,7 @@ Cloudflare Workers, D1/KV/Durable Objects, and Tinybird (`apps/*`, `packages/*`,
 | [`docs/vision.md`](docs/vision.md)                                 | Resolving ambiguous product or design decisions.                                                                  |
 | [`CONTEXT.md`](CONTEXT.md)                                         | Naming or changing domain concepts/APIs (then load only the matching workspace `CONTEXT.md`; use terms verbatim). |
 | [`docs/spec/README.md`](docs/spec/README.md)                       | Building or changing contracts, storage, or runtime behavior (`docs/adr/` records why).                           |
-| [`docs/agents/workflow/config.md`](docs/agents/workflow/config.md) | Using any `ziw-*` skill under `.agents/skills/`, Linear, PR gates, or deploys.                                    |
+| [`docs/agents/workflow/config.md`](docs/agents/workflow/config.md) | Using any globally installed `ziw-*` skill, Linear, PR gates, or deploys.                                         |
 
 ## Repo gotchas
 

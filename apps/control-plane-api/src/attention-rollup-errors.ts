@@ -1,3 +1,4 @@
+import type { EnvironmentAttentionRollup } from "@splitch/contracts";
 import { renderError } from "@splitch/worker-runtime";
 
 /**
@@ -73,6 +74,22 @@ export function experimentIntegrityFault(
     {
       code: "INTERNAL_SERVER_ERROR",
       message: `attention rollup found corrupt Experiment state: ${cause.message}`,
+      details: {},
+    },
+    { requestId },
+  );
+}
+
+export function incompleteRollupError(
+  runs: NonNullable<EnvironmentAttentionRollup["unavailableRuns"]>,
+  requestId: string,
+): Response {
+  const permanent = runs.find((run) => !run.retryable);
+  if (!permanent) return analysisUnavailable(requestId);
+  return renderError(
+    {
+      code: "INTERNAL_SERVER_ERROR",
+      message: `attention summary unavailable for Run ${permanent.runId}: ${permanent.reason}`,
       details: {},
     },
     { requestId },

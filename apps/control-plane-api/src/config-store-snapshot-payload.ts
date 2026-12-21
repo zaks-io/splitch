@@ -120,3 +120,13 @@ export async function retireExpiredSnapshotKeys(
   if (next !== null) await schedule(Math.max(next, Date.now() + 1_000));
   if (failures.length) throw new AggregateError(failures, "Could not retire Environment snapshots");
 }
+
+export function recordSnapshotRetry(sql: SqlStorage, initialDelayMs: number): number {
+  const prior = sql
+    .exec<{ attempts: number }>("SELECT attempts FROM environment_snapshot_retry")
+    .toArray()[0];
+  const attempts = Math.min((prior?.attempts ?? 0) + 1, 7);
+  const due = Date.now() + Math.min(60_000, initialDelayMs * 2 ** (attempts - 1));
+  sql.exec("INSERT OR REPLACE INTO environment_snapshot_retry VALUES (1, ?, ?)", attempts, due);
+  return due;
+}

@@ -48,6 +48,7 @@ const NON_TOOL_OPERATION_IDS = [
   "holdover_write_outbox_delete",
   "entity_assignment_privacy_export",
   "entity_assignment_privacy_delete",
+  "analysis_run_attention_batch",
   "entity_analysis_privacy_export",
   "entity_analysis_privacy_suppress",
   "entity_analysis_privacy_delete",
@@ -80,19 +81,6 @@ describe("mcp tools: surface isolation (CRITICAL)", () => {
 
   it("derives NO tool for the public OpenAPI discovery doc", () => {
     expect(toolNames.has("openapi_document_get")).toBe(false);
-  });
-
-  it("derives NO tool for binding-only analytics cleanup", () => {
-    expect(toolNames.has("environment_exposure_status_delete")).toBe(false);
-    expect(toolNames.has("holdover_write_outbox_delete")).toBe(false);
-    expect(toolNames.has("entity_assignment_privacy_export")).toBe(false);
-    expect(toolNames.has("entity_assignment_privacy_delete")).toBe(false);
-    expect(toolNames.has("entity_analysis_privacy_export")).toBe(false);
-    expect(toolNames.has("entity_analysis_privacy_suppress")).toBe(false);
-    expect(toolNames.has("entity_analysis_privacy_delete")).toBe(false);
-    expect(toolNames.has("entity_event_privacy_export")).toBe(false);
-    expect(toolNames.has("entity_event_privacy_suppress")).toBe(false);
-    expect(toolNames.has("entity_event_privacy_delete")).toBe(false);
   });
 
   it("derives NO tool for operations without a backing workflow", () => {

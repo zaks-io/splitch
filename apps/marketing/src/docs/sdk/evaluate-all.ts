@@ -59,7 +59,7 @@ await splitch.init();`,
     { kind: "heading", text: "Failure and idempotency" },
     {
       kind: "prose",
-      text: "`idempotencyKey` is optional because the SDK mints one per fetch. Pass your own when retrying an uncertain fetch. If `crypto.randomUUID` is unavailable, the SDK throws `SDK_IDEMPOTENCY_KEY_UNAVAILABLE` and requires you to supply the key.",
+      text: "`idempotencyKey` is optional because the SDK mints one per fetch. Each fresh `200` response counts one Evaluation per resolved Flag, including a retry with the same key. A `304` revalidation counts zero. If `crypto.randomUUID` is unavailable, the SDK throws `SDK_IDEMPOTENCY_KEY_UNAVAILABLE` and requires you to supply the key.",
     },
     {
       kind: "prose",

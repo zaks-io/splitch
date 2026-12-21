@@ -11,6 +11,8 @@ configuration mutations.
 - Approval Request, Review, and Confirmation.
 - Credential provisioning and revocation semantics.
 - Experiment authoring, Run lifecycle, and frozen Run commitments.
+- App attention and Panel Overview authorization, Run selection, and response assembly.
+  The Analysis Worker owns the health and decision flags returned in the summary batch.
 - Convex and Cloudflare integration delivery coordination.
 
 ## Ownership and configuration terms

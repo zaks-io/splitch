@@ -1,4 +1,5 @@
 import { type EnvScope, envScope } from "@splitch/db";
+import { serializeFault } from "@splitch/observability/worker";
 import { environmentWriteFailure } from "./config-store-expiry-fence";
 import { catchConfigStoreFailure } from "./config-store-failure";
 import { ensureInitialFlagConfig } from "./config-store-initial-config";
@@ -82,8 +83,17 @@ async function writeLoadedSnapshot(
   try {
     await writeSnapshot(deps.kv, scope, snapshot, result.config, snapshotRevision);
     await deps.broadcaster.broadcast(result.nudge);
-  } finally {
-    if (!deferEnvironmentSnapshot) await deps.publishEnvironmentSnapshot?.(scope, result.nudge);
+  } catch (cause) {
+    // Still attempt Evaluation publication after a compatibility failure, preserving the write error.
+    if (!deferEnvironmentSnapshot)
+      await deps.publishEnvironmentSnapshot?.(scope, result.nudge).catch((publicationError) => {
+        (deps.logger ?? console).error("environment_snapshot_publication_failed", {
+          ...scope,
+          fault: serializeFault(publicationError),
+        });
+      });
+    throw cause;
   }
+  if (!deferEnvironmentSnapshot) await deps.publishEnvironmentSnapshot?.(scope, result.nudge);
   return { ...result, snapshotRevision };
 }

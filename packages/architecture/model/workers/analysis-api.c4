@@ -13,7 +13,7 @@ model {
       #trust-boundary
       description """
         Binding door for the Control Plane: Experiment results, organization usage, Environment
-        Exposure status, the App audit log, Entity analysis privacy, and App identity purge.
+        Exposure status, Run attention, the App audit log, Entity analysis privacy, and App identity purge.
       """
       metadata {
         entrypoint "ControlPlaneEntrypoint"
@@ -38,6 +38,23 @@ model {
       link ../../../../apps/analysis-api/src/results-bootstrap.ts "Run and Exposure inputs"
       link ../../../../apps/analysis-api/src/results-downstream-rows.ts "Activation rows"
       link ../../../../apps/analysis-api/src/results-metric-query.ts "Metric inputs"
+    }
+
+    run-attention-handler = component "Run attention handler" {
+      description "Authorizes the Run batch scope and returns summaries from the App's Durable Object."
+      link ../../../../apps/analysis-api/src/run-attention-handler.ts "Source"
+      link ../../../../apps/analysis-api/src/index.ts#runAttention "Durable Object lookup"
+    }
+
+    run-attention = durableObject "App Run attention" {
+      description "Checks an App's Run evidence in one batch. Returns health, decision flags, or per-Run unavailability. Alarms refresh four Runs at a time and retry deterministic refusals when the Run evidence changes."
+      metadata {
+        class "AppRunAttentionDurableObject"
+        binding "APP_RUN_ATTENTION"
+      }
+      link ../../../../apps/analysis-api/src/run-attention-do.ts "Durable Object"
+      link ../../../../apps/analysis-api/src/run-attention-evidence.ts "Evidence batch"
+      link ../../../../apps/analysis-api/src/run-attention-summary.ts "Health and decision flags"
     }
 
     usage = component "Organization usage" {
@@ -65,6 +82,7 @@ model {
       link ../../../../apps/analysis-api/src/tinybird-entity-delete.ts "Tinybird deletion"
       link ../../../../apps/analysis-api/src/tinybird-delete.ts#suppressEntity "Suppression transport"
       link ../../../../apps/analysis-api/src/tinybird-delete.ts#deleteEntity "Deletion transport"
+      link ../../../../apps/analysis-api/src/index.ts#invalidateRunAttention "Evidence invalidation binding"
     }
 
     app-identity-reset = component "App identity analytics purge" {
@@ -102,6 +120,17 @@ model {
     }
   }
 
+  splitch.analysis-api.control-plane-door.routes-attention -> splitch.analysis-api.run-attention-handler "Authorizes the Run batch"
+  splitch.analysis-api.run-attention-handler -[rpc]-> splitch.analysis-api.run-attention "Reads Run attention summaries" {
+    metadata { binding "APP_RUN_ATTENTION" }
+  }
+  splitch.analysis-api.app-identity-reset -[rpc]-> splitch.analysis-api.run-attention "Clears summaries and invalidates queued work" {
+    metadata { binding "APP_RUN_ATTENTION" }
+  }
+  splitch.analysis-api.entity-privacy -[rpc]-> splitch.analysis-api.run-attention "Invalidates in-flight evidence reads after a privacy mutation" {
+    metadata { binding "APP_RUN_ATTENTION" }
+  }
+  splitch.analysis-api.run-attention -> splitch.analysis-api.results "Computes Run statistics on refresh"
 
 
   splitch.analysis-api.control-plane-door.routes-analysis -> splitch.analysis-api.results "Computes Experiment Run results"

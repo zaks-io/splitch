@@ -119,8 +119,7 @@ analysis counts. Which methods fire one is the core thing to get right:
 
 `track` appends one Metric Event against an Event Definition you declared
 beforehand (`splitch event-definitions create`). You own the `eventId` and reuse
-it when retrying, exactly as `idempotencyKey` works for evaluation; a replay
-comes back with `duplicate: true` and appends nothing.
+it when retrying. A replay comes back with `duplicate: true` and appends nothing.
 
 ```ts
 const result = await splitch.track("checkout_completed", {
@@ -199,11 +198,10 @@ prove it is hydrating its own Entity's results. So anything you put in
 `attributes` (email, plan, country, internal segment names) is published in page
 source. Pass only attributes you would publish, and hash or omit the rest.
 
-`idempotencyKey` is optional here: the SDK mints one per fetch. Pass your own
-only when you retry an uncertain fetch and want the retry to bill zero. In a
-runtime without `crypto.randomUUID` (it is secure-context-only, so plain
-`http://` pages lack it) the SDK will not invent a weaker one: the call throws
-`SDK_IDEMPOTENCY_KEY_UNAVAILABLE` and you supply the key yourself.
+Each fresh `200` response counts one Evaluation per resolved Flag, including a retry
+with the same key. A `304` revalidation counts zero. The SDK generates an
+`idempotencyKey` for compatibility with older Workers. Supply one if your runtime
+lacks `crypto.randomUUID`, or the SDK throws `SDK_IDEMPOTENCY_KEY_UNAVAILABLE`.
 
 Unlike `evaluate`, it has no Default Variant to fall back to, so it throws a
 `SplitchSdkError` on failure rather than returning a partial or empty payload.
@@ -212,9 +210,9 @@ Unlike `evaluate`, it has no Default Variant to fall back to, so it throws a
 
 `idempotencyKey` is optional on `evaluate` and `evaluateDetails`. When you omit
 it, the SDK calls `crypto.randomUUID()` once for that call and sends the result
-on the required wire header. Pass a non-empty key when your application may
-retry an uncertain request. Reuse that key for every attempt of the same
-logical Evaluation so the platform can deduplicate the Exposure.
+in the `Idempotency-Key` header. Reuse one non-empty key across attempts
+to preserve the first-touch Exposure receipt. Each successful remote Evaluation
+counts toward usage, including a retry.
 
 The SDK preserves an explicit non-empty key. An empty or non-string explicit
 key throws `SDK_CONTEXT_INVALID` before any request. If you omit the key in a

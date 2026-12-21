@@ -37,13 +37,18 @@
   },
   "durable_objects": {
     "bindings": [
-      { "name": "MCP_DELEGATION_REPLAY", "class_name": "McpDelegationReplayDurableObject" }
+      { "name": "MCP_DELEGATION_REPLAY", "class_name": "McpDelegationReplayDurableObject" },
+      { "name": "APP_RUN_ATTENTION", "class_name": "AppRunAttentionDurableObject" }
     ]
   },
   "migrations": [
     {
       "tag": "v1_mcp_delegation_replay",
       "new_sqlite_classes": ["McpDelegationReplayDurableObject"]
+    },
+    {
+      "tag": "v2_app_run_attention",
+      "new_sqlite_classes": ["AppRunAttentionDurableObject"]
     }
   ],
   "env": {
@@ -77,13 +82,18 @@
       },
       "durable_objects": {
         "bindings": [
-          { "name": "MCP_DELEGATION_REPLAY", "class_name": "McpDelegationReplayDurableObject" }
+          { "name": "MCP_DELEGATION_REPLAY", "class_name": "McpDelegationReplayDurableObject" },
+          { "name": "APP_RUN_ATTENTION", "class_name": "AppRunAttentionDurableObject" }
         ]
       },
       "migrations": [
         {
           "tag": "v1_mcp_delegation_replay",
           "new_sqlite_classes": ["McpDelegationReplayDurableObject"]
+        },
+        {
+          "tag": "v2_app_run_attention",
+          "new_sqlite_classes": ["AppRunAttentionDurableObject"]
         }
       ]
     },
@@ -122,13 +132,18 @@
       },
       "durable_objects": {
         "bindings": [
-          { "name": "MCP_DELEGATION_REPLAY", "class_name": "McpDelegationReplayDurableObject" }
+          { "name": "MCP_DELEGATION_REPLAY", "class_name": "McpDelegationReplayDurableObject" },
+          { "name": "APP_RUN_ATTENTION", "class_name": "AppRunAttentionDurableObject" }
         ]
       },
       "migrations": [
         {
           "tag": "v1_mcp_delegation_replay",
           "new_sqlite_classes": ["McpDelegationReplayDurableObject"]
+        },
+        {
+          "tag": "v2_app_run_attention",
+          "new_sqlite_classes": ["AppRunAttentionDurableObject"]
         }
       ]
     }

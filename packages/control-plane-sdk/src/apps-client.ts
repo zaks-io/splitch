@@ -141,13 +141,15 @@ export function createAppsClient(
         ),
       );
     },
-    getAttentionRollup: (input, callOptions) =>
-      invokeHcRoute<AppAttentionRollupGetOutput>("app_attention_rollup_get", () =>
+    getAttentionRollup: (input, callOptions) => {
+      const request = { param: { appId: input.appId }, query: { include: "unavailableRuns" } };
+      return invokeHcRoute<AppAttentionRollupGetOutput>("app_attention_rollup_get", () =>
         hcClient.apps[":appId"]["attention-rollup"].$get(
-          { param: { appId: input.appId } },
+          request,
           hcRequestOptions(withAuthorization(hcOptions, callOptions)),
         ),
-      ),
+      );
+    },
     listAudit: (input, callOptions) => {
       const { appId, ...filters } = input;
       const query = Object.fromEntries(

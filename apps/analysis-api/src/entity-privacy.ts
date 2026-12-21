@@ -2,8 +2,8 @@ import type { ErrorResponse } from "@splitch/contracts";
 import { type HandlerArgs, renderError } from "@splitch/worker-runtime";
 import {
   decodeEntityPrivacyCursor,
-  encodeEntityPrivacyCursor,
   type EntityPrivacyCursor,
+  encodeEntityPrivacyCursor,
 } from "./entity-privacy-cursor";
 import { booleanField, rowObject, stringField } from "./results-row-fields";
 import { TinybirdReadError, type TinybirdReadTransport } from "./tinybird";
@@ -24,6 +24,7 @@ const ENTITY_PRIVACY_PAGE_MAX_LIMIT = 100;
 export interface EntityPrivacyDeps {
   tinybird: TinybirdReadTransport;
   tinybirdDelete: TinybirdDeleteTransport;
+  invalidateRunAttention?: (appId: string) => Promise<void>;
 }
 
 export function makeEntityPrivacyHandler(
@@ -36,17 +37,49 @@ export function makeEntityPrivacyHandler(
       if (operation === "export") {
         return Response.json(await exportEntity(deps.tinybird, scope, exportPage(input, scope)));
       }
-      const mutate =
-        operation === "suppress"
-          ? deps.tinybirdDelete.suppressEntity
-          : deps.tinybirdDelete.deleteEntity;
-      if (!mutate) throw new TinybirdDeleteError("Tinybird Entity privacy adapter is unavailable");
-      const proofs = await mutate(scope);
-      return Response.json(identityResult(scope, proofs));
+      return await mutateEntity(deps, operation, scope, requestId);
     } catch (cause) {
       return renderError(entityPrivacyError(cause), { requestId });
     }
   };
+}
+
+async function mutateEntity(
+  deps: EntityPrivacyDeps,
+  operation: "suppress" | "delete",
+  scope: EntityTinybirdPrivacyScope,
+  requestId: string,
+): Promise<Response> {
+  const mutate =
+    operation === "suppress"
+      ? deps.tinybirdDelete.suppressEntity
+      : deps.tinybirdDelete.deleteEntity;
+  if (!mutate) throw new TinybirdDeleteError("Tinybird Entity privacy adapter is unavailable");
+  let response: Response;
+  try {
+    response = Response.json(identityResult(scope, await mutate(scope)));
+  } catch (cause) {
+    response = renderError(entityPrivacyError(cause), { requestId });
+  }
+  try {
+    await deps.invalidateRunAttention?.(scope.appId);
+  } catch (cause) {
+    console.warn("entity_privacy_attention_invalidation_failed", {
+      appId: scope.appId,
+      requestId,
+      error: cause instanceof Error ? cause.name : "unknown",
+    });
+    if (response.ok)
+      return renderError(
+        {
+          code: "SERVICE_UNAVAILABLE",
+          message: "Entity privacy was written. Retry to confirm the Analysis refresh.",
+          details: { retryAfterMs: 1_000 },
+        },
+        { requestId },
+      );
+  }
+  return response;
 }
 
 async function exportEntity(

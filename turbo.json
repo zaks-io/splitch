@@ -207,6 +207,7 @@
       "outputs": []
     },
     "//#test:scripts": {
+      "env": ["SPLITCH_LOCAL_E2E_RUN_DAY"],
       "inputs": [
         "scripts/**",
         "packages/db/migrations/**",

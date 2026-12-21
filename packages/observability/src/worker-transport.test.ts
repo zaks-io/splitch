@@ -34,7 +34,7 @@ describe("hosted Worker transport policy", () => {
     expect(innerFetch).not.toHaveBeenCalled();
   });
 
-  it("adds host-scoped HSTS to production HTTPS responses", async () => {
+  it("adds subdomain-covering HSTS to production HTTPS responses", async () => {
     const wrapped = wrapWorkerHandler(
       { fetch: async () => new Response("ok") },
       { surface: "control-plane-api" },
@@ -47,7 +47,9 @@ describe("hosted Worker transport policy", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("strict-transport-security")).toBe("max-age=31536000");
+    expect(response.headers.get("strict-transport-security")).toBe(
+      "max-age=31536000; includeSubDomains",
+    );
   });
 
   it.each(["http://localhost/", "http://127.0.0.1:8794/", "http://[::1]:8794/"])(

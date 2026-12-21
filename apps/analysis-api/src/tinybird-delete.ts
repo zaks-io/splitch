@@ -144,8 +144,9 @@ export async function waitForJob(
     pollIntervalMs: number;
     timeoutMs: number;
   },
-): Promise<void> {
+): Promise<URL | undefined> {
   let job = initial;
+  let jobUrl: URL | undefined;
   const deadline = Date.now() + options.timeoutMs;
   while (jobStatus(job) !== "done") {
     const status = jobStatus(job);
@@ -155,14 +156,16 @@ export async function waitForJob(
     if (Date.now() >= deadline) {
       throw new TinybirdDeleteError("Tinybird Exposure status deletion timed out");
     }
-    const jobUrl = validatedJobUrl(job, apiUrl);
+    jobUrl ??= validatedJobUrl(initial, apiUrl);
     await options.delay(options.pollIntervalMs);
     job = await requestJob(fetchFn, jobUrl, token, { method: "GET" }, options.timeoutMs);
   }
+  return jobUrl;
 }
 
 export interface DeleteJob {
   status?: unknown;
+  job_id?: unknown;
   job_url?: unknown;
   job?: { status?: unknown };
 }
@@ -208,11 +211,18 @@ export function jobStatus(job: DeleteJob): string | null {
 }
 
 function validatedJobUrl(job: DeleteJob, apiUrl: string): URL {
+  const expected = new URL(apiUrl);
+  if (job.job_id !== undefined) {
+    // Tinybird can advertise a different host for the same job.
+    if (typeof job.job_id !== "string" || !SAFE_TENANT_ID.test(job.job_id)) {
+      throw new TinybirdDeleteError("Tinybird Exposure status deletion returned an invalid job ID");
+    }
+    return new URL(`/v0/jobs/${job.job_id}`, expected);
+  }
   if (typeof job.job_url !== "string") {
     throw new TinybirdDeleteError("Tinybird Exposure status deletion omitted its job URL");
   }
   const url = new URL(job.job_url);
-  const expected = new URL(apiUrl);
   if (url.origin !== expected.origin || !url.pathname.startsWith("/v0/jobs/")) {
     throw new TinybirdDeleteError("Tinybird Exposure status deletion returned an invalid job URL");
   }

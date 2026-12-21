@@ -1,42 +1,33 @@
 import { type AppOverviewResponse, AppOverviewResponseSchema } from "@splitch/contracts";
 import type { Repository } from "@splitch/db";
-import type { AnalysisResultsReader } from "./attention-analysis-reader";
-import { AnalysisResultsUnavailableError } from "./attention-analysis-reader";
-import { repository, USER_ID } from "./attention-rollup-fixture";
+import type { RunAttentionReader } from "./attention-analysis-reader";
+import { AnalysisAttentionUnavailableError } from "./attention-analysis-reader";
+import { readySummary, repository, USER_ID } from "./attention-rollup-fixture";
 import { ids, NOW } from "./config-store-fixture-data";
-import { overviewStats } from "./overview-test-fixtures";
 import { panelOverviewRead } from "./panel-overview";
 
-/** Every state gets its own counts, so a read of the wrong Run cannot pass. */
-export const SIGNIFICANT = overviewStats({
-  deduped: { control: 4_011, treatment: 3_989 },
-  significant: true,
-});
-export const FAILING = overviewStats({
-  deduped: { control: 7_100, treatment: 6_401 },
-  srm: true,
-  multipleRate: 0.037,
-});
-export const CALM = overviewStats({ deduped: { control: 1_204, treatment: 1_198 } });
+export const SIGNIFICANT = readySummary({ significanceReached: true });
+export const FAILING = readySummary({ srm: true, multipleAssignment: true });
+export const CALM = readySummary();
 
 export function readerFor(
-  stats: Record<string, ReturnType<typeof overviewStats>>,
-): AnalysisResultsReader {
+  summaries: Record<string, ReturnType<typeof readySummary>>,
+): RunAttentionReader {
   return {
-    async read(scope) {
-      return stats[scope.runId] ?? null;
+    async read(_appId, runs) {
+      return runs.map((run) => summaries[run.runId] ?? { state: "no_data" });
     },
   };
 }
 
-export const deadReader: AnalysisResultsReader = {
+export const deadReader: RunAttentionReader = {
   async read() {
-    throw new AnalysisResultsUnavailableError("analysis is down");
+    throw new AnalysisAttentionUnavailableError("analysis is down");
   },
 };
 
 export async function overview(
-  analysisResults: AnalysisResultsReader,
+  runAttention: RunAttentionReader,
   input: {
     actorId?: string;
     appId?: string;
@@ -46,7 +37,7 @@ export async function overview(
   } = {},
 ): Promise<Response> {
   return panelOverviewRead(
-    { repo: input.repo ?? repository(), analysisResults, now: () => new Date(NOW) },
+    { repo: input.repo ?? repository(), runAttention, now: () => new Date(NOW) },
     {
       actorId: input.actorId ?? USER_ID,
       appId: input.appId ?? ids.appId,

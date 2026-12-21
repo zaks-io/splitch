@@ -12,8 +12,8 @@ import { makeAppEnvironmentHandlers } from "./app-environment-handlers";
 import { makeAppMemberHandlers } from "./app-member-handlers";
 import { makeOtherApprovalApplication } from "./approval-application";
 import { makeApprovalHandlers } from "./approval-handlers";
-import type { AnalysisResultsReader } from "./attention-analysis-reader";
-import { unavailableAnalysisResults } from "./attention-analysis-reader";
+import type { RunAttentionReader } from "./attention-analysis-reader";
+import { unavailableRunAttention } from "./attention-analysis-reader";
 import { makeAttentionRollupHandler } from "./attention-rollup";
 import type { ConfigStoreAccess } from "./config-store-access";
 import { isSnapshotSizeRefusal, renderSnapshotSizeError } from "./config-store-snapshot-size";
@@ -86,7 +86,7 @@ export interface AppDeps extends IntegrationRouteDeps {
   defaultHeaders?: Record<string, string>;
   observability?: RegistrarDeps["observability"];
   logger?: Pick<Console, "warn">;
-  analysisResults?: AnalysisResultsReader;
+  runAttention?: RunAttentionReader;
   analysis?: Fetcher;
   delegationBindings?: DelegationBindings;
   approvalArchiveStore?: import("./approval-archive").ApprovalArchiveStore;
@@ -332,7 +332,7 @@ function mountAttentionRollupRoute(app: Hono, registrar: Registrar, deps: AppDep
     controlPlaneRoute("app_attention_rollup_get"),
     makeAttentionRollupHandler({
       repo: deps.repo,
-      analysisResults: deps.analysisResults ?? unavailableAnalysisResults,
+      runAttention: deps.runAttention ?? unavailableRunAttention,
     }),
   );
 }

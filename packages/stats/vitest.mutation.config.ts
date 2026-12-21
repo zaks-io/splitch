@@ -12,12 +12,18 @@ import { defineConfig } from "vitest/config";
  * It excludes the Monte Carlo simulations, whose signal is a realized error
  * rate over thousands of trials rather than a claim a single mutant can answer,
  * and the verify:ci wiring contract, which reads the repo root package.json by
- * relative path and has nothing to say about a mutated statistic.
+ * relative path and has nothing to say about a mutated statistic. The sequential
+ * CI property suite is the same kind of simulation; under per-test coverage it
+ * also outruns its 10s timeout and fails Stryker's initial run.
  */
 export default defineConfig({
   test: {
     include: ["src/**/*.{test,spec}.ts"],
-    exclude: ["src/**/*.simulation.test.ts", "src/verify-ci-contract.test.ts"],
+    exclude: [
+      "src/**/*.simulation.test.ts",
+      "src/sequential-ci.property.test.ts",
+      "src/verify-ci-contract.test.ts",
+    ],
     passWithNoTests: true,
   },
 });

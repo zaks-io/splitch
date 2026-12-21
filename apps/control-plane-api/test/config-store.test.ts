@@ -200,6 +200,46 @@ describe("config store write path", () => {
   });
 });
 
+it("preserves the per-Flag error when its write and Environment publication both fail", async () => {
+  const projectionError = new Error("per-Flag KV unavailable");
+  const kvPut = vi.spyOn(h.kv, "put").mockRejectedValue(projectionError);
+  const broadcast = vi.fn();
+  const publish = vi.fn().mockRejectedValue(new Error("retry alarm unavailable"));
+  const error = vi.fn();
+  const store = makeConfigStore({
+    projectionJournal: makeConfigStoreProjectionJournalFixture(),
+    repo: h.repo,
+    kv: h.kv,
+    broadcaster: { broadcast },
+    publishEnvironmentSnapshot: publish,
+    nextSnapshotRevision: makeSnapshotRevisionCounter(),
+    logger: { error, warn: vi.fn() },
+  });
+  try {
+    await expect(
+      store.writeFlagConfig({
+        appId: ids.appId,
+        environmentId: ids.environmentId,
+        flagId: ids.flagId,
+        enabled: true,
+        actor: { ref: "user_config_admin", via: "session" },
+      }),
+    ).rejects.toBe(projectionError);
+    expect(broadcast).not.toHaveBeenCalled();
+    expect(publish).toHaveBeenCalledOnce();
+    expect(error).toHaveBeenCalledWith(
+      "environment_snapshot_publication_failed",
+      expect.objectContaining({
+        appId: ids.appId,
+        environmentId: ids.environmentId,
+        fault: expect.anything(),
+      }),
+    );
+  } finally {
+    kvPut.mockRestore();
+  }
+});
+
 describe("config store variant catalog resync", () => {
   it("resyncFlagConfig rebuilds the KV snapshot after an app-scoped Variant value change", async () => {
     const store = makeConfigStore({
