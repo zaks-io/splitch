@@ -22,7 +22,11 @@ export const devSession: TranscriptSession = {
   caption: "Your agent, in the dev Environment",
   lines: [
     { kind: "command", text: "splitch use --app my-app --env dev" },
-    { kind: "command", text: "splitch flags create --key new-checkout --variants on,off" },
+    {
+      kind: "command",
+      text: `splitch flags create --key new-checkout \\
+    --variants on,off`,
+    },
     {
       kind: "command",
       text: `splitch flag-config update new-checkout \\
