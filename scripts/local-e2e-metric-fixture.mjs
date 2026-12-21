@@ -29,13 +29,31 @@ function billingEventsSeed(now) {
       "order",
       "order_completed",
       "Order completed",
-      [{ name: "quantity", required: true, type: "number" }],
+      [
+        {
+          maximum: 1000,
+          minimum: 0,
+          name: "quantity",
+          numberKind: "count",
+          required: true,
+          type: "number",
+        },
+      ],
     ],
     [
       "purchase",
       "purchase_completed",
       "Purchase completed",
-      [{ name: "amount", required: true, type: "number" }],
+      [
+        {
+          maximum: 1000000,
+          minimum: 0,
+          name: "amount",
+          numberKind: "amount",
+          required: true,
+          type: "number",
+        },
+      ],
     ],
   ]
     .map(([key, name, displayName, fields]) => {

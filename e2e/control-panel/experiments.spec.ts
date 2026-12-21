@@ -24,20 +24,22 @@ test.describe("Control Panel Experiments", () => {
     );
     // A draft has no Run, so its row links into the creation flow rather than at
     // a detail screen whose Results and Setup tabs would have nothing behind them.
-    await expect(page.getByRole("link", { name: "Checkout Draft" })).toHaveAttribute(
+    const draftRow = page.locator('[data-experiment-id="experiment_checkout_draft_e2e"]');
+    await expect(draftRow.getByRole("link", { name: "Checkout Draft" })).toHaveAttribute(
       "href",
       "/acme-labs/checkout-api/dev/experiments/~checkout-draft/draft",
     );
-    await expect(page.getByText("Draft", { exact: true })).toBeVisible();
-    await expect(page.getByText("Running", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Ended", { exact: true })).toBeVisible();
-    await expect(page.getByText("New Checkout", { exact: true })).toBeVisible();
+    await expect(draftRow.getByText("Draft", { exact: true })).toBeVisible();
+    const endedRow = page.locator('[data-experiment-id="experiment_checkout_ended_e2e"]');
+    await expect(endedRow.getByText("Ended", { exact: true })).toBeVisible();
 
     // Scope each health assertion to its own Run row: three Experiments are
     // "running" in this Environment, and only one of them should show any
     // given health. Asserting on `getByText` alone proves the text exists
     // somewhere on the page, not which Run it belongs to.
     const devRow = page.locator('[data-experiment-id="experiment_checkout_dev_e2e"]');
+    await expect(devRow.getByText("Running", { exact: true })).toBeVisible();
+    await expect(devRow.getByText("New Checkout", { exact: true })).toBeVisible();
     await expect(devRow.getByText("Collecting data", { exact: true })).toBeVisible();
 
     const significanceRow = page.locator(

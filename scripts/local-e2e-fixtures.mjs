@@ -228,8 +228,9 @@ INSERT INTO flags (id, app_id, key, name, schema, default_variant_id, created_at
   ('flag_checkout_srm_e2e', 'app_checkout_e2e', 'checkout-srm', 'Checkout Routing', '{"type":"boolean"}', 'variant_srm_control_e2e', '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e'),
   ('flag_checkout_ended_e2e', 'app_checkout_e2e', 'checkout-ended', 'Checkout History', '{"type":"boolean"}', 'variant_ended_control_e2e', '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e'),
   ('flag_checkout_integrity_e2e', 'app_checkout_e2e', 'checkout-integrity', 'Checkout Integrity', '{"type":"boolean"}', 'variant_integrity_control_e2e', '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e'),
-  ('flag_agent_e2e', 'app_agent_e2e', 'agent-routing', 'Agent Routing', NULL, NULL, '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e');
+  ('flag_agent_e2e', 'app_agent_e2e', 'agent-routing', 'Agent Routing', '{"type":"boolean"}', 'variant_agent_control_e2e', '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e');
 INSERT INTO variants (id, flag_id, name, value, created_at) VALUES
+  ('variant_agent_control_e2e', 'flag_agent_e2e', 'control', 'false', '${createdAt}'),
   ('variant_checkout_control_e2e', 'flag_checkout_e2e', 'control', 'false', '${createdAt}'),
   ('variant_checkout_treatment_e2e', 'flag_checkout_e2e', 'treatment', 'true', '${createdAt}'),
   ('variant_significance_control_e2e', 'flag_checkout_significance_e2e', 'control', 'false', '${createdAt}'),
@@ -246,6 +247,7 @@ INSERT INTO variants (id, flag_id, name, value, created_at) VALUES
   ('variant_integrity_control_e2e', 'flag_checkout_integrity_e2e', 'control', 'false', '${createdAt}'),
   ('variant_integrity_treatment_e2e', 'flag_checkout_integrity_e2e', 'treatment', 'true', '${createdAt}');
 INSERT INTO flag_configs (id, app_id, environment_id, flag_id, enabled, available_variant_names, default_variant_id, created_at, updated_at) VALUES
+  ('config_agent_prod_e2e', 'app_agent_e2e', 'env_agent_prod_e2e', 'flag_agent_e2e', 0, '["control"]', 'variant_agent_control_e2e', '${createdAt}', '${createdAt}'),
   ('config_checkout_dev_e2e', 'app_checkout_e2e', 'env_checkout_dev_e2e', 'flag_checkout_e2e', 1, '["control","treatment"]', 'variant_checkout_control_e2e', '${createdAt}', '${createdAt}'),
   ('config_checkout_prod_e2e', 'app_checkout_e2e', 'env_checkout_prod_e2e', 'flag_checkout_e2e', 0, '["control"]', 'variant_checkout_control_e2e', '${createdAt}', '${createdAt}'),
   ('config_checkout_setup_e2e', 'app_checkout_e2e', 'env_checkout_setup_e2e', 'flag_checkout_e2e', 1, '["control","treatment"]', 'variant_checkout_control_e2e', '${createdAt}', '${createdAt}'),

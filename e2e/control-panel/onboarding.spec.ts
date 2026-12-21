@@ -19,9 +19,8 @@ function flagsPath(test: keyof typeof LOCAL_E2E_ONBOARDING_APP_SLUGS): string {
  * The journey starts at an existing App on purpose: Create App is SPL-103's
  * screen, and the hosted golden path that begins at org creation is SPL-124.
  *
- * "Test this Flag" exercises the real verify seam, but the local fleet does not
- * run evaluation-api (SPL-193, blocked on SPL-181/#205), so the reachable
- * assertion here is the fail-loud one: an unreachable data plane must render as
+ * The fleet runs the Evaluation binding for cleanup but keeps the public verify
+ * origin offline. An unreachable data plane must render as
  * an unmistakable failure and never as a green check. The green resolution path
  * is proven in `apps/control-panel/src/lib/connect/panel-verify.test.ts`, and the
  * zero-Exposure invariant at the real boundary in
@@ -64,7 +63,8 @@ test.describe("onboarding: connect your code", () => {
     const snippet = await card.getByTestId("connect-snippet").innerText();
     expect(snippet).toContain(`clientKey: "${clientKey}"`);
     expect(snippet).toContain(`splitch.evaluate("${flagKey}"`);
-    expect(snippet).toContain("idempotencyKey: evaluationId");
+    expect(snippet).toContain("targetingKey: userId");
+    expect(snippet).not.toContain("idempotencyKey");
     // Nothing left to fill in: a paste of this must not throw ReferenceError.
     expect(snippet).toContain('const userId = "user-1";');
     // The shipped client takes no appId; scope comes from the credential.
@@ -108,7 +108,7 @@ test.describe("onboarding: connect your code", () => {
     await verifyPanel.getByLabel("Test this Flag for a targeting key").fill("user-42");
     await verifyPanel.getByRole("button", { name: "Test" }).click();
 
-    // evaluation-api is not in the local fleet, so this must surface as a
+    // The public verify origin is offline, so this must surface as a
     // failure. A success shape appearing here would be the bug.
     await expect(verifyPanel.getByTestId("verify-error")).toBeVisible();
     await expect(verifyPanel.getByTestId("verify-success")).toHaveCount(0);

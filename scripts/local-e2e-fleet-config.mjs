@@ -105,12 +105,15 @@ export function localE2eWorkers(persistPath, { full = false } = {}) {
         "--inspector-port",
         "0",
         "--persist-to",
-        persistPath,
+        // Cleanup uses its own Durable Objects and needs no shared KV files.
+        join(persistPath, "evaluation"),
       ],
       checkRunId: false,
     },
     {
       name: "control-plane-api",
+      // Let the API open the seeded D1 and KV files before the Panel opens them.
+      waitBeforeNextLaunch: true,
       origin: "http://127.0.0.1:18790",
       command: process.execPath,
       args: [

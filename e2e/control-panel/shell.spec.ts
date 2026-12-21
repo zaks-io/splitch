@@ -216,10 +216,14 @@ test.describe("Control Panel shell navigation", () => {
     await chooseScope(page, "Organization", "/orbit-tools");
     await expect(page).toHaveURL("/orbit-tools");
     await expect(page.getByRole("heading", { name: "orbit-tools" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Production", exact: true })).toHaveAttribute(
-      "href",
-      "/orbit-tools/agent-console/prod",
-    );
+    const production = page.getByRole("link", { name: "Production", exact: true });
+    await expect(production).toHaveAttribute("href", "/orbit-tools/agent-console/prod");
+    await production.click();
+    await page
+      .getByRole("navigation", { name: "App sections" })
+      .getByRole("link", { name: "Flags" })
+      .click();
+    await expect(page.locator("[data-flag-key='agent-routing']")).toBeVisible();
   });
 
   test("cold deep links match client-side navigation for the same shell URL", async ({ page }) => {

@@ -58,7 +58,7 @@ export function ExperimentResultsComparison({
             )}
           </p>
         </div>
-        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+        <div className="relative overflow-x-auto rounded-lg border border-border bg-card">
           <table className="w-full min-w-[46rem] table-fixed text-sm">
             <colgroup>
               <col className={multi ? "w-52" : "w-64"} />
