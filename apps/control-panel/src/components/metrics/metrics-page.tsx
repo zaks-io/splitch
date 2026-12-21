@@ -10,13 +10,13 @@ import {
 import { EmptyState } from "@splitch/ui/state/empty-state";
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
-import { renderMetricImplementationPrompt } from "#lib/connect/implementation-prompt";
-import { parityHint } from "#lib/connect/parity-hints";
 import { CatalogTruncatedNotice } from "#components/apps/catalog-truncated-notice";
 import { CodeAgentPrompt } from "#components/connect/code-agent-prompt";
-import { MetricEditorDialog } from "#components/metrics/metric-editor-dialog";
 import { ParityNote } from "#components/connect/parity-note";
+import { MetricEditorDialog } from "#components/metrics/metric-editor-dialog";
 import { MetricsTable } from "#components/metrics/metrics-table";
+import { renderMetricImplementationPrompt } from "#lib/connect/implementation-prompt";
+import { parityHint } from "#lib/connect/parity-hints";
 
 export function MetricsPage({
   appId,
@@ -38,7 +38,9 @@ export function MetricsPage({
   readTruncated: boolean;
 }) {
   const router = useRouter();
-  const [implementationMetric, setImplementationMetric] = useState<Metric>();
+  const [savedId, setSavedId] = useState<string>();
+  // The router can finish invalidation before React commits the new catalog.
+  const implementationMetric = metrics.find((metric) => metric.id === savedId);
 
   /*
    * Re-read, never patch: `metrics` is route-loader data with no React Query
@@ -49,12 +51,12 @@ export function MetricsPage({
    * mirror of server state (ADR-0023).
    */
   async function reread() {
-    await router.invalidate();
+    await router.invalidate({ sync: true });
   }
 
   async function rereadAndShowPrompt(metric: Metric) {
-    await router.invalidate();
-    setImplementationMetric(metric);
+    await reread();
+    setSavedId(metric.id);
   }
 
   return (
@@ -120,7 +122,7 @@ export function MetricsPage({
 
       <Dialog
         onOpenChange={(open) => {
-          if (!open) setImplementationMetric(undefined);
+          if (!open) setSavedId(undefined);
         }}
         open={implementationMetric !== undefined}
       >

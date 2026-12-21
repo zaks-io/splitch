@@ -114,22 +114,35 @@ test("the integrity fixture Run freezes a Control absent from its own Variant se
   });
 });
 
-/**
- * D1's `runs.decision_family` and Tinybird's `analysis_run_inputs.decision_family`
- * are different columns in different stores that happen to share a name, and they
- * hold different shapes: `MetricRef[]` here, snake_case `DecisionFamilyMember[]`
- * there. Three seed Runs held the Tinybird shape in the
- * D1 column. Nothing read it, so nothing complained, until the Setup tab read it
- * and `metricIds` produced `[undefined]` — which fails `isStringArray` and takes
- * the whole Experiment-detail parse down with it, one bad Run at a time.
- */
-test("D1 Run decisions hold MetricRef, never the Tinybird stats shape", () => {
-  assert.equal(
-    LOCAL_E2E_D1_SEED.includes('"metric_id"'),
-    false,
-    "a D1 seed row holds the Tinybird snake_case decision shape",
-  );
+// See experiment-start-commit and experiment-start-analysis. Only guardrails
+// freeze a treatment and threshold. Mid-Run measurement edits read both.
+test("D1 Run decision families hold MetricRefs and guardrails freeze the threshold", () => {
+  const runs = [
+    ...LOCAL_E2E_D1_SEED.matchAll(/\('run_(\w+)', [^\n]+?, 0\.95, '([^']+)', '([^']+)'/g),
+  ];
+  assert.ok(runs.length >= 6);
+  const guards = [];
+  for (const [, run, family, guardrails] of runs) {
+    for (const ref of JSON.parse(family)) {
+      assert.deepEqual(Object.keys(ref), ["metricId"]);
+      assert.equal(typeof ref.metricId, "string");
+    }
+    for (const guard of JSON.parse(guardrails)) {
+      assert.deepEqual(guard, {
+        metric_id:
+          run === "checkout_setup_e2e" ? "metric_setup_guardrail_e2e" : "checkout-reliability",
+        variant: "treatment",
+        downside_threshold_pct: -10,
+        guardrail_locked_at_run_start: true,
+        threshold_locked_at_run_start: true,
+      });
+      guards.push(run);
+    }
+  }
+  assert.deepEqual(guards.sort(), ["checkout_guardrail_e2e", "checkout_setup_e2e"]);
+});
 
+test("Experiment Metric references retain the MetricRef shape", () => {
   const decisions = [...LOCAL_E2E_D1_SEED.matchAll(/'(\[\{"metricId":[^']*\])'/g)];
   assert.ok(decisions.length >= 6);
   for (const [, json] of decisions) {

@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
-import { LOCAL_E2E_RUN_CONFIG, LOCAL_E2E_RUN_TIMELINE } from "./local-e2e-run-config.mjs";
+import {
+  frozenGuardrail,
+  LOCAL_E2E_RUN_CONFIG,
+  LOCAL_E2E_RUN_TIMELINE,
+} from "./local-e2e-run-config.mjs";
 
 /**
  * Tinybird-shaped inputs the local Analysis stub serves, one entry per seeded Run.
@@ -13,7 +17,7 @@ export const LOCAL_E2E_ANALYSIS_INPUTS = Object.freeze([
     "env_checkout_dev_e2e",
     "experiment_checkout_dev_e2e",
     "run_checkout_dev_e2e",
-    { control: 10, treatment: 10 },
+    { control: 14, treatment: 6 },
     {
       configHash: LOCAL_E2E_RUN_CONFIG.hash.dev,
       allocation: LOCAL_E2E_RUN_CONFIG.allocation.checkoutExpanded,
@@ -120,15 +124,7 @@ function analysisInput(environmentId, experimentId, runId, counts, options = {})
     ? [{ metric_id: options.decisionMetric, variant: "treatment" }]
     : [];
   const guardrailDecisions = options.guardrailMetric
-    ? [
-        {
-          metric_id: options.guardrailMetric,
-          variant: "treatment",
-          downside_threshold_pct: -10,
-          guardrail_locked_at_run_start: true,
-          threshold_locked_at_run_start: true,
-        },
-      ]
+    ? frozenGuardrail(options.guardrailMetric)
     : [];
   const metricSeries = [
     { metricId: options.decisionMetric, conversions: options.conversions },

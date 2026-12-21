@@ -76,6 +76,8 @@ export function localE2eWorkers(persistPath, { full = false } = {}) {
         "--var",
         "TINYBIRD_SNAPSHOT_COPY_TOKEN:local-e2e-tinybird-snapshot-copy-token",
         "--var",
+        `TINYBIRD_DELETE_TOKEN:${localBindings.TINYBIRD_DELETE_TOKEN}`,
+        "--var",
         "SENTRY_DSN:",
       ],
       checkRunId: false,
@@ -83,6 +85,29 @@ export function localE2eWorkers(persistPath, { full = false } = {}) {
         TINYBIRD_READ_TOKEN: "local-e2e-tinybird-read-token",
         TINYBIRD_SNAPSHOT_COPY_TOKEN: "local-e2e-tinybird-snapshot-copy-token",
       },
+    },
+    // App deletion calls the Evaluation Worker's holdover cleanup binding.
+    // Keep the public verify origin (8788) offline for the onboarding failure case.
+    {
+      name: "evaluation-api",
+      origin: "http://127.0.0.1:18791",
+      command: process.execPath,
+      args: [
+        wranglerBin,
+        "dev",
+        "--config",
+        "apps/evaluation-api/wrangler.jsonc",
+        "--local",
+        "--ip",
+        "127.0.0.1",
+        "--port",
+        "18791",
+        "--inspector-port",
+        "0",
+        "--persist-to",
+        persistPath,
+      ],
+      checkRunId: false,
     },
     {
       name: "control-plane-api",

@@ -3,7 +3,7 @@ import { LOCAL_E2E_SESSION_TOKEN } from "../../scripts/local-e2e-fixtures.mjs";
 import { captureThemeScreenshots } from "./screenshot";
 
 const origin = "http://127.0.0.1:18793";
-const setupPath = "/acme-labs/checkout-api/setup/experiments/experiment_checkout_setup_e2e/setup";
+const setupPath = "/acme-labs/checkout-api/setup/experiments/~checkout-setup/setup";
 
 test.describe("Experiment Setup edit taxonomy", () => {
   test.beforeEach(async ({ context }) => {

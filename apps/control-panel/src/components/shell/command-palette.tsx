@@ -1,3 +1,4 @@
+import type { ControlPlaneOperationResult } from "@splitch/control-plane-sdk";
 import {
   Command,
   CommandDialog,
@@ -8,10 +9,11 @@ import {
   CommandList,
   CommandSeparator,
 } from "@splitch/ui/components/command";
-import type { ControlPlaneOperationResult } from "@splitch/control-plane-sdk";
 import { useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { CreateFlagDialog } from "#components/flags/create-flag-dialog";
+import type { ScopeNavigation } from "#lib/shared/loader-context";
+import { scopedHref } from "#lib/shell/app-shell-navigation";
 import {
   type PaletteItem,
   paletteActionItems,
@@ -19,8 +21,6 @@ import {
   paletteScope,
 } from "#lib/shell/command-palette-items";
 import { loadControlPanelPaletteIndex } from "#lib/shell/control-plane-palette-functions";
-import { scopedHref } from "#lib/shell/app-shell-navigation";
-import type { ScopeNavigation } from "#lib/shared/loader-context";
 import type { PaletteIndex } from "#lib/shell/palette-index";
 
 type IndexState =
@@ -170,7 +170,6 @@ export function CommandPalette({
             { orgSlug: scope.org.orgSlug, appSlug: scope.target.appSlug, env: scope.target.env },
             "settings",
           )}
-          trigger={null}
         />
       ) : null}
     </>

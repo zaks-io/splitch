@@ -67,7 +67,7 @@ export function ExperimentResultsStations({
         value="health"
         variantOrder={variantOrder}
       >
-        <div className="grid gap-5">
+        <div className="grid grid-cols-1 gap-5">
           <ExperimentResultsSrm srm={results.srm} stats={results.stats} />
           <ExperimentResultsHealth health={results.stats.health} />
         </div>
@@ -80,7 +80,7 @@ export function ExperimentResultsStations({
         value="decision"
         variantOrder={variantOrder}
       >
-        <div className="grid gap-5">
+        <div className="grid grid-cols-1 gap-5">
           <p className="text-muted-foreground text-sm">
             Relative lift against {baseline}, with an always-valid confidence sequence.
           </p>

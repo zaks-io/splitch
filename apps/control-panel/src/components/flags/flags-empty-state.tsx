@@ -1,29 +1,12 @@
 import { EmptyState } from "@splitch/ui/state/empty-state";
-import { parityHint } from "#lib/connect/parity-hints";
-import { CreateFlagDialog } from "#components/flags/create-flag-dialog";
 import { ParityNote } from "#components/connect/parity-note";
+import { CreateFlagTrigger } from "#components/flags/create-flag-dialog";
+import { parityHint } from "#lib/connect/parity-hints";
 
-export function FlagsEmptyState({
-  appId,
-  environmentId,
-  onClosedAfterCreate,
-  settingsHref,
-}: {
-  appId: string;
-  environmentId: string;
-  onClosedAfterCreate?: (key: string) => void;
-  settingsHref: string;
-}) {
+export function FlagsEmptyState() {
   return (
     <EmptyState
-      action={
-        <CreateFlagDialog
-          appId={appId}
-          environmentId={environmentId}
-          onClosedAfterCreate={onClosedAfterCreate}
-          settingsHref={settingsHref}
-        />
-      }
+      action={<CreateFlagTrigger />}
       className="min-h-72"
       description="A Flag is a named toggle with Variants. Create one here, then wire it into your code with the Client Key and snippet handed to you next."
       secondaryAction={<ParityNote hint={parityHint("flags_create")} />}

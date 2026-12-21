@@ -2,9 +2,9 @@ import { Button } from "@splitch/ui/components/button";
 import { Dialog, DialogContent, DialogTrigger } from "@splitch/ui/components/dialog";
 import { useRouter } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import type { CreatedFlagHandoff } from "#lib/flags/control-plane-flag-functions";
 import { CreateFlagForm } from "#components/flags/create-flag-form";
 import { CreateFlagSuccess } from "#components/flags/create-flag-success";
+import type { CreatedFlagHandoff } from "#lib/flags/control-plane-flag-functions";
 
 export function CreateFlagDialog({
   appId,
@@ -13,7 +13,7 @@ export function CreateFlagDialog({
   onOpenChange,
   open: controlledOpen,
   settingsHref,
-  trigger = <DialogTrigger render={<Button />}>Create Flag</DialogTrigger>,
+  children,
 }: {
   appId: string;
   environmentId: string;
@@ -21,7 +21,7 @@ export function CreateFlagDialog({
   onClosedAfterCreate?: (key: string) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  trigger?: ReactNode;
+  children?: ReactNode;
 }) {
   const router = useRouter();
   const [internalOpen, setInternalOpen] = useState(false);
@@ -51,8 +51,8 @@ export function CreateFlagDialog({
 
   return (
     <Dialog onOpenChange={(nextOpen) => void changeOpen(nextOpen)} open={open}>
-      {trigger}
-      <DialogContent className="sm:max-w-lg">
+      {children}
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         {createdFlag ? (
           <CreateFlagSuccess
             appId={appId}
@@ -66,4 +66,8 @@ export function CreateFlagDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+export function CreateFlagTrigger() {
+  return <DialogTrigger render={<Button />}>Create Flag</DialogTrigger>;
 }
