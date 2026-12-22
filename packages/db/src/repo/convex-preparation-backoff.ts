@@ -11,12 +11,15 @@ export async function deferConvexPreparationFailure(
   installationId: string,
   leaseOwner: string,
   input: ConvexPreparationFailure,
-): Promise<void> {
+): Promise<string | null> {
   // Compare the claimed secret so an old worker cannot back off a repaired installation.
-  await d1.batch([
+  // An owned deferral starts a new lifecycle generation, like a terminal delivery, so a deletion
+  // probe that finishes after a rotation, registration or newer outcome cannot mark it missing.
+  const probeToken = crypto.randomUUID();
+  const [deferred] = await d1.batch([
     d1
       .prepare(`UPDATE convex_installations
-      SET preparation_retry_at = ?, latest_delivery_error_json = ?, updated_at = ?, deployment_probe_token = NULL
+      SET preparation_retry_at = ?, latest_delivery_error_json = ?, updated_at = ?, deployment_probe_token = ?
       WHERE installation_id = ? AND status = 'active'
         AND secret_ciphertext = ? AND secret_key_version = ?
         AND EXISTS (SELECT 1 FROM config_webhook_deliveries
@@ -25,6 +28,7 @@ export async function deferConvexPreparationFailure(
         input.retryAt,
         input.errorJson,
         input.now,
+        probeToken,
         installationId,
         input.secretCiphertext,
         input.secretKeyVersion,
@@ -59,4 +63,6 @@ export async function deferConvexPreparationFailure(
         installationId,
       ),
   ]);
+  if (!deferred) throw new Error("Convex preparation deferral: missing D1 result");
+  return deferred.meta.changes > 0 ? probeToken : null;
 }

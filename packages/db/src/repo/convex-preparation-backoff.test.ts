@@ -135,14 +135,18 @@ it("does not back off a rotated secret and allows immediate repair recovery", as
     rotationId: "rotation",
     now: NOW,
   });
-  await repo.convex.deferPreparationFailure("repair", "old", failure);
+  expect(await repo.convex.deferPreparationFailure("repair", "old", failure)).toBeNull();
   expect(
     await local.d1
       .prepare(
-        "SELECT preparation_retry_at, latest_delivery_error_json FROM convex_installations WHERE installation_id = 'repair'",
+        "SELECT preparation_retry_at, latest_delivery_error_json, deployment_probe_token FROM convex_installations WHERE installation_id = 'repair'",
       )
       .first(),
-  ).toEqual({ preparation_retry_at: null, latest_delivery_error_json: null });
+  ).toEqual({
+    preparation_retry_at: null,
+    latest_delivery_error_json: null,
+    deployment_probe_token: null,
+  });
   const repaired = await repo.convex.claimDueDeliveries(
     NOW,
     "new",
@@ -165,7 +169,15 @@ it("clears an existing cooldown on scoped rotation without changing another inst
     25,
     envScope(seed.a.appId, seed.a.environmentId),
   );
-  await repo.convex.deferPreparationFailure("repair", "old", failure);
+  const probeToken = await repo.convex.deferPreparationFailure("repair", "old", failure);
+  expect(probeToken).toEqual(expect.any(String));
+  expect(
+    await local.d1
+      .prepare(
+        "SELECT deployment_probe_token FROM convex_installations WHERE installation_id = 'repair'",
+      )
+      .first("deployment_probe_token"),
+  ).toBe(probeToken);
   await repo.convex.rotateSecret(envScope(seed.b.appId, seed.b.environmentId), "repair", {
     secretCiphertext: "wrong",
     secretKeyVersion: "v1",
@@ -211,7 +223,7 @@ it("ignores stale owners and revoked installations", async () => {
     25,
     envScope(seed.a.appId, seed.a.environmentId),
   );
-  await repo.convex.deferPreparationFailure("one", "stale", failure);
+  expect(await repo.convex.deferPreparationFailure("one", "stale", failure)).toBeNull();
   expect(
     await local.d1
       .prepare(
@@ -220,7 +232,7 @@ it("ignores stale owners and revoked installations", async () => {
       .first(),
   ).toEqual({ preparation_retry_at: null });
   await repo.convex.revokeInstallation(envScope(seed.a.appId, seed.a.environmentId), "one", NOW);
-  await repo.convex.deferPreparationFailure("one", "live", failure);
+  expect(await repo.convex.deferPreparationFailure("one", "live", failure)).toBeNull();
   expect(
     await local.d1.prepare("SELECT state, lease_owner FROM config_webhook_deliveries").first(),
   ).toEqual({ state: "suppressed", lease_owner: null });
