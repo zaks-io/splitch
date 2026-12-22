@@ -42,11 +42,11 @@ The claim query is unchanged because marking suppresses existing work and the tr
 A partial `(deployment_checked_at, installation_id)` index covers active dormant installations.
 
 The nullable `deployment_probe_token` is one lifecycle generation shared by deletion and recovery.
-An owned terminal delivery completion issues a generation in its D1 batch. Registration and daily
-probe startup replace it through a scoped `UPDATE ... RETURNING`, which also returns the current
-installation state. Registration makes that atomic update before receiver verification, so no
-receipt issued before the update can mark dormancy afterward. It decides verification and recovery
-from the returned state, never the earlier installation read.
+An owned terminal delivery completion or preparation deferral issues a generation in its D1 batch.
+Registration and daily probe startup replace it through a scoped `UPDATE ... RETURNING`, which also
+returns the current installation state. Registration makes that atomic update before receiver
+verification, so no receipt issued before the update can mark dormancy afterward. It decides
+verification and recovery from the returned state, never the earlier installation read.
 
 Both the current-version requeue and mark-clearing statements compare-and-set the captured
 generation in one D1 batch. Dormancy and reactivation consume the generation; later delivery

@@ -189,10 +189,10 @@ The operator list, CLI `convex-installations list` output and MCP `convex_instal
 output expose the same field. It returns no secret or config payload.
 
 A terminal callback `404` collects one deployment probe candidate for that owned outcome. An owned
-preparation deferral, such as a stored secret that no longer decrypts, collects one candidate for its
-installation too, because the callback is never sent. After a live or inconclusive probe, that
-installation keeps its preparation cooldown and logs each failure. Probing starts only after every claimed delivery in the batch has completed, with at most six probes in
-flight. Probe time never consumes a send slot or a claimed delivery's lease. Only a validated
+preparation deferral, such as a stored secret that no longer decrypts, collects one candidate for
+its installation too, because the callback is never sent. After a live or inconclusive probe, that
+installation keeps its preparation cooldown and logs each failure. Probing starts only after every
+claimed delivery in the batch has completed, with at most six probes in flight. Probe time never consumes a send slot or a claimed delivery's lease. Only a validated
 `https://<name>.convex.site/.../configuration` callback maps to
 `https://<name>.convex.cloud/version`. The probe has a five-second timeout and follows no redirects.
 A `404` with a `convex-usher` header proves deletion; a `200` proves the deployment is live.
