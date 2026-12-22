@@ -491,6 +491,7 @@ model {
         "apps/control-plane-api/src/convex-installation-create.test.ts",
         "apps/control-plane-api/src/convex-installation-round-trips.test.ts",
         "apps/control-plane-api/src/convex-integration-d1.test.ts",
+        "apps/control-plane-api/src/convex-preparation-dormancy.test.ts",
         "apps/control-plane-api/src/convex-webhook-dispatch.test.ts",
         "apps/control-plane-api/src/create-idempotency.test.ts",
         "apps/control-plane-api/src/credential-audit.test.ts",

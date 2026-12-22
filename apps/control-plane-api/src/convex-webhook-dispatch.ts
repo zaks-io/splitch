@@ -62,7 +62,7 @@ export async function dispatchConvexWebhooks(deps: ConvexWebhookDispatchDeps): P
   );
 
   const secrets = new Map<string, Promise<string>>();
-  const failures = new Map<string, Promise<void>>();
+  const failures = new Map<string, Promise<string | null>>();
   const summary = { ...emptyConvexDispatchSummary(), claimed: deliveries.length };
   const settled = await mapWithConcurrency(deliveries, deps.policy.concurrency, (delivery) =>
     deliverSafely(
@@ -100,7 +100,7 @@ async function deliverSafely(
   leaseOwner: string,
   now: Date,
   secrets: Map<string, Promise<string>>,
-  failures: Map<string, Promise<void>>,
+  failures: Map<string, Promise<string | null>>,
   summary: ConvexDispatchSummary,
 ): Promise<ConvexDeploymentProbeCandidate | undefined> {
   let webhook: WebhookPost;
@@ -117,32 +117,53 @@ async function deliverSafely(
     }
     webhook = await prepareWebhook(delivery, now, await prepared, deps.fetcher);
   } catch (cause) {
-    let failure = failures.get(delivery.installationId);
-    if (!failure) {
-      console.error("convex_webhook_delivery_preparation_failed", {
-        installationId: delivery.installationId,
-        deliveryId: delivery.deliveryId,
-        code: "DELIVERY_PREPARATION_FAILED",
-        cause: serializeFault(cause),
-      });
-      summary.preparationFailedInstallations += 1;
-      failure = deps.repo.convex.deferPreparationFailure(delivery.installationId, leaseOwner, {
-        secretCiphertext: delivery.secretCiphertext,
-        secretKeyVersion: delivery.secretKeyVersion,
-        now: now.toISOString(),
-        retryAt: new Date(now.getTime() + PREPARATION_RETRY_MS).toISOString(),
-        errorJson: JSON.stringify({
-          kind: "internal",
-          code: "DELIVERY_PREPARATION_FAILED",
-          occurredAt: now.toISOString(),
-        }),
-      });
-      failures.set(delivery.installationId, failure);
-    }
-    await failure;
-    return;
+    return deferPreparation(deps, delivery, leaseOwner, now, cause, failures, summary);
   }
   return deliverOne(deps, delivery, leaseOwner, now, webhook, summary);
+}
+
+async function deferPreparation(
+  deps: ConvexWebhookDispatchDeps,
+  delivery: Delivery,
+  leaseOwner: string,
+  now: Date,
+  cause: unknown,
+  failures: Map<string, Promise<string | null>>,
+  summary: ConvexDispatchSummary,
+): Promise<ConvexDeploymentProbeCandidate | undefined> {
+  const pending = failures.get(delivery.installationId);
+  if (pending) {
+    await pending;
+    return;
+  }
+  console.error("convex_webhook_delivery_preparation_failed", {
+    installationId: delivery.installationId,
+    deliveryId: delivery.deliveryId,
+    code: "DELIVERY_PREPARATION_FAILED",
+    cause: serializeFault(cause),
+  });
+  summary.preparationFailedInstallations += 1;
+  const failure = deps.repo.convex.deferPreparationFailure(delivery.installationId, leaseOwner, {
+    secretCiphertext: delivery.secretCiphertext,
+    secretKeyVersion: delivery.secretKeyVersion,
+    now: now.toISOString(),
+    retryAt: new Date(now.getTime() + PREPARATION_RETRY_MS).toISOString(),
+    errorJson: JSON.stringify({
+      kind: "internal",
+      code: "DELIVERY_PREPARATION_FAILED",
+      occurredAt: now.toISOString(),
+    }),
+  });
+  failures.set(delivery.installationId, failure);
+  const probeToken = await failure;
+  // A secret that cannot be prepared never reaches the receiver's 404, so probe for deletion here.
+  if (!probeToken) return;
+  return {
+    installationId: delivery.installationId,
+    callbackUrl: delivery.callbackUrl,
+    probeToken,
+    failedAt: now,
+  };
 }
 
 async function prepareWebhook(
