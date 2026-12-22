@@ -8,14 +8,14 @@ import {
   CardTitle,
 } from "@splitch/ui/components/card";
 import { useQuery } from "@tanstack/react-query";
-import { SDK_INSTALL_COMMAND } from "#lib/connect/connect-snippet";
-import { exposureStatusDisplayState } from "#lib/environments/exposure-status-polling";
-import { environmentExposureStatusQuery } from "#lib/environments/exposure-status-query";
-import { parityHint } from "#lib/connect/parity-hints";
-import { environmentSettingsQuery } from "#lib/settings/settings-query";
 import { ConnectYourCodeCard } from "#components/connect/connect-your-code-card";
 import { CopyableCode } from "#components/connect/copyable-code";
 import { EnvironmentExposureStatus } from "#components/environments/environment-exposure-status";
+import { SDK_INSTALL_COMMAND } from "#lib/connect/connect-snippet";
+import { parityHint } from "#lib/connect/parity-hints";
+import { exposureStatusDisplayState } from "#lib/environments/exposure-status-polling";
+import { environmentExposureStatusQuery } from "#lib/environments/exposure-status-query";
+import { environmentSettingsQuery } from "#lib/settings/settings-query";
 
 const CLIENT_KEY_PARITY = parityHint("client_key_get");
 
@@ -28,6 +28,7 @@ const CLIENT_KEY_PARITY = parityHint("client_key_get");
 export function AppSetupCard({
   appHomeHref,
   appId,
+  canManageCredentials,
   env,
   environmentId,
   environmentSettingsHref,
@@ -35,12 +36,12 @@ export function AppSetupCard({
 }: {
   appHomeHref: string;
   appId: string;
+  canManageCredentials: boolean;
   env: string;
   environmentId: string;
   environmentSettingsHref: string;
   firstFlagKey: string | undefined;
 }) {
-  const settings = useQuery(environmentSettingsQuery({ appId, environmentId }));
   const exposureStatus = useQuery(environmentExposureStatusQuery({ appId, environmentId }));
   const exposureDisplayState = exposureStatusDisplayState(exposureStatus);
   if (exposureDisplayState === "received") return null;
@@ -51,38 +52,21 @@ export function AppSetupCard({
         <CardTitle>Connect your code</CardTitle>
         <CardDescription>
           The <code>{env}</code> Environment has not received an Evaluation yet. Wire the SDK in
-          with the Client Key below; this card goes away once data starts flowing.
+          with its Client Key; this card goes away once data starts flowing.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-5">
-        {settings.isPending ? (
-          <p className="text-muted-foreground text-sm leading-6">Loading your Client Key…</p>
-        ) : null}
-
-        {settings.isError ? (
-          <Alert variant="destructive">
-            <AlertTitle>Your Client Key could not be loaded</AlertTitle>
-            <AlertDescription>
-              Open{" "}
-              <a className="underline underline-offset-4" href={environmentSettingsHref}>
-                Environment settings
-              </a>{" "}
-              to copy the Client Key, or run <code>{CLIENT_KEY_PARITY.cli}</code>.
-            </AlertDescription>
-          </Alert>
-        ) : null}
-
-        {settings.data ? (
-          firstFlagKey ? (
-            <ConnectYourCodeCard
-              clientKey={settings.data.clientKey}
-              flagKey={firstFlagKey}
-              settingsHref={environmentSettingsHref}
-            />
-          ) : (
-            <FirstFlagNudge appHomeHref={appHomeHref} clientKey={settings.data.clientKey} />
-          )
-        ) : null}
+        {canManageCredentials ? (
+          <SetupClientKey
+            appHomeHref={appHomeHref}
+            appId={appId}
+            environmentId={environmentId}
+            environmentSettingsHref={environmentSettingsHref}
+            firstFlagKey={firstFlagKey}
+          />
+        ) : (
+          <ClientKeyWithheld />
+        )}
 
         {exposureDisplayState === "loading" ? <EnvironmentExposureStatus state="loading" /> : null}
         {exposureDisplayState === "error" ? (
@@ -98,6 +82,70 @@ export function AppSetupCard({
         ) : null}
       </CardContent>
     </Card>
+  );
+}
+
+/** The Client Key and the matching snippet, for a viewer allowed to read them. */
+function SetupClientKey({
+  appHomeHref,
+  appId,
+  environmentId,
+  environmentSettingsHref,
+  firstFlagKey,
+}: {
+  appHomeHref: string;
+  appId: string;
+  environmentId: string;
+  environmentSettingsHref: string;
+  firstFlagKey: string | undefined;
+}) {
+  const settings = useQuery(environmentSettingsQuery({ appId, environmentId }));
+  return (
+    <>
+      {settings.isPending ? (
+        <p className="text-muted-foreground text-sm leading-6">Loading your Client Key…</p>
+      ) : null}
+
+      {settings.isError ? (
+        <Alert variant="destructive">
+          <AlertTitle>Your Client Key could not be loaded</AlertTitle>
+          <AlertDescription>
+            Open{" "}
+            <a className="underline underline-offset-4" href={environmentSettingsHref}>
+              Environment settings
+            </a>{" "}
+            to copy the Client Key, or run <code>{CLIENT_KEY_PARITY.cli}</code>.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {settings.data ? (
+        firstFlagKey ? (
+          <ConnectYourCodeCard
+            clientKey={settings.data.clientKey}
+            flagKey={firstFlagKey}
+            settingsHref={environmentSettingsHref}
+          />
+        ) : (
+          <FirstFlagNudge appHomeHref={appHomeHref} clientKey={settings.data.clientKey} />
+        )
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * A Member may read the App but not its SDK credentials, so name who can hand
+ * the Client Key over instead of requesting a read the Worker will refuse.
+ */
+function ClientKeyWithheld() {
+  return (
+    <Alert data-testid="app-setup-client-key-withheld">
+      <AlertTitle>Ask an Owner or Admin for the Client Key</AlertTitle>
+      <AlertDescription>
+        Only this App&apos;s Owners and Admins can see its SDK credentials.
+      </AlertDescription>
+    </Alert>
   );
 }
 

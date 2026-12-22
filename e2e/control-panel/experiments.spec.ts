@@ -3,6 +3,7 @@ import {
   LOCAL_E2E_MEMBER_SESSION_TOKEN,
   LOCAL_E2E_SESSION_TOKEN,
 } from "../../scripts/local-e2e-fixtures.mjs";
+import { waitForHydration } from "./hydration";
 import { captureThemeScreenshots } from "./screenshot";
 
 const origin = "http://127.0.0.1:18793";
@@ -23,20 +24,22 @@ test.describe("Control Panel Experiments", () => {
     );
     // A draft has no Run, so its row links into the creation flow rather than at
     // a detail screen whose Results and Setup tabs would have nothing behind them.
-    await expect(page.getByRole("link", { name: "Checkout Draft" })).toHaveAttribute(
+    const draftRow = page.locator('[data-experiment-id="experiment_checkout_draft_e2e"]');
+    await expect(draftRow.getByRole("link", { name: "Checkout Draft" })).toHaveAttribute(
       "href",
-      "/acme-labs/checkout-api/dev/experiments/experiment_checkout_draft_e2e/draft",
+      "/acme-labs/checkout-api/dev/experiments/~checkout-draft/draft",
     );
-    await expect(page.getByText("Draft", { exact: true })).toBeVisible();
-    await expect(page.getByText("Running", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Ended", { exact: true })).toBeVisible();
-    await expect(page.getByText("New Checkout", { exact: true })).toBeVisible();
+    await expect(draftRow.getByText("Draft", { exact: true })).toBeVisible();
+    const endedRow = page.locator('[data-experiment-id="experiment_checkout_ended_e2e"]');
+    await expect(endedRow.getByText("Ended", { exact: true })).toBeVisible();
 
     // Scope each health assertion to its own Run row: three Experiments are
     // "running" in this Environment, and only one of them should show any
     // given health. Asserting on `getByText` alone proves the text exists
     // somewhere on the page, not which Run it belongs to.
     const devRow = page.locator('[data-experiment-id="experiment_checkout_dev_e2e"]');
+    await expect(devRow.getByText("Running", { exact: true })).toBeVisible();
+    await expect(devRow.getByText("New Checkout", { exact: true })).toBeVisible();
     await expect(devRow.getByText("Collecting data", { exact: true })).toBeVisible();
 
     const significanceRow = page.locator(
@@ -73,7 +76,11 @@ test.describe("Control Panel Experiments", () => {
     await page.goto("/acme-labs/checkout-api/dev/experiments/experiment_checkout_dev_e2e");
 
     await expect(page.getByRole("heading", { name: "Checkout Copy Dev" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Results" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Results", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(page.getByText("Measured on Run 2 alone")).toBeVisible();
     await expect(page.getByText("Allocation 50%/50% → 70%/30%")).toBeVisible();
     await expect(page.getByText("Note: Increase treatment traffic")).toBeVisible();
     await expect(page.getByText("End note: Prepared a larger treatment allocation")).toBeVisible();
@@ -82,19 +89,21 @@ test.describe("Control Panel Experiments", () => {
 
     await page.getByRole("link", { name: /Run 1/ }).click();
     await expect(page).toHaveURL(
-      /\/experiments\/experiment_checkout_dev_e2e\/runs\/run_checkout_dev_previous_e2e\/results$/u,
+      /\/experiments\/~checkout-copy-dev\/runs\/run_checkout_dev_previous_e2e\/results$/u,
     );
     await expect(page.getByRole("link", { name: /Run 1/ })).toHaveAttribute("aria-current", "page");
     await expect(page.getByText("Measured on Run 1 alone")).toBeVisible();
-    // Run 1 seeded 6 Exposures per arm and the live Run 2 seeded 10. A results
+    // Run 1 seeded 6 Exposures per arm and the live Run 2 seeded 14 and 6. A results
     // read that served the live Run's rows under this frozen Run's heading would
     // otherwise pass every assertion above.
+    await waitForHydration(page);
+    await page.getByRole("button", { name: /Run health/ }).click();
     await expect(page.getByText(/Exposures control 6 · treatment 6/)).toBeVisible();
 
     await page.getByRole("link", { name: "Setup", exact: true }).click();
     await page.getByRole("link", { name: /Run 2/ }).click();
     await expect(page).toHaveURL(
-      /\/experiments\/experiment_checkout_dev_e2e\/runs\/run_checkout_dev_e2e\/setup$/u,
+      /\/experiments\/~checkout-copy-dev\/runs\/run_checkout_dev_e2e\/setup$/u,
     );
     await expect(page.getByText("frozen for Run 2", { exact: false })).toBeVisible();
 

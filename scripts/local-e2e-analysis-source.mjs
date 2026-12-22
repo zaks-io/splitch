@@ -4,6 +4,7 @@ import { createPrivateKey, createPublicKey, createSign, generateKeyPairSync } fr
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { LOCAL_E2E_ANALYSIS_INPUTS } from "./local-e2e-analysis-inputs.mjs";
+import { LOCAL_E2E_SETTINGS_APPS } from "./local-e2e-app-settings-fixture.mjs";
 import { LOCAL_E2E_OVERVIEW_STATES } from "./local-e2e-overview-fixture.mjs";
 
 const origin = "http://127.0.0.1:18788";
@@ -26,6 +27,8 @@ export function createAnalysisSourceServer(runId = "local-e2e", options = {}) {
     principal: { sub: "user_local_member_e2e", scopes: ["app:app_checkout_e2e:member"] },
     cleanedEnvironments: new Set(),
     suppressedEnvironments: new Set(),
+    suppressedApps: new Set(),
+    cleanedApps: new Set(),
     overviewEvidenceUnavailable: false,
     ...options,
   };
@@ -143,7 +146,7 @@ async function serveCleanupRoute(request, response, url, context) {
   const action = cleanupAction(request.method, url);
   if (!action) return false;
   const { runId, cleanedEnvironments, cleanupAppId } = context;
-  if (!cleanupAppId) {
+  if (!cleanupAppId && !context.settingsAppIds) {
     json(response, 404, { error: "cleanup fixture disabled" }, runId);
     return true;
   }
@@ -153,7 +156,8 @@ async function serveCleanupRoute(request, response, url, context) {
   }
   if (action === "suppress") await serveSuppression(request, response, context);
   else if (action === "delete") await serveDeletion(request, response, url, context);
-  else if (cleanedEnvironments.has(action)) json(response, 200, { status: "done" }, runId);
+  else if (cleanedEnvironments.has(action) || context.cleanedApps.has(action))
+    json(response, 200, { status: "done" }, runId);
   else json(response, 404, { error: "unknown cleanup job" }, runId);
   return true;
 }
@@ -175,17 +179,18 @@ async function serveSuppression(request, response, context) {
   const chunks = [];
   for await (const chunk of request) chunks.push(Buffer.from(chunk));
   const scope = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  if (scope?.environment_id === "" && context.settingsAppIds?.has(scope.app_id)) {
+    context.suppressedApps.add(scope.app_id);
+    json(response, 200, { successful_rows: 1, quarantined_rows: 0 }, context.runId);
+    return;
+  }
   if (
+    !context.cleanupAppId ||
     scope?.app_id !== context.cleanupAppId ||
     typeof scope.environment_id !== "string" ||
     !/^[\w-]+$/.test(scope.environment_id)
   ) {
-    json(
-      response,
-      400,
-      { error: "suppression must name one fixture App and Environment" },
-      context.runId,
-    );
+    json(response, 400, { error: "suppression must name a fixture scope" }, context.runId);
     return;
   }
   context.suppressedEnvironments.add(scope.environment_id);
@@ -193,26 +198,26 @@ async function serveSuppression(request, response, context) {
 }
 
 async function serveDeletion(request, response, url, context) {
-  const environmentId = await recordScopedDeletion(request, url, context);
-  if (!environmentId) {
-    json(
-      response,
-      400,
-      { error: "deletion must name exactly one App and Environment" },
-      context.runId,
-    );
+  const jobId = await recordScopedDeletion(request, url, context);
+  if (!jobId) {
+    json(response, 400, { error: "deletion must match a suppressed fixture scope" }, context.runId);
     return;
   }
   json(
     response,
     200,
-    { status: "waiting", job_url: `${context.origin}/v0/jobs/${environmentId}` },
+    { status: "waiting", job_url: `${context.origin}/v0/jobs/${jobId}` },
     context.runId,
   );
 }
 
 async function recordScopedDeletion(request, url, context) {
   const condition = (await requestParams(request, url)).get("delete_condition");
+  const appId = condition?.match(/^app_id = '([\w-]+)'$/)?.[1];
+  if (appId && context.suppressedApps.has(appId)) {
+    context.cleanedApps.add(appId);
+    return appId;
+  }
   const environmentId = condition?.match(/environment_id = '([\w-]+)'/)?.[1];
   if (
     !environmentId ||
@@ -299,7 +304,9 @@ function json(response, status, body, runId) {
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
   const runId = process.env.SPLITCH_LOCAL_E2E_RUN_ID ?? "local-e2e";
-  createAnalysisSourceServer(runId).listen(18788, "127.0.0.1", () => {
+  createAnalysisSourceServer(runId, {
+    settingsAppIds: new Set(LOCAL_E2E_SETTINGS_APPS.map(({ appId }) => appId)),
+  }).listen(18788, "127.0.0.1", () => {
     console.log("local-e2e-analysis-source: listening on http://127.0.0.1:18788");
   });
 }

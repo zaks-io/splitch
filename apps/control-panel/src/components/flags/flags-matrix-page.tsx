@@ -1,10 +1,11 @@
 import { Button } from "@splitch/ui/components/button";
 import { useRouter } from "@tanstack/react-router";
-import { appHomeHref, scopedHref } from "#lib/shell/app-shell-navigation";
-import { createDelegationEnvironment, type FlagsMatrixData } from "#lib/flags/flags-matrix-data";
-import type { EnvironmentScope } from "#lib/shared/loader-context";
-import { CreateFlagDialog } from "#components/flags/create-flag-dialog";
 import { EnvironmentSegmentedControl } from "#components/environments/environment-segmented-control";
+import {
+  CreateFlagDialog,
+  CreateFlagTrigger,
+  useCreateFlagHandle,
+} from "#components/flags/create-flag-dialog";
 import { FlagCreatedNotice } from "#components/flags/flag-created-notice";
 import { FlagsEmptyState } from "#components/flags/flags-empty-state";
 import { FlagsMatrixTable } from "#components/flags/flags-matrix-table";
@@ -12,6 +13,9 @@ import { FlagsTruncatedNotice } from "#components/flags/flags-truncated-notice";
 import { PanelPageBody } from "#components/shell/panel-page-body";
 import { PanelPageHeader } from "#components/shell/panel-page-header";
 import { RouterAnchor } from "#components/shell/shell-menu";
+import { createDelegationEnvironment, type FlagsMatrixData } from "#lib/flags/flags-matrix-data";
+import type { EnvironmentScope } from "#lib/shared/loader-context";
+import { appHomeHref, scopedHref } from "#lib/shell/app-shell-navigation";
 
 export function FlagsMatrixPage({
   appId,
@@ -29,6 +33,7 @@ export function FlagsMatrixPage({
   createdKey?: string;
 }) {
   const router = useRouter();
+  const createFlag = useCreateFlagHandle();
   const delegation = createDelegationEnvironment(environments);
   const settingsHref = scopedHref({ orgSlug, appSlug, env: delegation.env }, "settings");
 
@@ -41,6 +46,13 @@ export function FlagsMatrixPage({
 
   return (
     <section aria-labelledby="flags-title">
+      <CreateFlagDialog
+        appId={appId}
+        environmentId={delegation.environmentId}
+        handle={createFlag}
+        onClosedAfterCreate={showCreatedFlag}
+        settingsHref={settingsHref}
+      />
       <PanelPageHeader
         environmentControl={
           <EnvironmentSegmentedControl
@@ -57,14 +69,7 @@ export function FlagsMatrixPage({
               render={<RouterAnchor href={settingsHref}>Settings</RouterAnchor>}
               variant="outline"
             />
-            {matrix.rows.length > 0 ? (
-              <CreateFlagDialog
-                appId={appId}
-                environmentId={delegation.environmentId}
-                onClosedAfterCreate={showCreatedFlag}
-                settingsHref={settingsHref}
-              />
-            ) : null}
+            {matrix.rows.length > 0 ? <CreateFlagTrigger handle={createFlag} /> : null}
           </>
         }
         crumb="App"
@@ -84,12 +89,7 @@ export function FlagsMatrixPage({
           />
         ) : null}
         {matrix.rows.length === 0 ? (
-          <FlagsEmptyState
-            appId={appId}
-            environmentId={delegation.environmentId}
-            onClosedAfterCreate={showCreatedFlag}
-            settingsHref={settingsHref}
-          />
+          <FlagsEmptyState createFlag={createFlag} />
         ) : (
           <FlagsMatrixTable
             appId={appId}

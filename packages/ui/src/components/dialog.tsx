@@ -10,6 +10,13 @@ function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }
 
+type DialogHandle = DialogPrimitive.Handle<unknown>;
+
+/** Connects a `Dialog` to `DialogTrigger`s rendered outside it. */
+function createDialogHandle(): DialogHandle {
+  return DialogPrimitive.createHandle();
+}
+
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
 }
@@ -123,7 +130,9 @@ function DialogDescription({ className, ...props }: DialogPrimitive.Description.
   );
 }
 
+export type { DialogHandle };
 export {
+  createDialogHandle,
   Dialog,
   DialogClose,
   DialogContent,

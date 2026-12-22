@@ -4,6 +4,7 @@ import {
   LOCAL_E2E_SETTINGS_APPS,
 } from "./local-e2e-app-settings-fixture.mjs";
 import { LOCAL_E2E_FLAG_EDITING_SEED } from "./local-e2e-flag-editing-fixture.mjs";
+import { metricSeed } from "./local-e2e-metric-fixture.mjs";
 import {
   LOCAL_E2E_OVERVIEW_HISTORY_SEED,
   LOCAL_E2E_OVERVIEW_STALE_CHANGED_AT as staleChangedAt,
@@ -12,6 +13,7 @@ import {
 import { LOCAL_E2E_PROMOTION_SEED } from "./local-e2e-promotion-fixture.mjs";
 import {
   d1RunDecisions,
+  frozenGuardrail,
   LOCAL_E2E_RUN_CONFIG as run,
   LOCAL_E2E_RUN_TIMELINE as runTimeline,
 } from "./local-e2e-run-config.mjs";
@@ -226,8 +228,9 @@ INSERT INTO flags (id, app_id, key, name, schema, default_variant_id, created_at
   ('flag_checkout_srm_e2e', 'app_checkout_e2e', 'checkout-srm', 'Checkout Routing', '{"type":"boolean"}', 'variant_srm_control_e2e', '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e'),
   ('flag_checkout_ended_e2e', 'app_checkout_e2e', 'checkout-ended', 'Checkout History', '{"type":"boolean"}', 'variant_ended_control_e2e', '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e'),
   ('flag_checkout_integrity_e2e', 'app_checkout_e2e', 'checkout-integrity', 'Checkout Integrity', '{"type":"boolean"}', 'variant_integrity_control_e2e', '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e'),
-  ('flag_agent_e2e', 'app_agent_e2e', 'agent-routing', 'Agent Routing', NULL, NULL, '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e');
+  ('flag_agent_e2e', 'app_agent_e2e', 'agent-routing', 'Agent Routing', '{"type":"boolean"}', 'variant_agent_control_e2e', '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e');
 INSERT INTO variants (id, flag_id, name, value, created_at) VALUES
+  ('variant_agent_control_e2e', 'flag_agent_e2e', 'control', 'false', '${createdAt}'),
   ('variant_checkout_control_e2e', 'flag_checkout_e2e', 'control', 'false', '${createdAt}'),
   ('variant_checkout_treatment_e2e', 'flag_checkout_e2e', 'treatment', 'true', '${createdAt}'),
   ('variant_significance_control_e2e', 'flag_checkout_significance_e2e', 'control', 'false', '${createdAt}'),
@@ -244,6 +247,7 @@ INSERT INTO variants (id, flag_id, name, value, created_at) VALUES
   ('variant_integrity_control_e2e', 'flag_checkout_integrity_e2e', 'control', 'false', '${createdAt}'),
   ('variant_integrity_treatment_e2e', 'flag_checkout_integrity_e2e', 'treatment', 'true', '${createdAt}');
 INSERT INTO flag_configs (id, app_id, environment_id, flag_id, enabled, available_variant_names, default_variant_id, created_at, updated_at) VALUES
+  ('config_agent_prod_e2e', 'app_agent_e2e', 'env_agent_prod_e2e', 'flag_agent_e2e', 0, '["control"]', 'variant_agent_control_e2e', '${createdAt}', '${createdAt}'),
   ('config_checkout_dev_e2e', 'app_checkout_e2e', 'env_checkout_dev_e2e', 'flag_checkout_e2e', 1, '["control","treatment"]', 'variant_checkout_control_e2e', '${createdAt}', '${createdAt}'),
   ('config_checkout_prod_e2e', 'app_checkout_e2e', 'env_checkout_prod_e2e', 'flag_checkout_e2e', 0, '["control"]', 'variant_checkout_control_e2e', '${createdAt}', '${createdAt}'),
   ('config_checkout_setup_e2e', 'app_checkout_e2e', 'env_checkout_setup_e2e', 'flag_checkout_e2e', 1, '["control","treatment"]', 'variant_checkout_control_e2e', '${createdAt}', '${createdAt}'),
@@ -258,23 +262,7 @@ INSERT INTO flag_configs (id, app_id, environment_id, flag_id, enabled, availabl
   ('config_srm_overview_e2e', 'app_checkout_e2e', 'env_checkout_overview_e2e', 'flag_checkout_srm_e2e', 0, '["control"]', 'variant_srm_control_e2e', '${createdAt}', '${staleChangedAt}'),
   ('config_create_lab_e2e', 'app_checkout_e2e', 'env_checkout_create_e2e', 'flag_checkout_ended_e2e', 1, '["control","treatment"]', 'variant_ended_control_e2e', '${createdAt}', '${createdAt}'),
   ('config_create_gated_e2e', 'app_checkout_e2e', 'env_checkout_creategate_e2e', 'flag_checkout_ended_e2e', 1, '["control","treatment"]', 'variant_ended_control_e2e', '${createdAt}', '${createdAt}');
--- SPL-369: migration 0019 replaced the Metric's free-text \`event_name\` with an
--- \`event_definition_id\` FK into \`event_definitions\`. Seed the Event Definitions
--- a legacy Metric would carry after that migration's own backfill (state
--- 'incomplete', no published Version) rather than pointing at a dangling id.
-INSERT INTO event_definitions (id, app_id, name, family, display_name, state, current_published_version_id, created_at, updated_at, created_by, updated_by) VALUES
-  ('event_def_checkout_completed_e2e', 'app_checkout_e2e', 'checkout_completed', 'metric', 'Checkout completed', 'incomplete', NULL, '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e'),
-  ('event_def_checkout_succeeded_e2e', 'app_checkout_e2e', 'checkout_succeeded', 'metric', 'Checkout succeeded', 'incomplete', NULL, '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e'),
-  ('event_def_order_value_recorded_e2e', 'app_checkout_e2e', 'order_value_recorded', 'metric', 'Order value recorded', 'incomplete', NULL, '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e'),
-  ('event_def_checkout_error_e2e', 'app_checkout_e2e', 'checkout_error', 'metric', 'Checkout error', 'incomplete', NULL, '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e'),
-  ('event_def_checkout_opened_e2e', 'app_checkout_e2e', 'checkout_opened', 'metric', 'Checkout opened', 'incomplete', NULL, '${createdAt}', '${createdAt}', 'user_local_e2e', 'user_local_e2e');
-INSERT INTO metrics (id, app_id, key, name, kind, event_definition_id, created_at, created_by) VALUES
-  ('checkout-conversion', 'app_checkout_e2e', 'checkout-conversion', 'Checkout conversion', 'binomial', 'event_def_checkout_completed_e2e', '${createdAt}', 'user_local_e2e'),
-  ('checkout-reliability', 'app_checkout_e2e', 'checkout-reliability', 'Checkout reliability', 'binomial', 'event_def_checkout_succeeded_e2e', '${createdAt}', 'user_local_e2e'),
-  ('metric_setup_goal_e2e', 'app_checkout_e2e', 'setup-goal', 'Checkout conversion', 'binomial', 'event_def_checkout_completed_e2e', '${createdAt}', 'user_local_e2e'),
-  ('metric_setup_secondary_e2e', 'app_checkout_e2e', 'setup-secondary', 'Order value', 'binomial', 'event_def_order_value_recorded_e2e', '${createdAt}', 'user_local_e2e'),
-  ('metric_setup_guardrail_e2e', 'app_checkout_e2e', 'setup-guardrail', 'Checkout errors', 'binomial', 'event_def_checkout_error_e2e', '${createdAt}', 'user_local_e2e'),
-  ('metric_setup_activation_e2e', 'app_checkout_e2e', 'setup-activation', 'Checkout opened', 'binomial', 'event_def_checkout_opened_e2e', '${createdAt}', 'user_local_e2e');
+${metricSeed(createdAt)}
 INSERT INTO segments (id, app_id, name, conditions, description, created_at, updated_at) VALUES
   ('segment_paid_e2e', 'app_checkout_e2e', 'Paid plan', '[{"attribute":"plan","operator":"eq","value":"paid"}]', 'Entities on a paid plan', '${createdAt}', '${createdAt}'),
   ('segment_enterprise_e2e', 'app_checkout_e2e', 'Enterprise markets', '[{"attribute":"plan","operator":"eq","value":"enterprise"},{"attribute":"country","operator":"in","value":["US","CA"]}]', 'Enterprise plan in US or CA', '${createdAt}', '${createdAt}'),
@@ -296,10 +284,10 @@ INSERT INTO runs (id, app_id, environment_id, experiment_id, run_number, status,
   ('run_checkout_dev_previous_e2e', 'app_checkout_e2e', 'env_checkout_dev_e2e', 'experiment_checkout_dev_e2e', 1, 'ended', 'targetingKey', 'user', '${run.salt.devPrevious}', '${json(run.allocation.checkout)}', '${json(run.variants.checkout)}', 'variant_checkout_control_e2e', '${json(run.targetingRules)}', NULL, 0.95, '[]', '[]', '${run.hash.devPrevious}', '${runTimeline.previousStartedAt}', '${runTimeline.previousStartedAt}', 'user_local_e2e'),
   ('run_checkout_dev_e2e', 'app_checkout_e2e', 'env_checkout_dev_e2e', 'experiment_checkout_dev_e2e', 2, 'running', 'targetingKey', 'user', '${run.salt.dev}', '${json(run.allocation.checkoutExpanded)}', '${json(run.variants.checkout)}', 'variant_checkout_control_e2e', '${json(run.targetingRules)}', NULL, 0.95, '[]', '[]', '${run.hash.dev}', '${runTimeline.startedAt}', '${runTimeline.startedAt}', 'user_local_e2e'),
   ('run_checkout_prod_e2e', 'app_checkout_e2e', 'env_checkout_prod_e2e', 'experiment_checkout_prod_e2e', 1, 'running', 'targetingKey', 'user', '${run.salt.prod}', '${json(run.allocation.checkout)}', '${json(run.variants.checkout)}', 'variant_checkout_control_e2e', '${json(run.targetingRules)}', NULL, 0.95, '[]', '[]', '${run.hash.prod}', '${runTimeline.startedAt}', '${runTimeline.startedAt}', 'user_local_e2e'),
-  ('run_checkout_setup_e2e', 'app_checkout_e2e', 'env_checkout_setup_e2e', 'experiment_checkout_setup_e2e', 1, 'running', 'targetingKey', 'user', '${run.salt.setup}', '${json(run.allocation.checkout)}', '${json(run.variants.checkout)}', 'variant_checkout_control_e2e', '${json(run.targetingRules)}', NULL, 0.95, '${d1RunDecisions("metric_setup_goal_e2e")}', '${d1RunDecisions("metric_setup_guardrail_e2e")}', '${run.hash.setup}', '${createdAt}', '${createdAt}', 'user_local_e2e'),
+  ('run_checkout_setup_e2e', 'app_checkout_e2e', 'env_checkout_setup_e2e', 'experiment_checkout_setup_e2e', 1, 'running', 'targetingKey', 'user', '${run.salt.setup}', '${json(run.allocation.checkout)}', '${json(run.variants.checkout)}', 'variant_checkout_control_e2e', '${json(run.targetingRules)}', NULL, 0.95, '${d1RunDecisions("metric_setup_goal_e2e")}', '${json(frozenGuardrail("metric_setup_guardrail_e2e"))}', '${run.hash.setup}', '${createdAt}', '${createdAt}', 'user_local_e2e'),
   ('run_checkout_significance_e2e', 'app_checkout_e2e', 'env_checkout_dev_e2e', 'experiment_checkout_significance_e2e', 1, 'running', 'targetingKey', 'user', '${run.salt.significance}', '${json(run.allocation.checkout)}', '${json(run.variants.significance)}', 'variant_significance_control_e2e', '${json(run.targetingRules)}', NULL, 0.95, '${d1RunDecisions("checkout-conversion")}', '[]', '${run.hash.significance}', '${runTimeline.startedAt}', '${runTimeline.startedAt}', 'user_local_e2e'),
   ('run_checkout_conclusion_e2e', 'app_checkout_e2e', 'env_checkout_dev_e2e', 'experiment_checkout_conclusion_e2e', 1, 'running', 'targetingKey', 'user', '${run.salt.conclusion}', '${json(run.allocation.checkout)}', '${json(run.variants.conclusion)}', 'variant_conclusion_control_e2e', '${json(run.targetingRules)}', NULL, 0.95, '${d1RunDecisions("checkout-conversion")}', '[]', '${run.hash.conclusion}', '${runTimeline.startedAt}', '${runTimeline.startedAt}', 'user_local_e2e'),
-  ('run_checkout_guardrail_e2e', 'app_checkout_e2e', 'env_checkout_dev_e2e', 'experiment_checkout_guardrail_e2e', 1, 'running', 'targetingKey', 'user', '${run.salt.guardrail}', '${json(run.allocation.checkout)}', '${json(run.variants.guardrail)}', 'variant_guardrail_control_e2e', '${json(run.targetingRules)}', NULL, 0.95, '[]', '${d1RunDecisions("checkout-reliability")}', '${run.hash.guardrail}', '${runTimeline.startedAt}', '${runTimeline.startedAt}', 'user_local_e2e'),
+  ('run_checkout_guardrail_e2e', 'app_checkout_e2e', 'env_checkout_dev_e2e', 'experiment_checkout_guardrail_e2e', 1, 'running', 'targetingKey', 'user', '${run.salt.guardrail}', '${json(run.allocation.checkout)}', '${json(run.variants.guardrail)}', 'variant_guardrail_control_e2e', '${json(run.targetingRules)}', NULL, 0.95, '[]', '${json(frozenGuardrail("checkout-reliability"))}', '${run.hash.guardrail}', '${runTimeline.startedAt}', '${runTimeline.startedAt}', 'user_local_e2e'),
   ('run_checkout_srm_e2e', 'app_checkout_e2e', 'env_checkout_prod_e2e', 'experiment_checkout_srm_e2e', 1, 'running', 'targetingKey', 'user', '${run.salt.srm}', '${json(run.allocation.checkout)}', '${json(run.variants.srm)}', 'variant_srm_control_e2e', '${json(run.targetingRules)}', NULL, 0.95, '${d1RunDecisions("checkout-conversion")}', '[]', '${run.hash.srm}', '${runTimeline.startedAt}', '${runTimeline.startedAt}', 'user_local_e2e'),
   ('run_checkout_ended_e2e', 'app_checkout_e2e', 'env_checkout_dev_e2e', 'experiment_checkout_ended_e2e', 1, 'ended', 'targetingKey', 'user', '${run.salt.ended}', '${json(run.allocation.checkout)}', '${json(run.variants.ended)}', 'variant_ended_control_e2e', '${json(run.targetingRules)}', NULL, 0.95, '[]', '[]', '${run.hash.ended}', '${createdAt}', '${createdAt}', 'user_local_e2e'),
   -- SPL-189: control_variant_id names a Variant this Run never froze — the

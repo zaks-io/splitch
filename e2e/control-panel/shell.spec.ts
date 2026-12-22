@@ -9,11 +9,11 @@ import { captureThemeScreenshots } from "./screenshot";
 
 const origin = "http://127.0.0.1:18793";
 
-test.describe("Control Panel local full-stack harness", () => {
-  test.beforeEach(async ({ context }) => {
-    await context.addCookies([{ name: "__session", value: LOCAL_E2E_SESSION_TOKEN, url: origin }]);
-  });
+test.beforeEach(async ({ context }) => {
+  await context.addCookies([{ name: "__session", value: LOCAL_E2E_SESSION_TOKEN, url: origin }]);
+});
 
+test.describe("Control Panel local full-stack harness", () => {
   test("rejects a tampered session through the real loader validation path", async ({
     request,
   }) => {
@@ -126,7 +126,9 @@ test.describe("Control Panel local full-stack harness", () => {
     await expect(denial).toContainText("Access denied");
     await expect(denial).toContainText("You are not a member of this Organization.");
   });
+});
 
+test.describe("Control Panel shell navigation", () => {
   test("opens the same-origin, session-authorized live-update socket", async ({ page }) => {
     await page.goto("/acme-labs/checkout-api/dev");
 
@@ -190,11 +192,19 @@ test.describe("Control Panel local full-stack harness", () => {
     await captureThemeScreenshots(page, testInfo, "app-shell");
   });
 
-  test("uses explicit App and Organization destinations without an implicit Environment", async ({
+  test("switches Apps from App home without an implicit Environment and preserves scoped navigation", async ({
     page,
   }) => {
     await page.goto("/acme-labs/checkout-api/dev");
 
+    await waitForHydration(page);
+    await chooseScope(page, "App", "/acme-labs/billing-api/prod");
+    await expect(page).toHaveURL("/acme-labs/billing-api/prod");
+    await expect(page.locator("[data-app-shell='ready']")).toHaveAttribute(
+      "data-environment-id",
+      "env_billing_prod_e2e",
+    );
+    await page.goto("/acme-labs/checkout-api");
     await waitForHydration(page);
     await chooseScope(page, "App", "/acme-labs/billing-api");
     await expect(page).toHaveURL("/acme-labs/billing-api");
@@ -206,15 +216,20 @@ test.describe("Control Panel local full-stack harness", () => {
     await chooseScope(page, "Organization", "/orbit-tools");
     await expect(page).toHaveURL("/orbit-tools");
     await expect(page.getByRole("heading", { name: "orbit-tools" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Production", exact: true })).toHaveAttribute(
-      "href",
-      "/orbit-tools/agent-console/prod",
-    );
+    const production = page.getByRole("link", { name: "Production", exact: true });
+    await expect(production).toHaveAttribute("href", "/orbit-tools/agent-console/prod");
+    await production.click();
+    await page
+      .getByRole("navigation", { name: "App sections" })
+      .getByRole("link", { name: "Flags" })
+      .click();
+    await expect(page.locator("[data-flag-key='agent-routing']")).toBeVisible();
   });
 
   test("cold deep links match client-side navigation for the same shell URL", async ({ page }) => {
     const target = "/acme-labs/checkout-api/prod/metrics";
     await page.goto(target);
+    await waitForHydration(page);
     const coldShell = await page.locator("[data-app-shell='ready']").innerText();
 
     await page.goto("/acme-labs/checkout-api/dev/metrics");
@@ -257,13 +272,13 @@ test.describe("Control Panel local full-stack harness", () => {
     await setLiveUpdateServer(testInfo, "up");
     await expect(page.getByText("Data may be out of date")).toBeHidden();
   });
+});
 
-  test.afterAll(async ({ request }, workerInfo) => {
-    const runId = workerInfo.project.metadata.localE2eRunId;
-    expect(typeof runId).toBe("string");
-    const response = await request.get(`http://127.0.0.1:18799/health?run=${runId}`);
-    expect(response.ok()).toBe(true);
-  });
+test.afterAll(async ({ request }, workerInfo) => {
+  const runId = workerInfo.project.metadata.localE2eRunId;
+  expect(typeof runId).toBe("string");
+  const response = await request.get(`http://127.0.0.1:18799/health?run=${runId}`);
+  expect(response.ok()).toBe(true);
 });
 
 async function chooseScope(page: import("@playwright/test").Page, label: string, href: string) {

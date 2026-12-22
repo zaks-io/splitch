@@ -1,27 +1,46 @@
 import { Button } from "@splitch/ui/components/button";
-import { Dialog, DialogContent, DialogTrigger } from "@splitch/ui/components/dialog";
+import {
+  createDialogHandle,
+  Dialog,
+  DialogContent,
+  type DialogHandle,
+  DialogTrigger,
+} from "@splitch/ui/components/dialog";
 import { useRouter } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
-import type { CreatedFlagHandoff } from "#lib/flags/control-plane-flag-functions";
+import { useState } from "react";
 import { CreateFlagForm } from "#components/flags/create-flag-form";
 import { CreateFlagSuccess } from "#components/flags/create-flag-success";
+import type { CreatedFlagHandoff } from "#lib/flags/control-plane-flag-functions";
+
+/**
+ * Pages render the dialog beside their content, not around it, and reach it
+ * through detached triggers. Wrapping the page would make every dialog inside
+ * it (the per-row Approval gate) a nested Base UI dialog, which drops its
+ * backdrop, and rendering the dialog inside the empty state would unmount it
+ * when a live update fills the list.
+ * https://base-ui.com/react/components/dialog#detached-triggers
+ */
+export function useCreateFlagHandle(): DialogHandle {
+  const [handle] = useState(createDialogHandle);
+  return handle;
+}
 
 export function CreateFlagDialog({
   appId,
   environmentId,
+  handle,
   onClosedAfterCreate,
   onOpenChange,
   open: controlledOpen,
   settingsHref,
-  trigger = <DialogTrigger render={<Button />}>Create Flag</DialogTrigger>,
 }: {
   appId: string;
   environmentId: string;
   settingsHref: string;
+  handle?: DialogHandle;
   onClosedAfterCreate?: (key: string) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  trigger?: ReactNode;
 }) {
   const router = useRouter();
   const [internalOpen, setInternalOpen] = useState(false);
@@ -50,9 +69,8 @@ export function CreateFlagDialog({
   }
 
   return (
-    <Dialog onOpenChange={(nextOpen) => void changeOpen(nextOpen)} open={open}>
-      {trigger}
-      <DialogContent className="sm:max-w-lg">
+    <Dialog handle={handle} onOpenChange={(nextOpen) => void changeOpen(nextOpen)} open={open}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         {createdFlag ? (
           <CreateFlagSuccess
             appId={appId}
@@ -65,5 +83,13 @@ export function CreateFlagDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function CreateFlagTrigger({ handle }: { handle: DialogHandle }) {
+  return (
+    <DialogTrigger handle={handle} render={<Button />}>
+      Create Flag
+    </DialogTrigger>
   );
 }

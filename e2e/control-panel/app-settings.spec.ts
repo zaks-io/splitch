@@ -160,7 +160,9 @@ test.describe("App Settings", () => {
     await expect(submit).toBeEnabled();
     await submit.click();
 
-    await page.waitForURL(`${origin}/`);
+    await expect(page).toHaveURL("/acme-labs");
+    await expect(page.locator("[data-app-row='checkout-api']")).toBeVisible();
+    await expect(page.locator(`[data-app-row='${renamedSlug}']`)).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Settings Lab Renamed" })).toHaveCount(0);
   });
 });

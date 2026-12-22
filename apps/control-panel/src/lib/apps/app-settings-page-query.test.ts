@@ -48,6 +48,29 @@ describe("prefetchAppSettingsPage", () => {
     ).toBeUndefined();
   });
 
+  it("keeps readable App details when Environment settings are forbidden", async () => {
+    const appSettings = { app: { id: scope.appId }, viewerRole: "member" };
+    loadAppSettingsPageMock.mockResolvedValue({
+      ok: true,
+      data: {
+        appSettings: { ok: true, data: appSettings },
+        environmentSettings: { ok: false, status: 403, error: { message: "Forbidden" } },
+        exposureStatus: { ok: true, data: { status: "not_received" } },
+      },
+    });
+    const queryClient = new QueryClient();
+
+    queryClient.setQueryData(queryKeys.environment.settings(scope.appId, scope.environmentId), {
+      environment: { id: scope.environmentId },
+    });
+    await prefetchAppSettingsPage(queryClient, scope);
+
+    expect(queryClient.getQueryData(queryKeys.app.settings(scope.appId))).toEqual(appSettings);
+    expect(
+      queryClient.getQueryData(queryKeys.environment.settings(scope.appId, scope.environmentId)),
+    ).toBeUndefined();
+  });
+
   it.each([
     ["Environment settings", "environmentSettings", 404],
     ["Exposure status", "exposureStatus", 503],

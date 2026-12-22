@@ -68,13 +68,16 @@ export function localE2eWorkers(persistPath, { full = false } = {}) {
         "--inspector-port",
         "0",
         "--persist-to",
-        persistPath,
+        // Analysis has no shared bindings. Isolate Miniflare's SQLite stores.
+        join(persistPath, "analysis"),
         "--var",
         "TINYBIRD_API_URL:http://127.0.0.1:18788",
         "--var",
         "TINYBIRD_READ_TOKEN:local-e2e-tinybird-read-token",
         "--var",
         "TINYBIRD_SNAPSHOT_COPY_TOKEN:local-e2e-tinybird-snapshot-copy-token",
+        "--var",
+        `TINYBIRD_DELETE_TOKEN:${localBindings.TINYBIRD_DELETE_TOKEN}`,
         "--var",
         "SENTRY_DSN:",
       ],
@@ -84,8 +87,34 @@ export function localE2eWorkers(persistPath, { full = false } = {}) {
         TINYBIRD_SNAPSHOT_COPY_TOKEN: "local-e2e-tinybird-snapshot-copy-token",
       },
     },
+    // App deletion calls the Evaluation Worker's holdover cleanup binding.
+    // Keep the public verify origin (8788) offline for the onboarding failure case.
+    {
+      name: "evaluation-api",
+      origin: "http://127.0.0.1:18791",
+      command: process.execPath,
+      args: [
+        wranglerBin,
+        "dev",
+        "--config",
+        "apps/evaluation-api/wrangler.jsonc",
+        "--local",
+        "--ip",
+        "127.0.0.1",
+        "--port",
+        "18791",
+        "--inspector-port",
+        "0",
+        "--persist-to",
+        // Cleanup uses its own Durable Objects and needs no shared KV files.
+        join(persistPath, "evaluation"),
+      ],
+      checkRunId: false,
+    },
     {
       name: "control-plane-api",
+      // Let the API open the seeded D1 and KV files before the Panel opens them.
+      waitBeforeNextLaunch: true,
       origin: "http://127.0.0.1:18790",
       command: process.execPath,
       args: [

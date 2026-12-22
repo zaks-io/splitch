@@ -8,11 +8,11 @@ import { captureThemeScreenshots } from "./screenshot";
 
 const origin = "http://127.0.0.1:18793";
 
-test.describe("Org shell and Home", () => {
-  test.beforeEach(async ({ context }) => {
-    await context.addCookies([{ name: "__session", value: LOCAL_E2E_SESSION_TOKEN, url: origin }]);
-  });
+test.beforeEach(async ({ context }) => {
+  await context.addCookies([{ name: "__session", value: LOCAL_E2E_SESSION_TOKEN, url: origin }]);
+});
 
+test.describe("Org shell and Home", () => {
   test("the root lands on an Organization and remembers the last one visited", async ({
     page,
   }, testInfo) => {
@@ -74,35 +74,33 @@ test.describe("Org shell and Home", () => {
   test("an unreadable attention rollup is stated per Environment, never rendered as calm", async ({
     page,
   }) => {
-    // The local fleet cannot serve the rollup: control-plane-api reaches
-    // splitch-analysis-api over a NAMED-entrypoint service binding
-    // (`#ControlPlaneEntrypoint`), and across two `wrangler dev` processes the
-    // dev registry delivers the call to the default export instead, so the
-    // Analysis read comes back 401 and the rollup refuses with
-    // SERVICE_UNAVAILABLE. That makes this fleet's honest assertion the
-    // fail-loud one; the clear/attention split is proven against the contract in
-    // org-app-list.test.ts until the fleet binds the entrypoint.
-    await page.goto("/acme-labs");
-
-    const row = page.locator("[data-app-row='checkout-api']");
-    for (const environmentId of ["env_checkout_dev_e2e", "env_checkout_prod_e2e"]) {
+    // Make the real Analysis batch fail on the seeded Setup Run.
+    const evidence = "http://127.0.0.1:18788/fixtures/overview-evidence";
+    await expect(await page.request.put(evidence, { params: { unavailable: true } })).toBeOK();
+    try {
+      await page.goto("/acme-labs");
+      const row = page.locator("[data-app-row='checkout-api']");
+      for (const environmentId of ["env_checkout_dev_e2e", "env_checkout_prod_e2e"]) {
+        await expect(
+          row.locator(`[data-attention-environment-id='${environmentId}']`),
+        ).toHaveAttribute("data-attention-state", "unknown");
+      }
+      await expect(row.locator("[data-app-attention-summary='checkout-api']")).toContainText(
+        "Experiment health unavailable",
+      );
+      // The reason travels with the refusal instead of an absent marker (ADR-0036).
+      await expect(row).toContainText("analysis attention data is unavailable");
+      // The marker must not rename the link it decorates.
+      await expect(row.getByRole("link", { name: "Production", exact: true })).toBeVisible();
+      await expect(page.getByText("Experiment health across Apps")).toBeVisible();
       await expect(
-        row.locator(`[data-attention-environment-id='${environmentId}']`),
-      ).toHaveAttribute("data-attention-state", "unknown");
+        page
+          .locator("[data-needs-you-item][data-severity='unknown']", { hasText: "checkout-api" })
+          .first(),
+      ).toBeVisible();
+    } finally {
+      await expect(await page.request.put(evidence, { params: { unavailable: false } })).toBeOK();
     }
-    await expect(row.locator("[data-app-attention-summary='checkout-api']")).toContainText(
-      "Experiment health unavailable",
-    );
-    // The reason travels with the refusal instead of an absent marker (ADR-0036).
-    await expect(row).toContainText("analysis attention data is unavailable");
-    // The marker must not rename the link it decorates.
-    await expect(row.getByRole("link", { name: "Production", exact: true })).toBeVisible();
-    await expect(page.getByText("Experiment health across Apps")).toBeVisible();
-    await expect(
-      page
-        .locator("[data-needs-you-item][data-severity='unknown']", { hasText: "checkout-api" })
-        .first(),
-    ).toBeVisible();
   });
 
   test("Home shows where you left off", async ({ page, context }) => {
@@ -145,7 +143,9 @@ test.describe("Org shell and Home", () => {
       "/acme-labs/checkout-api/dev/experiments",
     );
   });
+});
 
+test.describe("App creation from Organization Home", () => {
   test("an owner creates an App and it appears in the Organization that owns it", async ({
     page,
   }) => {

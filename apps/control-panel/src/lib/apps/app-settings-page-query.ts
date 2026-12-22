@@ -23,15 +23,23 @@ export async function prefetchAppSettingsPage(
       throw Object.assign(new Error(appSettings.error.message), { status: appSettings.status });
     }
     queryClient.setQueryData(queryKeys.app.settings(scope.appId), appSettings.data);
-    if (!environmentSettings.ok) {
+    // A Member can read the App even when the separate Environment read is
+    // forbidden. Leave that query uncached so AppSetupCard shows its own error.
+    if (environmentSettings.ok) {
+      queryClient.setQueryData(
+        queryKeys.environment.settings(scope.appId, scope.environmentId),
+        environmentSettings.data,
+      );
+    } else if (environmentSettings.status === 403) {
+      queryClient.removeQueries({
+        queryKey: queryKeys.environment.settings(scope.appId, scope.environmentId),
+        exact: true,
+      });
+    } else {
       throw Object.assign(new Error(environmentSettings.error.message), {
         status: environmentSettings.status,
       });
     }
-    queryClient.setQueryData(
-      queryKeys.environment.settings(scope.appId, scope.environmentId),
-      environmentSettings.data,
-    );
     if (!exposureStatus.ok) {
       throw Object.assign(new Error(exposureStatus.error.message), {
         status: exposureStatus.status,

@@ -97,8 +97,10 @@ test.describe("Honest Control Panel shell navigation", () => {
         .locator("a[href]")
         .evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? "")),
     );
+    const home = sidebar.getByRole("link", { name: "splitch home" });
+    await expect(home).toHaveAttribute("href", "/");
     const sidebarHrefs = await sidebar
-      .locator("a[href]")
+      .locator("a[href]:not([aria-label='splitch home'])")
       .evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
     expect(sidebarHrefs.length).toBeGreaterThan(0);
     // App and Organization-section destinations stay in the active Organization.

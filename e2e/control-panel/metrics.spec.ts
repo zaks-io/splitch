@@ -75,20 +75,20 @@ test.describe("App-level Metrics", () => {
     await createMetric(page, {
       name: `Signups ${suffix}`,
       key: signupsKey,
-      eventDefinitionId: "signed_up",
+      eventDefinitionId: "event_def_signup_e2e",
       kind: "Binomial",
     });
     await createMetric(page, {
       name: `Order items ${suffix}`,
       key: countKey,
-      eventDefinitionId: "order_completed",
+      eventDefinitionId: "event_def_order_e2e",
       kind: "Count",
       valueField: "quantity",
     });
     await createMetric(page, {
       name: `Revenue ${suffix}`,
       key: revenueKey,
-      eventDefinitionId: "purchase_completed",
+      eventDefinitionId: "event_def_purchase_e2e",
       kind: "Revenue",
       valueField: "amount",
     });
@@ -139,7 +139,7 @@ test.describe("App-level Metrics", () => {
     await expect(duplicateDialog.getByLabel(/^Role$/i)).toHaveCount(0);
     await duplicateDialog.getByLabel("Metric name").fill("Duplicate signup");
     await duplicateDialog.getByLabel("Metric key").fill(signupsKey);
-    await duplicateDialog.getByLabel("Event name").fill("signed_up_again");
+    await duplicateDialog.getByLabel("Event name").fill("event_def_signup_e2e");
     await duplicateDialog.getByRole("button", { name: "Create Metric" }).click();
     await expect(duplicateDialog.getByText("Metric key already exists")).toBeVisible();
     await expect(duplicateDialog.getByText("Metric operation failed")).toBeVisible();

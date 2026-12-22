@@ -1,5 +1,9 @@
 import { EnvironmentSegmentedControl } from "#components/environments/environment-segmented-control";
-import { CreateFlagDialog } from "#components/flags/create-flag-dialog";
+import {
+  CreateFlagDialog,
+  CreateFlagTrigger,
+  useCreateFlagHandle,
+} from "#components/flags/create-flag-dialog";
 import { FlagsEmptyState } from "#components/flags/flags-empty-state";
 import { FlagsTable } from "#components/flags/flags-table";
 import { FlagsTruncatedNotice } from "#components/flags/flags-truncated-notice";
@@ -26,8 +30,18 @@ type FlagsPageProps = {
 };
 
 export function FlagsPage(props: FlagsPageProps) {
+  const createFlag = useCreateFlagHandle();
   return (
     <section aria-labelledby="flags-title">
+      <CreateFlagDialog
+        appId={props.appId}
+        environmentId={props.environmentId}
+        handle={createFlag}
+        settingsHref={scopedHref(
+          { orgSlug: props.orgSlug, appSlug: props.appSlug, env: props.env },
+          "settings",
+        )}
+      />
       <PanelPageHeader
         environmentControl={
           <EnvironmentSegmentedControl
@@ -38,18 +52,7 @@ export function FlagsPage(props: FlagsPageProps) {
             section="flags"
           />
         }
-        actions={
-          props.items.length > 0 ? (
-            <CreateFlagDialog
-              appId={props.appId}
-              environmentId={props.environmentId}
-              settingsHref={scopedHref(
-                { orgSlug: props.orgSlug, appSlug: props.appSlug, env: props.env },
-                "settings",
-              )}
-            />
-          ) : undefined
-        }
+        actions={props.items.length > 0 ? <CreateFlagTrigger handle={createFlag} /> : undefined}
         environment={{ env: props.env, guarded: props.guarded }}
         id="flags-title"
         title="Flags"
@@ -61,14 +64,7 @@ export function FlagsPage(props: FlagsPageProps) {
         ) : null}
 
         {props.items.length === 0 ? (
-          <FlagsEmptyState
-            appId={props.appId}
-            environmentId={props.environmentId}
-            settingsHref={scopedHref(
-              { orgSlug: props.orgSlug, appSlug: props.appSlug, env: props.env },
-              "settings",
-            )}
-          />
+          <FlagsEmptyState createFlag={createFlag} />
         ) : (
           <FlagsTable
             appId={props.appId}

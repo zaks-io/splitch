@@ -201,7 +201,10 @@ export async function bootFleet(
     await seed();
     signal?.throwIfAborted();
     fleet = createFleetWorkers(runId, tracker, { quiet });
-    for (const worker of configs) fleet.launch(worker);
+    for (const worker of configs) {
+      const child = fleet.launch(worker);
+      if (worker.waitBeforeNextLaunch) await waitForHealth(child, { runId, signal });
+    }
     return { readiness, ...fleet, close };
   } catch (error) {
     await close();

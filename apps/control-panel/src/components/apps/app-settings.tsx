@@ -1,10 +1,10 @@
 import type { PanelAppSettings } from "@splitch/control-plane-sdk/panel-app-settings";
-import { appSettingsCapabilities } from "#lib/apps/app-settings-capabilities";
 import { AppCatalogCard } from "#components/apps/app-catalog-card";
 import { AppDangerZone } from "#components/apps/app-danger-zone";
 import { AppIdentityCard } from "#components/apps/app-identity-card";
 import { AppMembersCard } from "#components/apps/app-members-card";
 import { AppSetupCard } from "#components/apps/app-setup-card";
+import { appSettingsCapabilities } from "#lib/apps/app-settings-capabilities";
 
 /**
  * The App half of Settings. Everything here is App-level and stays the same in
@@ -42,6 +42,7 @@ export function AppSettings({
       <AppSetupCard
         appHomeHref={`/${orgSlug}/${settings.app.key}`}
         appId={settings.app.id}
+        canManageCredentials={capabilities.canManageCredentials}
         env={env}
         environmentId={environmentId}
         environmentSettingsHref={`${scopeHref}/settings/environment`}
