@@ -17,6 +17,30 @@
   ],
   "packageRules": [
     {
+      "description": "Keep fixture and example manifests out of automerge and separate from routine workspace updates.",
+      "matchFileNames": ["fixtures/**", "examples/**"],
+      "groupName": "fixtures and examples",
+      "automerge": false
+    },
+    {
+      "description": "Group Cloudflare Worker toolchain packages for manual review because minor/patch updates move together and can require Worker type regeneration.",
+      "matchPackageNames": [
+        "@cloudflare/vite-plugin",
+        "@cloudflare/vitest-plugin",
+        "miniflare",
+        "@cloudflare/workers-types",
+        "wrangler"
+      ],
+      "groupName": "cloudflare tooling",
+      "automerge": false
+    },
+    {
+      "description": "Separate tooling packages whose minor/patch updates commonly require Biome schema migration/reformatting or LikeC4 React API updates.",
+      "matchPackageNames": ["@biomejs/biome", "likec4"],
+      "groupName": null,
+      "automerge": false
+    },
+    {
       "description": "Hold login, auth-crypto, and database packages for manual review; each is also pinned to an exact version in workspace manifests.",
       "matchPackageNames": [
         "@workos-inc/node",
@@ -30,12 +54,6 @@
       "groupName": null,
       "automerge": false,
       "dependencyDashboardApproval": true
-    },
-    {
-      "description": "Separate tooling packages whose minor/patch updates commonly require Worker type regeneration, Biome schema migration/reformatting, or LikeC4 React API updates.",
-      "matchPackageNames": ["wrangler", "@biomejs/biome", "likec4"],
-      "groupName": null,
-      "automerge": false
     }
   ]
 }
