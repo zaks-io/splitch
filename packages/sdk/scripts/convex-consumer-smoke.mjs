@@ -39,8 +39,19 @@ const REQUIRED_FIXTURE_DEV_DEPS = [
   "typescript",
 ];
 
-function readFixtureDevDependencySpecs() {
-  const manifestPath = join(fixtureRoot, "package.json");
+const EXACT_SEMVER = /^\d+\.\d+\.\d+$/u;
+
+function assertExactFixtureVersion(manifestPath, name, version, required) {
+  if (typeof version !== "string" || !EXACT_SEMVER.test(version.trim())) {
+    const kind = required ? "required devDependency" : "devDependency";
+    throw new Error(
+      `${manifestPath} must pin ${kind} "${name}" to an exact x.y.z version (found ${JSON.stringify(version)})`,
+    );
+  }
+  return version.trim();
+}
+
+export function readFixtureDevDependencySpecs(manifestPath = join(fixtureRoot, "package.json")) {
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   const devDeps = manifest?.devDependencies;
   if (!devDeps || typeof devDeps !== "object" || Array.isArray(devDeps)) {
@@ -48,18 +59,12 @@ function readFixtureDevDependencySpecs() {
   }
 
   for (const name of REQUIRED_FIXTURE_DEV_DEPS) {
-    const version = devDeps[name];
-    if (typeof version !== "string" || version.trim().length === 0) {
-      throw new Error(`${manifestPath} is missing required devDependency "${name}"`);
-    }
+    assertExactFixtureVersion(manifestPath, name, devDeps[name], true);
   }
 
-  return Object.entries(devDeps).map(([name, version]) => {
-    if (typeof version !== "string" || version.trim().length === 0) {
-      throw new Error(`${manifestPath} has an invalid version for devDependency "${name}"`);
-    }
-    return `${name}@${version.trim()}`;
-  });
+  return Object.entries(devDeps).map(
+    ([name, version]) => `${name}@${assertExactFixtureVersion(manifestPath, name, version, false)}`,
+  );
 }
 
 /**

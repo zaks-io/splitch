@@ -307,7 +307,7 @@ test("plans the exact production commit range", async () => {
 
   assert.deepEqual(calls, [
     ["merge-base", "--is-ancestor", baseSha, headSha],
-    ["diff", "--name-only", `${baseSha}...${headSha}`],
+    ["diff", "--no-renames", "--name-only", `${baseSha}...${headSha}`],
   ]);
   assert.equal(plan.baseSha, baseSha);
   assert.equal(plan.headSha, headSha);
