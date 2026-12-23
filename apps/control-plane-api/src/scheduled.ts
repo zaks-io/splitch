@@ -6,6 +6,7 @@ import {
   workerObservabilityWithWaitUntil,
 } from "@splitch/observability/worker";
 import { runApprovalRequestArchival } from "./approval-archive";
+import { ApprovalArchiveFailure } from "./approval-archive-failure";
 import { approvalArchiveStoreFromEnv } from "./approval-archive-tinybird";
 import { forwardAuditEvents } from "./audit-events";
 import { runConvexDeploymentReprobes } from "./convex-deployments-scheduled";
@@ -243,6 +244,8 @@ async function runApprovalArchive(
         service,
         job: "approval-request-archive",
         cron: event.cron,
+        failureSteps:
+          error instanceof ApprovalArchiveFailure ? error.failureSteps : ["sweep_error"],
         fault: serializeFault(error),
       },
     );

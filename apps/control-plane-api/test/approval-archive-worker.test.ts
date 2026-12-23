@@ -194,9 +194,46 @@ describe("Approval Request archival sweep isolation", () => {
 });
 
 describe("Approval Request archive verification failures", () => {
+  it("reports a missing resolution without appending or finalizing", async () => {
+    const id = "apr_01J00000000000000000000119";
+    await seedApprovalArchiveFixture(h.d1, { id, resolvedAt: OLD });
+    await h.d1.prepare("UPDATE approval_requests SET resolved_at = '' WHERE id = ?").bind(id).run();
+    const store = new MemoryApprovalArchiveStore();
+    await expect(
+      runApprovalRequestArchival({ repo: h.repo, store, now: NOW }),
+    ).rejects.toMatchObject({
+      failureSteps: ["missing_resolved_at"],
+    });
+    expect(store.appendCalls).toBe(0);
+    expect(await approvalRowCounts(h.d1, ids.appId, id)).toEqual({ requests: 1, reviews: 2 });
+  });
+
+  it("keeps D1 when a self-consistent existing archive differs from the candidate", async () => {
+    const id = "apr_01J00000000000000000000120";
+    await seedApprovalArchiveFixture(h.d1, { id, resolvedAt: OLD });
+    const request = await h.repo.approvals.getRequest(appScope(ids.appId), id);
+    if (!request) throw new Error("fixture request missing");
+    const reviews = await h.repo.approvals.listReviews(appScope(ids.appId), id);
+    const existing = await approvalArchiveEvent(
+      { ...request, diff: "{}" },
+      reviews,
+      NOW.toISOString(),
+    );
+    const store = new MemoryApprovalArchiveStore();
+    store.events.set(existing.dedup_key, existing);
+    await expect(
+      runApprovalRequestArchival({ repo: h.repo, store, now: NOW }),
+    ).rejects.toMatchObject({
+      failureSteps: ["checksum_mismatch"],
+    });
+    expect(store.appendCalls).toBe(0);
+    expect(await approvalRowCounts(h.d1, ids.appId, id)).toEqual({ requests: 1, reviews: 2 });
+  });
+
   it.each([
     {
       name: "Tinybird write failure",
+      step: "candidate_error",
       configure(store: MemoryApprovalArchiveStore) {
         store.appendError = new Error("write failed");
       },
@@ -204,6 +241,7 @@ describe("Approval Request archive verification failures", () => {
     },
     {
       name: "archive event App-scope mismatch",
+      step: "candidate_error",
       configure(store: MemoryApprovalArchiveStore) {
         store.mutateRead = (event) => ({ ...event, app_id: ids.otherAppId });
       },
@@ -211,6 +249,7 @@ describe("Approval Request archive verification failures", () => {
     },
     {
       name: "archive-version mismatch",
+      step: "version_mismatch",
       configure(store: MemoryApprovalArchiveStore) {
         store.mutateRead = (event) => {
           const payload = JSON.parse(event.changes) as { archiveVersion: number };
@@ -222,6 +261,7 @@ describe("Approval Request archive verification failures", () => {
     },
     {
       name: "checksum mismatch",
+      step: "checksum_mismatch",
       configure(store: MemoryApprovalArchiveStore) {
         store.mutateRead = (event) => ({ ...event, archive_checksum: `sha256:${"0".repeat(64)}` });
       },
@@ -229,6 +269,7 @@ describe("Approval Request archive verification failures", () => {
     },
     {
       name: "row-count mismatch",
+      step: "row_count_mismatch",
       configure(store: MemoryApprovalArchiveStore) {
         store.mutateRead = (event) => ({
           ...event,
@@ -237,7 +278,7 @@ describe("Approval Request archive verification failures", () => {
       },
       message: "row-count mismatch",
     },
-  ])("leaves D1 unchanged on $name", async ({ configure, message }) => {
+  ])("leaves D1 unchanged on $name", async ({ configure, message, step }) => {
     const requestId = "apr_01J00000000000000000000105";
     await seedApprovalArchiveFixture(h.d1, { id: requestId, resolvedAt: OLD });
     const store = new MemoryApprovalArchiveStore();
@@ -246,6 +287,7 @@ describe("Approval Request archive verification failures", () => {
     await expect(
       runApprovalRequestArchival({ repo: h.repo, store, now: NOW }),
     ).rejects.toMatchObject({
+      failureSteps: [step],
       errors: [
         expect.objectContaining({
           cause: expect.objectContaining({ message: expect.stringContaining(message) }),
