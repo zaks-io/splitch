@@ -1,0 +1,41 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>zaks-io/.github//presets/renovate/v1/automerge#b0ec436bd3b7bd1db09e5ebdb15fbbb52b388bbe"
+  ],
+  "automergeSchedule": ["* 8-16 * * 1-4"],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/tests/**",
+    "**/__fixtures__/**",
+    "**/.mise/locks/**",
+    "**/.config/mise/locks/**"
+  ],
+  "packageRules": [
+    {
+      "description": "Hold login, auth-crypto, and database packages for manual review; each is also pinned to an exact version in workspace manifests.",
+      "matchPackageNames": [
+        "@workos-inc/node",
+        "jose",
+        "@noble/hashes",
+        "drizzle-orm",
+        "drizzle-kit",
+        "convex",
+        "convex-test"
+      ],
+      "groupName": null,
+      "automerge": false,
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Separate tooling packages whose minor/patch updates commonly require Worker type regeneration, Biome schema migration/reformatting, or LikeC4 React API updates.",
+      "matchPackageNames": ["wrangler", "@biomejs/biome", "likec4"],
+      "groupName": null,
+      "automerge": false
+    }
+  ]
+}
