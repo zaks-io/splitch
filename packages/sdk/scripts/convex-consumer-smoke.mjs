@@ -49,7 +49,7 @@ export function runConvexConsumerSmoke(tarballPath) {
       [
         "install",
         tarballPath,
-        "convex@1.43.0",
+        "convex@1.51.1",
         "convex-test@0.0.55",
         "vitest@4.1.10",
         "@edge-runtime/vm@5.0.0",
