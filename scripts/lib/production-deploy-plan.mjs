@@ -171,6 +171,8 @@ function isEmbeddedMcpResource(path) {
 function isNonDeployableChange(path) {
   return (
     path.startsWith("e2e/") ||
+    path.startsWith("examples/") ||
+    path.startsWith("fixtures/") ||
     path.startsWith("docs/") ||
     path.startsWith(".agents/") ||
     path.startsWith(".codex/") ||

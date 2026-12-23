@@ -30,6 +30,38 @@ function extractConvexBoundarySnippet() {
   return `${match[1]}\n`;
 }
 
+const REQUIRED_FIXTURE_DEV_DEPS = [
+  "convex",
+  "convex-test",
+  "vitest",
+  "@edge-runtime/vm",
+  "@types/node",
+  "typescript",
+];
+
+function readFixtureDevDependencySpecs() {
+  const manifestPath = join(fixtureRoot, "package.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const devDeps = manifest?.devDependencies;
+  if (!devDeps || typeof devDeps !== "object" || Array.isArray(devDeps)) {
+    throw new Error(`${manifestPath} is missing devDependencies`);
+  }
+
+  for (const name of REQUIRED_FIXTURE_DEV_DEPS) {
+    const version = devDeps[name];
+    if (typeof version !== "string" || version.trim().length === 0) {
+      throw new Error(`${manifestPath} is missing required devDependency "${name}"`);
+    }
+  }
+
+  return Object.entries(devDeps).map(([name, version]) => {
+    if (typeof version !== "string" || version.trim().length === 0) {
+      throw new Error(`${manifestPath} has an invalid version for devDependency "${name}"`);
+    }
+    return `${name}@${version.trim()}`;
+  });
+}
+
 /**
  * @param {string} tarballPath absolute path to the packed .tgz
  */
@@ -44,27 +76,16 @@ export function runConvexConsumerSmoke(tarballPath) {
     }
     writeFileSync(join(consumerRoot, "convex/checkout.ts"), documentedSnippet);
 
-    execFileSync(
-      "npm",
-      [
-        "install",
-        tarballPath,
-        "convex@1.43.0",
-        "convex-test@0.0.55",
-        "vitest@4.1.12",
-        "@edge-runtime/vm@5.0.0",
-        "@types/node@26.1.1",
-        "typescript@6.0.3",
-      ],
-      {
-        cwd: consumerRoot,
-        stdio: "inherit",
-        env: {
-          ...process.env,
-          npm_config_cache: join(consumerRoot, ".npm-cache"),
-        },
+    const fixtureDevDepSpecs = readFixtureDevDependencySpecs();
+
+    execFileSync("npm", ["install", tarballPath, ...fixtureDevDepSpecs], {
+      cwd: consumerRoot,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        npm_config_cache: join(consumerRoot, ".npm-cache"),
       },
-    );
+    });
 
     execFileSync("npx", ["tsc", "-p", "tsconfig.json", "--noEmit"], {
       cwd: consumerRoot,
