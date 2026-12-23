@@ -116,7 +116,7 @@ it.each([
     expect(logs).toHaveBeenCalledWith(expect.objectContaining({ message: code }));
     if (job === "archive") {
       const detail = expect.objectContaining({
-        failureSteps: ["read_back_miss", "checksum_mismatch", "candidate_error"],
+        failureStepCounts: { read_back_miss: 2, checksum_mismatch: 1, candidate_error: 1 },
       });
       expect(logs).toHaveBeenCalledWith(detail);
       expect(captureMessage).toHaveBeenCalledWith(

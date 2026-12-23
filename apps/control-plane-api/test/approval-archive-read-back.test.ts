@@ -75,7 +75,7 @@ describe("Approval Request archive read-back after a fresh append", () => {
     await expect(
       runApprovalRequestArchival({ repo: h.repo, store, now: NOW, readBackDelaysMs: [5, 5, 5] }),
     ).rejects.toMatchObject({
-      failureSteps: ["read_back_miss"],
+      failureStepCounts: { read_back_miss: 1 },
       errors: [
         expect.objectContaining({
           cause: expect.objectContaining({
@@ -115,7 +115,7 @@ describe("Approval Request archive read-back after a fresh append", () => {
         readBackBudgetMs: 0,
       }),
     ).rejects.toMatchObject({
-      failureSteps: ["read_back_miss"],
+      failureStepCounts: { read_back_miss: 1 },
       errors: [
         expect.objectContaining({
           cause: expect.objectContaining({

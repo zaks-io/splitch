@@ -1,4 +1,6 @@
 type ArchiveCheck =
+  | "app_scope_mismatch"
+  | "identity_mismatch"
   | "missing_resolved_at"
   | "read_back_miss"
   | "checksum_mismatch"
@@ -15,7 +17,7 @@ export class ArchiveCheckError extends Error {
 }
 
 export class ApprovalArchiveFailure extends AggregateError {
-  readonly failureSteps: readonly (ArchiveCheck | "candidate_error")[];
+  readonly failureStepCounts: Partial<Record<ArchiveCheck | "candidate_error", number>> = {};
 
   constructor(failures: Array<{ requestId: string; error: unknown }>) {
     super(
@@ -25,13 +27,10 @@ export class ApprovalArchiveFailure extends AggregateError {
       ),
       `Approval Request archival failed for ${failures.length} candidate(s): ${failures.map(({ requestId }) => requestId).join(", ")}`,
     );
-    // Keep every distinct check even when the scrubbed fault truncates a long aggregate.
-    this.failureSteps = [
-      ...new Set(
-        failures.map(({ error }) =>
-          error instanceof ArchiveCheckError ? error.step : "candidate_error",
-        ),
-      ),
-    ];
+    // Count all candidates even when the scrubbed fault truncates a long aggregate.
+    for (const { error } of failures) {
+      const step = error instanceof ArchiveCheckError ? error.step : "candidate_error";
+      this.failureStepCounts[step] = (this.failureStepCounts[step] ?? 0) + 1;
+    }
   }
 }

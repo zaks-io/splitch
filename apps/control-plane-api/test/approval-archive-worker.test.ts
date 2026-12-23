@@ -202,29 +202,38 @@ describe("Approval Request archive verification failures", () => {
     await expect(
       runApprovalRequestArchival({ repo: h.repo, store, now: NOW }),
     ).rejects.toMatchObject({
-      failureSteps: ["missing_resolved_at"],
+      failureStepCounts: { missing_resolved_at: 1 },
     });
     expect(store.appendCalls).toBe(0);
     expect(await approvalRowCounts(h.d1, ids.appId, id)).toEqual({ requests: 1, reviews: 2 });
   });
 
-  it("keeps D1 when a self-consistent existing archive differs from the candidate", async () => {
+  it.each([
+    { change: { diff: "{}" }, step: "checksum_mismatch" },
+    { change: { appId: ids.otherAppId }, step: "app_scope_mismatch" },
+    { change: { id: "apr_01J00000000000000000000121" }, step: "identity_mismatch" },
+  ])("keeps D1 on an existing archive payload $step", async ({ change, step }) => {
     const id = "apr_01J00000000000000000000120";
     await seedApprovalArchiveFixture(h.d1, { id, resolvedAt: OLD });
     const request = await h.repo.approvals.getRequest(appScope(ids.appId), id);
     if (!request) throw new Error("fixture request missing");
     const reviews = await h.repo.approvals.listReviews(appScope(ids.appId), id);
-    const existing = await approvalArchiveEvent(
-      { ...request, diff: "{}" },
+    const existing = await approvalArchiveEvent(request, reviews, NOW.toISOString());
+    const conflict = await approvalArchiveEvent(
+      { ...request, ...change },
       reviews,
       NOW.toISOString(),
     );
     const store = new MemoryApprovalArchiveStore();
-    store.events.set(existing.dedup_key, existing);
+    store.events.set(existing.dedup_key, {
+      ...existing,
+      changes: conflict.changes,
+      archive_checksum: conflict.archive_checksum,
+    });
     await expect(
       runApprovalRequestArchival({ repo: h.repo, store, now: NOW }),
     ).rejects.toMatchObject({
-      failureSteps: ["checksum_mismatch"],
+      failureStepCounts: { [step]: 1 },
     });
     expect(store.appendCalls).toBe(0);
     expect(await approvalRowCounts(h.d1, ids.appId, id)).toEqual({ requests: 1, reviews: 2 });
@@ -241,12 +250,22 @@ describe("Approval Request archive verification failures", () => {
     },
     {
       name: "archive event App-scope mismatch",
-      step: "candidate_error",
+      step: "app_scope_mismatch",
       configure(store: MemoryApprovalArchiveStore) {
         store.mutateRead = (event) => ({ ...event, app_id: ids.otherAppId });
       },
       message: "Approval Request archive crossed its App scope",
     },
+    ...[{ resource_id: "apr_01J00000000000000000000121" }, { dedup_key: "other:1" }].map(
+      (change) => ({
+        name: `archive ${Object.keys(change)[0]} mismatch`,
+        step: "identity_mismatch",
+        configure(store: MemoryApprovalArchiveStore) {
+          store.mutateRead = (event) => ({ ...event, ...change });
+        },
+        message: "resource_id" in change ? "crossed its App scope" : "archive identity mismatch",
+      }),
+    ),
     {
       name: "archive-version mismatch",
       step: "version_mismatch",
@@ -287,7 +306,7 @@ describe("Approval Request archive verification failures", () => {
     await expect(
       runApprovalRequestArchival({ repo: h.repo, store, now: NOW }),
     ).rejects.toMatchObject({
-      failureSteps: [step],
+      failureStepCounts: { [step]: 1 },
       errors: [
         expect.objectContaining({
           cause: expect.objectContaining({ message: expect.stringContaining(message) }),

@@ -244,8 +244,8 @@ async function runApprovalArchive(
         service,
         job: "approval-request-archive",
         cron: event.cron,
-        failureSteps:
-          error instanceof ApprovalArchiveFailure ? error.failureSteps : ["sweep_error"],
+        failureStepCounts:
+          error instanceof ApprovalArchiveFailure ? error.failureStepCounts : { sweep_error: 1 },
         fault: serializeFault(error),
       },
     );

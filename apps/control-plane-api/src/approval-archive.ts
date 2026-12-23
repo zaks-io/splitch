@@ -200,21 +200,35 @@ export async function approvalArchiveEvent(
   };
 }
 
-async function verifiedArchivePayload(
+function assertArchiveIdentity(
   event: ApprovalArchiveEvent,
   appId: string,
   requestId: string,
-): Promise<ApprovalArchivePayload> {
+): void {
   if (event.app_id !== appId || event.resource_id !== requestId) {
-    throw new Error("Approval Request archive crossed its App scope");
+    throw new ArchiveCheckError(
+      event.app_id !== appId ? "app_scope_mismatch" : "identity_mismatch",
+      "Approval Request archive crossed its App scope",
+    );
   }
   if (
     event.action !== "approval_request.archive" ||
     event.resource_type !== "approval_request" ||
     event.dedup_key !== `${requestId}:${event.archive_version}`
   ) {
-    throw new Error(`Approval Request ${requestId} archive identity mismatch`);
+    throw new ArchiveCheckError(
+      "identity_mismatch",
+      `Approval Request ${requestId} archive identity mismatch`,
+    );
   }
+}
+
+async function verifiedArchivePayload(
+  event: ApprovalArchiveEvent,
+  appId: string,
+  requestId: string,
+): Promise<ApprovalArchivePayload> {
+  assertArchiveIdentity(event, appId, requestId);
   const payload = parsePayload(event.changes);
   if (payload.archiveVersion !== event.archive_version) {
     throw new ArchiveCheckError(
@@ -235,7 +249,10 @@ async function verifiedArchivePayload(
     );
   }
   if (payload.request.appId !== appId || payload.request.id !== requestId) {
-    throw new Error("Approval Request archive payload crossed its App scope");
+    throw new ArchiveCheckError(
+      payload.request.appId !== appId ? "app_scope_mismatch" : "identity_mismatch",
+      "Approval Request archive payload crossed its App scope",
+    );
   }
   assertOrderedReviews(payload.reviews);
   return payload;

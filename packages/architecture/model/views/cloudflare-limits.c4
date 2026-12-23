@@ -1209,7 +1209,7 @@ views "8 Cloudflare limits" {
         }
       include
         splitch.control-plane-api with {
-          summary "Appends Run Snapshots at Start, forwards 50 audit rows/min, and archives up to 100 Approval Requests/day with read-back retries (up to 3.75 s/row, 120 s budget)"
+          summary "Appends Run Snapshots at Start, forwards 50 audit rows/min, and archives up to 100 Approval Requests/day with read-back retries (up to 15.75 s/row, 120 s budget)"
           navigateTo control-plane-limits
         }
       include
