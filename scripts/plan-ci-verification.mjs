@@ -32,6 +32,11 @@ const SDK_CONSUMER_FIXTURE_PREFIXES = [
   "fixtures/convex-sdk-consumer/",
   "fixtures/ssr-sdk-consumer/",
 ];
+const SDK_CONSUMER_SMOKE_INPUTS = new Set([
+  "packages/sdk/package.json",
+  "packages/sdk/scripts/convex-consumer-smoke.mjs",
+  "pnpm-lock.yaml",
+]);
 const TINYBIRD_INPUTS = new Set([
   ".github/actions/setup-tinybird-cli/action.yml",
   "apps/control-plane-api/test/app-audit-conclusion-fixture.ts",
@@ -86,8 +91,10 @@ export function classifyCiChanges(paths) {
     ),
     sdkConsumerFixtures:
       globalValidationChanged ||
-      changedPaths.some((path) =>
-        SDK_CONSUMER_FIXTURE_PREFIXES.some((prefix) => path.startsWith(prefix)),
+      changedPaths.some(
+        (path) =>
+          SDK_CONSUMER_SMOKE_INPUTS.has(path) ||
+          SDK_CONSUMER_FIXTURE_PREFIXES.some((prefix) => path.startsWith(prefix)),
       ),
     tinybird:
       globalValidationChanged ||

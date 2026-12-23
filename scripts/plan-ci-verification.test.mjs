@@ -157,14 +157,43 @@ test("dependency manifests and lockfile bumps run full verification and deployab
   }
 });
 
-test("SDK consumer fixture changes trigger SDK consumer smoke verification", () => {
-  for (const fixturePath of [
+test("SDK consumer fixture, smoke script, SDK manifest, and lockfile changes trigger SDK consumer smoke verification", () => {
+  for (const smokePath of [
     "fixtures/convex-sdk-consumer/package.json",
     "fixtures/ssr-sdk-consumer/package.json",
+    "packages/sdk/scripts/convex-consumer-smoke.mjs",
+    "packages/sdk/package.json",
+    "pnpm-lock.yaml",
   ]) {
-    const plan = classifyCiChanges([fixturePath]);
-    assert.equal(plan.sdkConsumerFixtures, true, `${fixturePath} must run SDK consumer smoke`);
+    const plan = classifyCiChanges([smokePath]);
+    assert.equal(plan.sdkConsumerFixtures, true, `${smokePath} must run SDK consumer smoke`);
   }
+
+  for (const nonSmokePath of ["docs/vision.md", "apps/analysis-api/package.json"]) {
+    const plan = classifyCiChanges([nonSmokePath]);
+    assert.equal(
+      plan.sdkConsumerFixtures,
+      false,
+      `${nonSmokePath} should not trigger SDK consumer smoke`,
+    );
+  }
+});
+
+test("ci.yml reruns Verify on pull_request edited without a job-level filter", () => {
+  const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
+  const prBlock = workflow.match(/^\s{2}pull_request:\n(?:\s{4}.*\n)+/mu)?.[0] ?? "";
+  const typesMatch = prBlock.match(/^\s{4}types:\s*\[([^\]]+)\]/mu);
+  assert.ok(typesMatch, "ci.yml must declare pull_request.types");
+  const prTypes = typesMatch[1].split(",").map((entry) => entry.trim());
+  assert.ok(prTypes.includes("edited"), "ci.yml pull_request.types must include edited");
+
+  const verifyHeader = workflow.match(/^\s{2}verify:\n([\s\S]*?)^\s{4}steps:/mu)?.[1] ?? "";
+  assert.ok(verifyHeader.length > 0, "ci.yml must define the verify job");
+  assert.equal(
+    /^\s{4}if:/mu.test(verifyHeader),
+    false,
+    "ci.yml verify job must not use a job-level if filter",
+  );
 });
 
 test("editing scripts['tinybird:local'] in package.json triggers Tinybird while unrelated edits do not", () => {
