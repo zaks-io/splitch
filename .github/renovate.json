@@ -41,9 +41,10 @@
       "automerge": false
     },
     {
-      "description": "Hold login, auth-crypto, and database packages for manual review; each is also pinned to an exact version in workspace manifests.",
+      "description": "Hold login, auth-crypto, CSRF middleware, and database packages for manual review; login/crypto/database packages are also pinned to exact versions in workspace manifests.",
       "matchPackageNames": [
         "@workos-inc/node",
+        "@tanstack/react-start",
         "jose",
         "@noble/hashes",
         "drizzle-orm",
