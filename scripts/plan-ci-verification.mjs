@@ -19,12 +19,24 @@ const GLOBAL_VALIDATION_INPUTS = new Set([
   ".github/workflows/ci.yml",
   "scripts/plan-ci-verification.mjs",
 ]);
-// The D1 validators shell out to `pnpm exec wrangler`, so a resolved-dependency
-// or root script change can alter what they prove. The Tinybird validator uses
-// the pinned setup-tinybird-cli action and only triggers on root package.json
-// edits when `scripts["tinybird:local"]` itself changes (compared below), so
-// unrelated root manifest or lockfile bumps skip the ~140s Tinybird spin-up.
-const DEPENDENCY_GRAPH_INPUTS = new Set(["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]);
+// Dependency manifest or lockfile changes invalidate the full workspace graph:
+// skip Turbo `--affected`, revalidate D1, and force-run uncached deployable
+// bundle dry-runs across every Worker and the architecture site.
+const ROOT_DEPENDENCY_GRAPH_INPUTS = new Set([
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+]);
+const WORKSPACE_MANIFEST_PATTERN = /^(?:apps|packages|examples)\/[^/]+\/package\.json$/u;
+const SDK_CONSUMER_FIXTURE_PREFIXES = [
+  "fixtures/convex-sdk-consumer/",
+  "fixtures/ssr-sdk-consumer/",
+];
+const SDK_CONSUMER_SMOKE_INPUTS = new Set([
+  "packages/sdk/package.json",
+  "packages/sdk/scripts/convex-consumer-smoke.mjs",
+  "pnpm-lock.yaml",
+]);
 const TINYBIRD_INPUTS = new Set([
   ".github/actions/setup-tinybird-cli/action.yml",
   "apps/control-plane-api/test/app-audit-conclusion-fixture.ts",
@@ -58,12 +70,12 @@ export function classifyCiChanges(paths) {
   const changedPaths = paths.map(normalizePath).filter(Boolean);
   const productionPlan = classifyProductionChanges(changedPaths);
   const globalValidationChanged = changedPaths.some((path) => GLOBAL_VALIDATION_INPUTS.has(path));
-  const dependencyGraphChanged = changedPaths.some((path) => DEPENDENCY_GRAPH_INPUTS.has(path));
+  const dependencyGraph = changedPaths.some(isDependencyGraphInput);
 
   return {
     d1:
       globalValidationChanged ||
-      dependencyGraphChanged ||
+      dependencyGraph ||
       changedPaths.some(
         (path) =>
           path.startsWith("packages/db/") ||
@@ -72,9 +84,18 @@ export function classifyCiChanges(paths) {
           path === "scripts/check-d1-populated-0048.mjs" ||
           path === "scripts/check-d1-populated-pat.mjs",
       ),
+    dependencyGraph,
+    deployDryRun: globalValidationChanged || dependencyGraph,
     productionVite: productionPlan.workerPackages.some(
       (name) => name === "@splitch/control-panel" || name === "@splitch/marketing",
     ),
+    sdkConsumerFixtures:
+      globalValidationChanged ||
+      changedPaths.some(
+        (path) =>
+          SDK_CONSUMER_SMOKE_INPUTS.has(path) ||
+          SDK_CONSUMER_FIXTURE_PREFIXES.some((prefix) => path.startsWith(prefix)),
+      ),
     tinybird:
       globalValidationChanged ||
       changedPaths.some(
@@ -84,6 +105,10 @@ export function classifyCiChanges(paths) {
           TINYBIRD_INPUTS.has(path),
       ),
   };
+}
+
+function isDependencyGraphInput(path) {
+  return ROOT_DEPENDENCY_GRAPH_INPUTS.has(path) || WORKSPACE_MANIFEST_PATTERN.test(path);
 }
 
 export function createCiVerificationPlan({
@@ -123,8 +148,10 @@ export function createCiVerificationPlan({
     baseSha: range.baseSha,
     changedPaths,
     headSha: range.headSha,
-    reason: `resolved ${eventName} comparison`,
-    useAffected: true,
+    reason: classified.dependencyGraph
+      ? `resolved ${eventName} comparison (dependency graph changed: running full verification)`
+      : `resolved ${eventName} comparison`,
+    useAffected: !classified.dependencyGraph,
   };
 }
 
@@ -180,9 +207,12 @@ function fullPlan(reason) {
     baseSha: undefined,
     changedPaths: [],
     d1: true,
+    dependencyGraph: true,
+    deployDryRun: true,
     headSha: undefined,
     productionVite: true,
     reason,
+    sdkConsumerFixtures: true,
     tinybird: true,
     useAffected: false,
   };
@@ -223,7 +253,10 @@ function writePlan(plan) {
   if (outputPath) {
     const outputs = {
       d1: plan.d1,
+      dependency_graph: plan.dependencyGraph,
+      deploy_dry_run: plan.deployDryRun,
       production_vite: plan.productionVite,
+      sdk_consumer_fixtures: plan.sdkConsumerFixtures,
       tinybird: plan.tinybird,
       use_affected: plan.useAffected,
     };
@@ -247,6 +280,8 @@ function writePlan(plan) {
         `- Changed paths: \`${plan.changedPaths.length}\``,
         `- Tinybird validation: \`${plan.tinybird}\``,
         `- D1 validation: \`${plan.d1}\``,
+        `- Deployable dry-run bundles: \`${plan.deployDryRun}\``,
+        `- SDK consumer fixtures: \`${plan.sdkConsumerFixtures}\``,
         `- Production Vite affected: \`${plan.productionVite}\``,
         `- Reason: ${singleLine(plan.reason)}`,
         "",

@@ -1,7 +1,7 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "concurrency": "2",
-  "globalDependencies": ["biome.json", "tsconfig.base.json"],
+  "globalDependencies": ["biome.json", "tsconfig.base.json", "pnpm-workspace.yaml"],
   "globalEnv": ["CI", "NODE_ENV"],
   "globalPassThroughEnv": [
     "VITEST_MAX_WORKERS",
@@ -202,7 +202,10 @@
         "scripts/lib/**",
         "apps/cli/src/**",
         "apps/mcp-server/src/**",
-        "packages/contracts/src/**"
+        "packages/contracts/src/**",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml"
       ],
       "outputs": []
     },
@@ -218,7 +221,9 @@
         "tests/shared-preview/**",
         "apps/auth-api/src/device-authorization-contract.ts",
         "apps/analysis-api/src/results-run-commitments.ts",
-        "package.json"
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml"
       ],
       "outputs": []
     },
