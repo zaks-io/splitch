@@ -106,12 +106,18 @@ test("turbo.json changes stay affected and trigger no validators", () => {
 test("Tinybird, D1, and production Vite inputs are classified independently", () => {
   assert.deepEqual(classifyCiChanges(["infra/tinybird/pipes/example.pipe"]), {
     d1: false,
+    dependencyGraph: false,
+    deployDryRun: false,
     productionVite: false,
+    sdkConsumerFixtures: false,
     tinybird: true,
   });
   assert.deepEqual(classifyCiChanges(["packages/db/migrations/0017_example.sql"]), {
     d1: true,
+    dependencyGraph: false,
+    deployDryRun: false,
     productionVite: false,
+    sdkConsumerFixtures: false,
     tinybird: false,
   });
   assert.equal(classifyCiChanges(["packages/ui/src/button.tsx"]).productionVite, true);
@@ -121,11 +127,43 @@ test("the populated PAT migration validator triggers D1 verification", () => {
   assert.equal(classifyCiChanges(["scripts/check-d1-populated-pat.mjs"]).d1, true);
 });
 
-test("root package.json and lockfile bumps revalidate D1 without unnecessary Tinybird runs", () => {
-  for (const depPath of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]) {
-    const plan = classifyCiChanges([depPath]);
+test("dependency manifests and lockfile bumps run full verification and deployable dry-runs", () => {
+  for (const depPath of [
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "apps/analysis-api/package.json",
+    "packages/sdk/package.json",
+    "examples/convex/package.json",
+  ]) {
+    const plan = createCiVerificationPlan({
+      baseSha,
+      eventName: "pull_request",
+      headSha,
+      runGit(args) {
+        if (args[0] === "merge-base") return ok(mergeBaseSha);
+        if (args[0] === "diff") return ok(`${depPath}\n`);
+        return ok(
+          JSON.stringify({
+            scripts: { "tinybird:local": "node scripts/check-tinybird-local.mjs" },
+          }),
+        );
+      },
+    });
+    assert.equal(plan.useAffected, false, `${depPath} must run the full task graph`);
     assert.equal(plan.d1, true, `${depPath} must revalidate D1`);
+    assert.equal(plan.deployDryRun, true, `${depPath} must run deployable dry-run bundles`);
     assert.equal(plan.tinybird, false, `${depPath} must not revalidate Tinybird by path alone`);
+  }
+});
+
+test("SDK consumer fixture changes trigger SDK consumer smoke verification", () => {
+  for (const fixturePath of [
+    "fixtures/convex-sdk-consumer/package.json",
+    "fixtures/ssr-sdk-consumer/package.json",
+  ]) {
+    const plan = classifyCiChanges([fixturePath]);
+    assert.equal(plan.sdkConsumerFixtures, true, `${fixturePath} must run SDK consumer smoke`);
   }
 });
 
