@@ -21,9 +21,7 @@ type BatchResult = {
 };
 
 type CandidateResult =
-  | { kind: "claimed"; item: ReturnType<typeof deliveryItem> }
-  | { kind: "skip" }
-  | { kind: "stop" };
+  { kind: "claimed"; item: ReturnType<typeof deliveryItem> } | { kind: "skip" } | { kind: "stop" };
 
 export async function ensureExposureDrainScheduled(ctx: MutationCtx, dueAt: number): Promise<void> {
   const integration = await currentIntegration(ctx);

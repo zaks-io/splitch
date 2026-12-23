@@ -41,8 +41,7 @@ export function isSessionSubject(subject: string): boolean {
 }
 
 export type McpSessionResult<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly message: string };
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly message: string };
 
 export interface McpSessionDurableObjectNamespace {
   getByName(name: string): McpSessionDurableObjectStub;

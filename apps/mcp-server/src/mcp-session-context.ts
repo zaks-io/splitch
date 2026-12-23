@@ -34,8 +34,7 @@ export interface McpSessionStore {
 }
 
 type McpSessionContextValidation =
-  | { ok: true }
-  | { ok: false; message: string; field?: "appId" | "environmentId" };
+  { ok: true } | { ok: false; message: string; field?: "appId" | "environmentId" };
 
 export type McpSessionContextValidator = (
   context: McpSessionContext,

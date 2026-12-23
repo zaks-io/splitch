@@ -16,26 +16,26 @@
     "wrangler:types": "wrangler types src/worker-configuration.d.ts"
   },
   "dependencies": {
-    "@sentry/react": "^11.23.0",
+    "@sentry/react": "^11.28.0",
     "@splitch/cli": "workspace:*",
     "@splitch/contracts": "workspace:*",
     "@splitch/observability": "workspace:*",
     "@splitch/ui": "workspace:*",
-    "@tanstack/react-router": "^1.170.46",
-    "@tanstack/react-start": "^1.170.0",
-    "lucide-react": "^1.87.0",
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-start": "^1.170.1",
+    "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.72.1",
-    "@cloudflare/workers-types": "5.20261203.1",
+    "@cloudflare/vite-plugin": "^1.72.3",
+    "@cloudflare/workers-types": "5.20261217.1",
     "@splitch/sdk": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "vite": "^8.4.1",
-    "wrangler": "4.171.0"
+    "vite": "^8.4.4",
+    "wrangler": "4.176.0"
   }
 }

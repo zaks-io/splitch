@@ -19,8 +19,7 @@ export interface RawInput {
 }
 
 export type ParseOutcome<T> =
-  | { ok: true; value: T; request: Request }
-  | { ok: false; error: ErrorResponse };
+  { ok: true; value: T; request: Request } | { ok: false; error: ErrorResponse };
 
 /**
  * Assemble RawInput from a Request + the path params Hono extracted, then parse
@@ -169,8 +168,7 @@ function headersToRecord(headers: Headers): Record<string, string> {
 }
 
 type BodyReadOutcome =
-  | { ok: true; value: unknown; request: Request }
-  | { ok: false; error: ErrorResponse };
+  { ok: true; value: unknown; request: Request } | { ok: false; error: ErrorResponse };
 
 async function readBody(
   request: Request,

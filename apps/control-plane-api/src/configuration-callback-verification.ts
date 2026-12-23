@@ -9,8 +9,7 @@ export interface CallbackRegistration {
 }
 
 export type CallbackVerificationResult =
-  | { ok: true }
-  | { ok: false; retryable: boolean; message: string };
+  { ok: true } | { ok: false; retryable: boolean; message: string };
 
 export async function verifyConfigurationCallback(
   registration: CallbackRegistration,

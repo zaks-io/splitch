@@ -41,7 +41,7 @@
     "access": "public"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.10.3",
+    "@cloudflare/vitest-plugin": "^1.13.0",
     "@splitch/contracts": "workspace:*",
     "@splitch/evaluation-core": "workspace:*",
     "@splitch/worker-runtime": "workspace:*",

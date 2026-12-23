@@ -1,11 +1,7 @@
 import type { OfrepEvaluationFailure } from "@splitch/contracts";
 
 export type OfrepMappedErrorCode =
-  | "PARSE_ERROR"
-  | "TARGETING_KEY_MISSING"
-  | "INVALID_CONTEXT"
-  | "FLAG_NOT_FOUND"
-  | "GENERAL";
+  "PARSE_ERROR" | "TARGETING_KEY_MISSING" | "INVALID_CONTEXT" | "FLAG_NOT_FOUND" | "GENERAL";
 
 function ofrepFailureResponse(
   status: number,

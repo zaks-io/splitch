@@ -11,8 +11,7 @@
 export type BoundedBodyFailureReason = "unsupported_content_type" | "too_large";
 
 export type BoundedBodyResult =
-  | { ok: true; bytes: Uint8Array; text: string }
-  | { ok: false; reason: BoundedBodyFailureReason };
+  { ok: true; bytes: Uint8Array; text: string } | { ok: false; reason: BoundedBodyFailureReason };
 
 export interface ReadBoundedBodyOptions {
   readonly maxBytes: number;

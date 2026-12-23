@@ -13,8 +13,7 @@ import {
 } from "./generated/contract-surface.js";
 
 type ParseResult =
-  | { success: true; data: unknown }
-  | { success: false; error?: { message?: string } };
+  { success: true; data: unknown } | { success: false; error?: { message?: string } };
 type AnySchema = { safeParse: (input: unknown) => ParseResult };
 
 function expectParity(compiled: AnySchema, zod: AnySchema, input: unknown, ok: boolean) {

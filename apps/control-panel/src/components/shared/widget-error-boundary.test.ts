@@ -5,8 +5,7 @@ import { WidgetErrorBoundary } from "#components/shared/widget-error-boundary";
 
 type WidgetBoundaryState = { error: unknown; retryKey: number };
 type WidgetBoundaryStateUpdate =
-  | Partial<WidgetBoundaryState>
-  | ((state: WidgetBoundaryState) => Partial<WidgetBoundaryState>);
+  Partial<WidgetBoundaryState> | ((state: WidgetBoundaryState) => Partial<WidgetBoundaryState>);
 
 describe("WidgetErrorBoundary", () => {
   it("remounts children when retrying after a caught widget error", () => {
