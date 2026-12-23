@@ -10,12 +10,10 @@ export interface PanelScope {
 }
 
 export type PanelScopeAccess =
-  | { ok: true; app: AppRow; environment: EnvironmentRow }
-  | { ok: false; response: Response };
+  { ok: true; app: AppRow; environment: EnvironmentRow } | { ok: false; response: Response };
 
 export type PanelAppScopeAccess =
-  | { ok: true; app: AppRow; role: UserRole; orgRole: UserRole }
-  | { ok: false; response: Response };
+  { ok: true; app: AppRow; role: UserRole; orgRole: UserRole } | { ok: false; response: Response };
 
 /**
  * The App-scoped half of the same recheck, for Panel operations that name no

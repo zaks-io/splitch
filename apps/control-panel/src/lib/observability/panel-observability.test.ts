@@ -138,6 +138,7 @@ describe("control-panel Sentry PII scrubbing", () => {
       urlQueryParams: false,
       genAI: { inputs: false, outputs: false },
       graphQL: { document: false, variables: false },
+      mcp: { inputs: false, outputs: false },
       databaseQueryData: false,
       queues: false,
       stackFrameVariables: false,

@@ -104,8 +104,7 @@ export async function authenticateDelegatedDataPlaneCredential(
 }
 
 type CredentialCache =
-  | (typeof CredentialCacheKVSchema)["_output"]
-  | (typeof CredentialCacheKVSchemaV1)["_output"];
+  (typeof CredentialCacheKVSchema)["_output"] | (typeof CredentialCacheKVSchemaV1)["_output"];
 
 function parseCredential(raw: string): Outcome<CredentialCache> {
   let json: unknown;

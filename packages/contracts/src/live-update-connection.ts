@@ -54,8 +54,7 @@ export type ServerAuthenticatedLiveUpdateContext = z.infer<
 >;
 
 export type LiveUpdateAuthorizationContext =
-  | LiveUpdateConnectionContext
-  | ServerAuthenticatedLiveUpdateContext;
+  LiveUpdateConnectionContext | ServerAuthenticatedLiveUpdateContext;
 
 const LiveUpdateSessionSchema = z
   .object({

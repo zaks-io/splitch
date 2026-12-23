@@ -14,14 +14,12 @@ type SizedArms = {
 };
 
 export type SizedArmsOutcome =
-  | { ok: true; sized: SizedArms }
-  | { ok: false; issues: readonly ExperimentPlanIssue[] };
+  { ok: true; sized: SizedArms } | { ok: false; issues: readonly ExperimentPlanIssue[] };
 
 type FixedSizeMde = SizedArms & { mdeAbsolute: number };
 
 export type FixedSizeMdeSolve =
-  | { ok: true; solved: FixedSizeMde }
-  | { ok: false; issues: readonly ExperimentPlanIssue[] };
+  { ok: true; solved: FixedSizeMde } | { ok: false; issues: readonly ExperimentPlanIssue[] };
 
 export type FixedSizeMdeOutcome =
   | { ok: true; solved: FixedSizeMde; varianceControl: number; varianceTreatment: number }

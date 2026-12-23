@@ -49,8 +49,7 @@ export type ResponseSafeParseSchema<T> = {
 };
 
 type StripOutcome<T> =
-  | { ok: true; data: T }
-  | { ok: false; failure: { success: false; error?: unknown } };
+  { ok: true; data: T } | { ok: false; failure: { success: false; error?: unknown } };
 
 export function parseResponseTolerantly<T>(
   schema: ResponseSafeParseSchema<T>,

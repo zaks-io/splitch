@@ -42,11 +42,7 @@ export const AuthKindSchema = z.enum(authKinds);
 export type AuthKind = z.infer<typeof AuthKindSchema>;
 
 export type RoutePermission =
-  | "read"
-  | PersonalAccessTokenPermission
-  | "derived"
-  | "owner-cleanup"
-  | "session-only";
+  "read" | PersonalAccessTokenPermission | "derived" | "owner-cleanup" | "session-only";
 
 export type RouteAuthorization =
   | { auth: "control-plane-token"; permission: RoutePermission }

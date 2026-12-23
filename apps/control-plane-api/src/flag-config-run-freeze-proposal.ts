@@ -35,8 +35,7 @@ const FROZEN_TOP_LEVEL: Record<string, string> = {
 };
 
 export type ProposalChangedFrozenFields =
-  | { ok: true; frozenFields: string[] }
-  | { ok: false; reason: "CHANGED_FIELDS_UNDETERMINED" };
+  { ok: true; frozenFields: string[] } | { ok: false; reason: "CHANGED_FIELDS_UNDETERMINED" };
 
 /**
  * Map an Approval Request's `diff.entries` to the Run-frozen fields that request

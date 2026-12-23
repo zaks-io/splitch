@@ -13,8 +13,7 @@ import type { Principal } from "../principal";
 import { enforceScopes } from "./scopes";
 
 export type NarrowOutcome =
-  | { ok: true; principal: Principal }
-  | { ok: false; error: ErrorResponse };
+  { ok: true; principal: Principal } | { ok: false; error: ErrorResponse };
 
 const approvalOperationRoutes = {
   flag_config_update: "flag_config_update",

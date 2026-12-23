@@ -4,8 +4,7 @@ import type { ParsedInvocation } from "./parse-args.js";
 import { redactPersonalAccessTokenSecrets } from "./personal-access-token-redaction.js";
 
 type InvocationCredential =
-  | { readonly mode: "session" }
-  | { readonly mode: "token"; readonly secret: string };
+  { readonly mode: "session" } | { readonly mode: "token"; readonly secret: string };
 
 export interface CredentialOptions {
   readonly env?: Record<string, string | undefined>;

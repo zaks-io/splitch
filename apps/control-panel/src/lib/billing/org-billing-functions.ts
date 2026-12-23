@@ -15,9 +15,7 @@ import {
 import { loadSessionFromRequest } from "#lib/sessions/session-refresh";
 
 export type OrgBillingResult =
-  | { kind: "ok"; view: OrgBillingView }
-  | { kind: "unauthenticated" }
-  | { kind: "forbidden" };
+  { kind: "ok"; view: OrgBillingView } | { kind: "unauthenticated" } | { kind: "forbidden" };
 
 /**
  * The Billing & Usage read: this Organization's current-month Evaluation

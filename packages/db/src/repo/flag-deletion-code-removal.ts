@@ -11,8 +11,7 @@ import { assertMintedScope, type TenantScope } from "./scope";
  * does not take a contracts dependency.
  */
 export type FlagDeletionCodeRemovalRecord =
-  | { state: "unknown" }
-  | { state: "claimed"; reference: string };
+  { state: "unknown" } | { state: "claimed"; reference: string };
 
 /**
  * Statements that record the code-removal claim on the Flag deletion audit row,

@@ -70,8 +70,7 @@ export function makeDurableRateLimiter(
 }
 
 type RateLimitDecision =
-  | { readonly allowed: true }
-  | { readonly allowed: false; readonly reason: "global" | "per_ip" };
+  { readonly allowed: true } | { readonly allowed: false; readonly reason: "global" | "per_ip" };
 
 function parseDecision(value: unknown): RateLimitDecision {
   if (typeof value !== "object" || value === null || !("allowed" in value)) {

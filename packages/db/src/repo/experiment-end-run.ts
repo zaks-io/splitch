@@ -22,8 +22,7 @@ export type EndRunInput = {
 };
 
 export type EndRunResult =
-  | { ok: true; run: RunRow }
-  | { ok: false; reason: "run_not_found" | "not_running" };
+  { ok: true; run: RunRow } | { ok: false; reason: "run_not_found" | "not_running" };
 
 export function makeEndRun(
   db: Db,

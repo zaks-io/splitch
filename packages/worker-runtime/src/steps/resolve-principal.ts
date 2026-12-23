@@ -3,8 +3,7 @@ import type { RegistrarDeps } from "../deps";
 import { type Principal, PUBLIC_PRINCIPAL } from "../principal";
 
 export type ResolveOutcome =
-  | { ok: true; principal: Principal }
-  | { ok: false; error: ErrorResponse };
+  { ok: true; principal: Principal } | { ok: false; error: ErrorResponse };
 
 /**
  * Step 3. Dispatch principal resolution by the route's auth kind. Public routes

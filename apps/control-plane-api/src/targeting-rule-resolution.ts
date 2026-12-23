@@ -8,8 +8,7 @@ import {
 import { appScope, type Repository } from "@splitch/db";
 
 export type TargetingRuleResolution =
-  | { ok: true; rules: ResolvedTargetingRule[] }
-  | { ok: false; missingSegmentIds: string[] };
+  { ok: true; rules: ResolvedTargetingRule[] } | { ok: false; missingSegmentIds: string[] };
 
 export class SegmentNotFoundError extends Error {
   readonly missingSegmentIds: string[];
