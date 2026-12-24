@@ -30,6 +30,43 @@ function extractConvexBoundarySnippet() {
   return `${match[1]}\n`;
 }
 
+const REQUIRED_FIXTURE_DEV_DEPS = [
+  "convex",
+  "convex-test",
+  "vitest",
+  "@edge-runtime/vm",
+  "@types/node",
+  "typescript",
+];
+
+const EXACT_SEMVER = /^\d+\.\d+\.\d+$/u;
+
+function assertExactFixtureVersion(manifestPath, name, version, required) {
+  if (typeof version !== "string" || !EXACT_SEMVER.test(version.trim())) {
+    const kind = required ? "required devDependency" : "devDependency";
+    throw new Error(
+      `${manifestPath} must pin ${kind} "${name}" to an exact x.y.z version (found ${JSON.stringify(version)})`,
+    );
+  }
+  return version.trim();
+}
+
+export function readFixtureDevDependencySpecs(manifestPath = join(fixtureRoot, "package.json")) {
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const devDeps = manifest?.devDependencies;
+  if (!devDeps || typeof devDeps !== "object" || Array.isArray(devDeps)) {
+    throw new Error(`${manifestPath} is missing devDependencies`);
+  }
+
+  for (const name of REQUIRED_FIXTURE_DEV_DEPS) {
+    assertExactFixtureVersion(manifestPath, name, devDeps[name], true);
+  }
+
+  return Object.entries(devDeps).map(
+    ([name, version]) => `${name}@${assertExactFixtureVersion(manifestPath, name, version, false)}`,
+  );
+}
+
 /**
  * @param {string} tarballPath absolute path to the packed .tgz
  */
@@ -44,27 +81,16 @@ export function runConvexConsumerSmoke(tarballPath) {
     }
     writeFileSync(join(consumerRoot, "convex/checkout.ts"), documentedSnippet);
 
-    execFileSync(
-      "npm",
-      [
-        "install",
-        tarballPath,
-        "convex@1.43.0",
-        "convex-test@0.0.55",
-        "vitest@4.1.12",
-        "@edge-runtime/vm@5.0.0",
-        "@types/node@26.1.1",
-        "typescript@6.0.3",
-      ],
-      {
-        cwd: consumerRoot,
-        stdio: "inherit",
-        env: {
-          ...process.env,
-          npm_config_cache: join(consumerRoot, ".npm-cache"),
-        },
+    const fixtureDevDepSpecs = readFixtureDevDependencySpecs();
+
+    execFileSync("npm", ["install", tarballPath, ...fixtureDevDepSpecs], {
+      cwd: consumerRoot,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        npm_config_cache: join(consumerRoot, ".npm-cache"),
       },
-    );
+    });
 
     execFileSync("npx", ["tsc", "-p", "tsconfig.json", "--noEmit"], {
       cwd: consumerRoot,

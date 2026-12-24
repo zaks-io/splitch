@@ -107,7 +107,7 @@ export async function createProductionDeployPlan({
     };
   }
 
-  const diff = runGit(["diff", "--name-only", `${resolvedBaseSha}...${headSha}`]);
+  const diff = runGit(["diff", "--no-renames", "--name-only", `${resolvedBaseSha}...${headSha}`]);
   if (!diff.ok) {
     return {
       ...fullProductionPlan(
