@@ -107,8 +107,8 @@ workflow.
   dependency updates with a 3-day minimum release age (`pnpm-workspace.yaml` enforces the same 3-day
   quarantine via `minimumReleaseAge: 4320`). Routine patch and minor npm updates automerge after
   required CI checks pass from 8 AM to 5 PM Pacific, Monday to Thursday. GitHub Actions updates wait
-  for a person to review and merge, as do major updates, lockfile refreshes, `fixtures/**` and
-  `examples/**`, Cloudflare/Biome/LikeC4 tooling, `@sentry/*`,
+  for a person to review and merge, as do major updates, lockfile refreshes, Renovate preset pin
+  updates, `fixtures/**` and `examples/**`, Cloudflare/Biome/LikeC4 tooling, `@sentry/*`,
   `@tanstack/react-start`/`@tanstack/react-router`, and held login, auth-crypto, and database
   packages. GitHub Dependabot alerts are enabled on this repository, while Dependabot version and
   security update PRs are not used.
