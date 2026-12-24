@@ -24,7 +24,7 @@
     "@splitch/bounded-body": "workspace:*",
     "@splitch/contracts": "workspace:*",
     "hono": "^4.13.27",
-    "jose": "^6.2.19",
+    "jose": "6.2.19",
     "zod": "^4.6.7"
   }
 }

@@ -1,0 +1,94 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>zaks-io/.github//presets/renovate/v1/automerge#0a5a6ad1496b08ca691886e4b9f9a2550d49cd13"
+  ],
+  "automergeSchedule": ["* 8-16 * * 1-4"],
+  "lockFileMaintenance": {
+    "automerge": false
+  },
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/tests/**",
+    "**/__fixtures__/**",
+    "**/.mise/locks/**",
+    "**/.config/mise/locks/**"
+  ],
+  "packageRules": [
+    {
+      "description": "Keep fixture and example manifests out of automerge and separate from routine workspace updates.",
+      "matchFileNames": ["fixtures/**", "examples/**"],
+      "groupName": "fixtures and examples",
+      "automerge": false
+    },
+    {
+      "description": "Group Cloudflare Worker toolchain packages for manual review because minor/patch updates move together and can require Worker type regeneration.",
+      "matchPackageNames": [
+        "@cloudflare/vite-plugin",
+        "@cloudflare/vitest-plugin",
+        "miniflare",
+        "@cloudflare/workers-types",
+        "wrangler"
+      ],
+      "groupName": "cloudflare tooling",
+      "automerge": false
+    },
+    {
+      "description": "Separate tooling packages whose minor/patch updates commonly require Biome schema migration/reformatting or LikeC4 React API updates.",
+      "matchPackageNames": ["@biomejs/biome", "likec4"],
+      "groupName": null,
+      "automerge": false
+    },
+    {
+      "description": "Hold @tanstack/react-start and its pinned @tanstack/react-router together in one PR because apps/control-panel/src/start.ts relies on createCsrfMiddleware to protect cookie-authenticated POSTs and updating one without the other can duplicate the router.",
+      "matchPackageNames": ["@tanstack/react-start", "@tanstack/react-router"],
+      "groupName": "tanstack start",
+      "automerge": false,
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Hold all @sentry/* packages (SDKs and @sentry/cli) for manual review because new SDK releases can enable new data collection defaults and @sentry/cli runs in the deploy job.",
+      "matchPackageNames": ["/^@sentry\\//"],
+      "groupName": null,
+      "automerge": false,
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Group non-major @sentry/* dependency updates together while leaving majors and packages/sdk's peer range separate.",
+      "matchPackageNames": ["/^@sentry\\//"],
+      "matchDepTypes": ["dependencies", "devDependencies", "optionalDependencies"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "sentry",
+      "automerge": false,
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Keep packages/sdk's @sentry/core-v10 compatibility test alias on v10 and separate from the grouped Sentry PR.",
+      "matchFileNames": ["packages/sdk/package.json"],
+      "matchDepNames": ["@sentry/core-v10"],
+      "allowedVersions": "<11.0.0",
+      "groupName": null,
+      "automerge": false,
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Hold login, auth-crypto, and database packages for manual review; each is also pinned to an exact version in workspace manifests.",
+      "matchPackageNames": [
+        "@workos-inc/node",
+        "jose",
+        "@noble/hashes",
+        "drizzle-orm",
+        "drizzle-kit",
+        "convex",
+        "convex-test"
+      ],
+      "groupName": null,
+      "automerge": false,
+      "dependencyDashboardApproval": true
+    }
+  ]
+}

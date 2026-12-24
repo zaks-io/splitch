@@ -23,6 +23,6 @@
     "@splitch/worker-runtime": "workspace:*"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.13.0"
+    "@cloudflare/vitest-plugin": "^1.13.0"
   }
 }

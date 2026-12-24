@@ -106,10 +106,10 @@ importers:
         version: 4.13.27
     devDependencies:
       '@cloudflare/vitest-plugin':
-        specifier: 1.13.0
+        specifier: ^1.13.0
         version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))
       vitest:
-        specifier: 5.1.2
+        specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   apps/auth-api:
@@ -134,7 +134,7 @@ importers:
         version: 4.6.7
     devDependencies:
       '@cloudflare/vitest-plugin':
-        specifier: 1.13.0
+        specifier: ^1.13.0
         version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))
 
   apps/cli:
@@ -222,7 +222,7 @@ importers:
         specifier: ^1.170.1
         version: 1.170.1(@types/react@19.3.4)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.70.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       '@workos-inc/node':
-        specifier: ^12.4.2
+        specifier: 12.4.2
         version: 12.4.2
       lucide-react:
         specifier: ^1.94.0
@@ -302,16 +302,16 @@ importers:
         version: 4.13.27
     devDependencies:
       '@cloudflare/vitest-plugin':
-        specifier: 1.13.0
+        specifier: ^1.13.0
         version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))
       miniflare:
         specifier: ^4.20260730.0
         version: 4.20260730.0(@types/node@26.6.12)
       open:
-        specifier: 11.0.4
+        specifier: ^11.0.4
         version: 11.0.4
       vitest:
-        specifier: 5.1.2
+        specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   apps/evaluation-api:
@@ -437,7 +437,7 @@ importers:
         version: link:../../packages/worker-runtime
     devDependencies:
       '@cloudflare/vitest-plugin':
-        specifier: 1.13.0
+        specifier: ^1.13.0
         version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))
 
   examples/convex:
@@ -446,7 +446,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/convex
       convex:
-        specifier: ^1.51.1
+        specifier: 1.51.1
         version: 1.51.1(react@19.3.1)
       react:
         specifier: ^19.3.1
@@ -532,16 +532,16 @@ importers:
         specifier: ^19.3.4
         version: 19.3.4
       drizzle-orm:
-        specifier: ^0.45.4
+        specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(@opentelemetry/api@1.10.0)(@types/pg@8.6.1)
       likec4:
         specifier: 1.61.1
         version: 1.61.1(@types/node@26.6.12)(@types/react@19.3.4)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rollup@4.70.0)(tsx@4.23.16)(yaml@2.9.1)
       react:
-        specifier: 19.3.1
+        specifier: ^19.3.1
         version: 19.3.1
       react-dom:
-        specifier: 19.3.1
+        specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       tsx:
         specifier: 4.23.16
@@ -613,7 +613,7 @@ importers:
         specifier: ^19.3.4
         version: 19.3.4
       convex:
-        specifier: ^1.51.1
+        specifier: 1.51.1
         version: 1.51.1(react@19.3.1)
       react:
         specifier: ^19.3.1
@@ -625,14 +625,14 @@ importers:
   packages/db:
     dependencies:
       drizzle-orm:
-        specifier: ^0.45.4
+        specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(@opentelemetry/api@1.10.0)(@types/pg@8.6.1)
     devDependencies:
       '@cloudflare/vitest-plugin':
-        specifier: 1.13.0
+        specifier: ^1.13.0
         version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))
       drizzle-kit:
-        specifier: ^0.31.11
+        specifier: 0.31.11
         version: 0.31.11
       miniflare:
         specifier: ^4.20260730.0
@@ -669,7 +669,7 @@ importers:
         version: 6.0.3
     devDependencies:
       drizzle-orm:
-        specifier: ^0.45.4
+        specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(@opentelemetry/api@1.10.0)(@types/pg@8.6.1)
 
   packages/privacy: {}
@@ -793,7 +793,7 @@ importers:
         specifier: ^4.13.27
         version: 4.13.27
       jose:
-        specifier: ^6.2.19
+        specifier: 6.2.19
         version: 6.2.19
       zod:
         specifier: ^4.6.7
@@ -4160,9 +4160,6 @@ packages:
     resolution: {integrity: sha512-kVCxPF3vQM/N0B1PmoqVUqgHP+EeVjmZSQn+1oCRPxd2P21P2F19lIgbR3HBosbB1PUhOAoctJnfEn2GbN2eZA==}
     engines: {node: '>=18'}
 
-  get-tsconfig@4.14.6:
-    resolution: {integrity: sha512-rAoS+bjL3OtXp9TsB5FQZc3qPh01/82Ymqn1/VQUvtp5f+rKIfxyKLm9ZcT5/lj5j1VAndqJUzMdxjjXe7GC+A==}
-
   get-tsconfig@4.14.7:
     resolution: {integrity: sha512-uT5DTS9DxGH3MRSl+tqgUAeHHOG9eiJQQS6U3fWoP3W2o3qeo8EZTGXVy97+/0RGZTykasxCr2coaVs/vGsujA==}
 
@@ -4880,11 +4877,6 @@ packages:
   powershell-utils@0.2.1:
     resolution: {integrity: sha512-C+y9x90UElAddDZmV4qOx9W53B61PO7cIqWz2dQsWlwswuq4mr8NEwytdGKboYbQlGZ3awrkTeNvcZiZNHnQ8A==}
     engines: {node: '>=20'}
-
-  prettier@3.10.2:
-    resolution: {integrity: sha512-VQGIFOC0JNYLvfT57+Tre9wvgpc1Njx0JcnTDwRD6IFQGPTfPMghvi2A7gSwa/I0emKTK4KpBIN4mWYHyCDNDQ==}
-    engines: {node: '>=14'}
-    hasBin: true
 
   prettier@3.10.3:
     resolution: {integrity: sha512-BTnIlluKDaNehpeqxmLdnGWzqQymkp9A7bk0oPcKBeXaTGreVa0Kc/Wmu/T1baKNCbxvDPBVCaRP4ZGCfL16QA==}
@@ -6181,7 +6173,7 @@ snapshots:
   '@esbuild-kit/esm-loader@2.6.5':
     dependencies:
       '@esbuild-kit/core-utils': 3.3.2
-      get-tsconfig: 4.14.6
+      get-tsconfig: 4.14.7
 
   '@esbuild/aix-ppc64@0.25.12':
     optional: true
@@ -7681,7 +7673,7 @@ snapshots:
       '@tanstack/virtual-file-routes': 1.162.0
       jiti: 2.7.0
       magic-string: 0.30.21
-      prettier: 3.10.2
+      prettier: 3.10.3
       zod: 4.6.7
     transitivePeerDependencies:
       - supports-color
@@ -8080,7 +8072,7 @@ snapshots:
   convex@1.51.1(react@19.3.1):
     dependencies:
       esbuild: 0.27.0
-      prettier: 3.10.2
+      prettier: 3.10.3
       ws: 8.23.0
     optionalDependencies:
       react: 19.3.1
@@ -8427,10 +8419,6 @@ snapshots:
     dependencies:
       '@sec-ant/readable-stream': 0.4.1
       is-stream: 4.0.1
-
-  get-tsconfig@4.14.6:
-    dependencies:
-      resolve-pkg-maps: 1.0.0
 
   get-tsconfig@4.14.7:
     dependencies:
@@ -9095,8 +9083,6 @@ snapshots:
     optional: true
 
   powershell-utils@0.2.1: {}
-
-  prettier@3.10.2: {}
 
   prettier@3.10.3: {}
 

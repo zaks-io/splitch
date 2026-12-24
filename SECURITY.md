@@ -103,9 +103,15 @@ workflow.
 ### Repository settings
 
 - **Private disclosure**: GitHub Private Vulnerability Reporting is enabled on this repository.
-- **Dependency updates**: Dependabot is configured for monthly grouped npm and GitHub Actions
-  version-update pull requests with a 7-day cooldown. GitHub Dependabot alerts and Dependabot
-  security updates are not currently enabled.
+- **Dependency updates**: Renovate (`.github/renovate.json`) manages weekly npm and GitHub Actions
+  dependency updates with a 3-day minimum release age (`pnpm-workspace.yaml` enforces the same 3-day
+  quarantine via `minimumReleaseAge: 4320`). Routine patch and minor npm updates automerge after
+  required CI checks pass from 8 AM to 5 PM Pacific, Monday to Thursday. GitHub Actions updates wait
+  for a person to review and merge, as do major updates, lockfile refreshes, Renovate preset pin
+  updates, `fixtures/**` and `examples/**`, Cloudflare/Biome/LikeC4 tooling, `@sentry/*`,
+  `@tanstack/react-start`/`@tanstack/react-router`, and held login, auth-crypto, and database
+  packages. GitHub Dependabot alerts are enabled on this repository, while Dependabot version and
+  security update PRs are not used.
 
 ### Scanned daily, reported but not gating
 
