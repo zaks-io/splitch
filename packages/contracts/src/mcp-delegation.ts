@@ -50,10 +50,7 @@ export interface McpDelegationReplayGuard {
 }
 
 export type McpDelegationFreshnessFailure =
-  | "issued_at_too_new"
-  | "issued_at_too_old"
-  | "expired"
-  | "ttl_too_long";
+  "issued_at_too_new" | "issued_at_too_old" | "expired" | "ttl_too_long";
 
 interface McpDelegationCredential {
   version: typeof VERSION;

@@ -9,15 +9,9 @@ import {
 const baseSha = "a".repeat(40);
 const headSha = "b".repeat(40);
 
-test("documentation and non-deployable application changes skip production mutation", () => {
+function assertSkipsDeploy(paths, label) {
   assert.deepEqual(
-    classifyProductionChanges([
-      "docs/spec/platform/deployment-pipeline.md",
-      "docs/spec/quickstart.md",
-      ".github/workflows/deploy-production.yml",
-      "scripts/setup-worktree.sh",
-      ".dependency-cruiser.cjs",
-    ]),
+    classifyProductionChanges(paths),
     {
       d1: false,
       reason: "no production deploy inputs changed",
@@ -27,22 +21,29 @@ test("documentation and non-deployable application changes skip production mutat
       workerPackages: [],
       workers: false,
     },
+    label,
   );
+}
+
+test("documentation and non-deployable application changes skip production mutation", () => {
+  assertSkipsDeploy([
+    "docs/spec/platform/deployment-pipeline.md",
+    "docs/spec/quickstart.md",
+    ".github/workflows/deploy-production.yml",
+    "scripts/setup-worktree.sh",
+    ".dependency-cruiser.cjs",
+  ]);
 });
 
 test("colocated TypeScript tests never select production phases", () => {
-  for (const path of [
+  const paths = [
     "apps/control-plane-api/src/path-selector-resolution.test.ts",
     "apps/analysis-api/src/results.test.ts",
     "packages/stats/src/sequential-ci.simulation.test.ts",
     "packages/db/src/repo/identity-selector-reads.test.ts",
     "apps/control-panel/src/components/experiments/experiment-results.test.tsx",
-  ]) {
-    const plan = classifyProductionChanges([path]);
-    assert.equal(plan.shouldDeploy, false, path);
-    assert.deepEqual(plan.workerPackages, [], path);
-    assert.deepEqual([plan.tinybird, plan.d1, plan.workers], [false, false, false], path);
-  }
+  ];
+  for (const path of paths) assertSkipsDeploy([path], path);
 });
 
 test("the reported stats simulation PR skips deployment while runtime changes still deploy", () => {
@@ -54,11 +55,7 @@ test("the reported stats simulation PR skips deployment while runtime changes st
     "packages/stats/src/srm-checker.simulation.test.ts",
     "packages/stats/vitest.simulation.config.ts",
   ];
-  const testsOnly = classifyProductionChanges(paths);
-  assert.equal(testsOnly.shouldDeploy, false);
-  assert.deepEqual(testsOnly.workerPackages, []);
-  assert.deepEqual(testsOnly.unknownPaths, []);
-  assert.deepEqual([testsOnly.tinybird, testsOnly.d1, testsOnly.workers], [false, false, false]);
+  assertSkipsDeploy(paths);
 
   for (const runtimePath of [
     "packages/stats/src/sequential-ci.ts",
@@ -135,15 +132,19 @@ test("embedded runtime agent resources deploy only the MCP Worker", () => {
   assert.deepEqual(plan.workerPackages, ["@splitch/mcp-server"]);
 });
 
-test("spec-only changes never trigger production deployment", () => {
-  const plan = classifyProductionChanges([
-    "docs/spec/quickstart.md",
-    "docs/spec/platform/deployment-pipeline.md",
-  ]);
+test("fixture and example changes skip production deployment without failing closed", () => {
+  const paths = [
+    "fixtures/convex-sdk-consumer/package.json",
+    "fixtures/ssr-sdk-consumer/package.json",
+    "fixtures/external-dark-launch-product/resolve.mjs",
+    "examples/convex/src/App.tsx",
+    "examples/sentry/src/main.ts",
+  ];
+  for (const path of paths) assertSkipsDeploy([path], path);
+});
 
-  assert.equal(plan.shouldDeploy, false);
-  assert.equal(plan.workers, false);
-  assert.deepEqual(plan.workerPackages, []);
+test("spec-only changes never trigger production deployment", () => {
+  assertSkipsDeploy(["docs/spec/quickstart.md", "docs/spec/platform/deployment-pipeline.md"]);
 });
 
 test("selects only the Tinybird phase for Tinybird datafiles", () => {
@@ -306,7 +307,7 @@ test("plans the exact production commit range", async () => {
 
   assert.deepEqual(calls, [
     ["merge-base", "--is-ancestor", baseSha, headSha],
-    ["diff", "--name-only", `${baseSha}...${headSha}`],
+    ["diff", "--no-renames", "--name-only", `${baseSha}...${headSha}`],
   ]);
   assert.equal(plan.baseSha, baseSha);
   assert.equal(plan.headSha, headSha);

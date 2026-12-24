@@ -43,7 +43,7 @@
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.10.3",
+    "@cloudflare/vitest-plugin": "1.13.0",
     "drizzle-kit": "^0.31.11",
     "miniflare": "^4.20260730.0",
     "typescript": "^6.0.3"

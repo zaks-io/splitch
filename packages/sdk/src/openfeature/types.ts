@@ -6,12 +6,7 @@ import type { ErrorCode } from "@openfeature/server-sdk";
  * the official Provider object-resolution generic.
  */
 export type OfrepJsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | OfrepJsonValue[]
-  | { readonly [key: string]: OfrepJsonValue };
+  null | boolean | number | string | OfrepJsonValue[] | { readonly [key: string]: OfrepJsonValue };
 
 export type OfrepErrorCode = ErrorCode;
 

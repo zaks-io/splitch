@@ -10,12 +10,7 @@ import type {
 } from "./holdover-write-app-inventory";
 
 export type HoldoverWriteAppDeletionSagaPhase =
-  | "preparing"
-  | "prepared"
-  | "d1_deleted"
-  | "finalizing"
-  | "completed"
-  | "canceling";
+  "preparing" | "prepared" | "d1_deleted" | "finalizing" | "completed" | "canceling";
 
 export interface HoldoverWriteAppDeletionSaga {
   readonly phase: HoldoverWriteAppDeletionSagaPhase;

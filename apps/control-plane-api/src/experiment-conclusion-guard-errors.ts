@@ -20,12 +20,10 @@ type ReplacementReplay = NonNullable<
 >;
 
 export type ConclusionGuardResolution =
-  | { kind: "replay"; conclusion: ConclusionReplay }
-  | { kind: "response"; response: Response };
+  { kind: "replay"; conclusion: ConclusionReplay } | { kind: "response"; response: Response };
 
 export type ReplacementGuardResolution =
-  | { kind: "replay"; approval: ReplacementReplay }
-  | { kind: "response"; response: Response };
+  { kind: "replay"; approval: ReplacementReplay } | { kind: "response"; response: Response };
 
 interface TargetGuard {
   appId: string;

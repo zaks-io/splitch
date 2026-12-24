@@ -1,10 +1,5 @@
 export type MeasurementFormState =
-  | "idle"
-  | "saving"
-  | "saved"
-  | "saved_refresh_failed"
-  | "snapshot_failed"
-  | "error";
+  "idle" | "saving" | "saved" | "saved_refresh_failed" | "snapshot_failed" | "error";
 
 export interface MeasurementPatch {
   conversionWindowMs?: number;

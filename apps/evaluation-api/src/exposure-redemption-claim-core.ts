@@ -36,12 +36,10 @@ export type ExposureRedemptionClaimOutcome =
   | { readonly status: "busy" };
 
 export type ExposureRedemptionAcknowledgeOutcome =
-  | { readonly status: "accepted" }
-  | { readonly status: "already_accepted" };
+  { readonly status: "accepted" } | { readonly status: "already_accepted" };
 
 export type ExposureRedemptionMutationResult<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: string };
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
 
 export interface ExposureRedemptionClaimInput {
   readonly appId: string;

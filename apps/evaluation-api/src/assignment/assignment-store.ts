@@ -71,8 +71,7 @@ export interface AssignmentStoreLogger {
 export { AssignmentStoreError } from "@splitch/evaluation-core";
 
 type SafeParse<T> =
-  | { success: true; data: { data: T } }
-  | { success: false; error: { message: string } };
+  { success: true; data: { data: T } } | { success: false; error: { message: string } };
 
 const parseAssignmentEnvelope = kvEnvelope(AssignmentStoreValueSchema) as {
   safeParse(json: unknown): SafeParse<AssignmentStoreValue>;

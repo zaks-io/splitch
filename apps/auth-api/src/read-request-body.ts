@@ -12,8 +12,7 @@ const FORM_MEDIA_TYPE = "application/x-www-form-urlencoded";
 export const AUTH_REQUEST_MAX_BODY_BYTES = DEFAULT_MUTATING_JSON_BODY_MAX_BYTES;
 
 export type AuthBodyRead =
-  | { ok: true; value: unknown }
-  | { ok: false; reason: BoundedBodyFailureReason };
+  { ok: true; value: unknown } | { ok: false; reason: BoundedBodyFailureReason };
 
 export function renderAuthBodyError(reason: BoundedBodyFailureReason): Response {
   return renderOAuthError(

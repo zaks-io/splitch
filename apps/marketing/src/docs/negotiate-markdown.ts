@@ -6,8 +6,7 @@ import {
 } from "./serve-markdown";
 
 type MarkdownNegotiation<TRequest extends Request> =
-  | { kind: "response"; response: Response }
-  | { kind: "render"; request: TRequest };
+  { kind: "response"; response: Response } | { kind: "render"; request: TRequest };
 
 export async function negotiateMarkdownRequest<TRequest extends Request>(
   request: TRequest,

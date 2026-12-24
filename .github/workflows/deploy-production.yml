@@ -357,7 +357,7 @@ jobs:
           fi
           if [ "$TRIGGER_EVENT" = "push" ]; then
             echo "superseded=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::Release $RELEASE_SHA was superseded by $current_main_sha while waiting for the production gate; skipping. The CI run for $current_main_sha deploys it."
+            echo "::error::Release $RELEASE_SHA was not deployed because $current_main_sha superseded it at the production gate; the CI run for $current_main_sha deploys it."
             {
               echo "## Production deploy"
               echo
@@ -365,7 +365,7 @@ jobs:
               echo "- Deploy: \`false\`"
               echo "- Reason: superseded by newer main commit \`$current_main_sha\` at the production gate; its CI run deploys instead"
             } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            exit 1
           fi
           if [ "$ALLOW_STALE_RELEASE" != "1" ]; then
             echo "::error::Release $RELEASE_SHA became stale while waiting for the production gate; current main is $current_main_sha."

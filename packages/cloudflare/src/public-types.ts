@@ -7,12 +7,7 @@ import type { errorCodes, resolutionReasons } from "@splitch/contracts";
  * hitting TypeScript's instantiation-depth limit.
  */
 export type CloudflareJsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | CloudflareJsonArray
-  | CloudflareJsonObject;
+  null | boolean | number | string | CloudflareJsonArray | CloudflareJsonObject;
 
 export interface CloudflareJsonArray extends ReadonlyArray<CloudflareJsonValue> {}
 

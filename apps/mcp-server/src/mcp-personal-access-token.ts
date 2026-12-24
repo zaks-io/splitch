@@ -13,8 +13,7 @@ import type { McpAccessTokenActor } from "./mcp-access-token";
  */
 
 export type PersonalAccessTokenVerification =
-  | { ok: true; actor: McpAccessTokenActor }
-  | { ok: false; description: string };
+  { ok: true; actor: McpAccessTokenActor } | { ok: false; description: string };
 
 export function looksLikePersonalAccessToken(authorization: string): boolean {
   return authorization.startsWith(`Bearer ${PERSONAL_ACCESS_TOKEN_SECRET_PREFIX}`);

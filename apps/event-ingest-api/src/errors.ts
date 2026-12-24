@@ -1,10 +1,7 @@
 import { type ErrorResponse, httpStatusForError } from "@splitch/contracts";
 
 type EmptyDetailCode =
-  | "UNAUTHORIZED"
-  | "EXPERIMENT_NOT_FOUND"
-  | "RUN_NOT_FOUND"
-  | "INTERNAL_SERVER_ERROR";
+  "UNAUTHORIZED" | "EXPERIMENT_NOT_FOUND" | "RUN_NOT_FOUND" | "INTERNAL_SERVER_ERROR";
 
 export function validationError(message: string, path: string[]): ErrorResponse {
   return {

@@ -30,12 +30,7 @@ export interface HoldoverWriteAppDeletionBeginResult {
 }
 
 type HoldoverWriteAppInventorySagaPhase =
-  | "preparing"
-  | "prepared"
-  | "d1_deleted"
-  | "finalizing"
-  | "completed"
-  | "canceling";
+  "preparing" | "prepared" | "d1_deleted" | "finalizing" | "completed" | "canceling";
 
 export interface HoldoverWriteAppInventoryStatus {
   readonly generationId: string | null;
@@ -49,8 +44,7 @@ export interface HoldoverWriteAppInventoryStatus {
 
 /** Outcome of strongly consistent Entity registration against App deletion state. */
 export type HoldoverWriteAppInventoryRegisterResult =
-  | { readonly status: "registered" }
-  | { readonly status: "suppressed" };
+  { readonly status: "registered" } | { readonly status: "suppressed" };
 
 export type HoldoverWriteAppAssignmentAdmissionResult =
   | { readonly status: "registered" }

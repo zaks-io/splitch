@@ -106,12 +106,18 @@ test("turbo.json changes stay affected and trigger no validators", () => {
 test("Tinybird, D1, and production Vite inputs are classified independently", () => {
   assert.deepEqual(classifyCiChanges(["infra/tinybird/pipes/example.pipe"]), {
     d1: false,
+    dependencyGraph: false,
+    deployDryRun: false,
     productionVite: false,
+    sdkConsumerFixtures: false,
     tinybird: true,
   });
   assert.deepEqual(classifyCiChanges(["packages/db/migrations/0017_example.sql"]), {
     d1: true,
+    dependencyGraph: false,
+    deployDryRun: false,
     productionVite: false,
+    sdkConsumerFixtures: false,
     tinybird: false,
   });
   assert.equal(classifyCiChanges(["packages/ui/src/button.tsx"]).productionVite, true);
@@ -121,12 +127,73 @@ test("the populated PAT migration validator triggers D1 verification", () => {
   assert.equal(classifyCiChanges(["scripts/check-d1-populated-pat.mjs"]).d1, true);
 });
 
-test("root package.json and lockfile bumps revalidate D1 without unnecessary Tinybird runs", () => {
-  for (const depPath of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]) {
-    const plan = classifyCiChanges([depPath]);
+test("dependency manifests and lockfile bumps run full verification and deployable dry-runs", () => {
+  for (const depPath of [
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "apps/analysis-api/package.json",
+    "packages/sdk/package.json",
+    "examples/convex/package.json",
+  ]) {
+    const plan = createCiVerificationPlan({
+      baseSha,
+      eventName: "pull_request",
+      headSha,
+      runGit(args) {
+        if (args[0] === "merge-base") return ok(mergeBaseSha);
+        if (args[0] === "diff") return ok(`${depPath}\n`);
+        return ok(
+          JSON.stringify({
+            scripts: { "tinybird:local": "node scripts/check-tinybird-local.mjs" },
+          }),
+        );
+      },
+    });
+    assert.equal(plan.useAffected, false, `${depPath} must run the full task graph`);
     assert.equal(plan.d1, true, `${depPath} must revalidate D1`);
+    assert.equal(plan.deployDryRun, true, `${depPath} must run deployable dry-run bundles`);
     assert.equal(plan.tinybird, false, `${depPath} must not revalidate Tinybird by path alone`);
   }
+});
+
+test("SDK consumer fixture, smoke script, SDK manifest, and lockfile changes trigger SDK consumer smoke verification", () => {
+  for (const smokePath of [
+    "fixtures/convex-sdk-consumer/package.json",
+    "fixtures/ssr-sdk-consumer/package.json",
+    "packages/sdk/scripts/convex-consumer-smoke.mjs",
+    "packages/sdk/package.json",
+    "pnpm-lock.yaml",
+  ]) {
+    const plan = classifyCiChanges([smokePath]);
+    assert.equal(plan.sdkConsumerFixtures, true, `${smokePath} must run SDK consumer smoke`);
+  }
+
+  for (const nonSmokePath of ["docs/vision.md", "apps/analysis-api/package.json"]) {
+    const plan = classifyCiChanges([nonSmokePath]);
+    assert.equal(
+      plan.sdkConsumerFixtures,
+      false,
+      `${nonSmokePath} should not trigger SDK consumer smoke`,
+    );
+  }
+});
+
+test("ci.yml reruns Verify on pull_request edited without a job-level filter", () => {
+  const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
+  const prBlock = workflow.match(/^\s{2}pull_request:\n(?:\s{4}.*\n)+/mu)?.[0] ?? "";
+  const typesMatch = prBlock.match(/^\s{4}types:\s*\[([^\]]+)\]/mu);
+  assert.ok(typesMatch, "ci.yml must declare pull_request.types");
+  const prTypes = typesMatch[1].split(",").map((entry) => entry.trim());
+  assert.ok(prTypes.includes("edited"), "ci.yml pull_request.types must include edited");
+
+  const verifyHeader = workflow.match(/^\s{2}verify:\n([\s\S]*?)^\s{4}steps:/mu)?.[1] ?? "";
+  assert.ok(verifyHeader.length > 0, "ci.yml must define the verify job");
+  assert.equal(
+    /^\s{4}if:/mu.test(verifyHeader),
+    false,
+    "ci.yml verify job must not use a job-level if filter",
+  );
 });
 
 test("editing scripts['tinybird:local'] in package.json triggers Tinybird while unrelated edits do not", () => {

@@ -6,8 +6,7 @@ import {
 import { mintExposureId, pendingBodyBytes, type QueuedExposure } from "./exposure-batch";
 
 export type ExposureAdmission =
-  | { readonly admitted: false }
-  | { readonly admitted: true; readonly atCapacity: boolean };
+  { readonly admitted: false } | { readonly admitted: true; readonly atCapacity: boolean };
 
 export function admitExposure(
   pending: QueuedExposure[],

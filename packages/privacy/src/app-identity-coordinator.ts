@@ -20,8 +20,7 @@ interface AppIdentityLease {
 }
 
 type CachedAppIdentityLease =
-  | { readonly found: true; readonly value: string | null }
-  | { readonly found: false };
+  { readonly found: true; readonly value: string | null } | { readonly found: false };
 
 const durableIdentityLeases = new WeakMap<
   AppIdentityCoordinatorNamespace,

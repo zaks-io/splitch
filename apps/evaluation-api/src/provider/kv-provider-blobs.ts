@@ -10,8 +10,7 @@ import { ProviderError } from "./provider";
 export type BlobParse<T> = (json: unknown) => { ok: true; value: T } | { ok: false; error: string };
 
 type SafeParse<T> =
-  | { success: true; data: { data: T } }
-  | { success: false; error: { message: string } };
+  { success: true; data: { data: T } } | { success: false; error: { message: string } };
 
 function blobParser<T>(envelope: { safeParse: (json: unknown) => SafeParse<T> }): BlobParse<T> {
   return (json) => {

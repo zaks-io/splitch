@@ -2,8 +2,7 @@ export const MEMBERSHIP_WIDE_READ_AUTHORIZATION = "membership-wide-read" as cons
 export const PAT_MANAGEMENT_AUTHORIZATION = "pat-management" as const;
 
 export type AccessTokenAuthorization =
-  | typeof MEMBERSHIP_WIDE_READ_AUTHORIZATION
-  | typeof PAT_MANAGEMENT_AUTHORIZATION;
+  typeof MEMBERSHIP_WIDE_READ_AUTHORIZATION | typeof PAT_MANAGEMENT_AUTHORIZATION;
 
 export function accessTokenAuthorizationFromClaim(
   claim: unknown,

@@ -62,8 +62,7 @@ export interface UnapplicableProposal {
 }
 
 export type ApprovalResult =
-  | { ok: true; approvalRequest: ApprovalRequest }
-  | { ok: false; response: Response };
+  { ok: true; approvalRequest: ApprovalRequest } | { ok: false; response: Response };
 
 export type ApprovalRequestRow = NonNullable<
   Awaited<ReturnType<Repository["approvals"]["getRequest"]>>

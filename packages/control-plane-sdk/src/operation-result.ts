@@ -26,8 +26,7 @@ export interface ControlPlaneIdempotentOperationOptions extends ControlPlaneOper
 }
 
 export type ControlPlaneOperationResult<T = unknown> =
-  | { ok: true; data: T; status: number }
-  | { ok: false; error: ErrorResponse; status: number };
+  { ok: true; data: T; status: number } | { ok: false; error: ErrorResponse; status: number };
 
 export async function parseControlPlaneResponse<T>(
   response: Response,

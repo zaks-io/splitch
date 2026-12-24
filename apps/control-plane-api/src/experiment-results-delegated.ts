@@ -29,8 +29,7 @@ import { controlPlaneRoute } from "./routes";
  */
 
 export type ExperimentResultsDelegationResult =
-  | { kind: "response"; response: Response }
-  | { kind: "needs_binding" };
+  { kind: "response"; response: Response } | { kind: "needs_binding" };
 
 interface ResultsPathScope {
   appId: string;

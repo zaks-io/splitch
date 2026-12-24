@@ -17,8 +17,7 @@ interface AdmissionRequest {
 type WindowRow = Record<"started_at" | "count", number>;
 
 type AdmissionDecision =
-  | { readonly allowed: true }
-  | { readonly allowed: false; readonly reason: "global" | "per_ip" };
+  { readonly allowed: true } | { readonly allowed: false; readonly reason: "global" | "per_ip" };
 
 /** SQLite authority for one abuse scope's global and per-IP fixed windows. */
 export class AuthAbuseRateLimitDurableObject {

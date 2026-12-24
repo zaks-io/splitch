@@ -12,9 +12,7 @@ import {
  * destroyed it. Making it a distinct branch keeps that impossible to miss.
  */
 export type SentryOutcome =
-  | { kind: "secret"; value: string }
-  | { kind: "done" }
-  | { kind: "refused"; message: string };
+  { kind: "secret"; value: string } | { kind: "done" } | { kind: "refused"; message: string };
 
 export async function installSentry(input: {
   orgId: string;

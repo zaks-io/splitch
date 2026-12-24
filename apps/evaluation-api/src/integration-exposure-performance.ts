@@ -5,12 +5,7 @@ import {
 
 type IntegrationKind = "convex" | "cloudflare";
 type IntegrationExposureStage =
-  | "configuration"
-  | "identity admission"
-  | "claim"
-  | "ingest"
-  | "confirmation"
-  | "holdover";
+  "configuration" | "identity admission" | "claim" | "ingest" | "confirmation" | "holdover";
 
 const operationByStage = {
   configuration: "rpc.client",

@@ -2,7 +2,7 @@ name: ci
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   push:
     branches:
       - main
@@ -96,12 +96,15 @@ jobs:
           sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
 
       - name: Scan for secrets
+        id: secrets
+        timeout-minutes: 5
         env:
           SECRETS_RANGE_BEFORE: ${{ github.event.before }}
           SECRETS_RANGE_AFTER: ${{ github.sha }}
         run: pnpm secrets:range
 
       - name: Verify
+        id: verify
         # Forks and global input changes can execute the same cold graph as nightly-verify.
         timeout-minutes: 45
         env:
@@ -119,6 +122,34 @@ jobs:
           else
             pnpm verify:ci --output-logs=new-only
           fi
+
+      - name: Validate deployable bundles
+        id: deploy_dry_run
+        if: steps.plan.outputs.deploy_dry_run == 'true'
+        timeout-minutes: 15
+        run: |
+          pnpm exec turbo run deploy:dry-run --force \
+            --filter=@splitch/analysis-api \
+            --filter=@splitch/auth-api \
+            --filter=@splitch/control-plane-api \
+            --filter=@splitch/evaluation-api \
+            --filter=@splitch/event-ingest-api \
+            --filter=@splitch/mcp-server \
+            --filter=@splitch/architecture \
+            --output-logs=new-only -- --env production --strict
+          CLOUDFLARE_ENV=shared-preview \
+          SPLITCH_GENERATED_WRANGLER_ENV=shared-preview \
+          SPLITCH_PLATFORM_TARGET=shared-preview \
+            pnpm exec turbo run deploy:dry-run --force \
+            --filter=@splitch/control-panel \
+            --filter=@splitch/marketing \
+            --output-logs=new-only -- --env shared-preview --strict
+
+      - name: Validate SDK consumer fixtures
+        id: sdk_consumer_fixtures
+        if: steps.plan.outputs.sdk_consumer_fixtures == 'true'
+        timeout-minutes: 10
+        run: pnpm exec turbo run test:consumer-smoke --filter=@splitch/sdk --output-logs=new-only
 
       # Verify builds the LikeC4 architecture site whenever the model or a Worker it is
       # checked against changes. Unzip it and serve the folder with any static server; source links
@@ -138,6 +169,7 @@ jobs:
       # They already share Verify's workspace install, and folding them keeps
       # "Verify" the sole required status check.
       - name: Validate D1 migrations locally
+        id: d1
         if: steps.plan.outputs.d1 == 'true'
         timeout-minutes: 10
         run: pnpm d1:migrate:local && pnpm d1:migrate:populated
@@ -148,6 +180,7 @@ jobs:
         uses: ./.github/actions/setup-tinybird-cli
 
       - name: Validate Tinybird locally
+        id: tinybird
         if: steps.plan.outputs.tinybird == 'true'
         timeout-minutes: 10
         run: pnpm tinybird:local
@@ -155,6 +188,47 @@ jobs:
       - name: Require signed Turbo remote cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: node scripts/check-turbo-remote-cache-env.mjs --required
+
+      - name: Enforce required verification steps
+        if: always()
+        timeout-minutes: 2
+        env:
+          PLAN_OUTCOME: ${{ steps.plan.outcome }}
+          SECRETS_OUTCOME: ${{ steps.secrets.outcome }}
+          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+          WANT_DEPLOY_DRY_RUN: ${{ steps.plan.outputs.deploy_dry_run }}
+          DEPLOY_DRY_RUN_OUTCOME: ${{ steps.deploy_dry_run.outcome }}
+          WANT_SDK_FIXTURES: ${{ steps.plan.outputs.sdk_consumer_fixtures }}
+          SDK_FIXTURES_OUTCOME: ${{ steps.sdk_consumer_fixtures.outcome }}
+          WANT_D1: ${{ steps.plan.outputs.d1 }}
+          D1_OUTCOME: ${{ steps.d1.outcome }}
+          WANT_TINYBIRD: ${{ steps.plan.outputs.tinybird }}
+          TINYBIRD_OUTCOME: ${{ steps.tinybird.outcome }}
+        run: |
+          set -euo pipefail
+          require_success() {
+            local label="$1"
+            local outcome="$2"
+            if [ "$outcome" != "success" ]; then
+              echo "::error::Required verification step '${label}' did not succeed (outcome=${outcome:-missing})"
+              exit 1
+            fi
+          }
+          require_success "Plan CI verification" "$PLAN_OUTCOME"
+          require_success "Scan for secrets" "$SECRETS_OUTCOME"
+          require_success "Verify" "$VERIFY_OUTCOME"
+          if [ "$WANT_DEPLOY_DRY_RUN" = "true" ]; then
+            require_success "Validate deployable bundles" "$DEPLOY_DRY_RUN_OUTCOME"
+          fi
+          if [ "$WANT_SDK_FIXTURES" = "true" ]; then
+            require_success "Validate SDK consumer fixtures" "$SDK_FIXTURES_OUTCOME"
+          fi
+          if [ "$WANT_D1" = "true" ]; then
+            require_success "Validate D1 migrations locally" "$D1_OUTCOME"
+          fi
+          if [ "$WANT_TINYBIRD" = "true" ]; then
+            require_success "Validate Tinybird locally" "$TINYBIRD_OUTCOME"
+          fi
 
   deploy-production:
     name: Deploy Production
