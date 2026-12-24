@@ -4,6 +4,9 @@
     "github>zaks-io/.github//presets/renovate/v1/automerge#b0ec436bd3b7bd1db09e5ebdb15fbbb52b388bbe"
   ],
   "automergeSchedule": ["* 8-16 * * 1-4"],
+  "lockFileMaintenance": {
+    "automerge": false
+  },
   "ignorePaths": [
     "**/node_modules/**",
     "**/bower_components/**",
