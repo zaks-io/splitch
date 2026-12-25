@@ -38,7 +38,9 @@ describe("control-panel observability tiers", () => {
 
   it.each([
     ["FORBIDDEN", 403],
-    ["NOT_FOUND", 404],
+    ["FLAG_NOT_FOUND", 404],
+    ["EXPERIMENT_NOT_FOUND", 404],
+    ["RUN_NOT_FOUND", 404],
   ] as const)("records %s section reads as breadcrumbs only", (code, status) => {
     const addBreadcrumb = vi.fn();
     const captureException = vi.fn();
@@ -54,12 +56,12 @@ describe("control-panel observability tiers", () => {
     );
   });
 
-  it("reports unexpected Worker codes even on a 403 response", () => {
+  it.each([403, 404])("reports unexpected Worker codes even on a %i response", (status) => {
     const captureException = vi.fn();
     setControlPanelSentryClientForTests({ captureException });
     const error = new SectionLoaderError({
-      error: { code: "UNKNOWN", message: "read failed" },
-      status: 403,
+      error: { code: "UNKNOWN_NOT_FOUND", message: "read failed" },
+      status,
     });
     reportRouteError("section", error, "/flags");
     expect(captureException).toHaveBeenCalledWith(

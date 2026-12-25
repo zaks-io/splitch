@@ -136,7 +136,8 @@ for (const { section, parent, read, url, backLabel } of [
 ] as const) {
   for (const [code, status, heading] of [
     ["FORBIDDEN", 403, "Access denied"],
-    ["NOT_FOUND", 404, "Page not found"],
+    [section === "Flags" ? "APP_NOT_FOUND" : "EXPERIMENT_NOT_FOUND", 404, "Page not found"],
+    ...(section === "Results" ? [["RUN_NOT_FOUND", 404, "Results unavailable"] as const] : []),
     ["SERVICE_UNAVAILABLE", 503, `${section} unavailable`],
   ] as const) {
     test(`${section} recovers from ${code}`, async ({ page }) => {
@@ -152,7 +153,7 @@ for (const { section, parent, read, url, backLabel } of [
       await expect(surface.getByRole("heading", { name: heading })).toBeVisible({
         timeout: 20_000,
       });
-      if (code === "SERVICE_UNAVAILABLE") {
+      if (code === "SERVICE_UNAVAILABLE" || code === "RUN_NOT_FOUND") {
         await page.unroute("**/_serverFn/**");
         await surface.getByRole("button", { name: "Retry" }).click();
         await expect(

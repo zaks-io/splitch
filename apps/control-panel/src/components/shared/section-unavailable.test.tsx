@@ -1,8 +1,11 @@
 import type { ErrorComponentProps } from "@tanstack/react-router";
+import { defaultSerovalPlugins, makeSerovalPlugin } from "@tanstack/react-router/ssr/client";
 import type { ComponentType, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { fromJSON, toJSON } from "seroval";
 import { describe, expect, it, vi } from "vitest";
 import { SectionLoaderError } from "#lib/shared/loader-context";
+import { getRouter } from "../../router";
 import { SectionUnavailable } from "./section-unavailable";
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
@@ -15,12 +18,26 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 describe("Panel error actions", () => {
   it.each([
     ["FORBIDDEN", 403, "Access denied"],
-    ["NOT_FOUND", 404, "Page not found"],
+    ["APP_NOT_FOUND", 404, "Page not found"],
+    ["ENVIRONMENT_NOT_FOUND", 404, "Page not found"],
+    ["FLAG_NOT_FOUND", 404, "Page not found"],
+    ["EXPERIMENT_NOT_FOUND", 404, "Page not found"],
+    ["RUN_NOT_FOUND", 404, "Retry"],
+    ["UNKNOWN_NOT_FOUND", 404, "Retry"],
     ["SERVICE_UNAVAILABLE", 503, "Retry"],
     ["UNKNOWN", 403, "Retry"],
-  ] as const)("maps %s by Worker code after hydration", (code, status, expected) => {
+  ] as const)("maps %s by Worker code after hydration", async (code, status, expected) => {
     const error = new SectionLoaderError({ error: { code, message: "private detail" }, status });
-    const hydrated = Object.assign(new Error(error.message), error);
+    const { options } = await getRouter();
+    const plugins = [
+      ...(options.serializationAdapters ?? []).map(makeSerovalPlugin),
+      ...defaultSerovalPlugins,
+    ];
+    const wire = toJSON(error, { plugins });
+    expect(JSON.stringify(wire)).not.toContain("private detail");
+    const hydrated = fromJSON(wire, { plugins });
+    expect(hydrated).toBeInstanceOf(SectionLoaderError);
+    expect(hydrated).toMatchObject({ status, expectedStatus: error.expectedStatus });
     const html = renderToStaticMarkup(
       <SectionUnavailable bare backTo="App" error={hydrated} title="Flags unavailable" />,
     );

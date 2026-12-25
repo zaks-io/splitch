@@ -46,6 +46,8 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/experiments/$exper
       },
     ],
   }),
+  onCatch: (error) =>
+    reportRouteError("section", error, "/$orgSlug/$appSlug/$env/experiments/$experimentId"),
   onError: (error) =>
     reportRouteError("section", error, "/$orgSlug/$appSlug/$env/experiments/$experimentId"),
   errorComponent: ({ error }) => (

@@ -5,7 +5,7 @@ import { SectionErrorPage } from "@splitch/ui/state/section-error-page";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { PanelPageBody } from "#components/shell/panel-page-body";
-import { isSectionLoaderError } from "#lib/shared/loader-context";
+import { SectionLoaderError } from "#lib/shared/loader-context";
 
 const destinations = {
   Home: "/",
@@ -49,12 +49,14 @@ export function SectionUnavailable({
     void router.invalidate();
   }
 
-  const code = isSectionLoaderError(error) ? error.code : undefined;
+  const failure = error instanceof SectionLoaderError ? error : undefined;
+  // ADR-0047: a Run can exist before its Results snapshot is available.
+  const delayedSnapshot = failure?.code === "RUN_NOT_FOUND";
   const back = <SectionBackLink to={backTo} />;
   const page =
-    code === "FORBIDDEN" ? (
+    failure?.expectedStatus === 403 ? (
       <AccessDeniedPage action={back} />
-    ) : code === "NOT_FOUND" ? (
+    ) : failure?.expectedStatus === 404 && !delayedSnapshot ? (
       <NotFoundPage action={back} />
     ) : (
       <SectionErrorPage action={<Button onClick={retry}>Retry</Button>} title={title} />
