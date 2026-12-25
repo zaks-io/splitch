@@ -19,14 +19,15 @@ import {
 import { Spinner } from "@splitch/ui/components/spinner";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { RouterAnchor } from "#components/shell/shell-menu";
 import { createControlPanelExperiment } from "#lib/experiments/control-plane-experiment-functions";
-import { controlPlaneErrorMessage } from "#lib/shared/control-plane-error-message";
 import {
   buildCreateExperimentInput,
   type ExperimentBasicsDraft,
   experimentBasicsIssues,
   hasIssue,
 } from "#lib/experiments/experiment-draft-model";
+import { controlPlaneErrorMessage } from "#lib/shared/control-plane-error-message";
 
 /**
  * Step 1 of Experiment creation. Submitting writes a REAL `draft` Experiment, so
@@ -91,8 +92,8 @@ export function ExperimentCreateForm({
         <AlertTitle>No Flag to experiment on</AlertTitle>
         <AlertDescription>
           An Experiment controls the allocation of exactly one Flag, so this Environment needs a
-          Flag with Variants first. <a href={`${scopeHref}/flags`}>Create a Flag</a>, then come
-          back.
+          Flag with Variants first.{" "}
+          <RouterAnchor href={`${scopeHref}/flags`}>Create a Flag</RouterAnchor>, then come back.
         </AlertDescription>
       </Alert>
     );

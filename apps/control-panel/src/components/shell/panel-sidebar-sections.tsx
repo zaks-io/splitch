@@ -1,5 +1,6 @@
 import { Badge } from "@splitch/ui/components/badge";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
 import type { ActiveSidebarApp } from "#components/shell/panel-sidebar-app-block";
 import {
   panelSidebarActiveLinkClassName,
@@ -16,10 +17,28 @@ export function PanelSidebarSections({
   orgSlug: string;
   sectionEnv: string;
 }) {
+  const nav = useRef<HTMLElement>(null);
+  const router = useRouter();
+  useEffect(() => {
+    function revealActiveSection() {
+      const row = nav.current;
+      const active = row?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!row || !active || row.scrollWidth <= row.clientWidth) return;
+      // Reveal deep links and Back destinations without moving the document vertically.
+      const bounds = row.getBoundingClientRect();
+      const link = active.getBoundingClientRect();
+      if (link.left < bounds.left || link.right > bounds.right) {
+        row.scrollLeft += link.left - bounds.left - 12;
+      }
+    }
+    revealActiveSection();
+    return router.subscribe("onRendered", revealActiveSection);
+  }, [router]);
   return (
     <nav
+      ref={nav}
       aria-label="App sections"
-      className="flex flex-wrap gap-1 px-3 pt-4 md:grid md:grid-cols-1"
+      className="flex gap-1 px-3 pt-4 max-md:overflow-x-auto max-md:pb-1 md:grid md:grid-cols-1"
     >
       {visibleAppSections.map((section) => {
         const allEnvironmentsFlags =
@@ -32,7 +51,7 @@ export function PanelSidebarSections({
               exact: allEnvironmentsFlags || section.to === "/$orgSlug/$appSlug/$env",
             }}
             activeProps={{ className: panelSidebarActiveLinkClassName }}
-            className={panelSidebarLinkClassName}
+            className={`${panelSidebarLinkClassName} max-md:shrink-0 max-md:gap-1`}
             key={section.label}
             params={{ appSlug: app.appSlug, env: sectionEnv, orgSlug }}
             preload={false}

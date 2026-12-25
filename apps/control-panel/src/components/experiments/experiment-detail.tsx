@@ -5,6 +5,7 @@ import type {
 import { Badge } from "@splitch/ui/components/badge";
 import type { ReactNode } from "react";
 import { ActiveEnvironmentBadge } from "#components/environments/active-environment-badge";
+import { RouterAnchor } from "#components/shell/shell-menu";
 import type { ExperimentTab } from "#lib/experiments/experiment-detail-route";
 import { experimentKeyRouteRef } from "#lib/experiments/experiment-route-navigation";
 import { describeRunChange } from "#lib/experiments/experiment-run-diff";
@@ -152,7 +153,7 @@ function RunNode({
   const href = `${experimentHref}/runs/${encodeURIComponent(run.id)}/${activeTab}`;
   return (
     <li>
-      <a
+      <RouterAnchor
         aria-current={selected ? "page" : undefined}
         className={`block h-full rounded-lg border p-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
           selected
@@ -175,7 +176,7 @@ function RunNode({
         {run.endReason ? (
           <p className="mt-1 text-muted-foreground text-xs">End note: {run.endReason}</p>
         ) : null}
-      </a>
+      </RouterAnchor>
     </li>
   );
 }
@@ -184,7 +185,7 @@ function ExperimentTabs({ activeTab, baseHref }: { activeTab: ExperimentTab; bas
   return (
     <nav aria-label="Experiment detail tabs" className="flex gap-1 border-border border-b">
       {(["results", "setup"] as const).map((tab) => (
-        <a
+        <RouterAnchor
           aria-current={activeTab === tab ? "page" : undefined}
           className={`border-b-2 px-4 py-2.5 font-medium text-sm capitalize ${
             activeTab === tab
@@ -195,7 +196,7 @@ function ExperimentTabs({ activeTab, baseHref }: { activeTab: ExperimentTab; bas
           key={tab}
         >
           {capitalize(tab)}
-        </a>
+        </RouterAnchor>
       ))}
     </nav>
   );

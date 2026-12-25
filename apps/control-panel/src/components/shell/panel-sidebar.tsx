@@ -1,4 +1,5 @@
 import { BrandMark } from "@splitch/ui/components/brand-mark";
+import { Link } from "@tanstack/react-router";
 import {
   type ActiveSidebarApp,
   PanelSidebarAppBlock,
@@ -34,13 +35,14 @@ export function PanelSidebar({ app, navigation, onOpenPalette, org, userId }: Pa
       className="flex w-60 shrink-0 flex-col border-r border-border bg-sidebar text-sidebar-foreground max-md:w-full max-md:border-r-0 max-md:border-b"
       data-panel-sidebar
     >
-      <a
+      <Link
         aria-label="splitch home"
         className="flex items-center border-b border-border px-5.5 py-3"
-        href="/"
+        to="/"
+        preload={false}
       >
         <BrandMark className="text-lg" />
-      </a>
+      </Link>
       {activeApp ? (
         <>
           <PanelSidebarAppBlock app={activeApp} currentOrg={currentOrg} orgSlug={org.orgSlug} />

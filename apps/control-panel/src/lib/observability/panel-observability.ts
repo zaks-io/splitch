@@ -2,11 +2,12 @@ import {
   createSentryBeforeSend,
   createSentryBeforeSendSpan,
   SENTRY_DATA_COLLECTION,
-  sentryPrivacyIntegration,
   secretsFromEnv,
+  sentryPrivacyIntegration,
   sentryTracesSampleRate,
 } from "@splitch/observability/emitter";
 import { SESSION_COOKIE_NAME } from "#lib/sessions/session";
+import { SectionLoaderError } from "#lib/shared/loader-context";
 
 type BoundaryTier = "app" | "section" | "widget";
 type ExpectedDomainStatus = 403 | 404;
@@ -176,6 +177,7 @@ function expectedDomainStatus(error: unknown): ExpectedDomainStatus | null {
   if (typeof error !== "object" || error === null) {
     return null;
   }
+  if (error instanceof SectionLoaderError) return error.expectedStatus;
   const status = "status" in error ? (error as { status?: unknown }).status : undefined;
   if (status === 403 || status === 404) {
     return status;

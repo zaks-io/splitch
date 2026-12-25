@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { loadAppSettingsPage } from "#lib/apps/app-settings-page-functions";
+import { SectionLoaderError } from "#lib/shared/loader-context";
 import { queryKeys } from "#lib/shared/query-keys";
 
 interface AppSettingsPageScope {
@@ -17,10 +18,10 @@ export async function prefetchAppSettingsPage(
       queryKey,
       queryFn: () => loadAppSettingsPage({ data: scope }),
     });
-    if (!result.ok) throw Object.assign(new Error(result.error.message), { status: result.status });
+    if (!result.ok) throw new SectionLoaderError(result);
     const { appSettings, environmentSettings, exposureStatus } = result.data;
     if (!appSettings.ok) {
-      throw Object.assign(new Error(appSettings.error.message), { status: appSettings.status });
+      throw new SectionLoaderError(appSettings);
     }
     queryClient.setQueryData(queryKeys.app.settings(scope.appId), appSettings.data);
     // A Member can read the App even when the separate Environment read is
@@ -36,14 +37,10 @@ export async function prefetchAppSettingsPage(
         exact: true,
       });
     } else {
-      throw Object.assign(new Error(environmentSettings.error.message), {
-        status: environmentSettings.status,
-      });
+      throw new SectionLoaderError(environmentSettings);
     }
     if (!exposureStatus.ok) {
-      throw Object.assign(new Error(exposureStatus.error.message), {
-        status: exposureStatus.status,
-      });
+      throw new SectionLoaderError(exposureStatus);
     }
     queryClient.setQueryData(
       queryKeys.environment.exposureStatus(scope.appId, scope.environmentId),

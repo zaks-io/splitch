@@ -1,9 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ExperimentTabStub } from "#components/experiments/experiment-detail";
 import { ExperimentResultsPanel } from "#components/experiments/experiment-results-panel";
+import { SectionUnavailable } from "#components/shared/section-unavailable";
 import { useExperimentDetailRouteData } from "#lib/experiments/experiment-detail-route";
+import { reportRouteError } from "#lib/observability/panel-observability";
 
 export const Route = createFileRoute("/$orgSlug/$appSlug/$env/experiments/$experimentId/")({
+  onCatch: (error) =>
+    reportRouteError("section", error, "/$orgSlug/$appSlug/$env/experiments/$experimentId/"),
+  errorComponent: ({ error }) => (
+    <SectionUnavailable bare error={error} backTo="Experiments" title="Results unavailable" />
+  ),
   component: AdaptiveExperimentTab,
 });
 

@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { ProvisionalOrgBanner } from "#components/organizations/provisional-org-banner";
 import type { OrgMembership } from "#lib/sessions/session";
 
@@ -11,9 +12,11 @@ export function OrganizationCard({ org }: { org: OrgMembership }) {
           demoExpiresAt={org.demoExpiresAt}
         />
       ) : null}
-      <a
+      <Link
         className="grid content-start gap-3 rounded-xl border border-border bg-card p-5 shadow-xs transition-colors hover:border-primary/50 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
-        href={`/${encodeURIComponent(org.orgSlug)}`}
+        to="/$orgSlug"
+        params={{ orgSlug: org.orgSlug }}
+        preload={false}
       >
         <span className="flex items-center justify-between gap-2">
           <span className="truncate font-semibold text-foreground text-lg tracking-tight">
@@ -24,7 +27,7 @@ export function OrganizationCard({ org }: { org: OrgMembership }) {
           </span>
         </span>
         <AppSummary apps={org.apps} />
-      </a>
+      </Link>
     </div>
   );
 }

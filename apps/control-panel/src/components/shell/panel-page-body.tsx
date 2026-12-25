@@ -9,5 +9,5 @@ export function PanelPageBody({
   children: ReactNode;
   className?: string;
 }) {
-  return <div className={cn("px-8 py-6", className)}>{children}</div>;
+  return <div className={cn("px-4 py-6 md:px-8", className)}>{children}</div>;
 }

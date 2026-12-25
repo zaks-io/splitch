@@ -1,5 +1,6 @@
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@splitch/ui/components/alert";
 import { Button } from "@splitch/ui/components/button";
+import { RouterAnchor } from "#components/shell/shell-menu";
 
 export interface ProvisionalOrgBannerProps {
   claimHref: string;
@@ -16,7 +17,9 @@ export function ProvisionalOrgBanner({ claimHref, demoExpiresAt }: ProvisionalOr
       <AlertDescription>Claim it to keep your work.</AlertDescription>
       <AlertAction>
         <Button
-          render={<a href={claimHref}>Claim Organization</a>}
+          nativeButton={false}
+          role="link"
+          render={<RouterAnchor href={claimHref}>Claim Organization</RouterAnchor>}
           size="sm"
           variant="destructive"
         />

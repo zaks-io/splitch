@@ -29,9 +29,13 @@ export function EnvironmentSegmentedControl({
     },
   ];
   return (
-    <nav aria-label="Environment" className="min-w-0" data-environment-segmented>
+    <nav
+      aria-label="Environment"
+      className="min-w-0 max-md:order-last max-md:w-full"
+      data-environment-segmented
+    >
       <Tabs value={active}>
-        <TabsList className="max-w-full overflow-x-auto">
+        <TabsList className="max-w-full justify-start overflow-x-auto">
           <TabsTrigger
             nativeButton={false}
             data-environment-segment="all"

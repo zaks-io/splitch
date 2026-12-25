@@ -33,7 +33,7 @@ export function HomePage({ view }: { view: OrgAppListView }) {
       {view.lastVisited ? <HomeContinueCard entry={view.lastVisited} now={view.now} /> : null}
 
       <div className="grid gap-6 lg:grid-cols-5">
-        <div className="lg:col-span-3">
+        <div className="min-w-0 lg:col-span-3">
           {hasApps ? (
             <HomeAppsTable view={view} />
           ) : (

@@ -14,6 +14,7 @@ import {
 } from "@splitch/ui/components/table";
 import { EmptyState } from "@splitch/ui/state/empty-state";
 import { ParityNote } from "#components/connect/parity-note";
+import { RouterAnchor } from "#components/shell/shell-menu";
 import { parityHint } from "#lib/connect/parity-hints";
 import { experimentKeyRouteRef } from "#lib/experiments/experiment-route-navigation";
 
@@ -27,7 +28,13 @@ export function ExperimentList({ items, scopeHref }: ExperimentListProps) {
   if (items.length === 0) {
     return (
       <EmptyState
-        action={<Button render={<a href={newExperimentHref}>New Experiment</a>} />}
+        action={
+          <Button
+            nativeButton={false}
+            role="link"
+            render={<RouterAnchor href={newExperimentHref}>New Experiment</RouterAnchor>}
+          />
+        }
         description={
           <>
             Experiments measure how a Flag change affects a goal Metric in this Environment. Create
@@ -79,12 +86,12 @@ function ExperimentRow({
   return (
     <TableRow className="group" data-experiment-id={experiment.id}>
       <TableCell className="font-medium">
-        <a
+        <RouterAnchor
           className="text-foreground underline-offset-4 group-hover:text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           href={detailHref}
         >
           {experiment.name}
-        </a>
+        </RouterAnchor>
       </TableCell>
       <TableCell>
         <LifecycleBadge status={experiment.status} />

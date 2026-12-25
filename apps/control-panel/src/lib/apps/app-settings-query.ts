@@ -1,6 +1,7 @@
 import type { PanelAppSettings } from "@splitch/control-plane-sdk/panel-app-settings";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { loadControlPanelAppSettings } from "#lib/apps/control-plane-app-settings-functions";
+import { SectionLoaderError } from "#lib/shared/loader-context";
 import { queryKeys } from "#lib/shared/query-keys";
 
 export function appSettingsQuery(input: { appId: string }) {
@@ -9,7 +10,7 @@ export function appSettingsQuery(input: { appId: string }) {
     queryFn: async () => {
       const result = await loadControlPanelAppSettings({ data: input });
       if (!result.ok) {
-        throw Object.assign(new Error(result.error.message), { status: result.status });
+        throw new SectionLoaderError(result);
       }
       return result.data;
     },

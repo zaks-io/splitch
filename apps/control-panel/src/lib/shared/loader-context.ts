@@ -1,4 +1,4 @@
-import type { Environment } from "@splitch/contracts";
+import { type Environment, errorCodes } from "@splitch/contracts";
 import type { AppMembership, OrgMembership, SessionPrincipal } from "#lib/sessions/session";
 
 const ACCESS_DENIED_MESSAGE = "SPLITCH_ACCESS_DENIED";
@@ -65,6 +65,25 @@ export interface AppScopedLoaderContext {
     appRole: AppMembership["role"];
     environments: readonly EnvironmentScope[];
   };
+}
+
+const missingResources = new Set<string>(errorCodes.filter((code) => code.endsWith("_NOT_FOUND")));
+
+export class SectionLoaderError extends Error {
+  readonly code: string;
+  readonly status: number;
+
+  constructor(result: { error: { code: string; message: string }; status: number }) {
+    super(result.error.message);
+    this.name = "SectionLoaderError";
+    this.code = result.error.code;
+    this.status = result.status;
+  }
+
+  get expectedStatus() {
+    if (this.code === "FORBIDDEN") return 403;
+    return missingResources.has(this.code) ? 404 : null;
+  }
 }
 
 export class AccessDeniedError extends Error {

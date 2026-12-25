@@ -6,7 +6,7 @@ import { PanelPageBody } from "#components/shell/panel-page-body";
 import { useRetryableRefresh } from "#lib/live-updates/use-retryable-refresh";
 import { reportRouteError } from "#lib/observability/panel-observability";
 import { loadControlPanelOverview } from "#lib/overview/control-plane-overview-functions";
-import { activeEnvironment } from "#lib/shared/loader-context";
+import { activeEnvironment, SectionLoaderError } from "#lib/shared/loader-context";
 import { scopedHref } from "#lib/shell/app-shell-navigation";
 import { documentTitle } from "#lib/shell/document-title";
 
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/")({
         environmentId: scoped.scope.environmentId,
       },
     });
-    if (!result.ok) throw new Error(result.error.message);
+    if (!result.ok) throw new SectionLoaderError(result);
     const environment = activeEnvironment(scoped);
     return {
       overview: result.data,
@@ -34,7 +34,9 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/")({
   onError: (error: unknown) => {
     reportRouteError("section", error, "/$orgSlug/$appSlug/$env/");
   },
-  errorComponent: () => <SectionUnavailable title="Overview unavailable" />,
+  errorComponent: ({ error }) => (
+    <SectionUnavailable error={error} backTo="App" title="Overview unavailable" />
+  ),
   pendingComponent: () => (
     <PanelPageBody>
       <PanelSkeleton />

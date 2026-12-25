@@ -66,6 +66,8 @@ export function FlagsMatrixPage({
         actions={
           <>
             <Button
+              nativeButton={false}
+              role="link"
               render={<RouterAnchor href={settingsHref}>Settings</RouterAnchor>}
               variant="outline"
             />

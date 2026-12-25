@@ -7,6 +7,7 @@ import {
   CardTitle,
 } from "@splitch/ui/components/card";
 import { ATTENTION_DOT_CLASSES } from "#components/shell/environment-link";
+import { RouterAnchor } from "#components/shell/shell-menu";
 import type { NeedsYouItem } from "#lib/home/home-needs-you";
 
 export function HomeNeedsYou({
@@ -44,8 +45,10 @@ export function HomeNeedsYou({
                 <p className="text-muted-foreground text-sm leading-5">{item.reason}</p>
                 <div>
                   <Button
+                    nativeButton={false}
+                    role="link"
                     render={
-                      <a
+                      <RouterAnchor
                         aria-label={`Open ${item.appSlug} ${item.environmentName}`}
                         href={item.href}
                       />

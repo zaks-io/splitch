@@ -1,8 +1,9 @@
 import { Button } from "@splitch/ui/components/button";
 import { Card } from "@splitch/ui/components/card";
 import { AppSplitMark } from "#components/shared/app-split-mark";
-import { appSectionRegistry, destinationSection } from "#lib/shell/app-shell-navigation";
+import { RouterAnchor } from "#components/shell/shell-menu";
 import { formatRelativeTime, type LastVisitedEntry } from "#lib/sessions/last-visited-scope";
+import { appSectionRegistry, destinationSection } from "#lib/shell/app-shell-navigation";
 
 export function HomeContinueCard({ entry, now }: { entry: LastVisitedEntry; now: number }) {
   return (
@@ -19,7 +20,13 @@ export function HomeContinueCard({ entry, now }: { entry: LastVisitedEntry; now:
         </p>
       </div>
       <p className="shrink-0 text-muted-foreground text-sm">{formatRelativeTime(now, entry.at)}</p>
-      <Button render={<a data-continue-path href={entry.path} />}>Resume</Button>
+      <Button
+        nativeButton={false}
+        role="link"
+        render={<RouterAnchor data-continue-path href={entry.path} />}
+      >
+        Resume
+      </Button>
     </Card>
   );
 }

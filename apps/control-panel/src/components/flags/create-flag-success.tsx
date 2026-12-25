@@ -6,14 +6,15 @@ import {
   DialogTitle,
 } from "@splitch/ui/components/dialog";
 import { useQuery } from "@tanstack/react-query";
-import { parityHint } from "#lib/connect/parity-hints";
-import { exposureStatusDisplayState } from "#lib/environments/exposure-status-polling";
-import { environmentExposureStatusQuery } from "#lib/environments/exposure-status-query";
-import { environmentSettingsQuery } from "#lib/settings/settings-query";
-import type { CreatedFlagHandoff } from "#lib/flags/control-plane-flag-functions";
 import { ConnectYourCodeCard } from "#components/connect/connect-your-code-card";
 import { EnvironmentExposureStatus } from "#components/environments/environment-exposure-status";
 import { FlagVerifyPanel } from "#components/flags/flag-verify-panel";
+import { RouterAnchor } from "#components/shell/shell-menu";
+import { parityHint } from "#lib/connect/parity-hints";
+import { exposureStatusDisplayState } from "#lib/environments/exposure-status-polling";
+import { environmentExposureStatusQuery } from "#lib/environments/exposure-status-query";
+import type { CreatedFlagHandoff } from "#lib/flags/control-plane-flag-functions";
+import { environmentSettingsQuery } from "#lib/settings/settings-query";
 
 const CLIENT_KEY_PARITY = parityHint("client_key_get");
 
@@ -56,9 +57,9 @@ export function CreateFlagSuccess({
           <AlertTitle>Your Client Key could not be loaded</AlertTitle>
           <AlertDescription>
             The Flag was created. Open{" "}
-            <a className="underline underline-offset-4" href={settingsHref}>
+            <RouterAnchor className="underline underline-offset-4" href={settingsHref}>
               Environment settings
-            </a>{" "}
+            </RouterAnchor>{" "}
             to copy the Client Key, or run <code>{CLIENT_KEY_PARITY.cli}</code>.
           </AlertDescription>
         </Alert>

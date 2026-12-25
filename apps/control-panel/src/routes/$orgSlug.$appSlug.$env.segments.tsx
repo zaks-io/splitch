@@ -5,13 +5,14 @@ import { SectionUnavailable } from "#components/shared/section-unavailable";
 import { PanelPageBody } from "#components/shell/panel-page-body";
 import { reportRouteError } from "#lib/observability/panel-observability";
 import { loadControlPanelSegments } from "#lib/segments/control-plane-segment-functions";
+import { SectionLoaderError } from "#lib/shared/loader-context";
 import { documentTitle } from "#lib/shell/document-title";
 
 export const Route = createFileRoute("/$orgSlug/$appSlug/$env/segments")({
   loader: async ({ context }) => {
     const scoped = context.scoped;
     const result = await loadControlPanelSegments({ data: scoped.scope });
-    if (!result.ok) throw new Error(result.error.message);
+    if (!result.ok) throw new SectionLoaderError(result);
     return {
       segments: result.data.items,
       unparseable: result.data.unparseable,
@@ -26,7 +27,9 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/segments")({
   onError: (error: unknown) => {
     reportRouteError("section", error, "/$orgSlug/$appSlug/$env/segments");
   },
-  errorComponent: () => <SectionUnavailable title="Segments unavailable" />,
+  errorComponent: ({ error }) => (
+    <SectionUnavailable error={error} backTo="App" title="Segments unavailable" />
+  ),
   pendingComponent: SectionPending,
   component: SegmentsSectionRoute,
 });
