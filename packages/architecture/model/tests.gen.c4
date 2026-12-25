@@ -1256,6 +1256,7 @@ model {
   extend splitch.mcp-server.discovery {
     metadata {
       unitTests [
+        "apps/mcp-server/src/mcp-prompt-fields.test.ts",
         "apps/mcp-server/src/mcp-prompt-recovery.test.ts",
         "apps/mcp-server/src/mcp-prompts.test.ts",
         "apps/mcp-server/src/mcp-resources.test.ts"
