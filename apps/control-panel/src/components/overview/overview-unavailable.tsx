@@ -1,6 +1,8 @@
 import type { OverviewExperiments, RunAttentionUnavailableReason } from "@splitch/contracts";
 import { WidgetErrorState } from "@splitch/ui/state/widget-error-state";
+import { type RouterState, useRouter, useRouterState } from "@tanstack/react-router";
 import { experimentsUnavailableCopy } from "#lib/overview/overview-view";
+import { useHydrated } from "#lib/shared/use-hydrated";
 
 const reasonLabels: Record<RunAttentionUnavailableReason, string> = {
   missing: "Waiting for the first summary",
@@ -13,7 +15,7 @@ const reasonLabels: Record<RunAttentionUnavailableReason, string> = {
 };
 
 /**
- * The degraded rendering for an Experiment card whose Analysis read failed.
+ * The degraded rendering for unavailable Experiment attention on Overview.
  *
  * It never renders as "all clear", and it only offers a retry when the Worker
  * said one could help; otherwise the copy says plainly that refreshing will not
@@ -28,6 +30,9 @@ export function OverviewUnavailable({
   onRetry: () => void;
   scopeHref: string;
 }) {
+  const router = useRouter();
+  const retryPending = useRouterState({ select: isOverviewReadPending });
+  const hydrated = useHydrated();
   const copy = unavailableCopy(experiments);
   if (!copy) return null;
   const reason = experiments.status === "ok" ? "partial" : experiments.reason;
@@ -41,8 +46,11 @@ export function OverviewUnavailable({
           ? {
               action: (
                 <button
-                  className="rounded-md border border-border px-3 py-1.5 font-medium text-sm hover:bg-accent"
-                  onClick={onRetry}
+                  aria-disabled={hydrated && retryPending ? true : undefined}
+                  className="rounded-md border border-border px-3 py-1.5 font-medium text-sm hover:bg-accent aria-disabled:opacity-50"
+                  onClick={() => {
+                    if (!isOverviewReadPending(router.state)) onRetry();
+                  }}
                   type="button"
                 >
                   Retry
@@ -75,6 +83,11 @@ export function OverviewUnavailable({
       ) : null}
     </div>
   );
+}
+
+function isOverviewReadPending(state: RouterState) {
+  // The active route can keep showing its previous data during a loader refresh.
+  return state.isLoading || state.matches.at(-1)?.isFetching === "loader";
 }
 
 function unavailableCopy(experiments: OverviewExperiments) {

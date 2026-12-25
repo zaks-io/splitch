@@ -1,6 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { type APIRequestContext, expect, test } from "@playwright/test";
 import { LOCAL_E2E_SESSION_TOKEN } from "../../scripts/local-e2e-fixtures.mjs";
 import { LOCAL_E2E_OVERVIEW_STATES } from "../../scripts/local-e2e-overview-fixture.mjs";
+import { waitForHydration } from "./hydration";
 import { captureThemeScreenshots } from "./screenshot";
 
 const origin = "http://127.0.0.1:18793";
@@ -10,61 +11,62 @@ function overviewHref(state: { appSlug: string; environmentKey: string }): strin
   return `/acme-labs/${state.appSlug}/${state.environmentKey}`;
 }
 
-test.describe("App Overview", () => {
-  test.beforeEach(async ({ context }) => {
-    await context.addCookies([{ name: "__session", value: LOCAL_E2E_SESSION_TOKEN, url: origin }]);
+async function setEvidenceUnavailable(request: APIRequestContext, unavailable: boolean) {
+  const response = await request.put("http://127.0.0.1:18788/fixtures/overview-evidence", {
+    params: { unavailable },
   });
+  await expect(response).toBeOK();
+}
 
+function isOverviewRead(url: URL) {
+  const prefix = "/_serverFn/";
+  // The TanStack Start dev server encodes the source and export name in the RPC ID.
+  return (
+    url.pathname.startsWith(prefix) &&
+    Buffer.from(url.pathname.slice(prefix.length), "base64url")
+      .toString("utf8")
+      .includes("loadControlPanelOverview")
+  );
+}
+
+test.beforeEach(async ({ context }) => {
+  await context.addCookies([{ name: "__session", value: LOCAL_E2E_SESSION_TOKEN, url: origin }]);
+});
+
+test.describe("App Overview", () => {
   test("states an unreadable Experiment section and recovers automatically", async ({
     page,
     request,
   }, testInfo) => {
-    async function setEvidenceUnavailable(unavailable: boolean) {
-      const response = await request.put("http://127.0.0.1:18788/fixtures/overview-evidence", {
-        params: { unavailable },
-      });
-      await expect(response).toBeOK();
-    }
-
-    await setEvidenceUnavailable(true);
+    await setEvidenceUnavailable(request, true);
     try {
       await page.goto(overviewHref(states.experimentsUnavailable));
 
       await expect(page.locator("[data-overview='ready']")).toBeVisible();
       await expect(page.locator("[data-overview-state='calm']")).toHaveCount(0);
 
-      for (const card of ["decision", "failure"]) {
-        const unavailable = page.locator(
-          `[data-overview-card='${card}'] [data-overview-state='unavailable']`,
-        );
-        await expect(unavailable).toHaveAttribute("data-overview-reason", "analysis_unavailable");
-        await expect(unavailable).toContainText("Experiment attention is unknown");
-        await expect(unavailable).toContainText("not a clean bill of health");
-        await expect(unavailable).toContainText("This page retries automatically");
-        await expect(unavailable.getByRole("button", { name: "Retry" })).toBeVisible();
-      }
+      const unavailable = page.locator("[data-overview-state='unavailable']");
+      await expect(unavailable).toHaveCount(1);
+      await expect(unavailable).toHaveAttribute("data-overview-reason", "analysis_unavailable");
+      await expect(unavailable).toContainText("Experiment attention is unknown");
+      await expect(unavailable).toContainText("not a clean bill of health");
+      await expect(unavailable).toContainText("This page retries automatically");
+      await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
 
       await expect(page.locator("[data-overview-card='flag-changes']")).toBeVisible();
       await expect(
         page.locator("[data-overview-card='environment'] [data-overview-policy='enabledState']"),
       ).toContainText("Allow");
 
-      const retry = page
-        .locator("[data-overview-card='decision']")
-        .getByRole("button", { name: "Retry" });
-      await page.setViewportSize({ width: 390, height: 844 });
-      await retry.focus();
-      await expect(retry).toBeFocused();
-      await expect(retry).toBeInViewport();
       await page.setViewportSize({ width: 1280, height: 900 });
       await captureThemeScreenshots(page, testInfo, "app-overview-experiments-unavailable");
-      await setEvidenceUnavailable(false);
+      await setEvidenceUnavailable(request, false);
       await expect(page.getByText("Experiments with no results yet")).toBeVisible({
         timeout: 35_000,
       });
       await expect(page.locator("[data-overview-state='unavailable']")).toHaveCount(0);
     } finally {
-      await setEvidenceUnavailable(false);
+      await setEvidenceUnavailable(request, false);
     }
   });
 
@@ -141,4 +143,69 @@ test.describe("App Overview", () => {
     await expect(page.getByText("The requested App or Environment was not found.")).toBeVisible();
     await expect(page.locator("[data-overview='ready']")).toHaveCount(0);
   });
+});
+
+test.describe("Overview manual Retry", () => {
+  for (const [input, width] of [
+    ["pointer", 1440],
+    ["keyboard", 375],
+  ] as const) {
+    test(`starts one Overview read on ${input} Retry while the read is pending`, async ({
+      page,
+      request,
+    }, testInfo) => {
+      const keyboard = input === "keyboard";
+      await page.setViewportSize({ width, height: 900 });
+      // Pause automatic retries so every intercepted read comes from this interaction.
+      await page.addInitScript(() => {
+        Object.defineProperty(document, "visibilityState", { get: () => "hidden" });
+      });
+      const read = Promise.withResolvers<void>();
+      let reads = 0;
+      await setEvidenceUnavailable(request, true);
+
+      try {
+        await page.goto(overviewHref(states.experimentsUnavailable));
+        await waitForHydration(page);
+        const retry = page.getByRole("button", { name: "Retry", exact: true });
+        const unavailable = page.locator("[data-overview-state='unavailable']");
+        await expect(unavailable).toHaveCount(1);
+        await expect(retry).toHaveCount(1);
+        await expect(retry).toBeEnabled();
+        await setEvidenceUnavailable(request, false);
+        await page.route(isOverviewRead, async (route) => {
+          reads++;
+          await read.promise;
+          await route.continue();
+        });
+
+        if (keyboard) {
+          await retry.focus();
+          await page.keyboard.press("Shift+Tab");
+          await page.keyboard.press("Tab");
+          await expect(retry).toBeFocused();
+          await expect(page.locator("button:focus-visible")).toHaveText("Retry");
+          await page.keyboard.press("Enter");
+        } else {
+          await retry.click();
+        }
+
+        await expect.poll(() => reads).toBe(1);
+        await expect(retry).toBeDisabled();
+        await expect(retry).toBeFocused();
+        await expect(unavailable).toHaveCount(1);
+        await expect(retry).toHaveCount(1);
+        await (keyboard ? page.keyboard.press("Space") : retry.click({ force: true }));
+        await captureThemeScreenshots(page, testInfo, `app-overview-retry-pending-${input}`);
+        read.resolve();
+        await expect(page.getByText("Experiments with no results yet")).toBeVisible();
+        await expect(unavailable).toHaveCount(0);
+        expect(reads).toBe(1);
+        await captureThemeScreenshots(page, testInfo, `app-overview-retry-recovered-${input}`);
+      } finally {
+        read.resolve();
+        await setEvidenceUnavailable(request, false);
+      }
+    });
+  }
 });

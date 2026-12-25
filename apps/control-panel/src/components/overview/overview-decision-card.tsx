@@ -7,16 +7,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@splitch/ui/components/card";
-import { OverviewUnavailable } from "#components/overview/overview-unavailable";
 import { decisionReasonLabel } from "#lib/overview/overview-view";
 
 export function OverviewDecisionCard({
   experiments,
-  onRetry,
   scopeHref,
 }: {
-  experiments: OverviewExperiments;
-  onRetry: () => void;
+  experiments: Extract<OverviewExperiments, { status: "ok" }>;
   scopeHref: string;
 }) {
   return (
@@ -26,9 +23,7 @@ export function OverviewDecisionCard({
         <CardDescription>Runs whose locked decision family is ready to call.</CardDescription>
       </CardHeader>
       <CardContent>
-        {experiments.status === "unavailable" ? (
-          <OverviewUnavailable experiments={experiments} onRetry={onRetry} scopeHref={scopeHref} />
-        ) : experiments.needingDecision.length === 0 ? (
+        {experiments.needingDecision.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             {experiments.unavailableRuns
               ? "No available Run is waiting on a decision."
