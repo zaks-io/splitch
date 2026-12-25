@@ -193,6 +193,7 @@ describe("run_an_experiment", () => {
       return text;
     };
     expect(step("flags_get")).toContain("Variants");
+    expect(step("flags_get")).toMatch(/Stop before writing if the Flag is disabled.*cannot verify/);
     const example = (text: string) => JSON.parse(text.split("\nExample arguments: ")[1] ?? "");
     const draft = CreateExperimentRequestSchema.parse(example(step("experiments_create")));
     expect(draft).toMatchObject({

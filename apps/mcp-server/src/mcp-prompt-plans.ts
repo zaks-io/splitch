@@ -109,7 +109,7 @@ export function runAnExperimentPlan(
       ),
       toolMessage(
         "flags_get",
-        `Get flagId=${JSON.stringify(flagId)}. Keep the Flag key for test evaluation. Check the requested names against the Variants returned by flags_get and their availability in the active Environment. Stop on a mismatch.`,
+        `Get flagId=${JSON.stringify(flagId)}. Keep the Flag key for test evaluation. Stop before writing if the Flag is disabled in the active Environment or you cannot verify its Flag Configuration. Check the requested names against the returned Variants and their availability in that Environment. Stop on a mismatch.`,
       ),
       toolMessage(
         "experiments_create",

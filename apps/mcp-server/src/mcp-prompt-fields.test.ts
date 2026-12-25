@@ -17,19 +17,29 @@ const inputs = new Map(
 // inline objects directly, including the original variants= and confirm: mistakes.
 function checkFields(detail: string, schema: InputSchema, path: string): void {
   const field = (name: string) => {
-    const child = schema.properties?.[name];
-    if (!child || !Object.hasOwn(schema.properties ?? {}, name)) {
-      throw new Error(`Unknown prompt input ${path}.${name}`);
+    let current = schema;
+    for (const part of name.split(".")) {
+      const child = current.properties?.[part];
+      if (!child || !Object.hasOwn(current.properties ?? {}, part)) {
+        throw new Error(`Unknown prompt input ${path}.${name}`);
+      }
+      current = child;
     }
-    return child;
+    return current;
   };
+  // Only explicit assignments and type hints identify fields in unmarked prose.
   const flat = detail
-    .replace(/"([a-z]\w*)"\s*:/g, "$1:")
-    .replace(/\b([a-z]\w*)\s*[:=]\s*\{([^{}]*)\}/g, (_, name, children) => {
+    .replace(/\b[Ss]et "?([a-z][\w.]*)"? to\b/g, "$1=")
+    .replace(
+      /"([a-z][\w.]*)" as (?:an? )?(?:list|array|object|map|string|number|boolean)\b/g,
+      "$1=",
+    )
+    .replace(/"([a-z][\w.]*)"\s*:/g, "$1:")
+    .replace(/\b([a-z][\w.]*)\s*[:=]\s*\{([^{}]*)\}/g, (_, name, children) => {
       checkFields(children, field(name), `${path}.${name}`);
       return "";
     });
-  for (const match of flat.matchAll(/`([a-z]\w*)`|\b([a-z]\w*)\s*[:=]/g)) {
+  for (const match of flat.matchAll(/`([a-z][\w.]*)`|\b([a-z][\w.]*)\s*[:=]/g)) {
     const name = match[1] ?? match[2];
     if (name) field(name);
   }
@@ -102,7 +112,24 @@ describe("MCP prompt tool inputs", () => {
     expect(() => checkMessage(call)).toThrow("flags_get.unknownField");
   });
 
+  it("accepts nested inputs without treating Policy values or response fields as inputs", () => {
+    checkMessage(
+      toolMessage(
+        "experiments_start",
+        'Set `review.action` to "approve_and_apply" under "confirm".',
+      ),
+    );
+    checkMessage(toolMessage("flags_test_eval", "Require liveRunId to match the Run id."));
+    checkMessage(
+      toolMessage("experiments_create", 'Set "metrics" as a list. Use "user" as the Entity type.'),
+    );
+  });
+
   it.each([
+    ["experiments_start", "Send `review.decision`.", "review.decision"],
+    ["experiments_start", 'Set review.decision to "approve_and_apply".', "review.decision"],
+    ["experiments_create", "Set variants to the Flag catalog.", "variants"],
+    ["experiments_create", 'Pass "variants" as a list.', "variants"],
     ["experiments_create", 'Create with variants="a,b".', "variants"],
     ["experiments_start", "Require confirm: true.", "confirm"],
     ["experiments_start", 'Include review: { decision: "approve_and_apply" }.', "review.decision"],
