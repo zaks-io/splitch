@@ -2,6 +2,8 @@ import type { z } from "zod";
 import { mcpToolArgumentsExample, renderMcpToolExample } from "./mcp-tool-description-example";
 import { mcpToolFormatNotes, renderMcpToolFormats } from "./mcp-tool-description-formats";
 import { glossaryDefinition, glossaryTermsUsedIn } from "./mcp-tool-glossary-terms";
+import { metricCreateHelp } from "./request-body-help";
+import { CreateMetricRequestSchema } from "./resource-envelopes-account";
 
 /**
  * MCP/CLI share this description (ADR-0023). Formats, glossary definitions, and
@@ -15,9 +17,11 @@ export function composeMcpToolDescription(input: {
   readonly operationId: string;
   readonly bodySchema?: z.ZodTypeAny;
 }): string {
+  const metricHelp =
+    input.bodySchema === CreateMetricRequestSchema ? metricCreateHelp() : undefined;
   const sections = [
     input.narrative.trim(),
-    renderMcpToolFormats(mcpToolFormatNotes(input.inputSchema)),
+    renderMcpToolFormats(mcpToolFormatNotes(input.inputSchema, metricHelp?.fields)),
   ];
   const terms = glossaryTermsUsedIn(sections.join("\n"));
   if (terms.length > 0) {
@@ -26,7 +30,8 @@ export function composeMcpToolDescription(input: {
   if (input.mutates) {
     sections.push(
       renderMcpToolExample(
-        mcpToolArgumentsExample(input.inputSchema, input.operationId, input.bodySchema),
+        metricHelp?.example ??
+          mcpToolArgumentsExample(input.inputSchema, input.operationId, input.bodySchema),
       ),
     );
   }

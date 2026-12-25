@@ -1,6 +1,6 @@
 import { commandHelpArguments } from "./command-positionals.js";
 import type { CliCommandDefinition } from "./command-registry.js";
-import { bodyJsonExampleFlag } from "./help-body-json.js";
+import { bodyJsonExampleFlags } from "./help-body-json.js";
 import { oneTimeSecretDescriptor } from "./one-time-secret-output.js";
 import { personalAccessTokenExample } from "./personal-access-token-help.js";
 
@@ -12,17 +12,20 @@ export function commandExample(command: CliCommandDefinition): string {
   if (command.kind === "flags_verify")
     return "splitch flags verify checkout --targeting-key workspace-123 --id-type workspace --json";
   const parts = ["splitch", ...command.path, ...commandHelpArguments(command)];
+  const suffix = oneTimeSecretDescriptor(command.operationId)
+    ? ["--output-file", "<secret-file>", "--json"]
+    : ["--json"];
   if (command.operationId === "flags_test_eval") {
     parts.push("--targeting-key", "workspace-123", "--id-type", "workspace");
   } else {
-    const bodyExample = bodyJsonExampleFlag(command);
-    if (bodyExample) parts.push("--body-json", `'${bodyExample}'`);
+    const examples = bodyJsonExampleFlags(command);
+    if (examples.length > 0) {
+      return examples
+        .map((body) => [...parts, "--body-json", `'${body}'`, ...suffix].join(" "))
+        .join("\n  ");
+    }
   }
-  if (oneTimeSecretDescriptor(command.operationId)) {
-    parts.push("--output-file", "<secret-file>");
-  }
-  parts.push("--json");
-  return parts.join(" ");
+  return [...parts, ...suffix].join(" ");
 }
 
 function simpleCommandExample(command: CliCommandDefinition): string | undefined {

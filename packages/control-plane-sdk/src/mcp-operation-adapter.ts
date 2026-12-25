@@ -13,6 +13,7 @@ import {
   MCP_DELEGATION_HEADER,
   userRoles,
 } from "@splitch/contracts";
+import { z } from "zod";
 import { withoutCredentialRedirect } from "./credential-fetch";
 import { type ControlPlaneHcOptions, resolveControlPlaneUrl, withAuthorization } from "./hc-client";
 import { withIdempotencyHeader } from "./idempotency-header";
@@ -267,6 +268,7 @@ function pathParamNames(path: string): string[] {
 }
 
 function objectSchemaKeys(schema: unknown): string[] {
+  if (schema instanceof z.ZodDiscriminatedUnion) return schema.options.flatMap(objectSchemaKeys);
   const shape = (schema as { shape?: unknown } | undefined)?.shape;
   return shape && typeof shape === "object" ? Object.keys(shape) : [];
 }

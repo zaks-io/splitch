@@ -64,7 +64,11 @@ export function formatBodyJsonHelp(help: RequestBodyHelp): string[] {
   }
   const nameWidth = Math.max(...help.fields.map((field) => field.name.length));
   const lines = help.fields.map((field) => {
-    const presence = field.required ? "required" : "optional";
+    const presence = field.requiredFor
+      ? `required for ${field.requiredFor.join(", ")}`
+      : field.required
+        ? "required"
+        : "optional";
     const defaultSuffix =
       field.defaultValue !== undefined ? `; default ${JSON.stringify(field.defaultValue)}` : "";
     return `  ${field.name.padEnd(nameWidth)}  ${presence}${defaultSuffix}  ${field.typeLabel}`;
@@ -80,7 +84,8 @@ export function renderBodyJsonSection(command: CliCommandDefinition): string[] {
   return ["", "Request body (--body-json):", ...formatBodyJsonHelp(help)];
 }
 
-export function bodyJsonExampleFlag(command: CliCommandDefinition): string | undefined {
-  if (!commandHasBodyJson(command)) return undefined;
-  return JSON.stringify(commandBodySchemaHelp(command).example);
+export function bodyJsonExampleFlags(command: CliCommandDefinition): string[] {
+  if (!commandHasBodyJson(command)) return [];
+  const help = commandBodySchemaHelp(command);
+  return (help.examples ?? [help.example]).map((example) => JSON.stringify(example));
 }

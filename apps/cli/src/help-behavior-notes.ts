@@ -55,10 +55,19 @@ export function operationBehaviorNotes(command: CliCommandDefinition): string[] 
       "A live Run evaluates its own frozen Targeting Rule snapshot, not this Flag Configuration list.",
     ];
   }
-  if (command.operationId === "flags_delete" || command.operationId === "flag_variants_delete") {
-    return deleteWithoutConfirmNotes();
+  switch (command.operationId) {
+    case "metrics_create":
+      return [
+        "Use a published metric Event Definition in the selected App. Count and Revenue need a number field on its current version.",
+        "Ratio needs two distinct Metrics from that App. Neither operand can be Ratio or Retention.",
+        "Retention needs a nonnegative start and a later end, both in milliseconds.",
+      ];
+    case "flags_delete":
+    case "flag_variants_delete":
+      return deleteWithoutConfirmNotes();
+    default:
+      return [];
   }
-  return [];
 }
 
 /**

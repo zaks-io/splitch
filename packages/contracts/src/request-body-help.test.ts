@@ -2,15 +2,18 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { DraftAllocationSchema } from "./draft-allocation";
 import { PublishEventDefinitionVersionRequestSchema } from "./event-definition-write";
+import { ExperimentPlanRequestSchema } from "./experiment-plan";
+import { type MetricKind, metricKinds } from "./leaf-schemas-experiment";
 import { EnvironmentPolicySchema } from "./leaf-schemas-runtime";
 import { EvaluateAllRequestSchema } from "./leaves/evaluate-all-wire";
 import { describeRequestBody, requestBodySchemaForOperation } from "./request-body-help";
+import { assertExampleParses } from "./request-body-help-example";
+import { CreateMetricRequestSchema } from "./resource-envelopes-account";
 import {
   CreateExperimentRequestSchema,
   PatchExperimentRequestSchema,
   StartRunRequestSchema,
 } from "./resource-envelopes-experiment";
-import { ExperimentPlanRequestSchema } from "./experiment-plan";
 import { CreateFlagRequestSchema } from "./resource-envelopes-flag";
 import {
   PatchFlagConfigRequestSchema,
@@ -36,6 +39,32 @@ describe("requestBodySchemaForOperation", () => {
   it("returns undefined for routes without a JSON body", () => {
     expect(requestBodySchemaForOperation("flags_list")).toBeUndefined();
     expect(requestBodySchemaForOperation("not_a_real_tool")).toBeUndefined();
+  });
+});
+
+describe("Metric create request body help", () => {
+  it("checks every example against the route union, including conditional requirements", () => {
+    const schema = requestBodySchemaForOperation("metrics_create");
+    expect(schema).toBe(CreateMetricRequestSchema);
+    if (!schema) throw new Error("Missing metrics_create body schema");
+    const { examples } = describeRequestBody(schema);
+    if (!examples) throw new Error("Missing Metric examples");
+    const bindings: Record<MetricKind, string[]> = {
+      binomial: ["eventDefinitionId"],
+      count: ["eventDefinitionId", "eventFieldName"],
+      revenue: ["eventDefinitionId", "eventFieldName"],
+      ratio: ["numerator", "denominator"],
+      retention: ["eventDefinitionId", "horizonStartMs", "horizonEndMs"],
+    };
+    expect(examples.map(({ kind }) => kind)).toEqual(metricKinds);
+    for (const example of examples) {
+      const { kind } = CreateMetricRequestSchema.parse(example);
+      for (const field of bindings[kind]) {
+        const incomplete = { ...example };
+        delete incomplete[field];
+        expect(() => assertExampleParses(schema, incomplete)).toThrow(field);
+      }
+    }
   });
 });
 

@@ -5,9 +5,97 @@ import {
   CreateMetricRequestSchema,
   CredentialSchema,
   ListCredentialsResponseSchema,
+  PatchMetricRequestSchema,
 } from "./resource-envelopes-account";
 
 describe("CreateMetricRequestSchema", () => {
+  const common = { appId: "app_1", name: "Order", key: "order" };
+  const direct = { ...common, eventDefinitionId: "event_definition_1" };
+  const numerator = { metricId: "metric_1" };
+  const denominator = { metricId: "metric_2" };
+  const ratio = { ...common, kind: "ratio", numerator, denominator };
+
+  it.each([{ kind: "binomial" }, { kind: "retention", horizonStartMs: 0, horizonEndMs: 1 }])(
+    "rejects a field, operands and winsorization on $kind",
+    (variant) => {
+      const valid = { ...direct, ...variant };
+      expect(CreateMetricRequestSchema.parse(valid)).toEqual(valid);
+      for (const extra of [
+        { eventFieldName: "amount" },
+        { numerator },
+        { denominator },
+        { winsorize: false },
+        { winsorizePct: 90 },
+      ]) {
+        expect(CreateMetricRequestSchema.safeParse({ ...valid, ...extra }).success).toBe(false);
+      }
+    },
+  );
+
+  it.each(["count", "revenue"])("requires a direct number field and no operands on %s", (kind) => {
+    const valid = { ...direct, kind, eventFieldName: "amount" };
+    expect(CreateMetricRequestSchema.parse(valid)).toEqual(valid);
+    for (const invalid of [
+      { ...direct, kind },
+      { ...valid, numerator },
+      { ...valid, denominator },
+    ]) {
+      expect(CreateMetricRequestSchema.safeParse(invalid).success).toBe(false);
+    }
+  });
+
+  it("requires two distinct bounded Metric references and no direct binding on Ratio", () => {
+    expect(CreateMetricRequestSchema.parse(ratio)).toEqual(ratio);
+    for (const invalid of [
+      { ...ratio, numerator: undefined },
+      { ...ratio, denominator: undefined },
+      { ...ratio, numerator: denominator },
+      { ...ratio, numerator: { metricId: "" } },
+      { ...ratio, denominator: { metricId: "x".repeat(129) } },
+      { ...ratio, numerator: { ...numerator, key: "extra" } },
+      { ...ratio, eventDefinitionId: "event_definition_1" },
+      { ...ratio, eventFieldName: "amount" },
+    ]) {
+      expect(CreateMetricRequestSchema.safeParse(invalid).success).toBe(false);
+    }
+  });
+
+  it("allows explicit engine defaults and leaves partial edits to the Worker", () => {
+    const defaults = {
+      winsorize: null,
+      winsorizePct: null,
+      horizonStartMs: null,
+      horizonEndMs: null,
+    };
+    const binomial = { ...direct, ...defaults, kind: "binomial" };
+    expect(CreateMetricRequestSchema.parse(binomial)).toEqual(binomial);
+    for (const patch of [
+      { kind: "count" },
+      { numerator },
+      { horizonEndMs: 100 },
+      { eventDefinitionId: null, eventFieldName: null },
+    ]) {
+      expect(PatchMetricRequestSchema.parse(patch)).toEqual(patch);
+    }
+  });
+
+  it.each([
+    [0, 0],
+    [2, 1],
+    [-1, 1],
+    [0.5, 1],
+    [0, null],
+  ])("rejects a Retention horizon from %s to %s", (horizonStartMs, horizonEndMs) => {
+    expect(
+      CreateMetricRequestSchema.safeParse({
+        ...direct,
+        kind: "retention",
+        horizonStartMs,
+        horizonEndMs,
+      }).success,
+    ).toBe(false);
+  });
+
   it("requires a horizon on a Retention Metric and rejects one on binomial", () => {
     expect(
       CreateMetricRequestSchema.safeParse({

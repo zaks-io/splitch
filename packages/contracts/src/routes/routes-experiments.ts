@@ -3,6 +3,7 @@ import { ExperimentPlanRequestSchema, ExperimentPlanResponseSchema } from "../ex
 import { type ApiRouteContract, defineApiRoute } from "../openapi-route";
 import {
   CreateMetricRequestSchema,
+  CreateMetricRuntimeBodySchema,
   MetricResponseSchema,
   PatchMetricRequestSchema,
 } from "../resource-envelopes-account";
@@ -239,7 +240,11 @@ export const experimentRoutes = [
     method: "POST",
     path: "/apps/:appId/metrics",
     summary: "Create a Metric (binomial, count, revenue, ratio, retention, guardrail).",
-    request: { params: AppParams, body: CreateMetricRequestSchema },
+    request: {
+      params: AppParams,
+      body: CreateMetricRequestSchema,
+      runtimeBody: CreateMetricRuntimeBodySchema,
+    },
     response: MetricResponseSchema,
     auth: AUTH,
     permission: "write",

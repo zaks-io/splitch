@@ -123,6 +123,29 @@ describe("mcp operation adapter body path stripping (SPL-296)", () => {
     });
   });
 
+  it("preserves App and idempotency fields declared in Metric create variants", async () => {
+    let forwardedRequest: Request | undefined;
+    const adapter = createMcpOperationAdapter({
+      baseUrl: "https://control-plane.test",
+      fetch: async (request) => {
+        forwardedRequest = request instanceof Request ? request : new Request(request);
+        return validationErrorResponse();
+      },
+    });
+    const body = {
+      appId: "app_local",
+      kind: "binomial",
+      name: "Purchase",
+      key: "purchase",
+      eventDefinitionId: "event_definition_1",
+      idempotency_key: "metric-create-1",
+      fieldFromNewerApi: "new",
+    };
+    await adapter.callOperationById("metrics_create", body);
+    expect(forwardedRequest?.headers.get("idempotency-key")).toBe(body.idempotency_key);
+    await expect(forwardedRequest?.json()).resolves.toEqual(body);
+  });
+
   it("keeps body-declared path fields like CreateFlag appId on the wire", async () => {
     let forwardedRequest: Request | undefined;
     const adapter = createMcpOperationAdapter({

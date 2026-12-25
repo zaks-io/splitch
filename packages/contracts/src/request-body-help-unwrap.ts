@@ -5,6 +5,7 @@ import { WriteVariantValueSchema } from "./write-persisted-schemas";
 export interface RequestBodyFieldHelp {
   readonly name: string;
   readonly required: boolean;
+  readonly requiredFor?: readonly string[];
   readonly typeLabel: string;
   readonly defaultValue?: unknown;
 }
