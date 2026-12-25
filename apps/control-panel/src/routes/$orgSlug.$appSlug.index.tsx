@@ -1,11 +1,10 @@
-import { Button } from "@splitch/ui/components/button";
 import { AccessDeniedPage } from "@splitch/ui/state/access-denied-page";
 import { NotFoundPage } from "@splitch/ui/state/not-found-page";
-import { SectionErrorPage } from "@splitch/ui/state/section-error-page";
 import { TableSkeleton } from "@splitch/ui/state/table-skeleton";
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { FlagsMatrixPage } from "#components/flags/flags-matrix-page";
+import { SectionBackLink, SectionUnavailable } from "#components/shared/section-unavailable";
 import { PanelShell } from "#components/shell/panel-shell";
 import { loadControlPanelFlagsMatrix } from "#lib/flags/control-plane-flag-functions";
 import {
@@ -14,7 +13,11 @@ import {
   reportRouteError,
 } from "#lib/observability/panel-observability";
 import { loadAppScopedSession } from "#lib/sessions/session-functions";
-import { AccessDeniedError, isAccessDeniedError } from "#lib/shared/loader-context";
+import {
+  AccessDeniedError,
+  isAccessDeniedError,
+  SectionLoaderError,
+} from "#lib/shared/loader-context";
 import { documentTitle } from "#lib/shell/document-title";
 
 export const Route = createFileRoute("/$orgSlug/$appSlug/")({
@@ -44,7 +47,7 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/")({
         ),
       },
     });
-    if (!matrix.ok) throw new Error(matrix.error.message);
+    if (!matrix.ok) throw new SectionLoaderError(matrix);
     return {
       scope: result.context.scope,
       session: result.context.session,
@@ -60,16 +63,21 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/")({
     if (isAccessDeniedError(error)) {
       return (
         <AccessDeniedPage
-          action={<Button render={<a href="/">Home</a>} variant="outline" />}
+          action={<SectionBackLink to="Home" />}
           description="You do not have access to this scope."
           title="Access denied"
         />
       );
     }
-    return <SectionErrorPage title="Flags unavailable" />;
+    return (
+      <SectionUnavailable bare error={error} backTo="Organization" title="Flags unavailable" />
+    );
   },
   notFoundComponent: () => (
-    <NotFoundPage description="The requested App or Environment was not found." />
+    <NotFoundPage
+      action={<SectionBackLink to="Home" />}
+      description="The requested App or Environment was not found."
+    />
   ),
   pendingComponent: TableSkeleton,
   component: AppHomeRoute,

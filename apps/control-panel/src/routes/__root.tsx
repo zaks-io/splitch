@@ -1,4 +1,5 @@
 import { cloudflareWebAnalyticsScripts } from "@splitch/observability/cloudflare-web-analytics";
+import { Button } from "@splitch/ui/components/button";
 import { Toaster } from "@splitch/ui/components/sonner";
 import { TooltipProvider } from "@splitch/ui/components/tooltip";
 import { AppErrorPage } from "@splitch/ui/state/app-error-page";
@@ -32,7 +33,9 @@ export const Route = createRootRouteWithContext<ControlPanelRouterContext>()({
       siteToken: import.meta.env.VITE_CLOUDFLARE_WEB_ANALYTICS_TOKEN,
     }),
   }),
-  errorComponent: () => <AppErrorPage />,
+  errorComponent: () => (
+    <AppErrorPage action={<Button onClick={() => window.location.reload()}>Reload</Button>} />
+  ),
   onError: (error: unknown) => {
     reportRouteError("app", error, "__root__");
   },

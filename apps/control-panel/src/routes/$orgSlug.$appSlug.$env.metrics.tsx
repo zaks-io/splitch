@@ -6,6 +6,7 @@ import { PanelPageBody } from "#components/shell/panel-page-body";
 import { loadControlPanelMetrics } from "#lib/metrics/control-plane-metric-functions";
 import { reportRouteError } from "#lib/observability/panel-observability";
 import { loadControlPanelSettings } from "#lib/settings/control-plane-settings-functions";
+import { SectionLoaderError } from "#lib/shared/loader-context";
 import { documentTitle } from "#lib/shell/document-title";
 
 export const Route = createFileRoute("/$orgSlug/$appSlug/$env/metrics")({
@@ -15,7 +16,7 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/metrics")({
       loadControlPanelMetrics({ data: scoped.scope }),
       loadControlPanelSettings({ data: scoped.scope }),
     ]);
-    if (!result.ok) throw new Error(result.error.message);
+    if (!result.ok) throw new SectionLoaderError(result);
     return {
       metrics: result.data.items,
       eventDefinitions: result.data.eventDefinitions,
@@ -31,7 +32,9 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/metrics")({
   onError: (error: unknown) => {
     reportRouteError("section", error, "/$orgSlug/$appSlug/$env/metrics");
   },
-  errorComponent: () => <SectionUnavailable title="Metrics unavailable" />,
+  errorComponent: ({ error }) => (
+    <SectionUnavailable error={error} backTo="App" title="Metrics unavailable" />
+  ),
   pendingComponent: SectionPending,
   component: MetricsSectionRoute,
 });

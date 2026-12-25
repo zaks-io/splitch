@@ -1,3 +1,4 @@
+import { RouterAnchor } from "#components/shell/shell-menu";
 export type SettingsTab = "app" | "environment";
 
 const TABS = [
@@ -20,7 +21,7 @@ export function SettingsTabs({
   return (
     <nav aria-label="Settings tabs" className="flex gap-1 border-border border-b">
       {TABS.map(({ tab, label, href }) => (
-        <a
+        <RouterAnchor
           aria-current={activeTab === tab ? "page" : undefined}
           className={`border-b-2 px-4 py-2.5 font-medium text-sm ${
             activeTab === tab
@@ -32,7 +33,7 @@ export function SettingsTabs({
           key={tab}
         >
           {label}
-        </a>
+        </RouterAnchor>
       ))}
     </nav>
   );

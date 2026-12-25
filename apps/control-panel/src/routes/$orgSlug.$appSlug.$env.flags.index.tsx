@@ -4,6 +4,7 @@ import { SectionPending } from "#components/shared/section-pending";
 import { SectionUnavailable } from "#components/shared/section-unavailable";
 import { loadControlPanelFlags } from "#lib/flags/control-plane-flag-functions";
 import { reportRouteError } from "#lib/observability/panel-observability";
+import { SectionLoaderError } from "#lib/shared/loader-context";
 import { scopedHref } from "#lib/shell/app-shell-navigation";
 import { documentTitle } from "#lib/shell/document-title";
 
@@ -11,7 +12,7 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/flags/")({
   loader: async ({ context }) => {
     const scoped = context.scoped;
     const result = await loadControlPanelFlags({ data: scoped.scope });
-    if (!result.ok) throw new Error(result.error.message);
+    if (!result.ok) throw new SectionLoaderError(result);
     const environments = scoped.navigation.orgs
       .find((org) => org.orgId === scoped.scope.orgId)
       ?.apps.find((app) => app.appId === scoped.scope.appId)?.environments;
@@ -37,7 +38,9 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/flags/")({
   onError: (error: unknown) => {
     reportRouteError("section", error, "/$orgSlug/$appSlug/$env/flags/");
   },
-  errorComponent: () => <SectionUnavailable title="Flags unavailable" />,
+  errorComponent: ({ error }) => (
+    <SectionUnavailable error={error} backTo="App" title="Flags unavailable" />
+  ),
   pendingComponent: SectionPending,
   component: FlagsSectionRoute,
 });

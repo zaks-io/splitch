@@ -1,4 +1,5 @@
 import { Alert, AlertDescription, AlertTitle } from "@splitch/ui/components/alert";
+import { RouterAnchor } from "#components/shell/shell-menu";
 
 /**
  * "Controlled by Experiment X" — shown only while a running Experiment owns some
@@ -17,9 +18,9 @@ export function FlagDetailExperimentBanner(props: {
     <Alert data-flag-experiment-banner={props.experiment.id}>
       <AlertTitle className="font-medium text-sm">
         Controlled by Experiment{" "}
-        <a className="underline underline-offset-4 hover:no-underline" href={href}>
+        <RouterAnchor className="underline underline-offset-4 hover:no-underline" href={href}>
           {props.experiment.name}
-        </a>
+        </RouterAnchor>
       </AlertTitle>
       <AlertDescription className="text-muted-foreground text-sm leading-6">
         The Variant set and Targeting Rules it owns are read-only. To change them, end the

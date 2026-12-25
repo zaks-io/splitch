@@ -1,6 +1,6 @@
 import { Button } from "@splitch/ui/components/button";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import { ActiveEnvironmentBadge } from "#components/environments/active-environment-badge";
 import { ExperimentList } from "#components/experiments/experiment-list";
 import { PanelPageBody } from "#components/shell/panel-page-body";
@@ -29,7 +29,7 @@ function ExperimentsSectionRoute() {
   if (!environment) throw new Error("Active Environment is missing from App navigation");
   return (
     <PanelPageBody className="grid gap-6">
-      <div className="flex flex-row items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="grid gap-1.5">
           <ActiveEnvironmentBadge env={environment.env} guarded={environment.guarded} />
           <h1 className="font-semibold text-3xl text-foreground tracking-tight">Experiments</h1>
@@ -38,7 +38,13 @@ function ExperimentsSectionRoute() {
           </p>
         </div>
         {data.items.length > 0 ? (
-          <Button render={<a href={`${rootHref}/experiments/new`}>New Experiment</a>} />
+          <Button
+            nativeButton={false}
+            role="link"
+            render={<Link to="/$orgSlug/$appSlug/$env/experiments/new" params={context.scope} />}
+          >
+            New Experiment
+          </Button>
         ) : null}
       </div>
       <ExperimentList items={data.items} scopeHref={rootHref} />

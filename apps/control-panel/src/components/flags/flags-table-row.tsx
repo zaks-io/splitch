@@ -1,11 +1,12 @@
 import { Badge } from "@splitch/ui/components/badge";
 import { Switch } from "@splitch/ui/components/switch";
 import { TableCell, TableRow } from "@splitch/ui/components/table";
+import { GatedWriteOutcome } from "#components/approval/gated-write-outcome";
+import { RouterAnchor } from "#components/shell/shell-menu";
 import { availabilitySummary, rolloutSummary } from "#lib/flags/flag-config-summary";
 import { killSwitchIntent } from "#lib/flags/flag-edit-intent";
 import type { FlagsPageItem } from "#lib/flags/flags-page-data";
 import { useFlagEditing } from "#lib/flags/use-flag-editing";
-import { GatedWriteOutcome } from "#components/approval/gated-write-outcome";
 
 export function FlagsTableRow({
   appId,
@@ -36,12 +37,12 @@ export function FlagsTableRow({
     >
       <TableCell className="px-4">
         <div className="grid gap-1">
-          <a
+          <RouterAnchor
             className="font-mono font-medium text-foreground underline underline-offset-4 hover:no-underline"
             href={href}
           >
             {item.definition.key}
-          </a>
+          </RouterAnchor>
           <GatedWriteOutcome
             ungatedCopy={`Applied in the ${env} Environment. Nothing was gated.`}
             write={editing}

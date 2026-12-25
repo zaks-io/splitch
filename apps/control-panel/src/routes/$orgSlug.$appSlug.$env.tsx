@@ -1,11 +1,10 @@
-import { Button } from "@splitch/ui/components/button";
 import { AccessDeniedPage } from "@splitch/ui/state/access-denied-page";
 import { NotFoundPage } from "@splitch/ui/state/not-found-page";
 import { PanelSkeleton } from "@splitch/ui/state/panel-skeleton";
-import { SectionErrorPage } from "@splitch/ui/state/section-error-page";
 import { createFileRoute, notFound, Outlet } from "@tanstack/react-router";
 import { TemporaryEnvironmentNotice } from "#components/environments/temporary-environment-notice";
 import { LiveUpdatesClient } from "#components/live-updates/live-updates-client";
+import { SectionBackLink, SectionUnavailable } from "#components/shared/section-unavailable";
 import { PanelPageBody } from "#components/shell/panel-page-body";
 import { PanelShell } from "#components/shell/panel-shell";
 import { loginRedirect } from "#lib/auth/login-redirect";
@@ -68,22 +67,19 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env")({
       return (
         <PanelPageBody>
           <AccessDeniedPage
-            action={<Button render={<a href="/">Home</a>} variant="outline" />}
+            action={<SectionBackLink to="Home" />}
             description="You do not have access to this scope."
             title="Access denied"
           />
         </PanelPageBody>
       );
     }
-    return (
-      <PanelPageBody>
-        <SectionErrorPage description="Refresh this section or try again later." />
-      </PanelPageBody>
-    );
+    return <SectionUnavailable error={error} backTo="Home" title="Section unavailable" />;
   },
   notFoundComponent: ({ data }) => (
     <PanelPageBody>
       <NotFoundPage
+        action={<SectionBackLink to="Home" />}
         description={
           (data as { deferred?: boolean } | undefined)?.deferred
             ? "This destination is not available yet."

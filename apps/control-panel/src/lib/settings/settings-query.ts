@@ -4,6 +4,7 @@ import type {
 } from "@splitch/control-plane-sdk/panel-settings";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { loadControlPanelSettings } from "#lib/settings/control-plane-settings-functions";
+import { SectionLoaderError } from "#lib/shared/loader-context";
 import { queryKeys } from "#lib/shared/query-keys";
 
 export function environmentSettingsQuery(input: PanelSettingsScope) {
@@ -12,7 +13,7 @@ export function environmentSettingsQuery(input: PanelSettingsScope) {
     queryFn: async () => {
       const result = await loadControlPanelSettings({ data: input });
       if (!result.ok) {
-        throw Object.assign(new Error(result.error.message), { status: result.status });
+        throw new SectionLoaderError(result);
       }
       return result.data;
     },

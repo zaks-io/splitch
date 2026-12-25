@@ -1,13 +1,14 @@
-import type { FlagDetailView } from "#lib/flags/flag-detail-view";
-import { flagImplementationConfigurationFromView } from "#lib/connect/flag-implementation-configuration";
 import { Alert, AlertDescription, AlertTitle } from "@splitch/ui/components/alert";
-import { renderFlagImplementationPrompt } from "#lib/connect/implementation-prompt";
-import { useFlagEditing } from "#lib/flags/use-flag-editing";
+import { GatedWriteOutcome } from "#components/approval/gated-write-outcome";
 import { CodeAgentPrompt } from "#components/connect/code-agent-prompt";
 import { FlagDetailDefinition } from "#components/flags/flag-detail-definition";
 import { FlagDetailEnvConfig } from "#components/flags/flag-detail-env-config";
 import { FlagDetailExperimentBanner } from "#components/flags/flag-detail-experiment-banner";
-import { GatedWriteOutcome } from "#components/approval/gated-write-outcome";
+import { RouterAnchor } from "#components/shell/shell-menu";
+import { flagImplementationConfigurationFromView } from "#lib/connect/flag-implementation-configuration";
+import { renderFlagImplementationPrompt } from "#lib/connect/implementation-prompt";
+import type { FlagDetailView } from "#lib/flags/flag-detail-view";
+import { useFlagEditing } from "#lib/flags/use-flag-editing";
 
 /**
  * The Flag detail screen.
@@ -48,12 +49,12 @@ export function FlagDetailPage({
     <section className="grid gap-6" aria-labelledby="flag-detail-title">
       <header className="grid gap-2">
         <p className="font-mono text-muted-foreground text-xs uppercase tracking-[0.16em]">
-          <a
+          <RouterAnchor
             className="underline underline-offset-4 hover:no-underline"
             href={`${scopeHref}/flags`}
           >
             Flags
-          </a>{" "}
+          </RouterAnchor>{" "}
           / {env} Environment
         </p>
         <h1
@@ -68,13 +69,13 @@ export function FlagDetailPage({
         ) : null}
         {promotionSourceEnv ? (
           <p className="pt-1">
-            <a
+            <RouterAnchor
               className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-muted-foreground text-xs transition-colors hover:border-foreground/30 hover:text-foreground"
               data-flag-promote-entry={promotionSourceEnv}
               href={`${scopeHref}/flags/${encodeURIComponent(view.key)}/promote?from=${encodeURIComponent(promotionSourceEnv)}`}
             >
               Promote from <span className="font-mono">{promotionSourceEnv}</span>
-            </a>
+            </RouterAnchor>
           </p>
         ) : null}
       </header>

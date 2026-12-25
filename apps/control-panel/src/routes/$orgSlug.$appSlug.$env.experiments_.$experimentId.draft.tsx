@@ -1,11 +1,10 @@
-import { Button } from "@splitch/ui/components/button";
 import { NotFoundPage } from "@splitch/ui/state/not-found-page";
 import type { QueryClient } from "@tanstack/react-query";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, getRouteApi, notFound, redirect } from "@tanstack/react-router";
 import { ExperimentDraftWizard } from "#components/experiments/experiment-draft-wizard";
 import { SectionPending } from "#components/shared/section-pending";
-import { SectionUnavailable } from "#components/shared/section-unavailable";
+import { SectionBackLink, SectionUnavailable } from "#components/shared/section-unavailable";
 import { PanelPageBody } from "#components/shell/panel-page-body";
 import { isExperimentDraftStep } from "#lib/experiments/experiment-draft-model";
 import { resolveControlPanelExperimentEnvironment } from "#lib/experiments/experiment-environment-resolution-functions";
@@ -18,7 +17,7 @@ import {
   reportExpectedDomainFailure,
   reportRouteError,
 } from "#lib/observability/panel-observability";
-import type { ScopedLoaderContext } from "#lib/shared/loader-context";
+import { type ScopedLoaderContext, SectionLoaderError } from "#lib/shared/loader-context";
 import { scopedHref } from "#lib/shell/app-shell-navigation";
 import { documentTitle } from "#lib/shell/document-title";
 
@@ -53,10 +52,14 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/experiments_/$expe
       },
     ],
   }),
+  onCatch: (error) =>
+    reportRouteError("section", error, "/$orgSlug/$appSlug/$env/experiments/$experimentId/draft"),
   onError: (error: unknown) => {
     reportRouteError("section", error, "/$orgSlug/$appSlug/$env/experiments/$experimentId/draft");
   },
-  errorComponent: () => <SectionUnavailable title="Experiment draft unavailable" />,
+  errorComponent: ({ error }) => (
+    <SectionUnavailable error={error} backTo="Experiments" title="Experiment draft unavailable" />
+  ),
   notFoundComponent: ExperimentDraftNotFound,
   pendingComponent: SectionPending,
   component: ExperimentDraftRoute,
@@ -84,7 +87,7 @@ export async function loadExperimentDraftRoute(input: ExperimentDraftRouteInput)
     },
   });
   if (!resolved.ok) {
-    throw Object.assign(new Error(resolved.error.message), { status: resolved.status });
+    throw new SectionLoaderError(resolved);
   }
   if (resolved.data.kind !== "experiment") {
     reportExpectedDomainFailure(404, input.pathname, { boundary: "section" });
@@ -134,16 +137,10 @@ function ExperimentDraftRoute() {
 }
 
 function ExperimentDraftNotFound() {
-  const context = appScopeRoute.useLoaderData();
   return (
     <PanelPageBody>
       <NotFoundPage
-        action={
-          <Button
-            render={<a href={`${scopedHref(context.scope)}/experiments`}>Experiments</a>}
-            variant="outline"
-          />
-        }
+        action={<SectionBackLink to="Experiments" />}
         description="This Experiment does not exist in this Environment."
         title="Experiment not found"
       />

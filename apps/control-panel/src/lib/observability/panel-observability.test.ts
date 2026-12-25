@@ -8,7 +8,7 @@ import {
   setControlPanelSentryClientForTests,
 } from "#lib/observability/panel-observability";
 import { SESSION_COOKIE_NAME } from "#lib/sessions/session";
-import { AccessDeniedError } from "#lib/shared/loader-context";
+import { AccessDeniedError, SectionLoaderError } from "#lib/shared/loader-context";
 
 describe("control-panel observability tiers", () => {
   afterEach(() => {
@@ -33,6 +33,38 @@ describe("control-panel observability tiers", () => {
         level,
         tags: { boundary: tier, route },
       }),
+    );
+  });
+
+  it.each([
+    ["FORBIDDEN", 403],
+    ["NOT_FOUND", 404],
+  ] as const)("records %s section reads as breadcrumbs only", (code, status) => {
+    const addBreadcrumb = vi.fn();
+    const captureException = vi.fn();
+    setControlPanelSentryClientForTests({ addBreadcrumb, captureException });
+    reportRouteError(
+      "section",
+      new SectionLoaderError({ error: { code, message: "read failed" }, status }),
+      "/flags",
+    );
+    expect(captureException).not.toHaveBeenCalled();
+    expect(addBreadcrumb).toHaveBeenCalledWith(
+      expect.objectContaining({ message: `${status} /flags`, level: "info" }),
+    );
+  });
+
+  it("reports unexpected Worker codes even on a 403 response", () => {
+    const captureException = vi.fn();
+    setControlPanelSentryClientForTests({ captureException });
+    const error = new SectionLoaderError({
+      error: { code: "UNKNOWN", message: "read failed" },
+      status: 403,
+    });
+    reportRouteError("section", error, "/flags");
+    expect(captureException).toHaveBeenCalledWith(
+      error,
+      expect.objectContaining({ level: "error" }),
     );
   });
 

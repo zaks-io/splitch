@@ -2,7 +2,7 @@ import { NotFoundPage } from "@splitch/ui/state/not-found-page";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { PromotionPage } from "#components/promotions/promotion-page";
 import { SectionPending } from "#components/shared/section-pending";
-import { SectionUnavailable } from "#components/shared/section-unavailable";
+import { SectionBackLink, SectionUnavailable } from "#components/shared/section-unavailable";
 import { PanelPageBody } from "#components/shell/panel-page-body";
 import { loadControlPanelFlagDetail } from "#lib/flags/control-plane-flag-functions";
 import { isFlagDetailNotFound } from "#lib/flags/flag-detail-data";
@@ -13,6 +13,7 @@ import {
   promotionSources,
   resolvePromotionSource,
 } from "#lib/promotions/promotion-source";
+import { SectionLoaderError } from "#lib/shared/loader-context";
 import { scopedHref } from "#lib/shell/app-shell-navigation";
 import { documentTitle } from "#lib/shell/document-title";
 
@@ -42,7 +43,7 @@ async function readFlagDetail(
   flagKey: string,
 ): Promise<FlagDetailView> {
   const result = await loadControlPanelFlagDetail({ data: { appId, env, environmentId, flagKey } });
-  if (!result.ok) throw new Error(result.error.message);
+  if (!result.ok) throw new SectionLoaderError(result);
   if (isFlagDetailNotFound(result.data)) throw notFound();
   return result.data;
 }
@@ -104,7 +105,9 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/flags/$flagKey_/pr
   onError: (error: unknown) => {
     reportRouteError("section", error, "/$orgSlug/$appSlug/$env/flags/$flagKey/promote");
   },
-  errorComponent: () => <SectionUnavailable title="Promotion unavailable" />,
+  errorComponent: ({ error }) => (
+    <SectionUnavailable error={error} backTo="Flags" title="Promotion unavailable" />
+  ),
   pendingComponent: SectionPending,
   component: PromotionRoute,
 });
@@ -139,6 +142,7 @@ function PromotionBlockedPage({ blocked }: { blocked: PromotionBlocked }) {
   if (blocked.kind === "unknown-source") {
     return (
       <NotFoundPage
+        action={<SectionBackLink to="Flags" />}
         description={`No Environment named "${blocked.requested}" is available in this App, so there is nothing to promote from.`}
         title="Unknown source Environment"
       />
@@ -147,6 +151,7 @@ function PromotionBlockedPage({ blocked }: { blocked: PromotionBlocked }) {
   if (blocked.kind === "no-sources") {
     return (
       <NotFoundPage
+        action={<SectionBackLink to="Flags" />}
         description={`${blocked.env} is the only Environment in this App. Promotion moves a Flag Configuration between two of them.`}
         title="Nothing to promote from"
       />
@@ -154,6 +159,7 @@ function PromotionBlockedPage({ blocked }: { blocked: PromotionBlocked }) {
   }
   return (
     <NotFoundPage
+      action={<SectionBackLink to="Flags" />}
       description={
         blocked.kind === "unconfigured-source"
           ? `This Flag has no Configuration in ${blocked.requested}, so there is no Configuration to promote.`

@@ -6,6 +6,7 @@ import { ActiveEnvironmentBadge } from "#components/environments/active-environm
 import { ExperimentDraftDecisionStep } from "#components/experiments/experiment-draft-decision-step";
 import { ExperimentDraftMeasurementStep } from "#components/experiments/experiment-draft-measurement-step";
 import { ExperimentDraftRunStep } from "#components/experiments/experiment-draft-run-step";
+import { RouterAnchor } from "#components/shell/shell-menu";
 import {
   EXPERIMENT_DRAFT_STEP_LABELS,
   EXPERIMENT_DRAFT_STEPS,
@@ -46,7 +47,7 @@ export function ExperimentDraftWizard({
         </h2>
         <nav aria-label="Draft steps" className="mt-2 flex flex-wrap gap-2">
           {EXPERIMENT_DRAFT_STEPS.map((candidate, index) => (
-            <a
+            <RouterAnchor
               className="focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               href={`${experimentHref}/draft?step=${candidate}`}
               key={candidate}
@@ -54,7 +55,7 @@ export function ExperimentDraftWizard({
               <Badge variant={candidate === step ? "secondary" : "outline"}>
                 {index + 1}. {EXPERIMENT_DRAFT_STEP_LABELS[candidate]}
               </Badge>
-            </a>
+            </RouterAnchor>
           ))}
         </nav>
       </CardHeader>

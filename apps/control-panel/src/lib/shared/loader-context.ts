@@ -67,6 +67,23 @@ export interface AppScopedLoaderContext {
   };
 }
 
+export class SectionLoaderError extends Error {
+  readonly code: string;
+  readonly status: number;
+
+  constructor(result: { error: { code: string; message: string }; status: number }) {
+    super(result.error.message);
+    this.name = "SectionLoaderError";
+    this.code = result.error.code;
+    this.status = result.status;
+  }
+}
+
+// Hydration preserves Error fields, but not the subclass prototype.
+export function isSectionLoaderError(error: unknown): error is SectionLoaderError {
+  return error instanceof Error && error.name === "SectionLoaderError" && "code" in error;
+}
+
 export class AccessDeniedError extends Error {
   readonly status = 403;
 

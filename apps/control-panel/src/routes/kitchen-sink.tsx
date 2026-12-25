@@ -282,7 +282,10 @@ function KitchenSinkRoute() {
         />
 
         <div className="overflow-hidden rounded-lg border border-border bg-card">
-          <AppErrorPage className="min-h-0 p-0" />
+          <AppErrorPage
+            action={<Button onClick={() => window.location.reload()}>Reload</Button>}
+            className="min-h-0 p-0"
+          />
         </div>
       </Grid>
     </PageShell>

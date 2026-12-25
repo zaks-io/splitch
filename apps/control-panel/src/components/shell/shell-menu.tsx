@@ -10,6 +10,7 @@ type ShellMenuProps = ShellMenuHeading & {
   children: ReactNode;
   /** Menus pinned to the bottom of the sidebar open upward so they stay on screen. */
   direction?: "down" | "up";
+  inlineOnMobile?: boolean;
 };
 
 /**
@@ -17,7 +18,14 @@ type ShellMenuProps = ShellMenuHeading & {
  * Organization switcher are the same control; a second implementation would
  * let the two drift apart.
  */
-export function ShellMenu({ children, direction = "down", label, summary, value }: ShellMenuProps) {
+export function ShellMenu({
+  children,
+  direction = "down",
+  inlineOnMobile,
+  label,
+  summary,
+  value,
+}: ShellMenuProps) {
   const placement = direction === "up" ? "bottom-full mb-1" : "top-full mt-1";
   return (
     <details className="group relative min-w-0">
@@ -37,7 +45,7 @@ export function ShellMenu({ children, direction = "down", label, summary, value 
         )}
       </summary>
       <div
-        className={`absolute right-0 left-0 z-20 grid max-h-72 min-w-52 gap-0.5 overflow-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg ${placement}`}
+        className={`absolute right-0 left-0 z-20 grid max-h-72 min-w-52 gap-0.5 overflow-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg empty:hidden ${placement} ${inlineOnMobile ? "max-md:static" : ""}`}
       >
         {children}
       </div>

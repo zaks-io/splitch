@@ -9,6 +9,7 @@ import {
   loadControlPanelExperimentResults,
   loadControlPanelExperiments,
 } from "#lib/experiments/control-plane-experiment-functions";
+import { SectionLoaderError } from "#lib/shared/loader-context";
 import { queryKeys } from "#lib/shared/query-keys";
 
 export function experimentsListQuery(input: PanelExperimentsListInput) {
@@ -17,7 +18,7 @@ export function experimentsListQuery(input: PanelExperimentsListInput) {
     queryFn: async () => {
       const result = await loadControlPanelExperiments({ data: input });
       if (!result.ok) {
-        throw Object.assign(new Error(result.error.message), { status: result.status });
+        throw new SectionLoaderError(result);
       }
       return result.data;
     },
@@ -30,7 +31,7 @@ export function experimentDetailQuery(input: PanelExperimentDetailInput) {
     queryFn: async () => {
       const result = await loadControlPanelExperimentDetail({ data: input });
       if (!result.ok) {
-        throw Object.assign(new Error(result.error.message), { status: result.status });
+        throw new SectionLoaderError(result);
       }
       return result.data;
     },
@@ -49,7 +50,7 @@ export function experimentResultsQuery(input: PanelExperimentResultsInput) {
     queryFn: async () => {
       const result = await loadControlPanelExperimentResults({ data: input });
       if (!result.ok) {
-        throw Object.assign(new Error(result.error.message), { status: result.status });
+        throw new SectionLoaderError(result);
       }
       return result.data;
     },

@@ -2,11 +2,12 @@ import {
   createSentryBeforeSend,
   createSentryBeforeSendSpan,
   SENTRY_DATA_COLLECTION,
-  sentryPrivacyIntegration,
   secretsFromEnv,
+  sentryPrivacyIntegration,
   sentryTracesSampleRate,
 } from "@splitch/observability/emitter";
 import { SESSION_COOKIE_NAME } from "#lib/sessions/session";
+import { isSectionLoaderError } from "#lib/shared/loader-context";
 
 type BoundaryTier = "app" | "section" | "widget";
 type ExpectedDomainStatus = 403 | 404;
@@ -174,6 +175,11 @@ export function createNudgeRefetchFailureHandler({
 
 function expectedDomainStatus(error: unknown): ExpectedDomainStatus | null {
   if (typeof error !== "object" || error === null) {
+    return null;
+  }
+  if (isSectionLoaderError(error)) {
+    if (error.code === "FORBIDDEN") return 403;
+    if (error.code === "NOT_FOUND") return 404;
     return null;
   }
   const status = "status" in error ? (error as { status?: unknown }).status : undefined;

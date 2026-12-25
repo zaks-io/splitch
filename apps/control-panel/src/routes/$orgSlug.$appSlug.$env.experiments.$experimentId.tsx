@@ -4,7 +4,9 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createFileRoute, notFound, Outlet, redirect } from "@tanstack/react-router";
 import { ActiveEnvironmentBadge } from "#components/environments/active-environment-badge";
 import { ExperimentDetail } from "#components/experiments/experiment-detail";
+import { SectionBackLink, SectionUnavailable } from "#components/shared/section-unavailable";
 import { PanelPageBody } from "#components/shell/panel-page-body";
+import { RouterAnchor } from "#components/shell/shell-menu";
 import { useExperimentDetailRouteData } from "#lib/experiments/experiment-detail-route";
 import {
   type ExperimentEnvironmentResolution,
@@ -17,9 +19,11 @@ import {
   experimentRouteReference,
 } from "#lib/experiments/experiment-route-navigation";
 import { experimentDetailQuery } from "#lib/experiments/experiments-query";
-import { reportExpectedDomainFailure } from "#lib/observability/panel-observability";
-import type { ScopedLoaderContext } from "#lib/shared/loader-context";
-import { scopedHref } from "#lib/shell/app-shell-navigation";
+import {
+  reportExpectedDomainFailure,
+  reportRouteError,
+} from "#lib/observability/panel-observability";
+import { type ScopedLoaderContext, SectionLoaderError } from "#lib/shared/loader-context";
 import { documentTitle } from "#lib/shell/document-title";
 
 export const Route = createFileRoute("/$orgSlug/$appSlug/$env/experiments/$experimentId")({
@@ -42,6 +46,11 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/experiments/$exper
       },
     ],
   }),
+  onError: (error) =>
+    reportRouteError("section", error, "/$orgSlug/$appSlug/$env/experiments/$experimentId"),
+  errorComponent: ({ error }) => (
+    <SectionUnavailable error={error} backTo="Experiments" title="Experiment unavailable" />
+  ),
   notFoundComponent: ExperimentRouteNotFound,
   component: ExperimentDetailRoute,
 });
@@ -71,7 +80,7 @@ export async function loadExperimentRoute(input: ExperimentRouteInput) {
     },
   });
   if (!resolved.ok) {
-    throw Object.assign(new Error(resolved.error.message), { status: resolved.status });
+    throw new SectionLoaderError(resolved);
   }
   if (resolved.data.kind !== "experiment") {
     throwResolvedNotFound(resolved.data, input.scoped.scope, input.href);
@@ -135,12 +144,15 @@ function ExperimentRouteNotFound({ data }: { data?: unknown }) {
       <NotFoundPage
         action={
           runElsewhere ? (
-            <Button render={<a href={runElsewhere.href}>Open in {runElsewhere.sourceEnv}</a>} />
-          ) : (
             <Button
-              render={<a href={`${scopedHref(scoped.scope)}/experiments`}>Experiments</a>}
-              variant="outline"
-            />
+              nativeButton={false}
+              role="link"
+              render={<RouterAnchor href={runElsewhere.href} />}
+            >
+              Open in {runElsewhere.sourceEnv}
+            </Button>
+          ) : (
+            <SectionBackLink to="Experiments" />
           )
         }
         description={

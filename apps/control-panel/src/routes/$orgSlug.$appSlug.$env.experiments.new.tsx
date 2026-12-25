@@ -5,7 +5,7 @@ import { SectionUnavailable } from "#components/shared/section-unavailable";
 import { PanelPageBody } from "#components/shell/panel-page-body";
 import { loadControlPanelFlags } from "#lib/flags/control-plane-flag-functions";
 import { reportRouteError } from "#lib/observability/panel-observability";
-import { activeEnvironment } from "#lib/shared/loader-context";
+import { activeEnvironment, SectionLoaderError } from "#lib/shared/loader-context";
 import { scopedHref } from "#lib/shell/app-shell-navigation";
 import { documentTitle } from "#lib/shell/document-title";
 
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/experiments/new")(
     // An Experiment controls exactly one Flag, so the Flag catalog is what step 1
     // is choosing from. Reusing the Flags page read keeps one source for it.
     const flags = await loadControlPanelFlags({ data: scoped.scope });
-    if (!flags.ok) throw new Error(flags.error.message);
+    if (!flags.ok) throw new SectionLoaderError(flags);
     return {
       flags: flags.data.items.map((item) => item.definition),
       scope: scoped.scope,
@@ -28,7 +28,13 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/experiments/new")(
   onError: (error: unknown) => {
     reportRouteError("section", error, "/$orgSlug/$appSlug/$env/experiments/new");
   },
-  errorComponent: () => <SectionUnavailable title="Experiment creation unavailable" />,
+  errorComponent: ({ error }) => (
+    <SectionUnavailable
+      error={error}
+      backTo="Experiments"
+      title="Experiment creation unavailable"
+    />
+  ),
   pendingComponent: SectionPending,
   component: NewExperimentRoute,
 });

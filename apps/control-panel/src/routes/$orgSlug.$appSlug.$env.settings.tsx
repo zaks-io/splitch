@@ -14,7 +14,9 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/settings")({
   onError: (error: unknown) => {
     reportRouteError("section", error, "/$orgSlug/$appSlug/$env/settings");
   },
-  errorComponent: () => <SectionUnavailable title="Settings unavailable" />,
+  errorComponent: ({ error }) => (
+    <SectionUnavailable error={error} backTo="App" title="Settings unavailable" />
+  ),
   component: SettingsSectionLayout,
 });
 

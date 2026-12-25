@@ -2,13 +2,14 @@ import { NotFoundPage } from "@splitch/ui/state/not-found-page";
 import { createFileRoute } from "@tanstack/react-router";
 import { FlagDetailPage } from "#components/flags/flag-detail-page";
 import { SectionPending } from "#components/shared/section-pending";
-import { SectionUnavailable } from "#components/shared/section-unavailable";
+import { SectionBackLink, SectionUnavailable } from "#components/shared/section-unavailable";
 import { PanelPageBody } from "#components/shell/panel-page-body";
 import { loadControlPanelFlagDetail } from "#lib/flags/control-plane-flag-functions";
 import { isFlagDetailNotFound } from "#lib/flags/flag-detail-data";
 import { reportRouteError } from "#lib/observability/panel-observability";
 import { promotionSources } from "#lib/promotions/promotion-source";
 import { loadControlPanelSettings } from "#lib/settings/control-plane-settings-functions";
+import { SectionLoaderError } from "#lib/shared/loader-context";
 import { scopedHref } from "#lib/shell/app-shell-navigation";
 import { documentTitle } from "#lib/shell/document-title";
 
@@ -28,7 +29,7 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/flags/$flagKey")({
       }),
       loadControlPanelSettings({ data: scoped.scope }),
     ]);
-    if (!result.ok) throw new Error(result.error.message);
+    if (!result.ok) throw new SectionLoaderError(result);
     const sources = promotionSources(scoped.navigation, scoped.scope.appId, scoped.scope.env);
     return {
       detail: result.data,
@@ -55,7 +56,9 @@ export const Route = createFileRoute("/$orgSlug/$appSlug/$env/flags/$flagKey")({
   onError: (error: unknown) => {
     reportRouteError("section", error, "/$orgSlug/$appSlug/$env/flags/$flagKey");
   },
-  errorComponent: () => <SectionUnavailable title="Flag unavailable" />,
+  errorComponent: ({ error }) => (
+    <SectionUnavailable error={error} backTo="Flags" title="Flag unavailable" />
+  ),
   pendingComponent: SectionPending,
   component: FlagDetailRoute,
 });
@@ -69,6 +72,7 @@ function FlagDetailRoute() {
     return (
       <PanelPageBody>
         <NotFoundPage
+          action={<SectionBackLink to="Flags" />}
           description="No Flag with this key exists in this App."
           title="Flag not found"
         />
