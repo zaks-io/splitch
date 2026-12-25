@@ -1,4 +1,9 @@
-import { type RecommendedAction, recommendedActions } from "@splitch/contracts";
+import {
+  CreateExperimentRequestSchema,
+  type RecommendedAction,
+  recommendedActions,
+  StartRunRequestSchema,
+} from "@splitch/contracts";
 import { describe, expect, it } from "vitest";
 import { JSON_RPC_INVALID_PARAMS } from "./json-rpc";
 import { handleMcpServerRequest } from "./mcp-handler";
@@ -171,6 +176,46 @@ describe("MCP prompts workflows", () => {
 
     expect(body.error.code).toBe(JSON_RPC_INVALID_PARAMS);
     expect(body.error.message).toBe("Invalid params");
+  });
+});
+
+describe("run_an_experiment", () => {
+  it("returns a typed draft and a Policy-aware Start through prompts/get", async () => {
+    const response = await mcp("prompts/get", {
+      name: "run_an_experiment",
+      arguments: { flagId: "flag_checkout", variants: "control,treatment", allocation: "50,50" },
+    });
+    const { result } = (await response.json()) as JsonRpcSuccess<ReturnType<typeof getMcpPrompt>>;
+    const steps = result.messages.map((entry) => entry.content.text);
+    const step = (operation: string) => {
+      const text = steps.find((line) => line.startsWith(`Call \`${operation}\``));
+      if (!text) throw new Error(`Missing ${operation} step`);
+      return text;
+    };
+    expect(step("flags_get")).toContain("Variants");
+    expect(step("flags_get")).toMatch(/Stop before writing if the Flag is disabled.*cannot verify/);
+    const example = (text: string) => JSON.parse(text.split("\nExample arguments: ")[1] ?? "");
+    const draft = CreateExperimentRequestSchema.parse(example(step("experiments_create")));
+    expect(draft).toMatchObject({
+      flagId: "flag_checkout",
+      metrics: [],
+      allocation: { control: 50, treatment: 50 },
+    });
+
+    const start = step("experiments_start");
+    expect(start).toContain('Only under "confirm" and with explicit authorization');
+    const action = /review: \{ action: "([^"]+)" \}/.exec(start)?.[1];
+    expect(action).toBe("approve_and_apply");
+    expect(start).toContain("APPROVAL_REVIEW_REQUIRED");
+    const { appId, environmentId, experimentId, ...body } = example(start);
+    expect({ appId, environmentId }).toEqual({
+      appId: draft.appId,
+      environmentId: draft.environmentId,
+    });
+    expect(experimentId).toBeTruthy();
+    expect(StartRunRequestSchema.parse(body)).not.toHaveProperty("review");
+    StartRunRequestSchema.parse({ ...body, review: { action } });
+    expect(step("flags_test_eval")).toContain("liveRunId");
   });
 });
 

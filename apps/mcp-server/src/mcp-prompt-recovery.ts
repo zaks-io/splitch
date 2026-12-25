@@ -90,13 +90,10 @@ function recoverySteps(
   if (isApprovalRecoveryAction(action)) {
     return approvalRecoverySteps(action, details);
   }
-  if (action === "CHOOSE_DIFFERENT_SLUG") {
-    return chooseDifferentSteps(action, details);
-  }
-  if (action === "CHOOSE_DIFFERENT_KEY") {
-    return chooseDifferentSteps(action, details);
-  }
   switch (action) {
+    case "CHOOSE_DIFFERENT_SLUG":
+    case "CHOOSE_DIFFERENT_KEY":
+      return chooseDifferentSteps(action, details);
     case "CREATE_TEMPORARY_ENVIRONMENT":
     case "DELETE_TEMPORARY_ENVIRONMENT":
       return temporaryEnvironmentRecoverySteps(action);
@@ -205,7 +202,7 @@ function temporaryEnvironmentRecoverySteps(
     : "Select an unexpired Temporary Environment that is safe to delete. Require temporary !== null; never choose a permanent Environment.";
   const operationId = creating ? "environments_create" : "environments_delete";
   const recovery = creating
-    ? `Create a replacement with a fresh key and temporary: { fromEnvironmentId: <chosen source ID> }. CLI: \`${cliCommandString("environments_create")} --key <new-key> --temporary --from <source-environment>\`. The expired Environment cannot be extended. Update the original caller to use the replacement Environment and its credentials before retrying.`
+    ? `Create a replacement with a fresh \`key\` and temporary: { fromEnvironmentId: <chosen source ID> }. CLI: \`${cliCommandString("environments_create")} --key <new-key> --temporary --from <source-environment>\`. The expired Environment cannot be extended. Update the original caller to use the replacement Environment and its credentials before retrying.`
     : `Delete only the chosen Temporary Environment. CLI: \`${cliCommandString("environments_delete")} --env <temporary-environment>\`. Retry the original create after teardown completes.`;
   return [
     toolMessage(
@@ -216,12 +213,16 @@ function temporaryEnvironmentRecoverySteps(
   ];
 }
 
+function slugConflictField(resourceType: unknown): "key" | "slug" {
+  return resourceType === "app" || resourceType === "environment" ? "key" : "slug";
+}
+
 function chooseDifferentSteps(
   action: "CHOOSE_DIFFERENT_SLUG" | "CHOOSE_DIFFERENT_KEY",
   details: Record<string, unknown>,
 ): readonly McpPromptMessage[] {
   if (action === "CHOOSE_DIFFERENT_SLUG") {
-    const field = details.resourceType === "environment" ? "key" : "slug";
+    const field = slugConflictField(details.resourceType);
     const taken =
       typeof details.conflictingSlug === "string"
         ? `"${details.conflictingSlug}"`
@@ -268,7 +269,7 @@ function approvalRecoverySteps(
     return [
       toolMessage(
         "approval_request_reviews_create",
-        `Review ${approvalRequestId} with the authorized approve_and_apply or decline action.`,
+        `Review ${approvalRequestId} with the authorized approve_and_apply or decline \`action\`.`,
       ),
     ];
   }

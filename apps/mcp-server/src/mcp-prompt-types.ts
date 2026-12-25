@@ -72,10 +72,15 @@ export const PROMPT_DEFINITIONS: readonly McpPromptDefinition[] = [
       { name: "flagId", description: "Flag id the Experiment targets.", required: true },
       {
         name: "variants",
-        description: "Variant set for the Experiment allocation.",
+        description: "Expected Variant names to check against the Flag in the active Environment.",
         required: true,
       },
-      { name: "allocation", description: "Allocation map for the Experiment Run.", required: true },
+      {
+        name: "allocation",
+        description:
+          "Requested percentages by Variant name or in the same order as the expected names.",
+        required: true,
+      },
     ],
   },
   {
@@ -182,8 +187,14 @@ export class PromptArgumentError extends Error {
   }
 }
 
-export function toolMessage(operationId: string, detail: string): McpPromptMessage {
-  return message("assistant", `Call \`${operationId}\`: ${detail}`);
+/** Mark standalone request fields in backticks so the schema guard can check the rendered plan. */
+export function toolMessage(
+  operationId: string,
+  detail: string,
+  example?: Record<string, unknown>,
+): McpPromptMessage {
+  const args = example ? `\nExample arguments: ${JSON.stringify(example)}` : "";
+  return message("assistant", `Call \`${operationId}\`: ${detail}${args}`);
 }
 
 export function message(role: "user" | "assistant", text: string): McpPromptMessage {
