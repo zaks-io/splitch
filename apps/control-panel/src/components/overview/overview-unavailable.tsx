@@ -60,7 +60,7 @@ export function OverviewUnavailable({
           : {})}
       />
       {copy.retryable ? (
-        <p className="mt-2 text-muted-foreground text-sm">
+        <p className="mt-2 text-center text-muted-foreground text-sm">
           This page retries automatically for about a minute.
         </p>
       ) : null}
