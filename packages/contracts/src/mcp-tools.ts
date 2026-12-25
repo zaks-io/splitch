@@ -4,6 +4,10 @@ import { KILL_SWITCH_OFF_EXEMPTION } from "./kill-switch-off-exemption";
 import { composeMcpToolDescription } from "./mcp-tool-description";
 import { type ApiRouteContract, jsonMediaTypeSchema } from "./openapi-route";
 import { IdempotencyKeySchema } from "./persisted-field-limits";
+import {
+  CreateMetricRequestSchema,
+  CreateMetricRuntimeBodySchema,
+} from "./resource-envelopes-account";
 import { mcpReversibilityMeta, mcpToolAnnotations } from "./route-effects";
 import { routeRegistry } from "./route-registry";
 import { personalAccessTokenOperationIds } from "./routes/routes-personal-access-tokens";
@@ -177,6 +181,8 @@ function withIdempotencyKeyField(route: ApiRouteContract, shape: z.ZodRawShape):
 }
 
 function unwrapOptionalObject(schema: z.ZodTypeAny | undefined): z.ZodObject | undefined {
+  // Flat MCP inputs need the complete set of fields across Metric kinds.
+  if (schema === CreateMetricRequestSchema) return CreateMetricRuntimeBodySchema;
   if (schema instanceof z.ZodOptional || schema instanceof z.ZodDefault) {
     return unwrapOptionalObject(schema.unwrap() as z.ZodTypeAny);
   }

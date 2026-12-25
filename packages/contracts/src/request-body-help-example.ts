@@ -82,7 +82,7 @@ function addMissingIssueFields(
   return added;
 }
 
-function assertExampleParses(schema: z.ZodObject, example: Record<string, unknown>): void {
+export function assertExampleParses(schema: z.ZodTypeAny, example: Record<string, unknown>): void {
   const parsed = schema.safeParse(example);
   if (parsed.success) return;
   const issue = parsed.error.issues[0];
@@ -94,6 +94,8 @@ function assertExampleParses(schema: z.ZodObject, example: Record<string, unknow
 
 function exampleValue(schema: z.ZodTypeAny, fieldName: string): unknown {
   const { inner } = unwrapField(schema);
+  const examples = inner.meta()?.examples;
+  if (Array.isArray(examples) && examples.length > 0) return examples[0];
   const type = zodDefType(inner);
   switch (type) {
     case "string":

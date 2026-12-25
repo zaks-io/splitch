@@ -41,11 +41,6 @@ import { WriteMetricRefSchema } from "./write-persisted-schemas";
 // ---------------------------------------------------------------------------
 // Metric endpoints
 //
-// `eventFieldName` (count/revenue) and both operands (ratio) are conditionally
-// required — the Worker validates the kind→field correspondence and that the
-// ratio operands belong to the same App. The envelope keeps them optional so
-// the conditional lives in one place (the Worker), matching the spec table.
-//
 // `downsideThresholdPct` and the three variance-reduction knobs accept an explicit
 // null on patch, which is how a Metric goes back to the engine default. Leaving
 // the field out means "unchanged"; sending null means "no preference".
@@ -62,21 +57,77 @@ const MetricAnalysisFields = {
   horizonEndMs: MetricSchema.shape.horizonEndMs,
 };
 
-export const CreateMetricRequestSchema = z
-  .object({
-    appId: PersistedIdentifierSchema,
-    name: PersistedNameSchema,
-    key: PersistedNameSchema,
+const MetricCreateFields = {
+  appId: PersistedIdentifierSchema,
+  name: PersistedNameSchema,
+  key: PersistedNameSchema,
+};
+const MetricCreateOptions = {
+  description: PersistedDescriptionSchema.optional(),
+  ...MetricAnalysisFields,
+  idempotency_key: IdempotencyKeySchema.optional(),
+};
+
+// Preserve the Worker's transport parser. prepareMetricWrite classifies invalid
+// bindings after App access and key checks (endpoints-metric.md).
+export const CreateMetricRuntimeBodySchema = z
+  .strictObject({
+    ...MetricCreateFields,
     kind: MetricSchema.shape.kind,
     eventDefinitionId: PersistedIdentifierSchema.optional(),
     eventFieldName: PersistedNameSchema.optional(),
     numerator: WriteMetricRefSchema.optional(),
     denominator: WriteMetricRefSchema.optional(),
-    description: PersistedDescriptionSchema.optional(),
-    ...MetricAnalysisFields,
-    idempotency_key: IdempotencyKeySchema.optional(),
+    ...MetricCreateOptions,
   })
-  .strict()
+  .superRefine(applyMetricHorizonRefine);
+
+const DirectMetricFields = {
+  ...MetricCreateFields,
+  ...MetricCreateOptions,
+  eventDefinitionId: PersistedIdentifierSchema.meta({ examples: ["event_definition_1"] }),
+};
+const PresenceMetricFields = {
+  ...DirectMetricFields,
+  winsorize: z.null().optional(),
+  winsorizePct: z.null().optional(),
+};
+
+export const CreateMetricRequestSchema = z
+  .discriminatedUnion("kind", [
+    z.strictObject({ ...PresenceMetricFields, kind: z.literal("binomial") }),
+    z.strictObject({
+      ...DirectMetricFields,
+      kind: z.literal("count"),
+      eventFieldName: PersistedNameSchema.meta({ examples: ["quantity"] }),
+    }),
+    z.strictObject({
+      ...DirectMetricFields,
+      kind: z.literal("revenue"),
+      eventFieldName: PersistedNameSchema.meta({ examples: ["amount"] }),
+    }),
+    z
+      .strictObject({
+        ...MetricCreateFields,
+        ...MetricCreateOptions,
+        kind: z.literal("ratio"),
+        numerator: WriteMetricRefSchema,
+        denominator: WriteMetricRefSchema.meta({ examples: [{ metricId: "metric_2" }] }),
+      })
+      .refine((m) => m.numerator.metricId !== m.denominator.metricId, {
+        path: ["denominator"],
+        message: "ratio Metric operands must be distinct",
+      }),
+    z.strictObject({
+      ...PresenceMetricFields,
+      kind: z.literal("retention"),
+      horizonStartMs: MetricAnalysisFields.horizonStartMs.unwrap().unwrap(),
+      horizonEndMs: MetricAnalysisFields.horizonEndMs
+        .unwrap()
+        .unwrap()
+        .meta({ examples: [86_400_000] }),
+    }),
+  ])
   .superRefine(applyMetricHorizonRefine);
 export type CreateMetricRequest = z.infer<typeof CreateMetricRequestSchema>;
 

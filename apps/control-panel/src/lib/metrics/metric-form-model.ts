@@ -142,24 +142,25 @@ function retentionDraftIssues(draft: MetricDraft): MetricDraftIssue[] {
 }
 
 export function metricCreateInput(appId: string, draft: MetricDraft): CreateMetricRequest {
-  return {
+  const common = {
     appId,
     name: draft.name.trim(),
     key: draft.key.trim(),
-    kind: draft.kind,
-    ...(draft.kind !== "ratio" ? { eventDefinitionId: draft.eventDefinitionId.trim() } : {}),
     ...(draft.description.trim() ? { description: draft.description.trim() } : {}),
-    ...(draft.kind === "count" || draft.kind === "revenue"
-      ? { eventFieldName: draft.eventFieldName.trim() }
-      : {}),
-    ...(draft.kind === "ratio"
-      ? {
-          numerator: { metricId: draft.numeratorMetricId },
-          denominator: { metricId: draft.denominatorMetricId },
-        }
-      : {}),
-    ...(draft.kind === "retention" ? retentionHorizons(draft) : {}),
   };
+  const { kind } = draft;
+  if (kind === "ratio") {
+    return {
+      ...common,
+      kind,
+      numerator: { metricId: draft.numeratorMetricId },
+      denominator: { metricId: draft.denominatorMetricId },
+    };
+  }
+  const direct = { ...common, eventDefinitionId: draft.eventDefinitionId.trim() };
+  if (kind === "retention") return { ...direct, kind, ...retentionHorizons(draft) };
+  if (kind === "binomial") return { ...direct, kind };
+  return { ...direct, kind, eventFieldName: draft.eventFieldName.trim() };
 }
 
 export function metricUpdateInput(draft: MetricDraft): PatchMetricRequest {

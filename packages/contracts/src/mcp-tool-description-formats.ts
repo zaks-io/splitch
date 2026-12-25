@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import {
+  type RequestBodyFieldHelp,
   unwrapField,
   unwrapToObject,
   zodDef,
@@ -14,11 +15,20 @@ export interface McpToolFormatNote {
 }
 
 /** Top-level id, timestamp, and enum formats an agent must see before calling. */
-export function mcpToolFormatNotes(schema: z.ZodTypeAny): readonly McpToolFormatNote[] {
+export function mcpToolFormatNotes(
+  schema: z.ZodTypeAny,
+  fields?: readonly RequestBodyFieldHelp[],
+): readonly McpToolFormatNote[] {
   const objectSchema = unwrapToObject(schema);
   if (!objectSchema) return [];
   const notes: McpToolFormatNote[] = [];
   for (const [name, fieldSchema] of Object.entries(objectSchema.shape)) {
+    const requiredFor = fields?.find((field) => field.name === name)?.requiredFor;
+    if (requiredFor) {
+      const type = isIdLike(name) ? "canonical id " : "";
+      notes.push({ name, text: `${type}required for ${requiredFor.join(", ")}.` });
+      continue;
+    }
     const note = formatNote(name, fieldSchema as z.ZodTypeAny);
     if (note) notes.push(note);
   }
