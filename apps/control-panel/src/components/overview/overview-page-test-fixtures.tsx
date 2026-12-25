@@ -1,4 +1,10 @@
 import type { AppOverviewResponse } from "@splitch/contracts";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
 import { renderToStaticMarkup } from "react-dom/server";
 import { OverviewPage } from "#components/overview/overview-page";
 
@@ -39,13 +45,19 @@ export function renderOverview(overrides: Partial<AppOverviewResponse>, temporar
     environment: ENVIRONMENT,
     ...overrides,
   };
+  const router = createRouter({
+    history: createMemoryHistory({ initialEntries: [SCOPE_HREF] }),
+    routeTree: createRootRoute(),
+  });
   return renderToStaticMarkup(
-    <OverviewPage
-      env="production"
-      onRetry={() => undefined}
-      overview={overview}
-      scopeHref={SCOPE_HREF}
-      temporary={temporary}
-    />,
+    <RouterContextProvider router={router}>
+      <OverviewPage
+        env="production"
+        onRetry={() => undefined}
+        overview={overview}
+        scopeHref={SCOPE_HREF}
+        temporary={temporary}
+      />
+    </RouterContextProvider>,
   );
 }

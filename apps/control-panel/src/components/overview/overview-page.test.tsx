@@ -31,15 +31,18 @@ describe("Overview page calm and fault states", () => {
     expect(html).toContain("Fresh checkout");
   });
 
-  it("never shows the calm state when a section could not be read", () => {
+  it("shows one unavailable banner and Retry for a failed shared Experiment read", () => {
     const html = render({
       experiments: { status: "unavailable", reason: "analysis_unavailable", retryable: true },
     });
 
     expect(html).not.toContain("Nothing needs your attention");
+    expect(html.match(/data-overview-state="unavailable"/g)).toHaveLength(1);
+    expect(html.match(/<button\b[^>]*>Retry<\/button>/g)).toHaveLength(1);
     expect(html).toContain("Experiment attention is unknown");
-    expect(html).toContain("Retry");
     expect(html).toContain("This page retries automatically for about a minute.");
+    expect(html).toContain('data-overview-card="flag-changes"');
+    expect(html).toContain('data-overview-card="environment"');
   });
 
   it("does not offer a retry for a fault no retry repairs", () => {
