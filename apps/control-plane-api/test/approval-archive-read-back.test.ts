@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runApprovalRequestArchival } from "../src/approval-archive";
 import { type Harness, ids } from "../src/config-store-harness-core";
 import { approvalRowCounts, seedApprovalArchiveFixture } from "./approval-archive-fixture";
@@ -15,6 +15,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   await h.dispose();
 });
 
@@ -41,6 +42,30 @@ describe("Approval Request archive read-back after a fresh append", () => {
     });
   });
 
+  it("waits through a 12-second ingestion lag with the production backoff", async () => {
+    const requestId = "apr_01J00000000000000000000118";
+    await seedApprovalArchiveFixture(h.d1, { id: requestId, resolvedAt: OLD });
+    const store = new MemoryApprovalArchiveStore();
+    store.readLagMs = 12_000;
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+
+    const sweep = runApprovalRequestArchival({ repo: h.repo, store, now: NOW });
+    await vi.waitFor(() => expect(store.events.size).toBe(1));
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(await approvalRowCounts(h.d1, ids.appId, requestId)).toEqual({
+      requests: 1,
+      reviews: 2,
+    });
+    await vi.advanceTimersByTimeAsync(4_000);
+
+    await expect(sweep).resolves.toBe(1);
+    expect(store.appendCalls).toBe(1);
+    expect(await approvalRowCounts(h.d1, ids.appId, requestId)).toEqual({
+      requests: 0,
+      reviews: 0,
+    });
+  });
+
   it("keeps every D1 row and fails loudly when the row stays unreadable", async () => {
     const requestId = "apr_01J00000000000000000000116";
     await seedApprovalArchiveFixture(h.d1, { id: requestId, resolvedAt: OLD });
@@ -50,6 +75,7 @@ describe("Approval Request archive read-back after a fresh append", () => {
     await expect(
       runApprovalRequestArchival({ repo: h.repo, store, now: NOW, readBackDelaysMs: [5, 5, 5] }),
     ).rejects.toMatchObject({
+      failureStepCounts: { read_back_miss: 1 },
       errors: [
         expect.objectContaining({
           cause: expect.objectContaining({
@@ -89,6 +115,7 @@ describe("Approval Request archive read-back after a fresh append", () => {
         readBackBudgetMs: 0,
       }),
     ).rejects.toMatchObject({
+      failureStepCounts: { read_back_miss: 1 },
       errors: [
         expect.objectContaining({
           cause: expect.objectContaining({

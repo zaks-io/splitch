@@ -1,5 +1,7 @@
 import { inspect } from "node:util";
+import { __setSentryModuleForTests } from "@splitch/observability/sentry-module";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ApprovalArchiveFailure, ArchiveCheckError } from "./approval-archive-failure";
 import type { ControlPlaneApiEnv } from "./env";
 import { runControlPlaneScheduled } from "./scheduled";
 
@@ -55,7 +57,10 @@ beforeEach(() => {
   jobs.snapshotPublication.mockResolvedValue([]);
   jobs.runSnapshotDelivery.mockResolvedValue([]);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  __setSentryModuleForTests(undefined);
+  vi.restoreAllMocks();
+});
 
 it.each([
   ["sentry", "* * * * *", "sentry_webhook_dispatch_failed"],
@@ -74,7 +79,20 @@ it.each([
     const original = Object.assign(new Error(canary, { cause: new Error(canary) }), {
       data: canary,
     });
-    jobs[job].mockRejectedValue(original);
+    jobs[job].mockRejectedValue(
+      job === "archive"
+        ? new ApprovalArchiveFailure([
+            { requestId: canary, error: new ArchiveCheckError("read_back_miss", canary) },
+            { requestId: canary, error: new ArchiveCheckError("checksum_mismatch", canary) },
+            { requestId: canary, error: new ArchiveCheckError("read_back_miss", canary) },
+            { requestId: canary, error: Object.assign(original, { step: canary }) },
+          ])
+        : original,
+    );
+    const captureMessage = vi.fn();
+    __setSentryModuleForTests({ captureMessage } as unknown as Parameters<
+      typeof __setSentryModuleForTests
+    >[0]);
     const logs = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "info").mockImplementation(() => {});
     const pending: Promise<unknown>[] = [];
@@ -82,6 +100,7 @@ it.each([
       { cron, scheduledTime: Date.parse("2026-10-05T08:00:00Z") } as ScheduledController,
       {
         DB: {},
+        SENTRY_DSN: job === "archive" ? "https://example@sentry.io/1" : undefined,
         EVENT_INGEST_API: { adoptMetricEventClaimRetention: jobs.adoption },
         PRIVACY_EXPORTS: { list: async () => ({ objects: [], truncated: false }) },
       } as unknown as ControlPlaneApiEnv,
@@ -95,8 +114,21 @@ it.each([
     expect(failure.message).toBe(code);
     expect(Object.getOwnPropertyNames(failure)).toEqual(["stack", "message"]);
     expect(logs).toHaveBeenCalledWith(expect.objectContaining({ message: code }));
-    expect(inspect([failures, logs.mock.calls], { showHidden: true, depth: null })).not.toContain(
-      canary,
-    );
+    if (job === "archive") {
+      const detail = expect.objectContaining({
+        failureStepCounts: { read_back_miss: 2, checksum_mismatch: 1, candidate_error: 1 },
+      });
+      expect(logs).toHaveBeenCalledWith(detail);
+      expect(captureMessage).toHaveBeenCalledWith(
+        `worker fault ${code}`,
+        expect.objectContaining({ extra: detail }),
+      );
+    }
+    expect(
+      inspect([failures, logs.mock.calls, captureMessage.mock.calls], {
+        showHidden: true,
+        depth: null,
+      }),
+    ).not.toContain(canary);
   },
 );

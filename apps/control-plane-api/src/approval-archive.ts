@@ -1,15 +1,15 @@
 import { type ApprovalRequest, canonicalHash, canonicalJson } from "@splitch/contracts";
 import { appScope, type Repository } from "@splitch/db";
+import { ApprovalArchiveFailure, ArchiveCheckError } from "./approval-archive-failure";
 import { type RequestRow, type ReviewRow, storedApprovalRequestProjection } from "./approval-model";
 
 export const APPROVAL_ARCHIVE_VERSION = 1;
 const APPROVAL_ARCHIVE_RETENTION_DAYS = 90;
 /**
- * Tinybird acknowledges an append before every replica can serve it, so a read
- * straight after the acknowledgment can come back empty. The read-back of a
- * fresh append waits these intervals before each attempt, 3.75 seconds in all.
+ * Production audit_log flushes have landed 12 seconds apart after acknowledged
+ * writes. Back off for up to 15.75 seconds, retrying only the read.
  */
-const ARCHIVE_READ_BACK_DELAYS_MS: readonly number[] = [250, 500, 1_000, 2_000];
+const ARCHIVE_READ_BACK_DELAYS_MS: readonly number[] = [250, 500, 1_000, 2_000, 4_000, 8_000];
 /**
  * One run's allowance for those waits. A sweep of 100 fresh candidates against a
  * slow Tinybird must still finish and report inside the cron invocation's
@@ -99,15 +99,7 @@ export async function runApprovalRequestArchival(input: {
       failures.push({ requestId: request.id, error });
     }
   }
-  if (failures.length > 0) {
-    throw new AggregateError(
-      failures.map(
-        ({ requestId, error }) =>
-          new Error(`Approval Request ${requestId} archival failed`, { cause: error }),
-      ),
-      `Approval Request archival failed for ${failures.length} candidate(s): ${failures.map(({ requestId }) => requestId).join(", ")}`,
-    );
-  }
+  if (failures.length > 0) throw new ApprovalArchiveFailure(failures);
   return archived;
 }
 
@@ -119,15 +111,16 @@ async function archiveCandidate(
   readBack: ReadBackPolicy,
 ): Promise<void> {
   const status = terminalStatus(request.status);
-  if (!request.resolvedAt) {
-    throw new Error(`Terminal Approval Request ${request.id} is missing resolved_at`);
-  }
+  const resolvedAt = requiredResolvedAt(request);
   const reviews = await repo.approvals.listReviews(appScope(request.appId), request.id);
   const event = await approvalArchiveEvent(request, reviews, archivedAt);
   const existing = await store.get(request.appId, request.id, APPROVAL_ARCHIVE_VERSION);
   const stored = existing ?? (await appendAndReadBack(store, event, readBack));
   if (!stored) {
-    throw new Error(`Approval Request ${request.id} archive verification returned no row`);
+    throw new ArchiveCheckError(
+      "read_back_miss",
+      `Approval Request ${request.id} archive verification returned no row`,
+    );
   }
   await verifiedArchivePayload(stored, request.appId, request.id);
   assertVerifiedEvent(stored, event);
@@ -135,7 +128,7 @@ async function archiveCandidate(
     appScope(request.appId),
     {
       requestId: request.id,
-      resolvedAt: request.resolvedAt,
+      resolvedAt,
       reviewCount: reviews.length,
     },
     status,
@@ -158,12 +151,15 @@ async function appendAndReadBack(
 }
 
 function assertVerifiedEvent(stored: ApprovalArchiveEvent, expected: ApprovalArchiveEvent): void {
-  if (
-    stored.archive_version !== expected.archive_version ||
-    stored.archived_d1_row_count !== expected.archived_d1_row_count ||
-    stored.archive_checksum !== expected.archive_checksum
-  ) {
-    throw new Error(`Approval Request ${expected.resource_id} archive verification mismatch`);
+  const message = `Approval Request ${expected.resource_id} archive verification mismatch`;
+  if (stored.archive_version !== expected.archive_version) {
+    throw new ArchiveCheckError("version_mismatch", message);
+  }
+  if (stored.archived_d1_row_count !== expected.archived_d1_row_count) {
+    throw new ArchiveCheckError("row_count_mismatch", message);
+  }
+  if (stored.archive_checksum !== expected.archive_checksum) {
+    throw new ArchiveCheckError("checksum_mismatch", message);
   }
 }
 
@@ -173,9 +169,7 @@ export async function approvalArchiveEvent(
   archivedAt: string,
 ): Promise<ApprovalArchiveEvent> {
   const status = terminalStatus(request.status);
-  if (!request.resolvedAt) {
-    throw new Error(`Terminal Approval Request ${request.id} is missing resolved_at`);
-  }
+  const resolvedAt = requiredResolvedAt(request);
   assertOrderedReviews(reviews);
   const payload: ApprovalArchivePayload = {
     archiveVersion: APPROVAL_ARCHIVE_VERSION,
@@ -201,9 +195,32 @@ export async function approvalArchiveEvent(
     request_status: status,
     target_type: request.targetType,
     proposed_at: request.proposedAt,
-    resolved_at: request.resolvedAt,
+    resolved_at: resolvedAt,
     policy_contexts: canonicalJson(JSON.parse(request.policyContexts)),
   };
+}
+
+function assertArchiveIdentity(
+  event: ApprovalArchiveEvent,
+  appId: string,
+  requestId: string,
+): void {
+  if (event.app_id !== appId || event.resource_id !== requestId) {
+    throw new ArchiveCheckError(
+      event.app_id !== appId ? "app_scope_mismatch" : "identity_mismatch",
+      "Approval Request archive crossed its App scope",
+    );
+  }
+  if (
+    event.action !== "approval_request.archive" ||
+    event.resource_type !== "approval_request" ||
+    event.dedup_key !== `${requestId}:${event.archive_version}`
+  ) {
+    throw new ArchiveCheckError(
+      "identity_mismatch",
+      `Approval Request ${requestId} archive identity mismatch`,
+    );
+  }
 }
 
 async function verifiedArchivePayload(
@@ -211,28 +228,31 @@ async function verifiedArchivePayload(
   appId: string,
   requestId: string,
 ): Promise<ApprovalArchivePayload> {
-  if (event.app_id !== appId || event.resource_id !== requestId) {
-    throw new Error("Approval Request archive crossed its App scope");
-  }
-  if (
-    event.action !== "approval_request.archive" ||
-    event.resource_type !== "approval_request" ||
-    event.dedup_key !== `${requestId}:${event.archive_version}`
-  ) {
-    throw new Error(`Approval Request ${requestId} archive identity mismatch`);
-  }
+  assertArchiveIdentity(event, appId, requestId);
   const payload = parsePayload(event.changes);
   if (payload.archiveVersion !== event.archive_version) {
-    throw new Error(`Approval Request ${requestId} archive version mismatch`);
+    throw new ArchiveCheckError(
+      "version_mismatch",
+      `Approval Request ${requestId} archive version mismatch`,
+    );
   }
   if (1 + payload.reviews.length !== event.archived_d1_row_count) {
-    throw new Error(`Approval Request ${requestId} archive row-count mismatch`);
+    throw new ArchiveCheckError(
+      "row_count_mismatch",
+      `Approval Request ${requestId} archive row-count mismatch`,
+    );
   }
   if ((await canonicalHash(payload)) !== event.archive_checksum) {
-    throw new Error(`Approval Request ${requestId} archive checksum mismatch`);
+    throw new ArchiveCheckError(
+      "checksum_mismatch",
+      `Approval Request ${requestId} archive checksum mismatch`,
+    );
   }
   if (payload.request.appId !== appId || payload.request.id !== requestId) {
-    throw new Error("Approval Request archive payload crossed its App scope");
+    throw new ArchiveCheckError(
+      payload.request.appId !== appId ? "app_scope_mismatch" : "identity_mismatch",
+      "Approval Request archive payload crossed its App scope",
+    );
   }
   assertOrderedReviews(payload.reviews);
   return payload;
@@ -281,6 +301,16 @@ function assertOrderedReviews(reviews: ReviewRow[]): void {
       throw new Error("Approval Request archive Reviews are not in canonical order");
     }
   }
+}
+
+function requiredResolvedAt(request: RequestRow): string {
+  if (!request.resolvedAt) {
+    throw new ArchiveCheckError(
+      "missing_resolved_at",
+      `Terminal Approval Request ${request.id} is missing resolved_at`,
+    );
+  }
+  return request.resolvedAt;
 }
 
 function terminalStatus(value: string): "applied" | "declined" | "stale" {
