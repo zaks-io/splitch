@@ -10,15 +10,18 @@ overrides:
   "esbuild@<0.25.0": "0.25.12"
   "fast-uri@>=3.0.0 <3.1.9": "3.1.9"
   "js-yaml@>=4.0.0 <4.3.3": "4.3.3"
-  # Keep Stryker's minimatch ~10.2.4 and glob's 11.x on the patched release.
+  # @stryker-mutator/core pins minimatch ~10.2.4; 11.0.8+ fixes GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4.
   "minimatch@>=7.0.0 <11.0.25": "11.0.25"
   # @stryker-mutator/core -> typed-rest-client 2.3.1 pins qs 6.15.1; 6.16.1+ fixes GHSA-q8mj-m7cp-5q26 and GHSA-6pq8-jhm2-2vcw.
   "qs@>=6.0.0 <6.16.1": "6.16.3"
+  # TanStack's ^1.6.7 and the root devDependency must share one copy: their plugin types differ between releases.
+  "seroval": "$seroval"
   "sharp@<0.35.5": "0.35.5"
   "source-map-js@>=1.0.0 <1.2.2": "1.2.2"
   "undici@>=6.7.0 <6.29.1": "6.29.1"
   "undici@>=7.0.0 <7.30.1": "7.30.1"
-  # Cover both exact pins and ranges that previously resolved to ws 8.23.1.
+  # Convex and Miniflare 4 pin ws 8.21.0; Miniflare 5 and @cloudflare/vite-plugin pin 8.23.1. 8.23.4 fixes
+  # GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525; drop this once all of them pin a patched ws.
   "ws@>=8.0.0 <8.23.4": "8.23.4"
   "zod@>=4.0.0 <4.6.7": "4.6.7"
 minimumReleaseAge: 4320

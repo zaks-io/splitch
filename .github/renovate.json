@@ -7,6 +7,10 @@
   "lockFileMaintenance": {
     "automerge": false
   },
+  "vulnerabilityAlerts": {
+    "description": "Keep security fixes in one PR: the audit in verify:ci covers the whole lockfile, so separate PRs fail on each other's advisories.",
+    "groupName": "security updates"
+  },
   "ignorePaths": [
     "**/node_modules/**",
     "**/bower_components/**",

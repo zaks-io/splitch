@@ -12,6 +12,7 @@ overrides:
   js-yaml@>=4.0.0 <4.3.3: 4.3.3
   minimatch@>=7.0.0 <11.0.25: 11.0.25
   qs@>=6.0.0 <6.16.1: 6.16.3
+  seroval: ^1.9.4
   sharp@<0.35.5: 0.35.5
   source-map-js@>=1.0.0 <1.2.2: 1.2.2
   undici@>=6.7.0 <6.29.1: 6.29.1
@@ -5026,11 +5027,7 @@ packages:
     resolution: {integrity: sha512-4sKSORDRE0pGQdOzaJidLHCHfAR1vQy4LgUe88Q3osb5pF/vbrrTnkSh6cJtjsoAFB6du+OeGzuiFiAz0hgGjg==}
     engines: {node: '>=20'}
     peerDependencies:
-      seroval: ^1.8.0
-
-  seroval@1.8.5:
-    resolution: {integrity: sha512-irQd4C+TzC1r9C1I7+O8mPwCW3FJPDqqRBCz/XamXfDu4M2cheeonpVjZeOD9T0hi7WeQez6J3g0TB1eo5SJjA==}
-    engines: {node: '>=20'}
+      seroval: ^1.9.4
 
   seroval@1.9.4:
     resolution: {integrity: sha512-BJkJTbVUlkbQhP5E2ItIL5Ud5wb3wpJTBC0u1SjD/Ga64rhd1pE5M3vUsf8MjNG+neFgJod0zYobrW815qOw4w==}
@@ -7713,7 +7710,7 @@ snapshots:
       '@tanstack/router-core': 1.172.0
       '@tanstack/start-fn-stubs': 1.162.0
       '@tanstack/start-storage-context': 1.167.42
-      seroval: 1.8.5
+      seroval: 1.9.4
 
   '@tanstack/start-fn-stubs@1.162.0': {}
 
@@ -7732,7 +7729,7 @@ snapshots:
       lightningcss: 1.33.0
       pathe: 2.0.3
       picomatch: 4.0.7
-      seroval: 1.8.5
+      seroval: 1.9.4
       source-map: 0.7.6
       srvx: 1.0.8
       tinyglobby: 0.2.17
@@ -7763,7 +7760,7 @@ snapshots:
       '@tanstack/start-storage-context': 1.167.42
       cookie-es: 3.1.1
       fetchdts: 0.2.2
-      seroval: 1.8.5
+      seroval: 1.9.4
 
   '@tanstack/start-storage-context@1.167.42':
     dependencies:
@@ -9233,8 +9230,6 @@ snapshots:
   seroval-plugins@1.8.1(seroval@1.9.4):
     dependencies:
       seroval: 1.9.4
-
-  seroval@1.8.5: {}
 
   seroval@1.9.4: {}
 
