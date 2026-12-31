@@ -9,7 +9,7 @@ overrides:
   # alongside its own direct esbuild 0.25.12; align the nested copy to fix GHSA-67mh-4wv8-2f99.
   "esbuild@<0.25.0": "0.25.12"
   "fast-uri@>=3.0.0 <3.1.9": "3.1.9"
-  "js-yaml@>=4.0.0 <4.3.2": "4.3.2"
+  "js-yaml@>=4.0.0 <4.3.2": "4.3.3"
   # @stryker-mutator/core pins minimatch ~10.2.4; 11.0.8+ fixes GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4.
   "minimatch@>=7.0.0 <11.0.8": "11.0.19"
   # @stryker-mutator/core -> typed-rest-client 2.3.1 pins qs 6.15.1; 6.16.1+ fixes GHSA-q8mj-m7cp-5q26 and GHSA-6pq8-jhm2-2vcw.

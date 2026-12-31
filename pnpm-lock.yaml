@@ -9,7 +9,7 @@ overrides:
   cross-spawn@>=7.0.0 <7.1.1: 7.1.1
   esbuild@<0.25.0: 0.25.12
   fast-uri@>=3.0.0 <3.1.9: 3.1.9
-  js-yaml@>=4.0.0 <4.3.2: 4.3.2
+  js-yaml@>=4.0.0 <4.3.2: 4.3.3
   minimatch@>=7.0.0 <11.0.8: 11.0.19
   qs@>=6.0.0 <6.16.1: 6.16.3
   sharp@<0.35.5: 0.35.5
@@ -4311,8 +4311,8 @@ packages:
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
-  js-yaml@4.3.2:
-    resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
+  js-yaml@4.3.3:
+    resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
     hasBin: true
 
   jscpd-darwin-arm64@5.4.4:
@@ -8538,7 +8538,7 @@ snapshots:
 
   js-tokens@4.0.0: {}
 
-  js-yaml@4.3.2:
+  js-yaml@4.3.3:
     dependencies:
       argparse: 2.0.1
 
@@ -9704,7 +9704,7 @@ snapshots:
       '@oozcitak/infra': 3.0.1
       '@oozcitak/url': 4.0.2
       '@oozcitak/util': 11.0.3
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
 
   xtend@4.0.2:
     optional: true
