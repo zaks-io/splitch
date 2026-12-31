@@ -277,6 +277,7 @@ async function evaluateWithParkedAlarm(
   await runInDurableObject(state, (instance, durableState) =>
     durableState.blockConcurrencyWhile(async () => {
       await instance.evaluateDetails("checkout", context);
+      expect(await durableState.storage.getAlarm()).not.toBeNull();
       await durableState.storage.setAlarm(Date.now() + 3_600_000);
     }),
   );

@@ -2,6 +2,8 @@ packages:
   - "apps/*"
   - "examples/*"
   - "packages/*"
+catalog:
+  seroval: ^1.9.4
 overrides:
   "brace-expansion@>=3.0.0 <5.0.12": "5.0.13"
   "cross-spawn@>=7.0.0 <7.1.1": "7.1.1"
@@ -15,7 +17,7 @@ overrides:
   # @stryker-mutator/core -> typed-rest-client 2.3.1 pins qs 6.15.1; 6.16.1+ fixes GHSA-q8mj-m7cp-5q26 and GHSA-6pq8-jhm2-2vcw.
   "qs@>=6.0.0 <6.16.1": "6.16.3"
   # TanStack's ^1.6.7 and the root devDependency must share one copy: their plugin types differ between releases.
-  "seroval": "$seroval"
+  "seroval": "catalog:"
   "sharp@<0.35.5": "0.35.5"
   "source-map-js@>=1.0.0 <1.2.2": "1.2.2"
   "undici@>=6.7.0 <6.29.1": "6.29.1"

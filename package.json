@@ -113,7 +113,7 @@
     "knip": "^6.57.0",
     "lefthook": "^2.3.3",
     "prettier": "^3.10.3",
-    "seroval": "^1.9.4",
+    "seroval": "catalog:",
     "tsup": "^9.0.0",
     "turbo": "^2.11.17",
     "typescript": "^6.0.3",
