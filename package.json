@@ -100,7 +100,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
-    "@cloudflare/workers-types": "5.20261217.1",
+    "@cloudflare/workers-types": "5.20261223.1",
     "@playwright/test": "^1.66.1",
     "@sentry/cli": "^3.8.4",
     "@stryker-mutator/core": "10.3.0",
@@ -118,6 +118,6 @@
     "turbo": "^2.11.17",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
-    "wrangler": "4.176.0"
+    "wrangler": "4.177.0"
   }
 }
