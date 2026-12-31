@@ -1,5 +1,6 @@
 import { env, runDurableObjectAlarm, runInDurableObject, SELF } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SplitchState } from "./state";
 import { baseSnapshot, configurationPushFixture } from "./worker-test-fixtures";
 
 const { push, signedHeaders } = configurationPushFixture(env.SPLITCH_PUSH_SECRET, SELF.fetch);
@@ -178,7 +179,7 @@ describe("Splitch Cloudflare Worker failure behavior", () => {
   it("retains retryable Exposures until an alarm delivery is accepted", async () => {
     await push(experimentSnapshot, "00000000-0000-4000-8000-000000000010");
     const state = env.SPLITCH_STATE.getByName(env.SPLITCH_INSTALLATION_ID);
-    await state.evaluateDetails("checkout", {
+    await evaluateWithParkedAlarm(state, {
       targetingKey: "person_1",
       idempotencyKey: "retryable-exposure",
     });
@@ -263,6 +264,23 @@ describe("Splitch Cloudflare Worker retention", () => {
 function expectBaseline(response: Response): void {
   expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   expect(response.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+}
+
+/**
+ * An evaluation schedules its delivery alarm for now, so the runtime can deliver before the test
+ * does. Blocking concurrency until the alarm is parked leaves runDurableObjectAlarm in control.
+ */
+async function evaluateWithParkedAlarm(
+  state: DurableObjectStub<SplitchState>,
+  context: { targetingKey: string; idempotencyKey: string },
+): Promise<void> {
+  await runInDurableObject(state, (instance, durableState) =>
+    durableState.blockConcurrencyWhile(async () => {
+      await instance.evaluateDetails("checkout", context);
+      expect(await durableState.storage.getAlarm()).not.toBeNull();
+      await durableState.storage.setAlarm(Date.now() + 3_600_000);
+    }),
+  );
 }
 
 async function makePendingExposuresDue(state: DurableObjectStub): Promise<void> {

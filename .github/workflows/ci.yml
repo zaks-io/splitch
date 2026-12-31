@@ -123,6 +123,14 @@ jobs:
             pnpm verify:ci --output-logs=new-only
           fi
 
+      # Runs before the forced rebuilds below. The SDK's declaration chunk names vary between
+      # builds, and a Turbo cache restore keeps the extra file, which fails the dist digest check.
+      - name: Validate SDK consumer fixtures
+        id: sdk_consumer_fixtures
+        if: steps.plan.outputs.sdk_consumer_fixtures == 'true'
+        timeout-minutes: 10
+        run: pnpm exec turbo run test:consumer-smoke --filter=@splitch/sdk --output-logs=new-only
+
       - name: Validate deployable bundles
         id: deploy_dry_run
         if: steps.plan.outputs.deploy_dry_run == 'true'
@@ -144,12 +152,6 @@ jobs:
             --filter=@splitch/control-panel \
             --filter=@splitch/marketing \
             --output-logs=new-only -- --env shared-preview --strict
-
-      - name: Validate SDK consumer fixtures
-        id: sdk_consumer_fixtures
-        if: steps.plan.outputs.sdk_consumer_fixtures == 'true'
-        timeout-minutes: 10
-        run: pnpm exec turbo run test:consumer-smoke --filter=@splitch/sdk --output-logs=new-only
 
       # Verify builds the LikeC4 architecture site whenever the model or a Worker it is
       # checked against changes. Unzip it and serve the folder with any static server; source links
