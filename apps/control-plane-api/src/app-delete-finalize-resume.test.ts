@@ -151,6 +151,7 @@ describe("App delete public D1 boundary recovery", () => {
     const realCancel = realRepo.identity.cancelAppDeletionSaga;
     const realDelete = realRepo.identity.deleteAppCascade;
     const boundaryCrossed = deferred<void>();
+    const cancelHeld = deferred<void>();
     let prepareCalls = 0;
     let evaluationCancels = 0;
     const holdover: HoldoverWriteOutboxCleanup = {
@@ -172,6 +173,7 @@ describe("App delete public D1 boundary recovery", () => {
       identity: {
         ...realRepo.identity,
         async cancelAppDeletionSaga(...args: Parameters<typeof realCancel>) {
+          cancelHeld.resolve();
           await boundaryCrossed.promise;
           return realCancel(...args);
         },
@@ -184,7 +186,7 @@ describe("App delete public D1 boundary recovery", () => {
     const app = createTestApp(holdover, [], false, repo);
 
     const first = deleteRequest(app);
-    await waitFor(() => prepareCalls === 1);
+    await cancelHeld.promise;
     const second = deleteRequest(app);
     const responses = await Promise.all([first, second]);
 
@@ -310,12 +312,4 @@ function deferred<T>() {
     resolve = next;
   });
   return { promise, resolve };
-}
-
-async function waitFor(predicate: () => boolean): Promise<void> {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (predicate()) return;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-  throw new Error("condition was not reached");
 }

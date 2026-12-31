@@ -15,6 +15,8 @@ afterEach(async () => {
 describe("Temporary Environment create and Sync", () => {
   it("creates a whole copy and public Client Key, then Sync replaces local edits", async () => {
     const response = await h.create();
+    // Asserted first so a 500 fails with its cause, which the response hides.
+    expect(h.faults).toEqual([]);
     expect(response.status).toBe(200);
     const created = await response.json();
     expect(created.temporary).toEqual({
