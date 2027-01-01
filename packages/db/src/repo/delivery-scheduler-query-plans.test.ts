@@ -7,6 +7,7 @@ import {
   insertDeliveries,
   insertDelivery,
   insertInstallation,
+  installationTable,
   LATER,
   NOW,
   observeD1,
@@ -247,10 +248,41 @@ it.each(DELIVERY_PROVIDERS)(
         .bind(LATER)
         .run();
     const before = await measure("before");
-    for (let i = 1; i < 1000; i++) {
-      await insertInstallation(local.d1, other, provider, `other${i}`);
-      await insertDelivery(local.d1, other, provider, `other${i}`);
-    }
+    const installationIds = Array.from({ length: 999 }, (_, i) => `other${i + 1}`);
+    const ids = JSON.stringify(installationIds);
+    const endpointColumn = provider === "convex" ? "callback_url" : "endpoint";
+    const deliveryId = "ids.value || '_' || environment_version";
+    const bodyColumn = provider === "convex" ? ", body_json" : "";
+    const bodyValue =
+      provider === "convex"
+        ? `, json_object('deliveryId', ${deliveryId}, 'environmentVersion', environment_version)`
+        : "";
+    const installations = await local.d1
+      .prepare(`INSERT INTO ${installationTable(provider)} (
+        installation_id, app_id, environment_id, ${endpointColumn}, secret_ciphertext,
+        secret_key_version, secret_fingerprint, status, created_at, updated_at
+      ) SELECT ids.value, app_id, environment_id, ${endpointColumn}, secret_ciphertext,
+        secret_key_version, secret_fingerprint, status, created_at, updated_at
+      FROM ${installationTable(provider)} CROSS JOIN json_each(?) AS ids
+      WHERE installation_id = 'other0'
+      RETURNING installation_id AS id`)
+      .bind(ids)
+      .all<{ id: string }>();
+    const deliveries = await local.d1
+      .prepare(`INSERT INTO ${deliveryTable(provider)} (
+        delivery_id, installation_id, app_id, environment_id, environment_version,
+        state, next_attempt_at, created_at${bodyColumn}
+      ) SELECT ${deliveryId}, ids.value, app_id, environment_id, environment_version,
+        'pending', next_attempt_at, created_at${bodyValue}
+      FROM ${deliveryTable(provider)} CROSS JOIN json_each(?) AS ids
+      WHERE delivery_id = 'other0_1'
+      RETURNING delivery_id AS id`)
+      .bind(ids)
+      .all<{ id: string }>();
+    expect(installations.results.map(({ id }) => id).sort()).toEqual([...installationIds].sort());
+    expect(deliveries.results.map(({ id }) => id).sort()).toEqual(
+      installationIds.map((id) => `${id}_1`).sort(),
+    );
     if (provider === "convex") {
       await local.d1
         .prepare(
