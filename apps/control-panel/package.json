@@ -47,9 +47,10 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@typescript/native": "npm:typescript@^7.1.2",
     "@vitejs/plugin-react": "^6.3.1",
     "miniflare": "^5.20261217.1",
-    "typescript": "^6.0.3",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite": "^8.4.4",
     "wrangler": "4.177.0"
   }

@@ -133,7 +133,7 @@ it("recovers a historical reservation against the frozen Run's Entity type", asy
     expect((await dispatch(runtime, SDK, sdkRouteInit(CLIENT_KEY))).status).toBe(503);
     const config = await runtime.getKVNamespace("CONFIG_STORE", "evaluation");
     const key = experimentConfigKey(APP_ID, ENVIRONMENT_ID, EXPERIMENT_ID);
-    const experiment = await config.get(key);
+    const experiment = await config.get(key, "text");
     if (!experiment) throw new Error("Fixture Experiment is unavailable");
     const envelope = kvEnvelope(ExperimentConfigKVSchema).parse(JSON.parse(experiment));
     await config.put(

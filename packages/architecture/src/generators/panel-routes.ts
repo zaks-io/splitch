@@ -1,5 +1,5 @@
-import { OPERATION_ROUTES } from "../../../control-plane-sdk/src/control-panel-operation-coverage-table";
 import { routeRegistry } from "../../../contracts/src/route-registry";
+import { OPERATION_ROUTES } from "../../../control-plane-sdk/src/control-panel-operation-coverage-table";
 import { cell, counted, markdown, quoted } from "../c4";
 
 export const panelTable =
@@ -37,9 +37,11 @@ export function panelMatch<T extends RegistryRoute>(
   return matches[0];
 }
 
-export function panelRoutes() {
+type PanelView = PanelRoute & { id: string };
+
+export function panelRoutes(): { routes: (typeof routeRegistry)[number][]; views: PanelView[] } {
   const routes: (typeof routeRegistry)[number][] = [];
-  const views: (PanelRoute & { id: string })[] = [];
+  const views: PanelView[] = [];
   for (const [id, { route }] of Object.entries(OPERATION_ROUTES)) {
     const match = panelMatch(routeRegistry, id, route);
     if (match) routes.push(match);

@@ -25,6 +25,10 @@ promise to consumers rather than the version CI runs; no `.nvmrc` is committed. 
 Corepack in version 25, so workflows enable pnpm through the runner image's Corepack before
 `actions/setup-node` runs, and `.cursor/install.sh` installs a pinned Corepack. The lockfile resolves Turbo `2.11.13`, Vite `8.4.1`, and the directly pinned Wrangler `4.171.0`.
 
+`tsc` is TypeScript 7, installed as `@typescript/native`. TypeScript 7 has no equivalent of the
+TypeScript 6 compiler API, which tsup, Stryker and the repo's own source checks use, so `typescript`
+resolves to `@typescript/typescript6`. Every tsconfig has to work with both versions.
+
 pnpm is also the supply-chain policy gate. Workspace installs require package versions to be at least
 3 days old, enforce that rule strictly for direct and transitive dependencies, fail when registry
 publish time is missing, and block transitive exotic dependency sources. All four controls are

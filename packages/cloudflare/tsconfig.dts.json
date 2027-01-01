@@ -1,7 +1,6 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "baseUrl": ".",
     "rootDir": "..",
     "paths": {
       "@splitch/contracts": ["../contracts/src/index.ts"]

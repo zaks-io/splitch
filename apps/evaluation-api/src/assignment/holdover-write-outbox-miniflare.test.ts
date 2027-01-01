@@ -57,7 +57,7 @@ describe("HoldoverWriteOutboxDurableObject via Miniflare (real boundary)", () =>
     expect(await status.json()).toEqual({ status: "empty" });
 
     const kvAfter = await mf.getKVNamespace("ASSIGNMENTS_KV");
-    const raw = await kvAfter.get(key);
+    const raw = await kvAfter.get(key, "text");
     expect(raw).toEqual(expect.any(String));
     expect(JSON.parse(raw as string)).toMatchObject({
       data: {

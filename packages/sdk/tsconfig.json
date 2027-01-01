@@ -1,13 +1,11 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": {
-      "@splitch/sdk/browser": ["src/browser/index.ts"]
+      "@splitch/sdk/browser": ["./src/browser/index.ts"]
     },
     "rootDir": "src",
-    "noEmit": true,
-    "ignoreDeprecations": "6.0"
+    "noEmit": true
   },
   "include": ["src/**/*.ts"],
   "exclude": [
