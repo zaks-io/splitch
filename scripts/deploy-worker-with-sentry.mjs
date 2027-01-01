@@ -99,12 +99,10 @@ function resolveRelease() {
   }
 
   const baseRelease =
-    process.env.SENTRY_RELEASE_BASE ||
-    commandOutput("pnpm", ["exec", "sentry-cli", "releases", "propose-version"]) ||
-    commandOutput("git", ["rev-parse", "HEAD"]);
+    process.env.SENTRY_RELEASE_BASE || commandOutput("git", ["rev-parse", "HEAD"]);
 
   if (!baseRelease) {
-    fail("could not resolve Sentry release from sentry-cli or git");
+    fail("could not resolve Sentry release from git");
   }
 
   return `${readWorkerName()}@${baseRelease}`;

@@ -102,7 +102,7 @@
     "@biomejs/biome": "2.6.12",
     "@cloudflare/workers-types": "5.20261225.1",
     "@playwright/test": "^1.66.1",
-    "@sentry/cli": "^3.8.4",
+    "@sentry/cli": "^4.9.0",
     "@stryker-mutator/core": "10.3.0",
     "@stryker-mutator/typescript-checker": "10.3.0",
     "@stryker-mutator/vitest-runner": "10.3.0",
