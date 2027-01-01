@@ -12,6 +12,7 @@ import {
   withMetricNames,
 } from "#lib/experiments/metric-names";
 import { RAIL_NODE_TOP, railOffset } from "./experiment-results-arms";
+import { ResultMark } from "./experiment-results-mark";
 
 /**
  * The ship-decision gate, rendered exactly as the Worker computed it.
@@ -69,8 +70,8 @@ export function ExperimentResultsDecision({
                 gate.shipAllowed ? "text-success-foreground" : "text-destructive"
               }`}
             >
-              <span aria-hidden="true" className="font-mono text-xl">
-                {gate.shipAllowed ? "✓" : "✕"}
+              <span className="inline-flex text-xl">
+                <ResultMark status={gate.shipAllowed ? "pass" : "fail"} />
               </span>
               {gate.shipAllowed ? "No blocking check" : "Blocked"}
             </p>
@@ -317,7 +318,6 @@ function GuardrailAdvisory({
 
 function CheckMark({ status }: { status: "pass" | "fail" | "not_applicable" }) {
   const label = status === "pass" ? "Passed" : status === "fail" ? "Failed" : "Not applicable";
-  const glyph = status === "pass" ? "✓" : status === "fail" ? "✕" : "–";
   const tone =
     status === "pass"
       ? "text-success"
@@ -325,8 +325,8 @@ function CheckMark({ status }: { status: "pass" | "fail" | "not_applicable" }) {
         ? "text-destructive"
         : "text-muted-foreground";
   return (
-    <span aria-label={label} className={`font-mono text-sm leading-5 ${tone}`} role="img">
-      {glyph}
+    <span className={`inline-flex h-5 items-center text-sm ${tone}`}>
+      <ResultMark label={label} status={status} />
     </span>
   );
 }

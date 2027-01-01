@@ -4,6 +4,7 @@ import type {
   PanelExperimentResultsReady,
   PanelExperimentRun,
 } from "@splitch/control-plane-sdk/panel-experiments";
+import type { ReactNode } from "react";
 import { armColor } from "#lib/experiments/arm-colors";
 import {
   experimentResultsVerdict,
@@ -12,6 +13,7 @@ import {
 } from "#lib/experiments/experiment-results-verdict";
 import { type MetricNames, metricDisplayName } from "#lib/experiments/metric-names";
 import { formatLift } from "./experiment-results-format";
+import { ResultMark } from "./experiment-results-mark";
 import { RunCommitmentsChip, RunCommitmentsSummary } from "./experiment-run-commitments";
 
 export function ExperimentResultsHero({
@@ -103,9 +105,7 @@ function HeroChips({
             : "border-destructive/40 bg-destructive/5 text-destructive"
         }`}
       >
-        <span aria-hidden="true" className="font-mono">
-          {shipAllowed ? "✓" : "✕"}
-        </span>
+        <ResultMark status={shipAllowed ? "pass" : "fail"} />
         {shipAllowed ? "No blocking check" : "Blocked"}
       </span>
       <RunCommitmentsChip commitments={commitments} />
@@ -223,7 +223,7 @@ function StatTile({
   tone,
   muted = false,
 }: {
-  value: string;
+  value: ReactNode;
   label: string;
   detail?: string;
   tone?: string;
@@ -253,7 +253,14 @@ function HealthTile({ results }: { results: PanelExperimentResultsReady }) {
       : tier === "confirmed"
         ? "var(--destructive)"
         : "var(--warning-foreground)";
-  const value = tier === "clean" ? "✓" : tier === "confirmed" ? "✕" : "!";
+  const value =
+    tier === "clean" ? (
+      <ResultMark label="Passed" status="pass" />
+    ) : tier === "confirmed" ? (
+      <ResultMark label="Failed" status="fail" />
+    ) : (
+      "!"
+    );
   const label =
     tier === "clean"
       ? "Run health"

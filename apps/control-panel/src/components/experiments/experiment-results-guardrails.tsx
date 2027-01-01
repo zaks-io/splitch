@@ -1,5 +1,7 @@
 import type { GuardrailResult, HealthMetrics } from "@splitch/contracts";
+import type { ReactNode } from "react";
 import { type MetricNames, metricDisplayName } from "#lib/experiments/metric-names";
+import { ResultMark } from "./experiment-results-mark";
 
 /** Guardrail detail stays advisory even when its collapsed station is loud. */
 
@@ -102,10 +104,24 @@ export const MULTIPLE_RATE_TOLERANCE = 0.01;
 
 type StatTone = "neutral" | "ok" | "warn";
 
-const STAT_TONE: Record<StatTone, { glyph: string; label: string; className: string }> = {
-  neutral: { glyph: "·", label: "", className: "text-foreground" },
-  ok: { glyph: "✓", label: "Within tolerance", className: "text-success" },
-  warn: { glyph: "!", label: "Outside tolerance", className: "text-warning-foreground" },
+const STAT_TONE: Record<StatTone, { mark: ReactNode; className: string }> = {
+  neutral: { mark: null, className: "text-foreground" },
+  ok: {
+    mark: (
+      <span className="self-center">
+        <ResultMark label="Within tolerance" status="pass" />
+      </span>
+    ),
+    className: "text-success",
+  },
+  warn: {
+    mark: (
+      <span aria-label="Outside tolerance" role="img">
+        !
+      </span>
+    ),
+    className: "text-warning-foreground",
+  },
 };
 
 function Stat({
@@ -119,16 +135,12 @@ function Stat({
   hint: string;
   tone: StatTone;
 }) {
-  const { glyph, label: toneLabel, className } = STAT_TONE[tone];
+  const { mark, className } = STAT_TONE[tone];
   return (
     <div className="grid gap-0.5">
       <dt className="text-muted-foreground text-xs">{label}</dt>
       <dd className={`flex items-baseline gap-1.5 font-mono text-sm ${className}`}>
-        {toneLabel ? (
-          <span aria-label={toneLabel} role="img">
-            {glyph}
-          </span>
-        ) : null}
+        {mark}
         <span>{value}</span>
       </dd>
       <dd className="text-muted-foreground text-xs">{hint}</dd>
