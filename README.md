@@ -330,7 +330,7 @@ docs/, scripts/, fixtures/, examples/, assets/
 
 ## Local development
 
-Requires **Node.js 24+** and **pnpm 11.8** (`corepack enable` picks up the pinned version
+Requires **Node.js 24+** and **pnpm 12** (`corepack enable` picks up the pinned version
 from `package.json`).
 
 ```bash

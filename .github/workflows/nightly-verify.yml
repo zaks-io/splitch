@@ -127,7 +127,7 @@ jobs:
         if: steps.freshness.outputs.should_run == 'true'
         run: |
           corepack enable
-          corepack prepare pnpm@11.8.0 --activate
+          corepack prepare --activate
 
       - name: Setup Node
         if: steps.freshness.outputs.should_run == 'true'
