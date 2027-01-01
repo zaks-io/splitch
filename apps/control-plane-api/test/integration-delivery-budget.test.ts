@@ -23,6 +23,8 @@ afterEach(() => {
 
 it.for([true, false])(
   "bounds a 1,000-flag App's run with snapshot caching %s",
+  // Thousands of local D1 commits make this run's duration depend on the runner's disk speed.
+  { timeout: 60_000 },
   async (cached, context) => {
     await seedFlags();
     await seedInstallations(3_001);
