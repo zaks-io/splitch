@@ -1,10 +1,10 @@
-import { applySchema, migrationStatements } from "@splitch/db/test-d1";
 import { CONTROL_PANEL_DELEGATION_HEADER } from "@splitch/control-plane-sdk/control-panel-identity";
-import { Miniflare } from "miniflare";
+import { applySchema, migrationStatements } from "@splitch/db/test-d1";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ControlPanelBindings } from "#lib/shared/bindings";
 import { refreshSession, SESSION_COOKIE_NAME, type StoredSession } from "#lib/sessions/session";
 import { tokenHash as hashOpaqueToken } from "#lib/sessions/session-cookie";
+import type { ControlPanelBindings } from "#lib/shared/bindings";
 
 // The Workers runtime module backs the exported server function only; the
 // `*ForRequest` loader under test takes its bindings as parameters.
@@ -36,12 +36,14 @@ const USAGE = {
 };
 
 beforeEach(async () => {
-  mf = new Miniflare({
-    modules: true,
-    script: "export default {};",
-    d1Databases: { DB: ":memory:" },
-    kvNamespaces: ["SESSION_STORE"],
-  });
+  mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: "export default {};",
+      d1Databases: { DB: ":memory:" },
+      kvNamespaces: ["SESSION_STORE"],
+    }),
+  );
   const d1 = (await mf.getD1Database("DB")) as unknown as D1Database;
   await applySchema(d1, migrationStatements());
   requests = [];

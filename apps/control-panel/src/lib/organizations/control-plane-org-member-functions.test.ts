@@ -1,14 +1,14 @@
 import { applySchema, migrationStatements } from "@splitch/db/test-d1";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ControlPanelMutationBindings } from "#lib/shared/bindings";
 import {
   refreshSession,
   SESSION_COOKIE_NAME,
-  sessionKey,
   type StoredSession,
+  sessionKey,
 } from "#lib/sessions/session";
 import { tokenHash as hashOpaqueToken } from "#lib/sessions/session-cookie";
+import type { ControlPanelMutationBindings } from "#lib/shared/bindings";
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 
@@ -24,12 +24,14 @@ let bindings: ControlPanelMutationBindings;
 let controlPlaneCalls: number;
 
 beforeEach(async () => {
-  mf = new Miniflare({
-    modules: true,
-    script: "export default {};",
-    d1Databases: { DB: ":memory:" },
-    kvNamespaces: ["SESSION_STORE"],
-  });
+  mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: "export default {};",
+      d1Databases: { DB: ":memory:" },
+      kvNamespaces: ["SESSION_STORE"],
+    }),
+  );
   const d1 = (await mf.getD1Database("DB")) as unknown as D1Database;
   await applySchema(d1, migrationStatements());
   await d1.batch([

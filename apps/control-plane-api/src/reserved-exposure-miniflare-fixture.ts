@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { build } from "esbuild";
-import { Miniflare, NoOpLog } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare, NoOpLog } from "miniflare";
 
 export const token = "test-only-token";
 
@@ -57,62 +57,62 @@ export function startRuntime(
     compatibilityFlags: ["nodejs_compat"],
   };
   const bindings = { SPLITCH_EVENT_INGEST_TOKEN: token };
-  return new Miniflare({
-    log: new NoOpLog(),
-    handleRuntimeStdio(stdout: NodeJS.ReadableStream, stderr: NodeJS.ReadableStream) {
-      stdout.resume();
-      stderr.resume();
-    },
-    durableObjectsPersist: join(storage, "durable-objects"),
-    d1Persist: join(storage, "d1"),
-    kvPersist: join(storage, "kv"),
-    workers: [
-      {
-        ...worker,
-        name: "evaluation",
-        script: scripts.evaluation,
-        bindings,
-        kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
-        durableObjects: { ASSIGNMENT_STORE_WRITER: "AssignmentStoreDurableObjectV2" },
-        serviceBindings: { EVENT_INGEST: { name: "ingest", entrypoint: "EvaluationEntrypoint" } },
-      },
-      {
-        ...worker,
-        name: "control-plane",
-        script: scripts.controlPlane,
-        d1Databases: { DB: "control-plane" },
-        kvNamespaces: { CONFIG_STORE: "config-store" },
-        durableObjects: {
-          CONFIG_STORE_WRITER: { className: "ConfigStoreDurableObject", useSQLite: true },
+  return new Miniflare(
+    convertV4MiniflareOptions({
+      log: new NoOpLog(),
+      handleStructuredLogs() {},
+      resourcePersistencePath: storage,
+      workers: [
+        {
+          ...worker,
+          name: "evaluation",
+          script: scripts.evaluation,
+          bindings,
+          kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
+          durableObjects: { ASSIGNMENT_STORE_WRITER: "AssignmentStoreDurableObjectV2" },
+          serviceBindings: { EVENT_INGEST: { name: "ingest", entrypoint: "EvaluationEntrypoint" } },
         },
-      },
-      {
-        ...worker,
-        name: "ingest",
-        script: scripts.ingest,
-        bindings: { ...bindings, SPLITCH_PLATFORM_TARGET: "local" },
-        kvNamespaces: { CONFIG_STORE: "config-store" },
-        durableObjects: {
-          ...(frozenRunLookup
-            ? {
-                CONFIG_STORE_WRITER: {
-                  className: "ConfigStoreDurableObject",
-                  scriptName: "control-plane",
-                  useSQLite: true,
-                },
-              }
-            : {}),
-          INGEST_ADMISSION_GATE: { className: "IngestAdmissionGateDurableObject", useSQLite: true },
-        },
-        queueProducers: queueAvailable ? { RAW_EVENTS_QUEUE: "raw-events-test" } : {},
-        queueConsumers: { "raw-events-test": { maxBatchSize: 1 } },
-        serviceBindings: {
-          async RECORD_EXPOSURE(request: Pick<Request, "json">) {
-            rows.push((await request.json()) as Record<string, unknown>);
-            return new Response(null, { status: 204 });
+        {
+          ...worker,
+          name: "control-plane",
+          script: scripts.controlPlane,
+          d1Databases: { DB: "control-plane" },
+          kvNamespaces: { CONFIG_STORE: "config-store" },
+          durableObjects: {
+            CONFIG_STORE_WRITER: { className: "ConfigStoreDurableObject", useSQLite: true },
           },
         },
-      },
-    ],
-  });
+        {
+          ...worker,
+          name: "ingest",
+          script: scripts.ingest,
+          bindings: { ...bindings, SPLITCH_PLATFORM_TARGET: "local" },
+          kvNamespaces: { CONFIG_STORE: "config-store" },
+          durableObjects: {
+            ...(frozenRunLookup
+              ? {
+                  CONFIG_STORE_WRITER: {
+                    className: "ConfigStoreDurableObject",
+                    scriptName: "control-plane",
+                    useSQLite: true,
+                  },
+                }
+              : {}),
+            INGEST_ADMISSION_GATE: {
+              className: "IngestAdmissionGateDurableObject",
+              useSQLite: true,
+            },
+          },
+          queueProducers: queueAvailable ? { RAW_EVENTS_QUEUE: "raw-events-test" } : {},
+          queueConsumers: { "raw-events-test": { maxBatchSize: 1 } },
+          serviceBindings: {
+            async RECORD_EXPOSURE(request: Pick<Request, "json">) {
+              rows.push((await request.json()) as Record<string, unknown>);
+              return new Response(null, { status: 204 });
+            },
+          },
+        },
+      ],
+    }),
+  );
 }

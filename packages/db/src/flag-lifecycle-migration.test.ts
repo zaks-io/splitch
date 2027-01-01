@@ -1,4 +1,4 @@
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterEach, describe, expect, it } from "vitest";
 import { appScope, createRepository } from "./index";
 import { applySchema, migrationStatementsThrough } from "./repo/test-d1";
@@ -15,11 +15,13 @@ const NOW = "2026-01-01T00:00:00.000Z";
 const LIFECYCLE_MIGRATION = "0036_flag_lifecycle.sql";
 
 async function d1Through(lastMigration: string): Promise<D1Database> {
-  mf = new Miniflare({
-    modules: true,
-    script: "export default {};",
-    d1Databases: { DB: ":memory:" },
-  });
+  mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: "export default {};",
+      d1Databases: { DB: ":memory:" },
+    }),
+  );
   const d1 = (await mf.getD1Database("DB")) as unknown as D1Database;
   await applySchema(d1, migrationStatementsThrough(lastMigration));
   await d1.batch([

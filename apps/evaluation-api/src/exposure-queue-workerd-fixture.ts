@@ -10,7 +10,7 @@ import {
   runConfigKey,
 } from "@splitch/contracts";
 import { build } from "esbuild";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import {
   API_KEY,
   APP_ID,
@@ -169,64 +169,66 @@ export async function exposureQueueWorkers({ observe, append }: ExposureWorkerOp
     SPLITCH_EVENT_INGEST_TOKEN: "fixture-ingest",
   };
   const usageQueue = "splitch-raw-evaluations-local";
-  const runtime = new Miniflare({
-    workers: [
-      {
-        ...workerOptions,
-        name: "evaluation",
-        script: evaluation,
-        bindings,
-        serviceBindings: {
-          EVENT_INGEST: { name: "ingest", entrypoint: "EvaluationEntrypoint" },
-          CONTROL_PLANE_API: { name: "ingest", entrypoint: "ControlPlaneFixture" },
-          OBSERVER: observer,
+  const runtime = new Miniflare(
+    convertV4MiniflareOptions({
+      workers: [
+        {
+          ...workerOptions,
+          name: "evaluation",
+          script: evaluation,
+          bindings,
+          serviceBindings: {
+            EVENT_INGEST: { name: "ingest", entrypoint: "EvaluationEntrypoint" },
+            CONTROL_PLANE_API: { name: "ingest", entrypoint: "ControlPlaneFixture" },
+            OBSERVER: observer,
+          },
+          kvNamespaces: {
+            CONFIG_STORE: "configs",
+            CREDENTIAL_STORE: "credentials",
+            ASSIGNMENTS_KV: "assignments",
+            SESSION_STORE: "sessions",
+          },
+          durableObjects: {
+            CONFIG_STORE_WRITER: { className: "ConfigStore", useSQLite: true },
+            ASSIGNMENT_STORE_WRITER: "Writer",
+            HOLDOVER_WRITE_APP_INVENTORY: "Inventory",
+            HOLDOVER_WRITE_OUTBOX: "HoldoverWriteOutboxDurableObject",
+            EXPOSURE_REDEMPTION_CLAIMS: "Claim",
+          },
+          queueProducers: { ...producers, RAW_EVALUATIONS_QUEUE: usageQueue },
+          ratelimits: {
+            EVALUATION_RATE_LIMITER: { namespace_id: "42", simple: { limit: 1000, period: 10 } },
+          },
         },
-        kvNamespaces: {
-          CONFIG_STORE: "configs",
-          CREDENTIAL_STORE: "credentials",
-          ASSIGNMENTS_KV: "assignments",
-          SESSION_STORE: "sessions",
+        {
+          ...workerOptions,
+          name: "ingest",
+          script: ingest,
+          bindings: {
+            ...bindings,
+            CONSUME_EXPOSURES: Boolean(append),
+            TINYBIRD_API_URL: "https://tinybird.fixture.test",
+            TINYBIRD_INGEST_TOKEN: "fixture-tinybird",
+          },
+          serviceBindings: { OBSERVER: observer },
+          outboundService: append,
+          kvNamespaces: { CONFIG_STORE: "configs" },
+          durableObjects: {
+            INGEST_ADMISSION_GATE: { className: "Gate", useSQLite: true },
+            CONFIG_STORE_WRITER: { className: "ConfigStore", scriptName: "evaluation" },
+            ENTITY_METRIC_PRIVACY: "Privacy",
+            EVALUATION_COMMIT_OUTBOX: "EvaluationCommitOutboxDurableObject",
+          },
+          queueConsumers: Object.fromEntries(
+            [...queueNames, usageQueue].map((name) => [
+              name,
+              { maxBatchSize: 100, maxBatchTimeout: 0 },
+            ]),
+          ),
         },
-        durableObjects: {
-          CONFIG_STORE_WRITER: { className: "ConfigStore", useSQLite: true },
-          ASSIGNMENT_STORE_WRITER: "Writer",
-          HOLDOVER_WRITE_APP_INVENTORY: "Inventory",
-          HOLDOVER_WRITE_OUTBOX: "HoldoverWriteOutboxDurableObject",
-          EXPOSURE_REDEMPTION_CLAIMS: "Claim",
-        },
-        queueProducers: { ...producers, RAW_EVALUATIONS_QUEUE: usageQueue },
-        ratelimits: {
-          EVALUATION_RATE_LIMITER: { namespace_id: "42", simple: { limit: 1000, period: 10 } },
-        },
-      },
-      {
-        ...workerOptions,
-        name: "ingest",
-        script: ingest,
-        bindings: {
-          ...bindings,
-          CONSUME_EXPOSURES: Boolean(append),
-          TINYBIRD_API_URL: "https://tinybird.fixture.test",
-          TINYBIRD_INGEST_TOKEN: "fixture-tinybird",
-        },
-        serviceBindings: { OBSERVER: observer },
-        outboundService: append,
-        kvNamespaces: { CONFIG_STORE: "configs" },
-        durableObjects: {
-          INGEST_ADMISSION_GATE: { className: "Gate", useSQLite: true },
-          CONFIG_STORE_WRITER: { className: "ConfigStore", scriptName: "evaluation" },
-          ENTITY_METRIC_PRIVACY: "Privacy",
-          EVALUATION_COMMIT_OUTBOX: "EvaluationCommitOutboxDurableObject",
-        },
-        queueConsumers: Object.fromEntries(
-          [...queueNames, usageQueue].map((name) => [
-            name,
-            { maxBatchSize: 100, maxBatchTimeout: 0 },
-          ]),
-        ),
-      },
-    ],
-  });
+      ],
+    }),
+  );
   try {
     const fixture = await makeSdkRouteHarness({
       liveRun: true,

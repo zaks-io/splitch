@@ -1,7 +1,6 @@
-import { join } from "node:path";
 import { type AssignmentStoreValue, assignmentKey, assignmentWriterName } from "@splitch/contracts";
 import { build } from "esbuild";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { assignmentSnapshotProofKey } from "./assignment-legacy-snapshot";
 import { serializeAssignmentValue } from "./assignment-store";
 import { type FirstExposureInput, parseFirstExposureReservation } from "./first-exposure";
@@ -96,57 +95,56 @@ export async function startAssignmentWorker(probe: Probe = {}, persistAt?: strin
   let delivered = 0;
   const output = (await script).outputFiles[0];
   if (output === undefined) throw new Error("Missing workerd fixture bundle");
-  const worker = new Miniflare({
-    modules: true,
-    script: output.text,
-    compatibilityDate: "2026-07-30",
-    kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
-    ...(persistAt && {
-      durableObjectsPersist: join(persistAt, "durable-objects"),
-      kvPersist: join(persistAt, "kv"),
+  const worker = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: output.text,
+      compatibilityDate: "2026-07-30",
+      kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
+      resourcePersistencePath: persistAt,
+      durableObjects: {
+        ASSIGNMENT_STORE_WRITER: { className: "Writer" },
+        HOLDOVER_WRITE_APP_INVENTORY: { className: "Inventory" },
+        HOLDOVER_WRITE_OUTBOX: { className: "HoldoverWriteOutboxDurableObject" },
+      },
+      bindings: {
+        SPLITCH_EVENT_INGEST_TOKEN: ["fixture", "ingest"].join("-"),
+        FAIL_PROOF_READ: probe.failProofRead ?? false,
+        FAIL_FIRST_DELETE: probe.failFirstDelete ?? false,
+        STALE_ASSIGNMENT_READS: probe.staleAssignmentReads ?? false,
+        ASSIGNMENT_LEGACY_STATE: probe.legacyState ?? fixtureState,
+      },
+      serviceBindings: {
+        PROBE: async (request: Pick<Request, "url" | "json">) => {
+          const path = new URL(request.url).pathname;
+          if (path === "/reserve") await probe.beforeReserve?.();
+          if (path === "/freeze-queued") probe.onFreezeQueued?.();
+          if (path === "/put") {
+            const { at } = (await request.json()) as { at: number };
+            projectionAttempts.push(at);
+            await probe.beforePut?.();
+            if (probe.failPut?.(projectionAttempts.length))
+              return new Response(null, { status: 503 });
+          }
+          return new Response(null, { status: 204 });
+        },
+        EVENT_INGEST: async (request: Pick<Request, "json">) => {
+          const input = (await request.json()) as {
+            runId: string;
+            eventId: string;
+            reservedExposureAt: string;
+          };
+          delivered += 1;
+          return Response.json({
+            ok: true,
+            eventId: input.eventId,
+            runId: input.runId,
+            exposureAt: input.reservedExposureAt,
+          });
+        },
+      },
     }),
-    durableObjects: {
-      ASSIGNMENT_STORE_WRITER: { className: "Writer" },
-      HOLDOVER_WRITE_APP_INVENTORY: { className: "Inventory" },
-      HOLDOVER_WRITE_OUTBOX: { className: "HoldoverWriteOutboxDurableObject" },
-    },
-    bindings: {
-      SPLITCH_EVENT_INGEST_TOKEN: ["fixture", "ingest"].join("-"),
-      FAIL_PROOF_READ: probe.failProofRead ?? false,
-      FAIL_FIRST_DELETE: probe.failFirstDelete ?? false,
-      STALE_ASSIGNMENT_READS: probe.staleAssignmentReads ?? false,
-      ASSIGNMENT_LEGACY_STATE: probe.legacyState ?? fixtureState,
-    },
-    serviceBindings: {
-      PROBE: async (request: Pick<Request, "url" | "json">) => {
-        const path = new URL(request.url).pathname;
-        if (path === "/reserve") await probe.beforeReserve?.();
-        if (path === "/freeze-queued") probe.onFreezeQueued?.();
-        if (path === "/put") {
-          const { at } = (await request.json()) as { at: number };
-          projectionAttempts.push(at);
-          await probe.beforePut?.();
-          if (probe.failPut?.(projectionAttempts.length))
-            return new Response(null, { status: 503 });
-        }
-        return new Response(null, { status: 204 });
-      },
-      EVENT_INGEST: async (request: Pick<Request, "json">) => {
-        const input = (await request.json()) as {
-          runId: string;
-          eventId: string;
-          reservedExposureAt: string;
-        };
-        delivered += 1;
-        return Response.json({
-          ok: true,
-          eventId: input.eventId,
-          runId: input.runId,
-          exposureAt: input.reservedExposureAt,
-        });
-      },
-    },
-  });
+  );
   const writers = await worker.getDurableObjectNamespace("ASSIGNMENT_STORE_WRITER");
   const inventories = await worker.getDurableObjectNamespace("HOLDOVER_WRITE_APP_INVENTORY");
   const inventory = new DurableHoldoverWriteAppInventoryClient(
