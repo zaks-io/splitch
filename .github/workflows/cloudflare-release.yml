@@ -16,7 +16,7 @@ env:
 jobs:
   authorize:
     name: Authorize CLOUDFLARE Release Ref
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: Require the default branch
@@ -35,7 +35,7 @@ jobs:
   validate:
     name: Validate CLOUDFLARE Candidate
     needs: authorize
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     outputs:
       cloudflare_version: ${{ steps.resolve.outputs.cloudflare_version }}
@@ -155,7 +155,7 @@ jobs:
 
   prepare:
     name: Prepare CLOUDFLARE Release Artifacts
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     needs: validate
     if: needs.validate.outputs.already_released != 'true'
@@ -225,7 +225,7 @@ jobs:
 
   draft-release:
     name: Create Or Update Draft Release
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     needs: [validate, prepare]
     if: needs.validate.outputs.already_released != 'true'

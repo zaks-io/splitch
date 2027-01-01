@@ -9,7 +9,7 @@ splitch product **Environment** under an App.
 
 ## Decision
 
-Use GitHub Actions on standard GitHub-hosted `ubuntu-24.04` runners (4 vCPU / 16 GB RAM, $0 on
+Use GitHub Actions on standard GitHub-hosted `ubuntu-26.04` runners (4 vCPU / 16 GB RAM, $0 on
 public repositories) as the orchestrator, Turborepo as the monorepo task graph
 and task-output cache, Wrangler as the Cloudflare source of truth, and Tinybird CLI deployments for
 analytics resources. Every non-doc PR gets local validation against disposable CI services. Hosted
@@ -47,10 +47,10 @@ bindings, Cloudflare service bindings, Tinybird Cloud, routes, DNS, or GitHub en
 ## Runner policy
 
 - Because `zaks-io/splitch` is a public repository, all GitHub Actions jobs run on standard
-  GitHub-hosted `ubuntu-24.04` runners (4 vCPU / 16 GB RAM, $0 unlimited compute, independent of
+  GitHub-hosted `ubuntu-26.04` runners (4 vCPU / 16 GB RAM, $0 unlimited compute, independent of
   the organization's private-repo compute quota). Fork PRs run on the same standard runner without
   repository secrets or hosted infrastructure access. Package publish workflows stay on
-  `ubuntu-24.04` for npm trusted publishing (OIDC) and receive no npm token.
+  `ubuntu-26.04` for npm trusted publishing (OIDC) and receive no npm token.
 - `ci`, `nightly-verify`, and package release workflows set `TURBO_CONCURRENCY=2` and
   `VITEST_MAX_WORKERS=2` (4 concurrent workers matching the 4 runner vCPUs without oversubscribing
   parallel Vitest pools), matching the local sandbox default (`turbo.json` `concurrency: "2"`,
@@ -358,7 +358,7 @@ updates and confirms that a further rewrite is a no-op.
 
 - GitHub stores separate preview and production secrets. Production secrets are only available to jobs
   using the GitHub `production` environment after its protection rules pass.
-- Production jobs run on ephemeral GitHub-hosted `ubuntu-24.04` VMs with audit-mode
+- Production jobs run on ephemeral GitHub-hosted `ubuntu-26.04` VMs with audit-mode
   `step-security/harden-runner` on every checkout job, matching ADR-0035 and
   `scripts/deploy-production-workflow.test.mjs`.
 - Cloudflare deploy tokens are scoped as tightly as Cloudflare supports. Prefer separate preview and

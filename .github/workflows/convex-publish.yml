@@ -19,7 +19,7 @@ jobs:
   publish:
     name: Publish @splitch/convex
     if: startsWith(github.event.release.tag_name, 'convex-v')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment: production
     timeout-minutes: 30
     outputs:
@@ -157,7 +157,7 @@ jobs:
             echo "- Release tag: $RELEASE_TAG"
             echo "- Release target commit: $RELEASE_TARGET_COMMITISH"
             echo "- Commit: $GITHUB_SHA"
-            echo '- Runner: ubuntu-24.04 (GitHub-hosted)'
+            echo '- Runner: ubuntu-26.04 (GitHub-hosted)'
             echo '- Provenance: npm trusted publishing/OIDC with npm publish --provenance'
             echo '- npm dist-tag: latest'
             echo "- Decision: $decision"

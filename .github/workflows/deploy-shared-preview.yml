@@ -23,7 +23,7 @@ env:
 jobs:
   authorize:
     name: Authorize Shared Preview Ref
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       should_deploy: ${{ steps.freshness.outputs.should_deploy }}
@@ -171,7 +171,7 @@ jobs:
     name: Deploy Shared Preview
     needs: authorize
     if: needs.authorize.outputs.should_deploy == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: preview
     env:

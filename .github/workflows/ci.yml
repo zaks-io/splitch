@@ -18,10 +18,10 @@ concurrency:
 jobs:
   verify:
     name: Verify
-    # Public repository: standard GitHub-hosted ubuntu-24.04 provides 4 vCPU and
+    # Public repository: standard GitHub-hosted ubuntu-26.04 provides 4 vCPU and
     # 16 GB RAM at $0 for both same-repo and fork runs. Fork PRs still receive no
     # repository secrets and fall back to uncached verification.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Allow a cold full verification followed by the serial D1 and Tinybird validators.
     timeout-minutes: 95
     env:
