@@ -17,7 +17,7 @@
     "@types/node": "26.6.12",
     "convex": "1.51.1",
     "convex-test": "0.0.76",
-    "typescript": "6.0.3",
-    "vitest": "4.1.12"
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
   }
 }

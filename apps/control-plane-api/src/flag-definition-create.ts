@@ -11,7 +11,7 @@ import {
 } from "./create-idempotency";
 import { randomHex } from "./credential-cache";
 import { initializeFlagConfigsForFlag, inProvisioningBatches } from "./flag-config-lifecycle";
-import { StoredFlagCreateResponseSchema } from "./flag-create-replay";
+import { parseStoredFlagCreateResponse } from "./flag-create-replay";
 import { validationError, validationErrors } from "./flag-definition-errors";
 import {
   type FlagDefinitionDeps,
@@ -129,7 +129,7 @@ async function replayCreatedFlag(
     return createIdempotencyConflict("flag", idempotencyKey, requestId);
   }
   if (flag.createResponse) {
-    return Response.json(StoredFlagCreateResponseSchema.parse(JSON.parse(flag.createResponse)));
+    return Response.json(parseStoredFlagCreateResponse(flag.createResponse));
   }
   await resumeFlagCreateProvisioning(deps, appId, flag, body);
   const response = FlagResponseSchema.parse(await flagResponse(deps.repo, appId, flag));

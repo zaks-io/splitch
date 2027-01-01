@@ -44,8 +44,9 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.0",
+    "@typescript/native": "npm:typescript@^7.1.2",
     "drizzle-kit": "0.31.11",
     "miniflare": "^5.20261217.1",
-    "typescript": "^6.0.3"
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }

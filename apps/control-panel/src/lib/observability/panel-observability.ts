@@ -76,7 +76,7 @@ export function createControlPanelSentryOptions(
   hooks: { onSentryEvent?: (event: SentryEventLike) => void } = {},
 ) {
   const secrets = secretsFromEnv(env);
-  const beforeSend = createSentryBeforeSend({
+  const beforeSend: (event: SentryEventLike) => SentryEventLike = createSentryBeforeSend({
     surface: "control-panel",
     scrubOptions: {
       extraPatterns: [/tk-[a-z0-9-]+/gi, sessionCookiePattern, /spl_[a-z0-9_-]{16,}/gi],
