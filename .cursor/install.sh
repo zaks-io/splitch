@@ -138,6 +138,9 @@ sudo usermod -aG docker "$(id -un)"
 # version manager: /usr/local/bin is already on PATH for the agent's shells, the
 # start command and the terminals, so nothing has to source a shell profile.
 if [ "$(node --version 2>/dev/null || true)" != "v${NODE_VERSION}" ]; then
+  # Node 26's Linux builds link libatomic, which a minimal Ubuntu image lacks.
+  sudo apt-get update
+  sudo apt-get install -y --no-install-recommends libatomic1
   tarball="node-v${NODE_VERSION}-linux-${ARCH}.tar.xz"
   tmp="$(mktemp -d)"
   curl -fsSL --max-time 300 -o "${tmp}/${tarball}" \
@@ -151,6 +154,13 @@ if [ "$(node --version 2>/dev/null || true)" != "v${NODE_VERSION}" ]; then
   sudo tar -xJf "${tmp}/${tarball}" -C /usr/local --strip-components=1 \
     --exclude CHANGELOG.md --exclude LICENSE --exclude README.md
   rm -rf "$tmp"
+fi
+
+# Node stopped bundling Corepack in version 25. CI gets it from the runner image,
+# which this image has no equivalent of.
+COREPACK_VERSION=0.37.0
+if [ "$(corepack --version 2>/dev/null || true)" != "$COREPACK_VERSION" ]; then
+  sudo npm install --global "corepack@${COREPACK_VERSION}"
 fi
 
 # `corepack prepare --activate` with no argument reads the packageManager field

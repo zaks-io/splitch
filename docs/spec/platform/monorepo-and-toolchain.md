@@ -20,8 +20,10 @@ package contracts, and the toolchain/quality-gate stack.
 | Observability                         | Sentry (errors, distributed traces) + Axiom (structured logs, dashboards)                               |
 
 The root pins `pnpm@12.31.0` and requires Node `>=24` through `devEngines.runtime`; published
-packages also declare Node `>=24`. Workflows pin Node `24.17.0`; no `.nvmrc` is committed. The
-lockfile resolves Turbo `2.11.13`, Vite `8.4.1`, and the directly pinned Wrangler `4.171.0`.
+packages also declare Node `>=24`. Workflows build and test on Node `26.15.1`, so that floor is a
+promise to consumers rather than the version CI runs; no `.nvmrc` is committed. Node stopped shipping
+Corepack in version 25, so workflows enable pnpm through the runner image's Corepack before
+`actions/setup-node` runs, and `.cursor/install.sh` installs a pinned Corepack. The lockfile resolves Turbo `2.11.13`, Vite `8.4.1`, and the directly pinned Wrangler `4.171.0`.
 
 pnpm is also the supply-chain policy gate. Workspace installs require package versions to be at least
 3 days old, enforce that rule strictly for direct and transitive dependencies, fail when registry
