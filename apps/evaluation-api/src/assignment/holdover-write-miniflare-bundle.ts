@@ -9,6 +9,7 @@ import {
   type HoldoverWriteMiniflareOptions,
   resolveHoldoverWriteMiniflareOptions,
 } from "./holdover-write-miniflare-options";
+import { holdoverWriteTestRoutes } from "./holdover-write-miniflare-routes";
 import {
   assignmentDoSource,
   assignmentLegacyInventorySource,
@@ -267,41 +268,6 @@ ${holdoverWriteFaultHooks(
   pausePreparedAlarmAfterSnapshot,
   pauseAssignmentWriterPut,
 )}
-export default {
-  async fetch(request) {
-    const url = new URL(request.url);
-    if (url.pathname === "/__test/deadlock-barrier-status") {
-      return Response.json({
-        cancelKvDeleteReached: globalThis.__cancelKvDeleteReached,
-        ensureRegisterAttempts: globalThis.__ensureRegisterAttempts,
-        finalizeInventoryListReached: globalThis.__finalizeInventoryListReached,
-        cancelAlarmSnapshotReached: globalThis.__cancelAlarmSnapshotReached,
-        preparedAlarmSnapshotReached: globalThis.__preparedAlarmSnapshotReached,
-        assignmentWriterPutReached: globalThis.__assignmentWriterPutReached,
-      });
-    }
-    if (url.pathname === "/__test/release-cancel-kv-delete" && request.method === "POST") {
-      globalThis.__releaseCancelKvDelete?.();
-      return Response.json({ released: true });
-    }
-    if (url.pathname === "/__test/release-finalize-inventory-list" && request.method === "POST") {
-      globalThis.__releaseFinalizeInventoryList?.();
-      return Response.json({ released: true });
-    }
-    if (url.pathname === "/__test/release-cancel-alarm-snapshot" && request.method === "POST") {
-      globalThis.__cancelAlarmSnapshotReleased = true;
-      return Response.json({ released: true });
-    }
-    if (url.pathname === "/__test/release-prepared-alarm-snapshot" && request.method === "POST") {
-      globalThis.__preparedAlarmSnapshotReleased = true;
-      return Response.json({ released: true });
-    }
-    if (url.pathname === "/__test/release-assignment-writer-put" && request.method === "POST") {
-      globalThis.__assignmentWriterPutReleased = true;
-      return Response.json({ released: true });
-    }
-    return new Response("harness", { status: 200 });
-  },
-};
+${holdoverWriteTestRoutes}
 `;
 }
