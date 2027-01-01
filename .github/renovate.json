@@ -24,6 +24,12 @@
   ],
   "packageRules": [
     {
+      "description": "Never take majors for overrides: each one only lifts a copy that another package pulls in to a patched release, and that package's own range excludes the next major.",
+      "matchDepTypes": ["pnpm-workspace.overrides"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
       "description": "Keep fixture and example manifests out of automerge and separate from routine workspace updates.",
       "matchFileNames": ["fixtures/**", "examples/**"],
       "groupName": "fixtures and examples",

@@ -16,7 +16,7 @@
     "@edge-runtime/vm": "5.0.0",
     "@types/node": "26.6.12",
     "convex": "1.51.1",
-    "convex-test": "0.0.55",
+    "convex-test": "0.0.76",
     "typescript": "6.0.3",
     "vitest": "4.1.12"
   }
