@@ -429,7 +429,8 @@ updates and confirms that a further rewrite is a no-op.
 - Worker package deploy scripts call `scripts/deploy-worker-with-sentry.mjs`, which runs
   `wrangler deploy` with `.wrangler/sentry` as the bundle outdir, injects `SENTRY_RELEASE`, creates
   the matching Sentry release when it does not already exist, and uploads
-  that bundle directory to Sentry with `sentry-cli sourcemaps upload`.
+  that bundle directory to Sentry with `sentry-cli sourcemap upload --no-rewrite`. The upload runs
+  after the deploy, so it must not inject debug IDs: the uploaded JavaScript has to match the live Worker.
 - Production pins `SENTRY_RELEASE` to the exact deployed commit SHA and passes the same value to
   Linear Release as its version. A validation step requires the Linear access key before any
   production mutation. The Linear sync runs in a separate post-deploy job in the `production` environment, with only

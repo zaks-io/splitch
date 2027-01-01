@@ -127,7 +127,7 @@ test("removes the deploy secrets file when wrangler deploy fails", () => {
   assert.equal(existsSync(call.secretsFile), false);
 });
 
-test("uploads validated Sentry source maps without waiting for server processing", () => {
+test("uploads Sentry source maps without rewriting the deployed bundle or waiting for server processing", () => {
   const fixture = createFixture();
 
   const result = runDeploy(fixture, ["--env", "production"], {
@@ -143,13 +143,12 @@ test("uploads validated Sentry source maps without waiting for server processing
     calls.map((call) => call.args.slice(0, 3)),
     [
       ["exec", "wrangler", "deploy"],
-      ["exec", "sentry-cli", "releases"],
-      ["exec", "sentry-cli", "sourcemaps"],
+      ["exec", "sentry-cli", "release"],
+      ["exec", "sentry-cli", "sourcemap"],
     ],
   );
-  assert.equal(calls[2].args.includes("--validate"), true);
-  assert.equal(calls[2].args.includes("--wait"), false);
-  assert.equal(calls[2].args.includes("--wait-for"), false);
+  assert.equal(calls[2].args.includes("--no-rewrite"), true);
+  assert.equal(calls[2].args.includes("--no-wait"), true);
 });
 
 test("keeps the deploy green and emits an annotation when Sentry reports the prior timeout", () => {

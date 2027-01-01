@@ -52,7 +52,7 @@ if (args[2] === "kv" && args[4] === "get") {
   process.stdout.write(process.env.SPLITCH_FAKE_ASSIGNMENT_PROOF || "");
   process.exit(0);
 }
-if (args[1] === "sentry-cli" && args[2] === "sourcemaps" && args[3] === "upload") {
+if (args[1] === "sentry-cli" && args[2] === "sourcemap" && args[3] === "upload") {
   const exitCode = Number(process.env.SPLITCH_FAKE_SENTRY_UPLOAD_EXIT || 0);
   if (exitCode !== 0) {
     console.error("error: Failed to process files in 60s");
