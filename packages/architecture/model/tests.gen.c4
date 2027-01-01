@@ -1482,6 +1482,7 @@ model {
         "packages/observability/src/sentry-span-links.test.ts",
         "packages/observability/src/serialize-fault-identity.test.ts",
         "packages/observability/src/serialize-fault.test.ts",
+        "packages/observability/src/worker-event-path.test.ts",
         "packages/observability/src/worker-fault.test.ts",
         "packages/observability/src/worker-health.test.ts",
         "packages/observability/src/worker-response-latency.test.ts",
