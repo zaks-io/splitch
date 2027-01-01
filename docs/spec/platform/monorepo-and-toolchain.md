@@ -19,7 +19,7 @@ package contracts, and the toolchain/quality-gate stack.
 | Deploy                                | Wrangler + GitHub Actions                                                                               |
 | Observability                         | Sentry (errors, distributed traces) + Axiom (structured logs, dashboards)                               |
 
-The root pins `pnpm@11.8.0` and requires Node `>=24` through `devEngines.runtime`; published
+The root pins `pnpm@12.31.0` and requires Node `>=24` through `devEngines.runtime`; published
 packages also declare Node `>=24`. Workflows pin Node `24.17.0`; no `.nvmrc` is committed. The
 lockfile resolves Turbo `2.11.13`, Vite `8.4.1`, and the directly pinned Wrangler `4.171.0`.
 

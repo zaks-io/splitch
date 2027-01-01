@@ -40,6 +40,8 @@ jobs:
         with:
           persist-credentials: false
 
+      # v2.8.1. pnpm 12 writes two YAML documents to pnpm-lock.yaml, and versions
+      # before 2.6 read only the first, which skips every project dependency.
       - name: OSV scan (SARIF)
         id: osv
         run: |
@@ -50,7 +52,7 @@ jobs:
             --volume "${GITHUB_WORKSPACE}:/src:ro" \
             --volume "${RUNNER_TEMP}/osv-scanner:/out" \
             --workdir /src \
-            ghcr.io/google/osv-scanner-action@sha256:48406c58197201fe55e56615ad9d414f85063da320e204d0b0ed460fb3908dba \
+            ghcr.io/google/osv-scanner-action@sha256:126ac5c936e5bb0180f012faec3e6916e57fcf505dc333c6b5024fa9f7c19de9 \
             --output-file=/out/osv.sarif \
             --format=sarif \
             --recursive \
@@ -171,9 +173,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # The action's default Trivy (0.70) finds no packages in a pnpm 12 lockfile.
       - name: Trivy fs scan (SARIF)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          version: v0.77.0
           scan-type: fs
           scan-ref: .
           format: sarif

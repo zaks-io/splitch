@@ -60,7 +60,7 @@ in this config; refresh them from Linear during each workflow run.
 - Default branch: `main`
 - Branch prefix: `codex/` for Codex-created branches unless the user asks for
   another prefix
-- Package manager: pnpm@11.8.0 (`packageManager` in root `package.json`)
+- Package manager: pnpm@12.31.0 (`packageManager` in root `package.json`)
 - pnpm supply-chain install gates: `minimumReleaseAge: 4320`, strict age
   enforcement, missing publish-time rejection, and `blockExoticSubdeps` are
   active. `allowBuilds` is active for `@sentry/cli`, `esbuild`, `lefthook`,
