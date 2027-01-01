@@ -133,7 +133,7 @@ export function workerSentryOptions(
       ...defaults.filter((i) => i.name !== "Console"),
       sentryPrivacyIntegration(),
     ],
-    beforeSend(event: SentryErrorEvent) {
+    beforeSend({ transaction: _rawRequestPath, ...event }: SentryErrorEvent) {
       return scrubbedBeforeSend(event as unknown as SentryEventLike) as unknown as SentryErrorEvent;
     },
     /** Streamed root and child spans need scrubbing independently of error events. */

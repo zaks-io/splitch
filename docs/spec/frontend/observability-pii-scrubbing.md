@@ -235,7 +235,8 @@ Evaluation, and Analysis Workers, plus fixed MCP routes, name native and SDK roo
 `http.route` to the template. Only native export retains the `http.route` attribute; the unchanged
 SDK scrubber redacts it. The SDK root name retains the route template for Sentry grouping.
 Unmatched requests and other non-registrar Workers keep their existing names;
-concrete request paths never supply route names.
+concrete request paths never supply route names. Worker error events drop `transaction`, which the SDK
+fills with the concrete request path.
 
 `rpcTracePropagationBindings: [/.*/]` preserves RPC propagation across all bindings. All eight
 Worker configurations already include `nodejs_compat`, which v11 requires.
