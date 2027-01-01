@@ -215,8 +215,8 @@ importers:
         specifier: ^1.170.1
         version: 1.170.3(@types/react@19.3.4)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.6.0)(rollup@4.71.1)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       '@workos-inc/node':
-        specifier: 12.4.2
-        version: 12.4.2
+        specifier: 12.6.0
+        version: 12.6.0
       lucide-react:
         specifier: ^1.94.0
         version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
@@ -3508,8 +3508,8 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
-  '@workos-inc/node@12.4.2':
-    resolution: {integrity: sha512-1kRAnvVN/gAXUzwMy1X2SAD0c1kahXG+QeY4cnNkhwY0yc/XSy+dq8q1wbnJoOgYDgNQrUPvK5wpED1PCW7mWg==}
+  '@workos-inc/node@12.6.0':
+    resolution: {integrity: sha512-XlNmNTa9B771FEw50KVO+Tc+ZL3u+v7qOLF28VbBpakNAYHW75ACKspMaQ0z1qlJ2sxIec4YwCUMJ+Cge3cEJg==}
     engines: {node: '>=22.11.0'}
 
   acorn-jsx-walk@2.0.0:
@@ -7657,7 +7657,7 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
-  '@workos-inc/node@12.4.2': {}
+  '@workos-inc/node@12.6.0': {}
 
   acorn-jsx-walk@2.0.0: {}
 
