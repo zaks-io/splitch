@@ -177,6 +177,27 @@ describe("remote JWKS resolver isolation and failures", () => {
     );
   });
 
+  it("rejects a header nested too deeply to copy, but keeps a transport RangeError loud", async () => {
+    const trusted = await keypair("nested");
+    const fetchJwks = vi.fn(async () => Response.json(trusted.jwks));
+    const verifier = remoteJwksSignatureVerifier(uniqueJwksUri(), { fetch: fetchJwks });
+    const depth = 20_000;
+    const header = `{"alg":"RS256","kid":"nested","x":${"[".repeat(depth)}${"]".repeat(depth)}}`;
+    const nested = `${Buffer.from(header).toString("base64url")}.${encode({ sub: "forged" })}.AAAA`;
+
+    await expect(verifier.verify(nested)).resolves.toBe(false);
+    expect(fetchJwks).not.toHaveBeenCalled();
+
+    const failing = remoteJwksSignatureVerifier(uniqueJwksUri(), {
+      fetch: async () => {
+        throw new RangeError("transport fault");
+      },
+    });
+    await expect(failing.verify(await sign(trusted, { sub: "valid" }))).rejects.toThrow(
+      "transport fault",
+    );
+  });
+
   it("rejects a token omitting kid when the JWKS contains multiple eligible signing keys", async () => {
     const first = await keypair("rot-1");
     const second = await keypair("rot-2");
