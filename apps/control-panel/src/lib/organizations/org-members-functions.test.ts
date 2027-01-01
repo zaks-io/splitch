@@ -1,9 +1,9 @@
 import { applySchema, migrationStatements } from "@splitch/db/test-d1";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ControlPanelBindings } from "#lib/shared/bindings";
 import { refreshSession, SESSION_COOKIE_NAME, type StoredSession } from "#lib/sessions/session";
 import { tokenHash as hashOpaqueToken } from "#lib/sessions/session-cookie";
+import type { ControlPanelBindings } from "#lib/shared/bindings";
 
 // `org-members-functions.ts` imports the Cloudflare Workers runtime module at
 // the top level for the exported `loadOrgMembers` server function; it is
@@ -27,12 +27,14 @@ let tokenHash: string;
 let controlPlaneCalls: string[];
 
 beforeEach(async () => {
-  mf = new Miniflare({
-    modules: true,
-    script: "export default {};",
-    d1Databases: { DB: ":memory:" },
-    kvNamespaces: ["SESSION_STORE"],
-  });
+  mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: "export default {};",
+      d1Databases: { DB: ":memory:" },
+      kvNamespaces: ["SESSION_STORE"],
+    }),
+  );
   const d1 = (await mf.getD1Database("DB")) as unknown as D1Database;
   await applySchema(d1, migrationStatements());
   await seedOrganization(d1, "org_000", "org-000");

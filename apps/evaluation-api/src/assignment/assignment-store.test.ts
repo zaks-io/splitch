@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AssignmentStoreValueSchema } from "@splitch/contracts";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
@@ -129,11 +129,13 @@ describe("KvAssignmentStore", () => {
   });
 
   it("reads the envelope through a Miniflare local KV namespace", async () => {
-    const mf = new Miniflare({
-      modules: true,
-      script: "export default {};",
-      kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
-    });
+    const mf = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: true,
+        script: "export default {};",
+        kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
+      }),
+    );
     try {
       const saltStore = new StaticSaltStore();
       const kv = (await mf.getKVNamespace("ASSIGNMENTS_KV")) as unknown as KVNamespace;
@@ -174,16 +176,18 @@ describe("KvAssignmentStore.put", () => {
   });
 
   it("serializes concurrent put calls through a Miniflare Durable Object", async () => {
-    const mf = new Miniflare({
-      modules: true,
-      script: productionAssignmentStoreScript(),
-      compatibilityDate: "2026-06-21",
-      compatibilityFlags: ["nodejs_compat"],
-      kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
-      durableObjects: {
-        ASSIGNMENT_STORE_WRITER: { className: "AssignmentStoreDurableObjectV2" },
-      },
-    });
+    const mf = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: true,
+        script: productionAssignmentStoreScript(),
+        compatibilityDate: "2026-06-21",
+        compatibilityFlags: ["nodejs_compat"],
+        kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
+        durableObjects: {
+          ASSIGNMENT_STORE_WRITER: { className: "AssignmentStoreDurableObjectV2" },
+        },
+      }),
+    );
 
     try {
       const kv = (await mf.getKVNamespace("ASSIGNMENTS_KV")) as unknown as KVNamespace;

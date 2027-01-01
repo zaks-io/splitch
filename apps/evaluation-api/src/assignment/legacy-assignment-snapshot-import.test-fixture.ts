@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
-import { join } from "node:path";
 import { assignmentKey, assignmentWriterName } from "@splitch/contracts";
 import { build } from "esbuild";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { assignmentSnapshotProofKey } from "./assignment-legacy-snapshot";
 import { serializeAssignmentValue } from "./assignment-store";
 import type { HoldoverWriteAppInventoryNamespace } from "./holdover-write-app-inventory";
@@ -66,30 +65,28 @@ export async function startImport(
 ) {
   const bundle = (await script).outputFiles[0];
   if (bundle === undefined) throw new Error("Missing snapshot import Workerd fixture");
-  const workerd = new Miniflare({
-    modules: true,
-    script: bundle.text,
-    compatibilityDate: "2026-07-30",
-    kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
-    r2Buckets: { ASSIGNMENT_SNAPSHOT_SOURCE: "source" },
-    bindings: {
-      ASSIGNMENT_SNAPSHOT_MANIFEST_SHA256: snapshot.digest,
-      ASSIGNMENT_SNAPSHOT_NAMESPACE_ID: options.expectedNamespaceId ?? namespaceId,
-      FAIL_HASH: options.failHash ?? "",
-      BAD_RECEIPT: options.badReceipt ?? false,
-      ASSIGNMENT_LEGACY_STATE: "prepare",
-    },
-    durableObjects: {
-      IMPORT: "LegacyAssignmentSnapshotImport",
-      ASSIGNMENT_STORE_WRITER: "AssignmentStoreDurableObjectV2",
-      HOLDOVER_WRITE_APP_INVENTORY: options.useRealInventory ? "Inventory" : "ReceiptInventory",
-    },
-    ...(options.persistence && {
-      durableObjectsPersist: join(options.persistence, "do"),
-      kvPersist: join(options.persistence, "kv"),
-      r2Persist: join(options.persistence, "r2"),
+  const workerd = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: bundle.text,
+      compatibilityDate: "2026-07-30",
+      kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
+      r2Buckets: { ASSIGNMENT_SNAPSHOT_SOURCE: "source" },
+      bindings: {
+        ASSIGNMENT_SNAPSHOT_MANIFEST_SHA256: snapshot.digest,
+        ASSIGNMENT_SNAPSHOT_NAMESPACE_ID: options.expectedNamespaceId ?? namespaceId,
+        FAIL_HASH: options.failHash ?? "",
+        BAD_RECEIPT: options.badReceipt ?? false,
+        ASSIGNMENT_LEGACY_STATE: "prepare",
+      },
+      durableObjects: {
+        IMPORT: "LegacyAssignmentSnapshotImport",
+        ASSIGNMENT_STORE_WRITER: "AssignmentStoreDurableObjectV2",
+        HOLDOVER_WRITE_APP_INVENTORY: options.useRealInventory ? "Inventory" : "ReceiptInventory",
+      },
+      resourcePersistencePath: options.persistence,
     }),
-  });
+  );
   const bucket = await workerd.getR2Bucket("ASSIGNMENT_SNAPSHOT_SOURCE");
   if (options.seed !== false) await seedSnapshot(bucket, snapshot);
   const kv = await workerd.getKVNamespace("ASSIGNMENTS_KV");

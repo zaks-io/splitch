@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { SDK_VERSION } from "@sentry/cloudflare";
 import { build } from "esbuild";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const TRACE_ID = "0123456789abcdef0123456789abcdef";
@@ -68,39 +68,41 @@ beforeAll(async () => {
   const script = bundle.outputFiles?.[0]?.text;
   if (!script) throw new Error("trace propagation probe did not bundle");
 
-  mf = new Miniflare({
-    workers: [
-      {
-        name: "upstream",
-        modules: true,
-        script,
-        compatibilityDate: "2026-07-30",
-        compatibilityFlags: ["nodejs_compat"],
-        bindings: {
-          SENTRY_RELEASE: "splitch-control-panel@test",
-          SENTRY_DSN: DSN,
-          ROLE: "upstream",
-          SPLITCH_PLATFORM_TARGET: "test",
+  mf = new Miniflare(
+    convertV4MiniflareOptions({
+      workers: [
+        {
+          name: "upstream",
+          modules: true,
+          script,
+          compatibilityDate: "2026-07-30",
+          compatibilityFlags: ["nodejs_compat"],
+          bindings: {
+            SENTRY_RELEASE: "splitch-control-panel@test",
+            SENTRY_DSN: DSN,
+            ROLE: "upstream",
+            SPLITCH_PLATFORM_TARGET: "test",
+          },
+          serviceBindings: { DOWNSTREAM: "downstream" },
+          outboundService: captureOutbound,
         },
-        serviceBindings: { DOWNSTREAM: "downstream" },
-        outboundService: captureOutbound,
-      },
-      {
-        name: "downstream",
-        modules: true,
-        script,
-        compatibilityDate: "2026-07-30",
-        compatibilityFlags: ["nodejs_compat"],
-        bindings: {
-          SENTRY_RELEASE: "splitch-control-panel@test",
-          SENTRY_DSN: DSN,
-          ROLE: "downstream",
-          SPLITCH_PLATFORM_TARGET: "test",
+        {
+          name: "downstream",
+          modules: true,
+          script,
+          compatibilityDate: "2026-07-30",
+          compatibilityFlags: ["nodejs_compat"],
+          bindings: {
+            SENTRY_RELEASE: "splitch-control-panel@test",
+            SENTRY_DSN: DSN,
+            ROLE: "downstream",
+            SPLITCH_PLATFORM_TARGET: "test",
+          },
+          outboundService: captureOutbound,
         },
-        outboundService: captureOutbound,
-      },
-    ],
-  });
+      ],
+    }),
+  );
   await mf.ready;
 }, 30_000);
 

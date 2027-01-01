@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -161,12 +161,14 @@ describe("ExposureRedemptionClaimDurableObject via Miniflare (real class)", () =
   });
 });
 async function miniflareWithRealDo(): Promise<Miniflare> {
-  return new Miniflare({
-    modules: true,
-    script: bundleRealDoWorker(),
-    compatibilityDate: "2025-11-01",
-    durableObjects: { CLAIMS: "ExposureRedemptionClaimDurableObject" },
-  });
+  return new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: bundleRealDoWorker(),
+      compatibilityDate: "2025-11-01",
+      durableObjects: { CLAIMS: "ExposureRedemptionClaimDurableObject" },
+    }),
+  );
 }
 
 /** Transpile production core + handler + real DO class into one Miniflare worker. */

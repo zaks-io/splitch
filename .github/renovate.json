@@ -42,6 +42,11 @@
       "automerge": false
     },
     {
+      "description": "Stay on @cloudflare/vite-plugin 1, which still gets releases and runs on Miniflare 5: v2 ignores wrangler.jsonc and the generated config that scripts/deploy-vite-worker-with-sentry.mjs deploys, so moving is a deploy migration rather than an update.",
+      "matchPackageNames": ["@cloudflare/vite-plugin"],
+      "allowedVersions": "<2.0.0"
+    },
+    {
       "description": "Separate tooling packages whose minor/patch updates commonly require Biome schema migration/reformatting or LikeC4 React API updates.",
       "matchPackageNames": ["@biomejs/biome", "likec4"],
       "groupName": null,

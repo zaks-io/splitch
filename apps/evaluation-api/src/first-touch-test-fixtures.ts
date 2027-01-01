@@ -5,8 +5,7 @@ import {
   exposureQueueBinding,
   exposureQueueName,
 } from "@splitch/contracts";
-import { build } from "esbuild";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { hashedAssignmentIdentity } from "./assignment/assignment-store";
 import { RecordingKv, StaticSaltStore } from "./assignment/assignment-store-test-fixtures";
 import type { HoldoverWriteAppInventoryNamespace } from "./assignment/holdover-write-app-inventory";
@@ -17,6 +16,7 @@ import {
 } from "./assignment/kv-assignment-store";
 import { RecordingAssignmentStore } from "./evaluate/evaluate-path-test-fixtures";
 import type { AssembledExposure } from "./evaluate/exposure-assembly";
+import { writerBundle } from "./first-touch-writer-bundle";
 import { EnvironmentSnapshotProvider } from "./provider/environment-snapshot-provider";
 import { experimentConfigKV, flagConfigKV, runConfigKV } from "./provider/fixtures";
 import { APP_ID, EXPERIMENT_ID, FLAG_KEY, makeSdkRouteHarness } from "./sdk-route-test-fixtures";
@@ -39,29 +39,31 @@ export async function firstTouchWorker(options: {
   const script = await writerBundle();
   const attempts: ReservedExposure[] = [];
   const accepted = new Map<string, ReservedExposure>();
-  const runtime = new Miniflare({
-    modules: true,
-    script,
-    compatibilityDate: "2026-07-30",
-    kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
-    durableObjects: {
-      ASSIGNMENT_STORE_WRITER: { className: "Writer" },
-      HOLDOVER_WRITE_APP_INVENTORY: { className: "HoldoverWriteAppInventoryDurableObject" },
-      HOLDOVER_WRITE_OUTBOX: { className: "HoldoverWriteOutboxDurableObject" },
-    },
-    queueProducers: Object.fromEntries(
-      Array.from({ length: EXPOSURE_QUEUE_SHARD_COUNT }, (_, shard) => [
-        exposureQueueBinding(shard),
-        exposureQueueName("local", shard),
-      ]),
-    ),
-    bindings: { SPLITCH_EVENT_INGEST_TOKEN: ["fixture", "ingest"].join("-") },
-    serviceBindings: {
-      EVENT_INGEST: async (request: Pick<Request, "url" | "json">) => {
-        return observeAdmission(request, options, attempts, accepted);
+  const runtime = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script,
+      compatibilityDate: "2026-07-30",
+      kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
+      durableObjects: {
+        ASSIGNMENT_STORE_WRITER: { className: "Writer" },
+        HOLDOVER_WRITE_APP_INVENTORY: { className: "HoldoverWriteAppInventoryDurableObject" },
+        HOLDOVER_WRITE_OUTBOX: { className: "HoldoverWriteOutboxDurableObject" },
       },
-    },
-  });
+      queueProducers: Object.fromEntries(
+        Array.from({ length: EXPOSURE_QUEUE_SHARD_COUNT }, (_, shard) => [
+          exposureQueueBinding(shard),
+          exposureQueueName("local", shard),
+        ]),
+      ),
+      bindings: { SPLITCH_EVENT_INGEST_TOKEN: ["fixture", "ingest"].join("-") },
+      serviceBindings: {
+        EVENT_INGEST: async (request: Pick<Request, "url" | "json">) => {
+          return observeAdmission(request, options, attempts, accepted);
+        },
+      },
+    }),
+  );
   options.setup(runtime);
   const writers = (await runtime.getDurableObjectNamespace(
     "ASSIGNMENT_STORE_WRITER",
@@ -265,39 +267,6 @@ function currentConfig(key: string, activeRun: number, status: "running" | "ende
             runNumber: activeRun - 40,
           },
   };
-}
-
-async function writerBundle() {
-  const bundle = await build({
-    stdin: {
-      resolveDir: process.cwd(),
-      contents: `
-        import { AssignmentStoreDurableObjectV2 } from "./src/assignment/assignment-store-do";
-        export { HoldoverWriteAppInventoryDurableObject } from "./src/assignment/holdover-write-app-inventory-do";
-        export { HoldoverWriteOutboxDurableObject } from "./src/assignment/holdover-write-outbox-do";
-        export class Writer extends AssignmentStoreDurableObjectV2 {
-          async fetch(request) {
-            const path = new URL(request.url).pathname;
-            if (path === "/__test/scheduled-alarm") {
-              if (request.method === "PUT") await this.ctx.storage.setAlarm(await request.json());
-              return Response.json(await this.ctx.storage.getAlarm());
-            }
-            if (path === "/__test/alarm") {
-              await this.alarm();
-              return new Response(null, { status: 204 });
-            }
-            return super.fetch(request);
-          }
-        }
-        export default { fetch() { return new Response(null); } };
-      `,
-    },
-    bundle: true,
-    write: false,
-    format: "esm",
-    external: ["cloudflare:workers"],
-  });
-  return bundle.outputFiles[0]?.text;
 }
 
 export function signal() {

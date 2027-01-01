@@ -1,4 +1,4 @@
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterEach, describe, expect, it } from "vitest";
 import type { HoldoverWriteAppInventoryNamespace } from "./holdover-write-app-inventory";
 import { DurableHoldoverWriteAppInventoryClient } from "./holdover-write-app-inventory-client";
@@ -162,21 +162,23 @@ async function startFinalizeTest(options: {
   writerPutFailsRemaining?: number;
   markTransactionFailsBeforeCommitRemaining?: number;
 }) {
-  mf = new Miniflare({
-    modules: true,
-    script: bundleHoldoverWriteInventoryAndOutboxWorker({
-      registerFailsRemaining: 0,
-      ...options,
+  mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: bundleHoldoverWriteInventoryAndOutboxWorker({
+        registerFailsRemaining: 0,
+        ...options,
+      }),
+      compatibilityDate: "2026-06-21",
+      compatibilityFlags: ["nodejs_compat"],
+      kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
+      durableObjects: {
+        ASSIGNMENT_STORE_WRITER: { className: "AssignmentStoreDurableObjectV2" },
+        HOLDOVER_WRITE_OUTBOX: { className: "HoldoverWriteOutboxDurableObject" },
+        HOLDOVER_WRITE_APP_INVENTORY: { className: "HoldoverWriteAppInventoryDurableObject" },
+      },
     }),
-    compatibilityDate: "2026-06-21",
-    compatibilityFlags: ["nodejs_compat"],
-    kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
-    durableObjects: {
-      ASSIGNMENT_STORE_WRITER: { className: "AssignmentStoreDurableObjectV2" },
-      HOLDOVER_WRITE_OUTBOX: { className: "HoldoverWriteOutboxDurableObject" },
-      HOLDOVER_WRITE_APP_INVENTORY: { className: "HoldoverWriteAppInventoryDurableObject" },
-    },
-  });
+  );
   const inventoryNs = (await mf.getDurableObjectNamespace(
     "HOLDOVER_WRITE_APP_INVENTORY",
   )) as unknown as HoldoverWriteAppInventoryNamespace;

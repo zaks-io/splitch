@@ -1,5 +1,5 @@
 import { assignmentKey } from "@splitch/contracts";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DurableHoldoverWriteCoordinator,
@@ -127,16 +127,18 @@ describe("HoldoverWriteOutboxDurableObject via Miniflare (real boundary)", () =>
 async function miniflareWithOutboxAndAssignmentStore(options: {
   failFirstKvPut: boolean;
 }): Promise<Miniflare> {
-  return new Miniflare({
-    modules: true,
-    script: bundleOutboxAssignmentWorker(options.failFirstKvPut),
-    compatibilityDate: "2026-06-21",
-    compatibilityFlags: ["nodejs_compat"],
-    kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
-    durableObjects: {
-      ASSIGNMENT_STORE_WRITER: { className: "AssignmentStoreDurableObjectV2" },
-      HOLDOVER_WRITE_OUTBOX: { className: "HoldoverWriteOutboxDurableObject" },
-      HOLDOVER_WRITE_APP_INVENTORY: { className: "TestAppInventoryDurableObject" },
-    },
-  });
+  return new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: bundleOutboxAssignmentWorker(options.failFirstKvPut),
+      compatibilityDate: "2026-06-21",
+      compatibilityFlags: ["nodejs_compat"],
+      kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
+      durableObjects: {
+        ASSIGNMENT_STORE_WRITER: { className: "AssignmentStoreDurableObjectV2" },
+        HOLDOVER_WRITE_OUTBOX: { className: "HoldoverWriteOutboxDurableObject" },
+        HOLDOVER_WRITE_APP_INVENTORY: { className: "TestAppInventoryDurableObject" },
+      },
+    }),
+  );
 }

@@ -7,18 +7,20 @@ import {
   PersonalAccessTokenGrantsSchema,
   personalAccessTokenAuthority,
 } from "@splitch/sdk/control-plane";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 
 const MIGRATION = "0042_personal_access_token_permissions.sql";
 const ALL_PERMISSIONS = ["write", "delete", "credentials", "members", "privacy"];
 
 it("migrates both legacy grant shapes to schema-valid permissions without changing authority", async () => {
-  const mf = new Miniflare({
-    modules: true,
-    script: "export default {};",
-    d1Databases: { DB: ":memory:" },
-  });
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: "export default {};",
+      d1Databases: { DB: ":memory:" },
+    }),
+  );
   try {
     const d1 = (await mf.getD1Database("DB")) as unknown as D1Database;
     await applySchema(d1, migrationStatementsThrough("0041_delivery_retention.sql"));

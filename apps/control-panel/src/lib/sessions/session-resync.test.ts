@@ -1,8 +1,8 @@
 import { applySchema, migrationStatements } from "@splitch/db/test-d1";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { SESSION_ORG_LIMIT } from "#lib/sessions/membership";
 import { markPendingResync, readPendingResync } from "#lib/live-updates/pending-resync";
+import { SESSION_ORG_LIMIT } from "#lib/sessions/membership";
 import {
   loadSessionFromCookieHeader,
   publicSession,
@@ -30,12 +30,14 @@ let mf: Miniflare;
 let bindings: { DB: D1Database; SESSION_STORE: KVNamespace };
 
 beforeEach(async () => {
-  mf = new Miniflare({
-    modules: true,
-    script: "export default {};",
-    d1Databases: { DB: ":memory:" },
-    kvNamespaces: ["SESSION_STORE"],
-  });
+  mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: "export default {};",
+      d1Databases: { DB: ":memory:" },
+      kvNamespaces: ["SESSION_STORE"],
+    }),
+  );
   const d1 = (await mf.getD1Database("DB")) as unknown as D1Database;
   await applySchema(d1, migrationStatements());
   tokenHash = await hashOpaqueToken(TOKEN);

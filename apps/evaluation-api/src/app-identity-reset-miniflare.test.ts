@@ -1,10 +1,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Miniflare } from "miniflare";
+import { assignmentWriterName } from "@splitch/contracts";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { completeAppIdentityReset, purgeAppIdentityAssignments } from "./app-identity-reset";
-import { assignmentWriterName } from "@splitch/contracts";
 import type { HoldoverWriteAppInventoryNamespace } from "./assignment/holdover-write-app-inventory";
 import { DurableHoldoverWriteAppInventoryClient } from "./assignment/holdover-write-app-inventory-client";
 import { bundleHoldoverWriteInventoryAndOutboxWorker } from "./assignment/holdover-write-miniflare-bundle";
@@ -211,23 +211,24 @@ async function startMiniflare(
   outboxDeleteFailsRemaining: number,
   writerPutFailsRemaining = 0,
 ): Promise<Miniflare> {
-  return new Miniflare({
-    modules: true,
-    script: bundleHoldoverWriteInventoryAndOutboxWorker({
-      purgeFailsRemaining: outboxDeleteFailsRemaining,
-      writerPutFailsRemaining,
+  return new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: bundleHoldoverWriteInventoryAndOutboxWorker({
+        purgeFailsRemaining: outboxDeleteFailsRemaining,
+        writerPutFailsRemaining,
+      }),
+      compatibilityDate: "2026-06-21",
+      compatibilityFlags: ["nodejs_compat"],
+      kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
+      resourcePersistencePath: root,
+      durableObjects: {
+        ASSIGNMENT_STORE_WRITER: { className: "AssignmentStoreDurableObjectV2" },
+        HOLDOVER_WRITE_OUTBOX: { className: "HoldoverWriteOutboxDurableObject" },
+        HOLDOVER_WRITE_APP_INVENTORY: { className: "HoldoverWriteAppInventoryDurableObject" },
+      },
     }),
-    compatibilityDate: "2026-06-21",
-    compatibilityFlags: ["nodejs_compat"],
-    kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
-    kvPersist: join(root, "kv"),
-    durableObjectsPersist: join(root, "durable-objects"),
-    durableObjects: {
-      ASSIGNMENT_STORE_WRITER: { className: "AssignmentStoreDurableObjectV2" },
-      HOLDOVER_WRITE_OUTBOX: { className: "HoldoverWriteOutboxDurableObject" },
-      HOLDOVER_WRITE_APP_INVENTORY: { className: "HoldoverWriteAppInventoryDurableObject" },
-    },
-  });
+  );
 }
 
 async function bindings(runtime: Miniflare) {

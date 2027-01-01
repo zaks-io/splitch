@@ -1,7 +1,7 @@
 import { appScope, createRepository, envScope, type Repository } from "@splitch/db";
 import type { RateLimiter } from "@splitch/worker-runtime";
 import type { Hono } from "hono";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import {
   type ConfigStoreWriter,
   makeConfigStore,
@@ -231,11 +231,13 @@ async function createConfigKvNamespace(): Promise<{
   kv: KVNamespace;
   dispose: () => Promise<void>;
 }> {
-  const mf = new Miniflare({
-    modules: true,
-    script: "export default {};",
-    kvNamespaces: { CONFIG_STORE: "config" },
-  });
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: "export default {};",
+      kvNamespaces: { CONFIG_STORE: "config" },
+    }),
+  );
   const kv = (await mf.getKVNamespace("CONFIG_STORE")) as unknown as KVNamespace;
   return { kv, dispose: () => mf.dispose() };
 }

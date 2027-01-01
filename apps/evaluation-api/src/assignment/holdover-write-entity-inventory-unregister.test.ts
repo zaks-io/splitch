@@ -3,7 +3,7 @@
  * under blockConcurrencyWhile; a post-cutoff /ensure that serializes afterward
  * re-registers (SPL-346).
  */
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterEach, describe, expect, it } from "vitest";
 import type { HoldoverWriteAppInventoryNamespace } from "./holdover-write-app-inventory";
 import { DurableHoldoverWriteAppInventoryClient } from "./holdover-write-app-inventory-client";
@@ -37,9 +37,8 @@ describe("Entity /delete inventory unregister via Miniflare DOs", () => {
       "HOLDOVER_WRITE_APP_INVENTORY",
     )) as unknown as HoldoverWriteAppInventoryNamespace;
     const inventory = new DurableHoldoverWriteAppInventoryClient(inventoryNs);
-    const outboxStub = outboxNs.get(
-      outboxNs.idFromName(`${PUT.appId}:${PUT.idType}:${PUT.targetingKeyHash}`),
-    );
+    const outboxName = `${PUT.appId}:${PUT.idType}:${PUT.targetingKeyHash}`;
+    const outboxStub = outboxNs.get(outboxNs.idFromName(outboxName));
 
     const ensureBefore = await outboxStub.fetch("https://holdover-write-outbox.local/ensure", {
       method: "POST",
@@ -64,24 +63,25 @@ describe("Entity /delete inventory unregister via Miniflare DOs", () => {
     expect(deleteResponse.ok).toBe(true);
     expect((await inventory.status(PUT.appId)).entities).toEqual([]);
 
-    const racingDelete = outboxStub.fetch("https://holdover-write-outbox.local/delete", {
+    const queued = await mf.dispatchFetch("https://harness.local/__test/outbox-calls-in-order", {
       method: "POST",
-      headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        deleteBeforeTsMs: 1_500,
-        appId: PUT.appId,
-        idType: PUT.idType,
-        targetingKeyHash: PUT.targetingKeyHash,
+        outboxName,
+        calls: [
+          {
+            path: "/delete",
+            body: {
+              deleteBeforeTsMs: 1_500,
+              appId: PUT.appId,
+              idType: PUT.idType,
+              targetingKeyHash: PUT.targetingKeyHash,
+            },
+          },
+          { path: "/ensure", body: { ...PUT, sourceCreatedAtMs: 1_600 } },
+        ],
       }),
     });
-    const ensureAfter = outboxStub.fetch("https://holdover-write-outbox.local/ensure", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...PUT, sourceCreatedAtMs: 1_600 }),
-    });
-    const [deleteAfter, ensuredAfter] = await Promise.all([racingDelete, ensureAfter]);
-    expect(deleteAfter.ok).toBe(true);
-    expect(ensuredAfter.ok).toBe(true);
+    expect(await queued.json()).toEqual([200, 200]);
     expect(await inventory.status(PUT.appId)).toMatchObject({
       entities: [{ idType: PUT.idType, targetingKeyHash: PUT.targetingKeyHash }],
     });
@@ -89,16 +89,18 @@ describe("Entity /delete inventory unregister via Miniflare DOs", () => {
 });
 
 async function miniflareWithInventoryAndOutbox(): Promise<Miniflare> {
-  return new Miniflare({
-    modules: true,
-    script: bundleHoldoverWriteInventoryAndOutboxWorker(),
-    compatibilityDate: "2026-06-21",
-    compatibilityFlags: ["nodejs_compat"],
-    kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
-    durableObjects: {
-      ASSIGNMENT_STORE_WRITER: { className: "AssignmentStoreDurableObjectV2" },
-      HOLDOVER_WRITE_OUTBOX: { className: "HoldoverWriteOutboxDurableObject" },
-      HOLDOVER_WRITE_APP_INVENTORY: { className: "HoldoverWriteAppInventoryDurableObject" },
-    },
-  });
+  return new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: bundleHoldoverWriteInventoryAndOutboxWorker(),
+      compatibilityDate: "2026-06-21",
+      compatibilityFlags: ["nodejs_compat"],
+      kvNamespaces: { ASSIGNMENTS_KV: "assignments" },
+      durableObjects: {
+        ASSIGNMENT_STORE_WRITER: { className: "AssignmentStoreDurableObjectV2" },
+        HOLDOVER_WRITE_OUTBOX: { className: "HoldoverWriteOutboxDurableObject" },
+        HOLDOVER_WRITE_APP_INVENTORY: { className: "HoldoverWriteAppInventoryDurableObject" },
+      },
+    }),
+  );
 }

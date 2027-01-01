@@ -5,7 +5,7 @@ import {
   flagConfigKey,
 } from "@splitch/contracts";
 import { build } from "esbuild";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { expect, it, vi } from "vitest";
 import { ofrepInit } from "./ofrep/public-shapes";
 import {
@@ -55,34 +55,38 @@ it("flushes actual Evaluation Worker responses through a workerd Queue with zero
     write: false,
     external: ["node:*", "cloudflare:workers"],
   });
-  const mf = new Miniflare({
-    script: bundle.outputFiles[0]?.text,
-    modules: true,
-    compatibilityDate: "2026-07-30",
-    compatibilityFlags: ["nodejs_compat"],
-    bindings: { SPLITCH_PLATFORM_TARGET: "local" },
-    serviceBindings: {
-      EVENT_INGEST: bindingFetch,
-      CONTROL_PLANE_API: bindingFetch,
-      USAGE_OBSERVER: async (request: Pick<Request, "json">) => {
-        received.push(...((await request.json()) as EvaluationUsageFlush[]));
-        return new Response(null, { status: 204 });
+  const script = bundle.outputFiles[0]?.text;
+  if (script === undefined) throw new Error("Missing evaluation usage Worker bundle");
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      script,
+      modules: true,
+      compatibilityDate: "2026-07-30",
+      compatibilityFlags: ["nodejs_compat"],
+      bindings: { SPLITCH_PLATFORM_TARGET: "local" },
+      serviceBindings: {
+        EVENT_INGEST: bindingFetch,
+        CONTROL_PLANE_API: bindingFetch,
+        USAGE_OBSERVER: async (request: Pick<Request, "json">) => {
+          received.push(...((await request.json()) as EvaluationUsageFlush[]));
+          return new Response(null, { status: 204 });
+        },
       },
-    },
-    kvNamespaces: ["CONFIG_STORE", "CREDENTIAL_STORE", "ASSIGNMENTS_KV", "SESSION_STORE"],
-    durableObjects: {
-      CONFIG_STORE_WRITER: { className: "ConfigStore", useSQLite: true },
-      ASSIGNMENT_STORE_WRITER: "AssignmentStoreDurableObjectV2",
-      HOLDOVER_WRITE_APP_INVENTORY: "HoldoverWriteAppInventoryDurableObject",
-      HOLDOVER_WRITE_OUTBOX: "HoldoverWriteOutboxDurableObject",
-      EXPOSURE_REDEMPTION_CLAIMS: "ExposureRedemptionClaimDurableObject",
-    },
-    queueProducers: { RAW_EVALUATIONS_QUEUE: "splitch-raw-evaluations-local" },
-    queueConsumers: { "splitch-raw-evaluations-local": { maxBatchSize: 1 } },
-    ratelimits: {
-      EVALUATION_RATE_LIMITER: { namespace_id: "42", simple: { limit: 1000, period: 10 } },
-    },
-  });
+      kvNamespaces: ["CONFIG_STORE", "CREDENTIAL_STORE", "ASSIGNMENTS_KV", "SESSION_STORE"],
+      durableObjects: {
+        CONFIG_STORE_WRITER: { className: "ConfigStore", useSQLite: true },
+        ASSIGNMENT_STORE_WRITER: "AssignmentStoreDurableObjectV2",
+        HOLDOVER_WRITE_APP_INVENTORY: "HoldoverWriteAppInventoryDurableObject",
+        HOLDOVER_WRITE_OUTBOX: "HoldoverWriteOutboxDurableObject",
+        EXPOSURE_REDEMPTION_CLAIMS: "ExposureRedemptionClaimDurableObject",
+      },
+      queueProducers: { RAW_EVALUATIONS_QUEUE: "splitch-raw-evaluations-local" },
+      queueConsumers: { "splitch-raw-evaluations-local": { maxBatchSize: 1 } },
+      ratelimits: {
+        EVALUATION_RATE_LIMITER: { namespace_id: "42", simple: { limit: 1000, period: 10 } },
+      },
+    }),
+  );
   try {
     const fixture = await makeSdkRouteHarness({
       flagOverrides: { experimentId: null, enabled: false, targetingRules: [] },

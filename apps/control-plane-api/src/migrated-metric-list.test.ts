@@ -6,10 +6,11 @@ import {
   migrationStatementsThrough,
 } from "@splitch/db/test-d1";
 import type { AuthResolver } from "@splitch/worker-runtime";
-import { Miniflare } from "miniflare";
+import type { Miniflare } from "miniflare";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeTestApp as createApp } from "./test-app-fixture";
 import { allowLimiter as rateLimiter } from "./test-constants";
+import { startLocalStorage } from "./test-fixtures";
 
 const APP_ID = "app_existing_metric";
 const NOW = "2026-01-01T00:00:00.000Z";
@@ -19,12 +20,7 @@ let d1: D1Database;
 let eventDefinitionStore: KVNamespace;
 
 beforeEach(async () => {
-  mf = new Miniflare({
-    modules: true,
-    script: "export default {};",
-    d1Databases: { DB: ":memory:" },
-    kvNamespaces: { CONFIG_STORE: "event-definitions" },
-  });
+  mf = startLocalStorage({ CONFIG_STORE: "event-definitions" });
   d1 = (await mf.getD1Database("DB")) as unknown as D1Database;
   eventDefinitionStore = (await mf.getKVNamespace("CONFIG_STORE")) as unknown as KVNamespace;
 });
