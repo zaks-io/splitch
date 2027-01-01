@@ -16,7 +16,7 @@ env:
 jobs:
   authorize:
     name: Authorize CLI Release Ref
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: Require the default branch
@@ -35,7 +35,7 @@ jobs:
   validate:
     name: Validate CLI Candidate
     needs: authorize
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     outputs:
       cli_version: ${{ steps.resolve.outputs.cli_version }}
@@ -156,7 +156,7 @@ jobs:
 
   prepare:
     name: Prepare CLI Release Artifacts
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     needs: validate
     if: needs.validate.outputs.already_released != 'true'
@@ -228,7 +228,7 @@ jobs:
 
   draft-release:
     name: Create Or Update Draft Release
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     needs: [validate, prepare]
     if: needs.validate.outputs.already_released != 'true'

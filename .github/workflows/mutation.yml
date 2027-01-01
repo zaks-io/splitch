@@ -31,7 +31,7 @@ concurrency:
 jobs:
   plan:
     name: Plan Mutation Scope
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 2
     outputs:
       matrix: ${{ steps.scope.outputs.matrix }}
@@ -75,7 +75,7 @@ jobs:
   mutation:
     name: Mutation (${{ matrix.name }})
     needs: plan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # A full contracts run takes about 3.5 hours on a 4 vCPU runner, and the
     # incremental baseline is only cached after a run completes.
     timeout-minutes: 300

@@ -22,7 +22,7 @@ concurrency:
 jobs:
   verify-forced:
     name: Verify Forced
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 55
     env:
       TURBO_CONCURRENCY: 2

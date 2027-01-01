@@ -61,7 +61,7 @@ env:
 jobs:
   validate:
     name: Validate Production Deploy
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     outputs:
       base_sha: ${{ steps.plan.outputs.base_sha }}
@@ -218,7 +218,7 @@ jobs:
 
   deploy:
     name: Deploy Production
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     needs: validate
     if: needs.validate.outputs.should_deploy == 'true'
@@ -418,7 +418,7 @@ jobs:
 
   release:
     name: Track Linear Release
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     needs: deploy
     if: needs.deploy.outputs.superseded != 'true'

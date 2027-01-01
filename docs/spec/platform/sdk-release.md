@@ -38,10 +38,10 @@ tag.
 | `convex`     | `packages/convex/package.json`     | `convex-v<version>`     | `convex-release`                                            | `convex-publish`                                            |
 | `cloudflare` | `packages/cloudflare/package.json` | `cloudflare-v<version>` | `cloudflare-release`                                        | `cloudflare-publish`                                        |
 
-The release workflows are manual `workflow_dispatch` jobs on `ubuntu-24.04`. They validate the
+The release workflows are manual `workflow_dispatch` jobs on `ubuntu-26.04`. They validate the
 repo-wide candidate, prepare artifacts, and create or update a draft GitHub Release. They never
 publish to npm. Publishing the reviewed GitHub Release triggers the matching package's
-GitHub-hosted `ubuntu-24.04` workflow, which revalidates live release state and runs
+GitHub-hosted `ubuntu-26.04` workflow, which revalidates live release state and runs
 `npm publish --provenance --access public --tag latest` through npm trusted publishing/OIDC. After
 that job succeeds, the package publish workflow is complete. Package releases do not create Linear
 Releases. The platform deploy continues to use `LINEAR_ACCESS_KEY` for platform release tracking.
@@ -162,7 +162,7 @@ Use this only after a human approves the package release.
 ### 4. Release publication and verification
 
 1. Change the reviewed draft GitHub Release to published. Do not create another tag or release.
-2. Confirm the matching publish workflow used `ubuntu-24.04` and reported identical tag, target,
+2. Confirm the matching publish workflow used `ubuntu-26.04` and reported identical tag, target,
    checked-out commit, and `GITHUB_SHA`.
 3. Confirm the summary reports OIDC/provenance, dist-tag `latest`, and either `publish` or
    `skip-already-published`. A skip is valid only when the exact immutable version already exists.

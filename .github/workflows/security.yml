@@ -24,7 +24,7 @@ jobs:
   # ---------------------------------------------------------------------------
   deps:
     name: Dependency scan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -96,7 +96,7 @@ jobs:
   # ---------------------------------------------------------------------------
   sast:
     name: Semgrep SAST
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -157,7 +157,7 @@ jobs:
   # ---------------------------------------------------------------------------
   trivy:
     name: Trivy filesystem
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -196,7 +196,7 @@ jobs:
   scorecard:
     name: OpenSSF Scorecard
     if: github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -236,7 +236,7 @@ jobs:
     name: Open security alert issue
     if: always() && github.event_name == 'schedule' && (needs.deps.result == 'failure' || needs.sast.result == 'failure' || needs.trivy.result == 'failure' || needs.scorecard.result == 'failure')
     needs: [deps, sast, trivy, scorecard]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
