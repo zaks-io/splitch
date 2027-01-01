@@ -1,6 +1,12 @@
 # Next SDK release
 
-Changes merged since `sdk-v0.12.0`.
+Version `0.13.0`. Changes merged since `sdk-v0.12.0`.
+
+## Hono 5 for typed Hono clients
+
+`@splitch/sdk/control-plane` now uses Hono 5. If you build your own typed client with
+`hc<ControlPlaneRpcApp>()`, upgrade your app to Hono 5 at the same time. With Hono 4, that client can
+fail to type-check. The SDK's own clients work the same with either version.
 
 ## Temporary Environment expiry
 
@@ -34,4 +40,4 @@ Changes merged since `sdk-v0.12.0`.
 
 ## Dependencies
 
-The runtime Zod requirement is now `^4.6.6`.
+The runtime requirements are now Hono `^5.0.6` and Zod `^4.6.7`.
