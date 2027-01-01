@@ -64,7 +64,7 @@
     "@splitch/db": "workspace:*",
     "@splitch/observability": "workspace:*",
     "@splitch/worker-runtime": "workspace:*",
-    "hono": "^4.13.27",
+    "hono": "^5.0.6",
     "miniflare": "^5.20261217.1",
     "tsx": "4.23.16",
     "vitest": "^5.1.2",
