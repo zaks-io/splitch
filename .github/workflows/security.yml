@@ -150,8 +150,8 @@ jobs:
           exit 1
 
   # ---------------------------------------------------------------------------
-  # Filesystem CVE scan. trivy-action pinned to the pre-compromise safe SHA
-  # (advisory GHSA-69fq-xp46-6x23; tags 0.36.x were force-pushed to malware).
+  # Filesystem CVE scan. trivy-action stays pinned to a commit because tags
+  # before 0.35.0 were force-pushed to malware (advisory GHSA-69fq-xp46-6x23).
   # ---------------------------------------------------------------------------
   trivy:
     name: Trivy filesystem
@@ -172,7 +172,7 @@ jobs:
           persist-credentials: false
 
       - name: Trivy fs scan (SARIF)
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
