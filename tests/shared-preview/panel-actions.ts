@@ -189,10 +189,15 @@ export async function createMetric(
   await dialog.getByLabel("Event name").fill(panelEventDefinitionId(appSlug));
   await dialog.getByRole("button", { name: "Create Metric" }).click();
 
-  await expect(
-    page.getByRole("dialog"),
-    `Metric ${metricKey} dialog never closed, so the write did not land`,
-  ).toHaveCount(0, { timeout: HYDRATION_TIMEOUT_MS });
+  const handoff = page.getByRole("dialog", { name: `Implement ${metricKey}` });
+  await expect(handoff, `Metric ${metricKey} was never confirmed as created`).toBeVisible({
+    timeout: HYDRATION_TIMEOUT_MS,
+  });
+  await handoff
+    .locator("[data-slot='dialog-footer']")
+    .getByRole("button", { name: "Close" })
+    .click();
+  await expect(handoff).toHaveCount(0);
   await expect(page.getByText(metricKey).first()).toBeVisible({ timeout: HYDRATION_TIMEOUT_MS });
   return metricKey;
 }
