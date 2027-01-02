@@ -79,13 +79,14 @@ function mintPersonalAccessToken(config, accessToken, name) {
     accessToken,
     body: JSON.stringify({
       name,
-      // App creation needs Organization admin; this also covers Flag admin in its Apps.
+      // Creating an App needs Organization admin. Deleting it needs owner, which carries only delete.
       grants: [
         {
           target: `org:${config.smokeOrgId}`,
           role: "admin",
-          permissions: ["write", "delete", "credentials"],
+          permissions: ["write", "credentials"],
         },
+        { target: `org:${config.smokeOrgId}`, role: "owner", permissions: ["delete"] },
       ],
       expiresAt: new Date(Date.now() + LIFETIME_MS).toISOString(),
     }),

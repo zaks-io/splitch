@@ -340,7 +340,10 @@ The grant is advertised in OAuth discovery only while enabled.
    App creation and Flag mutations require admin. The Organization grant covers the seeded App,
    so no additional App or `all` grant is needed. Its finite one-hour expiry and matching configured
    Organization owner scope keep issuance within the smoke access token's authority. The dark-launch
-   journey mints its own PAT the same way, with only `["write", "delete", "credentials"]`.
+   journey mints its own PAT the same way with two grants on that Organization: `role: admin` with
+   `["write", "credentials"]`, and `role: owner` with only `["delete"]`, because deleting the App it
+   creates requires owner. That second grant also authorizes Organization deletion, which has no
+   implementation today; narrow the grant before adding one.
 8. Call MCP with the PAT. Hosted MCP verifies WorkOS AuthKit JWTs on its OAuth door, so a
    Splitch-issued `client_credentials` JWT, even with an MCP audience, is not an MCP credential.
    The PAT door delegates to the Control Plane with `authDoor: personal_access_token`, where live

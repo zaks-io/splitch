@@ -46,7 +46,7 @@ test("MCP accepts the PAT and refuses the Splitch smoke JWT", async (t) => {
   await assert.rejects(createMcpClient(preview.config, SMOKE_JWT).listTools(), /HTTP 401/);
 });
 
-test("a completed run mints one bounded admin PAT and revokes it", async (t) => {
+test("a completed run mints one bounded PAT with only delete at owner and revokes it", async (t) => {
   const preview = await startPreview(t);
   const states = [];
   const result = await withPersonalAccessToken(
@@ -70,8 +70,9 @@ test("a completed run mints one bounded admin PAT and revokes it", async (t) => 
     {
       target: "org:org_fixture",
       role: "admin",
-      permissions: ["write", "delete", "credentials"],
+      permissions: ["write", "credentials"],
     },
+    { target: "org:org_fixture", role: "owner", permissions: ["delete"] },
   ]);
   const lifetime = Date.parse(expiresAt) - Date.now();
   assert.ok(lifetime > 0 && lifetime <= 3_600_000, `PAT lifetime was ${lifetime}ms`);
