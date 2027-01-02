@@ -1,5 +1,5 @@
 import { appScope, type Repository } from "@splitch/db";
-import { findStartedAppDeletion } from "./app-deletion-resume";
+import { resolveAppDeletionResume } from "./app-deletion-resume";
 
 type MembershipRole = "owner" | "admin" | "member";
 
@@ -63,12 +63,13 @@ export function makePanelSessionAccess(repo: Pick<Repository, "identity">): Pane
 
     /**
      * Once the atomic D1 cascade removes the App and its memberships, only the
-     * durable deletion saga can authorize the original owner to finish cleanup.
-     * A saga that has not crossed that boundary grants nothing.
+     * durable deletion saga can authorize the original owner to finish cleanup,
+     * and only while they are still a member of the App's Organization. A saga
+     * that has not crossed that boundary grants nothing.
      */
     async authorizeAppDeletionResume(actorId, appId) {
-      const deletion = await findStartedAppDeletion(repo, actorId, appId);
-      return deletion ? { appId, appRole: "owner" } : null;
+      const access = await resolveAppDeletionResume(repo, actorId, appId);
+      return access ? { appId, appRole: "owner" } : null;
     },
 
     /**

@@ -15,7 +15,7 @@ import type { ControlPlaneApiEnv } from "./env";
 import { createEnvironmentExposureStatusCleanup } from "./environment-exposure-status-cleanup";
 import {
   createHoldoverWriteOutboxCleanup,
-  HoldoverWriteOutboxCleanupError,
+  HoldoverWriteOutboxDrainingError,
 } from "./holdover-write-outbox-cleanup";
 
 /** Leaves the request that crossed the D1 boundary time to finish its own cleanup. */
@@ -80,7 +80,7 @@ export async function runAppDeletionCompletion(
 
 function stillDraining(error: unknown, saga: AppDeletionSagaRow, nowMs: number): boolean {
   return (
-    error instanceof HoldoverWriteOutboxCleanupError &&
+    error instanceof HoldoverWriteOutboxDrainingError &&
     nowMs - Date.parse(saga.createdAt) < EXPECTED_DRAIN_MS
   );
 }

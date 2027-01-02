@@ -64,7 +64,7 @@ beforeAll(async () => {
 });
 
 describe("Signed Control Panel App deletion resume", () => {
-  it("lets only the original Panel actor resume after the App row is gone", async () => {
+  it("lets only the original Panel actor, while still in the Organization, resume after the App row is gone", async () => {
     const entrypoint = new SignedControlPanelEntrypoint(testCtx, testEnv);
 
     const dryRun = await signedDelete(entrypoint, OWNER, "nonce_delete_resume_dry_run_1234", true);
@@ -72,6 +72,16 @@ describe("Signed Control Panel App deletion resume", () => {
     expect(await dryRun.json()).toMatchObject({ code: "APP_NOT_FOUND" });
     expect(evaluationFetch).not.toHaveBeenCalled();
     expect(analysisFetch).not.toHaveBeenCalled();
+
+    const moveOwner = (from: string, to: string) =>
+      env.DB.prepare("UPDATE org_memberships SET user_id = ? WHERE org_id = ? AND user_id = ?")
+        .bind(to, ORG_ID, from)
+        .run();
+    await moveOwner(OWNER, "user_removed");
+    const removed = await signedDelete(entrypoint, OWNER, "nonce_delete_resume_removed_1234");
+    expect(removed.status).toBe(403);
+    expect(evaluationFetch).not.toHaveBeenCalled();
+    await moveOwner("user_removed", OWNER);
 
     const resumed = await signedDelete(entrypoint, OWNER, "nonce_delete_resume_owner_1234");
 

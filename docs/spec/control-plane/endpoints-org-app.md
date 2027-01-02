@@ -221,14 +221,15 @@ any cleanup is left, it returns `503 SERVICE_UNAVAILABLE` with `details.mutation
 App is already gone, and cleanup finishes either way:
 
 - The actor who started the deletion may retry it with the same kind of credential. The deletion
-  record stands in for the App membership the batch removed, for this route and App only. A bearer
-  credential still needs live membership in the App's Organization, and a Personal Access Token
-  still needs a grant covering `delete` at `owner`. Everyone else gets `FORBIDDEN`.
+  record stands in for the App membership the batch removed, for this route and App only. They still
+  need live membership in the App's Organization, and a Personal Access Token still needs a grant
+  covering `delete` at `owner`. Everyone else gets `FORBIDDEN`.
 - The minute cron finishes deletions quiet for a minute, at most five per tick. It reports
   `app_deletion_completion_failed` when a step fails, or when Assignments are still draining an hour
   after the deletion began.
-  Account-closure privacy deletion is intended but not exposed by this route; see
-  [endpoints-privacy-data.md](endpoints-privacy-data.md).
+
+Account-closure privacy deletion is intended but not exposed by this route; see
+[endpoints-privacy-data.md](endpoints-privacy-data.md).
 
 ## Environment endpoints (App-level resource; ADR-0027)
 

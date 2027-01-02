@@ -24,7 +24,7 @@ export function appDeletionTarget(request: Request): string | null {
  * The deletion this actor started, once its App and memberships are gone. A
  * deletion that has not crossed that boundary still has live membership to check.
  */
-export async function findStartedAppDeletion(
+async function findStartedAppDeletion(
   repo: IdentityRepo,
   actorId: string,
   appId: string,
@@ -40,7 +40,7 @@ export async function findStartedAppDeletion(
 }
 
 /**
- * The Organization a bearer credential may finish this deletion under. The record
+ * The Organization this actor may finish the deletion under. The record
  * replaces only the deleted App membership: Organization membership is still live,
  * so removing the actor from the Organization also ends the retry.
  */

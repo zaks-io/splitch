@@ -10,7 +10,10 @@
 import type { ErrorResponse } from "@splitch/contracts";
 import { type HandlerArgs, renderError } from "@splitch/worker-runtime";
 import type { AssignmentKv } from "./assignment-store";
-import type { HoldoverWriteAppInventoryClient } from "./holdover-write-app-inventory-client";
+import {
+  HoldoverWriteAppDeletionDrainingError,
+  type HoldoverWriteAppInventoryClient,
+} from "./holdover-write-app-inventory-client";
 import {
   cancelAppHoldoverWriteDeletion,
   markAppHoldoverWriteD1Deleted,
@@ -191,6 +194,13 @@ function cleanupError(cause: unknown): ErrorResponse {
       code: "VALIDATION_ERROR",
       message: cause.message,
       details: { issues: [{ path: [], message: cause.message }] },
+    };
+  }
+  if (cause instanceof HoldoverWriteAppDeletionDrainingError) {
+    return {
+      code: "SERVICE_UNAVAILABLE",
+      message: "Holdover write outbox is still draining",
+      details: { retryAfterMs: 30_000, mutationCommitted: true },
     };
   }
   return {

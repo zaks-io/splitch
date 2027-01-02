@@ -6,7 +6,7 @@
  */
 
 import { type AppEnvironmentDeps, nowIso } from "./app-environment-model";
-import { deleteAppPrivacyExports } from "./privacy-export-cleanup";
+import { AppPrivacyExportCleanupError, deleteAppPrivacyExports } from "./privacy-export-cleanup";
 
 export interface ActiveAppDeletion {
   readonly organizationId: string;
@@ -58,7 +58,12 @@ export async function purgeAppDeletionStores(
   appId: string,
 ): Promise<void> {
   await deps.configStore?.purgeDeletedEnvironmentSnapshots?.({ appId });
-  if (deps.privacyExports) await deleteAppPrivacyExports(deps.privacyExports, appId);
+  if (!deps.privacyExports) return;
+  try {
+    await deleteAppPrivacyExports(deps.privacyExports, appId);
+  } catch (cause) {
+    throw new AppPrivacyExportCleanupError(cause);
+  }
 }
 
 export function requireActiveAppDeletion(saga: {

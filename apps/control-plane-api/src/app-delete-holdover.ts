@@ -25,13 +25,18 @@ import {
   type HoldoverWriteOutboxCleanup,
   HoldoverWriteOutboxCleanupError,
 } from "./holdover-write-outbox-cleanup";
+import { AppPrivacyExportCleanupError } from "./privacy-export-cleanup";
 
 export function renderAppDeleteCleanupError(
   cause: unknown,
   requestId: string,
   appDeleted = false,
 ): Response | null {
-  if (cause instanceof EnvironmentSnapshotCleanupError) {
+  // Both clean up after an App that is already gone, so the deletion has committed.
+  if (
+    cause instanceof EnvironmentSnapshotCleanupError ||
+    cause instanceof AppPrivacyExportCleanupError
+  ) {
     return renderError(
       {
         code: "SERVICE_UNAVAILABLE",

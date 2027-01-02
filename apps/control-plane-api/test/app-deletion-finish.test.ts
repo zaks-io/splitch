@@ -28,17 +28,35 @@ const DELETE: PersonalAccessTokenGrant = {
 };
 
 let drained = false;
+let failingPhase: string | null = null;
 const evaluation = {
-  fetch: async (request: Request) =>
-    drained || new URL(request.url).searchParams.get("phase") !== "finalize"
-      ? Response.json({ deleted: true })
-      : new Response("unavailable", { status: 503 }),
+  fetch: async (request: Request) => {
+    const phase = new URL(request.url).searchParams.get("phase");
+    if (phase === failingPhase) return new Response("broken", { status: 500 });
+    if (drained || phase !== "finalize") return Response.json({ deleted: true });
+    return Response.json(
+      {
+        code: "SERVICE_UNAVAILABLE",
+        message: "Holdover write outbox is still draining",
+        details: { retryAfterMs: 30_000, mutationCommitted: true },
+      },
+      { status: 503 },
+    );
+  },
 };
 const analysisFetch = vi.fn(async () => Response.json({ deleted: true }));
+let exportsAvailable = true;
+const privacyExports = {
+  list: async () => {
+    if (!exportsAvailable) throw new Error("R2 list failed");
+    return { objects: [], truncated: false };
+  },
+};
 const bindings = {
   EVALUATION_API: evaluation,
   ANALYSIS_API: { fetch: analysisFetch },
-} as unknown as Pick<ControlPlaneApiEnv, "EVALUATION_API" | "ANALYSIS_API">;
+  PRIVACY_EXPORTS: privacyExports,
+} as unknown as Pick<ControlPlaneApiEnv, "EVALUATION_API" | "ANALYSIS_API" | "PRIVACY_EXPORTS">;
 let workerEnv: ControlPlaneApiEnv;
 
 const identity = () => createRepository(env.DB).identity;
@@ -74,6 +92,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   await env.DB.prepare("DELETE FROM app_deletion_sagas").run();
   analysisFetch.mockClear();
+  failingPhase = null;
+  exportsAvailable = true;
 });
 
 describe("a Personal Access Token retrying its own App deletion", () => {
@@ -86,6 +106,20 @@ describe("a Personal Access Token retrying its own App deletion", () => {
     }
     expect(await identity().getAppDeletionSaga(appId)).toMatchObject({ phase: "complete" });
     expect(analysisFetch).toHaveBeenCalledOnce();
+  });
+
+  it("asks for another retry when stored privacy exports cannot be deleted", async () => {
+    const appId = await startDeletion();
+    drained = true;
+    exportsAvailable = false;
+    const refused = await deleteApp(appId);
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      details: { mutationCommitted: true },
+    });
+    exportsAvailable = true;
+    expect((await deleteApp(appId)).status).toBe(200);
   });
 
   it.each<[string, PersonalAccessTokenGrant[]]>([
@@ -188,6 +222,17 @@ describe("the unfinished App deletion sweep", () => {
       expect.objectContaining({ message: "app_deletion_completion_failed", appId }),
     );
     expect(await identity().getAppDeletionSaga(appId)).toMatchObject({ phase: "d1_deleted" });
+    error.mockRestore();
+  });
+
+  it.each(["mark-d1-deleted", "finalize"])("reports a failed %s at once", async (phase) => {
+    const appId = await startDeletion();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    failingPhase = phase;
+    await expect(sweep(2 * 60_000)).rejects.toThrow("app_deletion_completion_failed");
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "app_deletion_completion_failed", appId }),
+    );
     error.mockRestore();
   });
 });

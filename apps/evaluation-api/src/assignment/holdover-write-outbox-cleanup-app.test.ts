@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { RecordingKv } from "./assignment-store-test-fixtures";
 import { MemoryHoldoverWriteAppInventoryClient } from "../sdk-route-binding-cleanup-fixture";
+import { RecordingKv } from "./assignment-store-test-fixtures";
+import { HoldoverWriteAppDeletionDrainingError } from "./holdover-write-app-inventory-client";
 import { makeHoldoverWriteOutboxCleanupHandler } from "./holdover-write-outbox-cleanup";
 
 const GENERATION_ID = "req-generation-1";
@@ -175,5 +176,32 @@ describe("holdover write outbox cleanup App phases", () => {
     });
     const response = await handler(handlerArgs({ params: { appId: "app-A" }, query: {} }, "app-A"));
     expect(response.status).toBe(400);
+  });
+});
+
+describe("an App finalize that did not finish", () => {
+  it.each([
+    ["still draining", new HoldoverWriteAppDeletionDrainingError(), true],
+    ["broken", new Error("inventory unavailable"), undefined],
+  ])("finalize says whether it is %s", async (_label, cause, mutationCommitted) => {
+    const inventory = new MemoryHoldoverWriteAppInventoryClient();
+    inventory.finalizeDeletion = () => Promise.reject(cause);
+    const handler = makeHoldoverWriteOutboxCleanupHandler({
+      assignmentsKv: new RecordingKv(),
+      holdoverWriteOutbox: stubOutbox(),
+      holdoverWriteAppInventory: inventory,
+    });
+    const response = await handler(
+      handlerArgs(
+        {
+          params: { appId: "app-A" },
+          query: { phase: "finalize", generationId: GENERATION_ID },
+        },
+        "app-A",
+      ),
+    );
+    expect(response.status).toBe(503);
+    const body = (await response.json()) as { details: { mutationCommitted?: boolean } };
+    expect(body.details.mutationCommitted).toBe(mutationCommitted);
   });
 });
