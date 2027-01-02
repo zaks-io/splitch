@@ -14,7 +14,7 @@ import {
 } from "./constants.mjs";
 import {
   createSegment,
-  getFlagConfig,
+  getWrittenFlagConfig,
   listApprovalRequests,
   patchFlagConfig,
   replaceTargetingRules,
@@ -122,6 +122,7 @@ export async function setDevRollout(deps, flagId, percentage) {
     "dev rollout flag_config_update",
   );
   assert.equal(patch.approvalRequest, null, "dev rollout was gated: dev Policy should be allow");
+  return patch;
 }
 
 /**
@@ -130,8 +131,14 @@ export async function setDevRollout(deps, flagId, percentage) {
  * off in an incident (ADR-0029). The proof is HTTP 200 with a null
  * approvalRequest and no new pending Approval Request.
  */
-export async function proveKillSwitchUngated(deps, keys, flagId, windowMs) {
-  const before = await getFlagConfig(deps, deps.appId, deps.prodEnvironmentId, flagId);
+export async function proveKillSwitchUngated(deps, keys, flagId, enabledConfig, windowMs) {
+  const before = await getWrittenFlagConfig(
+    deps,
+    deps.appId,
+    deps.prodEnvironmentId,
+    flagId,
+    enabledConfig,
+  );
   const pendingBefore = await listApprovalRequests(deps, deps.appId, "pending");
 
   const result = await patchFlagConfig(
@@ -150,7 +157,7 @@ export async function proveKillSwitchUngated(deps, keys, flagId, windowMs) {
     "kill-switch-off minted an Approval Request: it must never be gated",
   );
 
-  const after = await getFlagConfig(deps, deps.appId, deps.prodEnvironmentId, flagId);
+  const after = await getWrittenFlagConfig(deps, deps.appId, deps.prodEnvironmentId, flagId, body);
   assert.equal(after.enabled, false, "kill-switch-off did not take effect");
   assert.ok(after.version > before.version, "kill-switch-off did not record a new version");
 

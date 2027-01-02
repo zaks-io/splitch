@@ -547,6 +547,7 @@ model {
         "apps/control-plane-api/src/privacy-export-download.test.ts",
         "apps/control-plane-api/src/rate-limit.test.ts",
         "apps/control-plane-api/src/resolved-environment.test.ts",
+        "apps/control-plane-api/src/results-run-arrival.test.ts",
         "apps/control-plane-api/src/route-surface-mounting.test.ts",
         "apps/control-plane-api/src/run-preregistration-resolve.test.ts",
         "apps/control-plane-api/src/run-snapshot-fault.test.ts",

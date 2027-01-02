@@ -23,6 +23,7 @@ import {
   createFlag,
   getApprovalRequest,
   getFlagConfig,
+  getWrittenFlagConfig,
   promoteFlagConfig,
   requireOk,
 } from "./control-plane.mjs";
@@ -131,8 +132,14 @@ export async function runSafeDeliveryJourney(deps) {
     steps.push("dev_targeting_keys_verified");
 
     // Set after the untargeted check: a baseline rollout would serve some untargeted keys too.
-    await setDevRollout(deps, primary.id, DEV_ROLLOUT_PERCENTAGE);
-    const devSource = await getFlagConfig(deps, deps.appId, deps.devEnvironmentId, primary.id);
+    const devRollout = await setDevRollout(deps, primary.id, DEV_ROLLOUT_PERCENTAGE);
+    const devSource = await getWrittenFlagConfig(
+      deps,
+      deps.appId,
+      deps.devEnvironmentId,
+      primary.id,
+      devRollout,
+    );
     assert.equal(devSource.enabled, true, "dev tuning did not enable the Flag");
     assert.equal(
       devSource.rollout?.percentage,
@@ -195,7 +202,13 @@ export async function runSafeDeliveryJourney(deps) {
       }),
       "flags_promote",
     );
-    const appliedConfig = await getFlagConfig(deps, deps.appId, deps.prodEnvironmentId, primary.id);
+    const appliedConfig = await getWrittenFlagConfig(
+      deps,
+      deps.appId,
+      deps.prodEnvironmentId,
+      primary.id,
+      promotion,
+    );
     assert.ok(
       promotion.approvalRequest,
       "config Promotion returned no Approval Request: the prod Policy is no longer confirm-gating the availability and targeting field groups",
@@ -264,7 +277,13 @@ export async function runSafeDeliveryJourney(deps) {
     );
     steps.push("prod_resolution_changed_after_propagation");
 
-    evidence.killSwitch = await proveKillSwitchUngated(deps, keys, primary.id, windowMs);
+    evidence.killSwitch = await proveKillSwitchUngated(
+      deps,
+      keys,
+      primary.id,
+      enablePromotion,
+      windowMs,
+    );
     steps.push("kill_switch_off_ungated");
 
     await runCleanup();

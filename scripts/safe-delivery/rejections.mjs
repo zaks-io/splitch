@@ -7,8 +7,8 @@
 
 import assert from "node:assert/strict";
 
+import { readCommittedFlagConfig } from "./committed-config.mjs";
 import {
-  getFlagConfig,
   patchFlagConfig,
   promoteFlagConfig,
   requireOk,
@@ -16,6 +16,10 @@ import {
   reviewApprovalRequest,
 } from "./control-plane.mjs";
 import { assertTargetUnchanged } from "./diff-assertions.mjs";
+
+function committedTarget(deps, ctx, label) {
+  return readCommittedFlagConfig(deps, ctx.appId, ctx.prodEnvironmentId, ctx.flagId, label);
+}
 
 function issueMessages(body) {
   return (body?.details?.issues ?? []).map((issue) => issue.message);
@@ -42,7 +46,7 @@ export async function proveDanglingVariantRejected(deps, ctx) {
     ),
     "prod availability flag_config_update",
   );
-  const before = await getFlagConfig(deps, ctx.appId, ctx.prodEnvironmentId, ctx.flagId);
+  const before = await committedTarget(deps, ctx, "dangling-before");
   const result = await promoteFlagConfig(deps, {
     appId: ctx.appId,
     targetEnvironmentId: ctx.prodEnvironmentId,
@@ -61,7 +65,7 @@ export async function proveDanglingVariantRejected(deps, ctx) {
   );
   assert.equal(body.details?.recommendedAction, "ADD_VARIANT_TO_ENV");
 
-  const after = await getFlagConfig(deps, ctx.appId, ctx.prodEnvironmentId, ctx.flagId);
+  const after = await committedTarget(deps, ctx, "dangling-after");
   assertTargetUnchanged(before, after, "dangling Variant Promotion");
   return { code: body.code, missingVariants: body.details.missingVariants };
 }
@@ -72,7 +76,7 @@ export async function proveDanglingVariantRejected(deps, ctx) {
  * App, and must not be able to launder a no-op through source === target.
  */
 export async function proveUnauthorizedPromotionRejected(deps, ctx) {
-  const before = await getFlagConfig(deps, ctx.appId, ctx.prodEnvironmentId, ctx.flagId);
+  const before = await committedTarget(deps, ctx, "unauthorized-before");
   const codes = {};
 
   const crossApp = requireRefused(
@@ -135,7 +139,7 @@ export async function proveUnauthorizedPromotionRejected(deps, ctx) {
   );
   codes.crossAppTarget = crossAppTarget.code;
 
-  const after = await getFlagConfig(deps, ctx.appId, ctx.prodEnvironmentId, ctx.flagId);
+  const after = await committedTarget(deps, ctx, "unauthorized-after");
   assertTargetUnchanged(before, after, "unauthorized Promotion");
   return codes;
 }
@@ -175,7 +179,7 @@ export async function proveStaleReviewRejected(deps, ctx) {
 
   // Baseline taken AFTER the intervening change: the stale Review must not move
   // the target off the state the intervening Promotion legitimately left it in.
-  const before = await getFlagConfig(deps, ctx.appId, ctx.prodEnvironmentId, ctx.flagId);
+  const before = await committedTarget(deps, ctx, "stale-before");
 
   const staleReview = requireRefused(
     await reviewApprovalRequest(deps, ctx.appId, staleId, "approve_and_apply", "stale"),
@@ -189,7 +193,7 @@ export async function proveStaleReviewRejected(deps, ctx) {
     "stale Review reported an unchanged target version",
   );
 
-  const after = await getFlagConfig(deps, ctx.appId, ctx.prodEnvironmentId, ctx.flagId);
+  const after = await committedTarget(deps, ctx, "stale-after");
   assertTargetUnchanged(before, after, "stale Approval Request Review");
   return { approvalRequestId: staleId, code: staleReview.code };
 }

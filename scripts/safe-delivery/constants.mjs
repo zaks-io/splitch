@@ -15,6 +15,12 @@ export const DEV_ROLLOUT_PERCENTAGE = 25;
 /** Documented KV config propagation window (ADR-0009 / five-runtimes.md). */
 export const PROPAGATION_WINDOW_MS = 60_000;
 export const POLL_INTERVAL_MS = 250;
+/**
+ * `flag_config_get` may return the previous Flag Configuration for this long after a
+ * write, unless the same isolate handled both (ADR-0052).
+ */
+export const CONFIG_READ_WINDOW_MS = 62_000;
+export const CONFIG_READ_INTERVAL_MS = 2_000;
 
 export function syntheticKeys(runId) {
   const slug = runId
