@@ -1,4 +1,10 @@
 import { expect, type Page } from "@playwright/test";
+import { querySharedPreviewSql } from "../../scripts/lib/shared-preview-d1.mjs";
+import {
+  buildPanelAvailabilitySql,
+  buildPanelEventDefinitionSql,
+  panelEventDefinitionId,
+} from "../../scripts/lib/shared-preview-panel-setup.mjs";
 import type { SmokeConfig } from "./smoke-config";
 
 /**
@@ -8,6 +14,9 @@ import type { SmokeConfig } from "./smoke-config";
 const PANEL_APP_KEY_PREFIX = "panel-smoke-app";
 
 const HYDRATION_TIMEOUT_MS = 30_000;
+const SETTLE_TIMEOUT_MS = 5_000;
+/** The panel reads a Flag Configuration from KV, which may serve the previous one for 60 seconds. */
+const PROPAGATION_TIMEOUT_MS = 75_000;
 
 export function uniqueKey(config: SmokeConfig, prefix: string): string {
   const suffix = Math.random().toString(36).slice(2, 8);
@@ -35,12 +44,10 @@ export async function createApp(page: Page, config: SmokeConfig): Promise<string
   await page.getByLabel("URL slug").fill(appSlug);
   await page.locator("form").getByRole("button", { name: "Create App" }).click();
 
-  const card = page.locator(`[data-app-card='${appSlug}']`);
-  await expect(card, `created App ${appSlug} never appeared in the Organization shell`).toBeVisible(
-    {
-      timeout: HYDRATION_TIMEOUT_MS,
-    },
-  );
+  const row = page.locator(`[data-app-row='${appSlug}']`);
+  await expect(row, `created App ${appSlug} never appeared in the Organization shell`).toBeVisible({
+    timeout: HYDRATION_TIMEOUT_MS,
+  });
   return appSlug;
 }
 
@@ -60,6 +67,19 @@ export async function expectHydratedShell(page: Page, appSlug: string): Promise<
     "true",
     { timeout: HYDRATION_TIMEOUT_MS },
   );
+}
+
+/** Passes once `check` does, reloading between attempts while a saved change propagates. */
+async function reloadUntil(page: Page, appSlug: string, check: () => Promise<void>): Promise<void> {
+  let first = true;
+  await expect(async () => {
+    if (!first) {
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expectHydratedShell(page, appSlug);
+    }
+    first = false;
+    await check();
+  }).toPass({ timeout: PROPAGATION_TIMEOUT_MS });
 }
 
 /** Creates a boolean Flag with a control and a treatment Variant. */
@@ -130,15 +150,27 @@ export async function editFlag(
     "dev is an Allow-policy Environment, so the kill-switch write must apply ungated",
   ).toBeVisible({ timeout: HYDRATION_TIMEOUT_MS });
   await expect(page.locator("[data-approval-gate]")).toHaveCount(0);
-  await expect(
-    state,
-    "kill-switch state never changed after the write applied",
-  ).not.toHaveAttribute("data-kill-switch-state", before, { timeout: HYDRATION_TIMEOUT_MS });
+  await reloadUntil(page, appSlug, () =>
+    expect(state, "the saved kill-switch state never appeared").not.toHaveAttribute(
+      "data-kill-switch-state",
+      before,
+      { timeout: SETTLE_TIMEOUT_MS },
+    ),
+  );
+}
+
+/** Writes what the panel cannot create yet; `shared-preview-panel-setup.mjs` says why. */
+export function supplyPanelGaps(appSlug: string): void {
+  const sql = [
+    buildPanelEventDefinitionSql(new Date().toISOString(), appSlug),
+    buildPanelAvailabilitySql(appSlug),
+  ].join("\n");
+  expect(querySharedPreviewSql(sql), "panel golden path setup was not written").toBe(0);
 }
 
 /**
  * An Experiment draft cannot reach its measurement step without a Metric on the App, and
- * a freshly created App has none.
+ * a freshly created App has none. "Event name" takes an Event Definition id (SPL-460).
  */
 export async function createMetric(
   page: Page,
@@ -154,7 +186,7 @@ export async function createMetric(
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Metric name").fill(metricKey);
   await dialog.getByLabel("Metric key").fill(metricKey);
-  await dialog.getByLabel("Event name").fill("panel_smoke_converted");
+  await dialog.getByLabel("Event name").fill(panelEventDefinitionId(appSlug));
   await dialog.getByRole("button", { name: "Create Metric" }).click();
 
   await expect(

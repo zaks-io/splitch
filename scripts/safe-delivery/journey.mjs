@@ -36,6 +36,7 @@ import {
   devVerify,
   prodVerify,
   proveKillSwitchUngated,
+  setDevRollout,
   tuneInDev,
 } from "./journey-steps.mjs";
 import {
@@ -103,7 +104,6 @@ export async function runSafeDeliveryJourney(deps) {
       variantId(primary, LAUNCH_VARIANT),
       keys.primaryRuleId,
       segment.id,
-      { rollout: { percentage: DEV_ROLLOUT_PERCENTAGE } },
     );
     // The dangling probe serves a Variant prod deliberately never makes available.
     await tuneInDev(
@@ -112,25 +112,9 @@ export async function runSafeDeliveryJourney(deps) {
       variantId(dangling, DANGLING_VARIANT),
       keys.danglingRuleId,
       segment.id,
-      {},
     );
-    await tuneInDev(
-      deps,
-      stale.id,
-      variantId(stale, LAUNCH_VARIANT),
-      keys.staleRuleId,
-      segment.id,
-      {},
-    );
+    await tuneInDev(deps, stale.id, variantId(stale, LAUNCH_VARIANT), keys.staleRuleId, segment.id);
     steps.push("dev_tune_ungated");
-
-    const devSource = await getFlagConfig(deps, deps.appId, deps.devEnvironmentId, primary.id);
-    assert.equal(devSource.enabled, true, "dev tuning did not enable the Flag");
-    assert.equal(
-      devSource.rollout?.percentage,
-      DEV_ROLLOUT_PERCENTAGE,
-      "dev rollout did not stick",
-    );
 
     await assertResolvesNow(
       deps,
@@ -145,6 +129,16 @@ export async function runSafeDeliveryJourney(deps) {
       "dev untargeted Targeting Key",
     );
     steps.push("dev_targeting_keys_verified");
+
+    // Set after the untargeted check: a baseline rollout would serve some untargeted keys too.
+    await setDevRollout(deps, primary.id, DEV_ROLLOUT_PERCENTAGE);
+    const devSource = await getFlagConfig(deps, deps.appId, deps.devEnvironmentId, primary.id);
+    assert.equal(devSource.enabled, true, "dev tuning did not enable the Flag");
+    assert.equal(
+      devSource.rollout?.percentage,
+      DEV_ROLLOUT_PERCENTAGE,
+      "dev rollout did not stick",
+    );
 
     const baseline = await getFlagConfig(deps, deps.appId, deps.prodEnvironmentId, primary.id);
     assert.equal(baseline.enabled, false, "prod baseline was already enabled");
@@ -162,6 +156,7 @@ export async function runSafeDeliveryJourney(deps) {
       prodEnvironmentId: deps.prodEnvironmentId,
       flagId: dangling.id,
       danglingVariant: DANGLING_VARIANT,
+      prodVariants: [DEFAULT_VARIANT, LAUNCH_VARIANT],
     });
     steps.push("dangling_variant_rejected");
 

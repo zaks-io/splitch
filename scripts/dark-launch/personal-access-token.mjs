@@ -1,0 +1,118 @@
+/** Lifetime of the temporary Personal Access Token that authenticates the hosted MCP journey. */
+
+import { captureCleanupFailure, throwPrimaryWithCleanup } from "./cleanup-failures.mjs";
+
+const REQUEST_TIMEOUT_MS = 30_000;
+const LIFETIME_MS = 60 * 60 * 1000;
+
+/**
+ * Mints one PAT, runs `use(secret)`, then revokes the PAT however `use` ended.
+ *
+ * `record` receives each non-secret state change. The last state recorded before a forced stop is
+ * `revocation_pending`, so an interrupted run never reads as cleaned up.
+ */
+export async function withPersonalAccessToken(config, use, record) {
+  const accessToken = await mintControlPlaneToken(config);
+  record({ status: "mint_requested" });
+  const minted = await mintPersonalAccessToken(config, accessToken);
+  const tokenId = minted?.token?.id;
+  if (typeof tokenId !== "string" || !/^pat_[0-9a-f]{32}$/.test(tokenId)) {
+    throw new Error("PAT mint response omitted a valid token id, so revocation is unproven");
+  }
+  record({ status: "revocation_pending", tokenId });
+
+  let result;
+  let failure;
+  try {
+    if (!/^spl_pat_[0-9a-f]{64}$/.test(minted.secret)) {
+      throw new Error("PAT mint response omitted a valid secret");
+    }
+    result = await use(minted.secret);
+  } catch (error) {
+    failure = error ?? new Error("the journey failed without an error");
+  }
+
+  const cleanupFailures = [];
+  await captureCleanupFailure(
+    cleanupFailures,
+    `revoke ${tokenId}`,
+    () => revoke(config, accessToken, tokenId),
+    () => record({ status: "revoked", tokenId }),
+  );
+  if (cleanupFailures.length > 0) record({ status: "revocation_failed", tokenId });
+  throwPrimaryWithCleanup(
+    failure,
+    cleanupFailures,
+    failure
+      ? "the journey failed and its PAT was not revoked"
+      : "the journey passed but its PAT was not revoked",
+  );
+  return result;
+}
+
+async function mintControlPlaneToken(config) {
+  const body = await requestJson("smoke client_credentials token", config.authBaseUrl, {
+    path: "/oauth2/token",
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      client_id: config.smokeClientId,
+      client_secret: config.smokeClientSecret,
+    }),
+  });
+  if (typeof body?.access_token !== "string" || !body.access_token) {
+    throw new Error("smoke client_credentials token response omitted access_token");
+  }
+  return body.access_token;
+}
+
+function mintPersonalAccessToken(config, accessToken) {
+  return requestJson("PAT mint", config.controlPlaneBaseUrl, {
+    path: "/personal-access-tokens",
+    accessToken,
+    body: JSON.stringify({
+      name: `dark-launch-${config.runId}`,
+      // App creation needs Organization admin; this also covers Flag admin in its Apps.
+      grants: [
+        {
+          target: `org:${config.smokeOrgId}`,
+          role: "admin",
+          permissions: ["write", "delete", "credentials"],
+        },
+      ],
+      expiresAt: new Date(Date.now() + LIFETIME_MS).toISOString(),
+    }),
+  });
+}
+
+async function revoke(config, accessToken, tokenId) {
+  const revoked = await requestJson("PAT revocation", config.controlPlaneBaseUrl, {
+    path: `/personal-access-tokens/${tokenId}/revoke`,
+    accessToken,
+  });
+  if (typeof revoked?.revokedAt !== "string") {
+    throw new Error("PAT revocation response did not confirm revokedAt");
+  }
+}
+
+async function requestJson(label, baseUrl, { path, accessToken, body }) {
+  let response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      method: "POST",
+      headers: {
+        ...(typeof body === "string" ? { "content-type": "application/json" } : {}),
+        ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch {
+    throw new Error(`${label} got no response`);
+  }
+  if (!response.ok) throw new Error(`${label} failed with HTTP ${response.status}`);
+  try {
+    return await response.json();
+  } catch {
+    throw new Error(`${label} returned a body that is not JSON`);
+  }
+}

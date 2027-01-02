@@ -1,15 +1,18 @@
-/** Exact-resource MCP client used by the hosted SPL-148 onboarding proof. */
+/** MCP discovery and JSON-RPC client shared by the hosted dark-launch and OAuth onboarding proofs. */
 
-export async function createMcpClient(config) {
+const REQUEST_TIMEOUT_MS = 60_000;
+
+/** Follows the unauthenticated challenge to metadata, and requires the exact resource and issuer. */
+export async function discoverMcp(config) {
+  const resource = `${config.mcpBaseUrl}/mcp`;
   const protectedResourceUrl = `${config.mcpBaseUrl}/.well-known/oauth-protected-resource/mcp`;
-  const challenge = await fetch(`${config.mcpBaseUrl}/mcp`, {
-    method: "POST",
-    headers: {
-      accept: "application/json, text/event-stream",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: "discover", method: "initialize", params: {} }),
+  const challenge = await postMcp(config, undefined, {
+    jsonrpc: "2.0",
+    id: "discover",
+    method: "initialize",
+    params: {},
   });
+  await challenge.body?.cancel();
   if (challenge.status !== 401) {
     throw new Error(`MCP unauthenticated discovery expected HTTP 401, got ${challenge.status}`);
   }
@@ -18,49 +21,58 @@ export async function createMcpClient(config) {
     throw new Error("MCP challenge omitted its exact protected-resource metadata URL");
   }
 
-  const metadataResponse = await fetch(protectedResourceUrl);
-  if (!metadataResponse.ok) {
-    throw new Error(`MCP protected-resource metadata failed with HTTP ${metadataResponse.status}`);
+  const response = await fetch(protectedResourceUrl, {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    throw new Error(`MCP protected-resource metadata failed with HTTP ${response.status}`);
   }
-  const metadata = await metadataResponse.json();
-  const expectedResource = `${config.mcpBaseUrl}/mcp`;
-  if (metadata.resource !== expectedResource) {
-    throw new Error(`MCP protected resource mismatch: expected ${expectedResource}`);
+  const metadata = await response.json();
+  if (metadata.resource !== resource) {
+    throw new Error(`MCP protected resource mismatch: expected ${resource}`);
   }
+  const issuers = metadata.authorization_servers;
   if (
-    !Array.isArray(metadata.authorization_servers) ||
-    !metadata.authorization_servers.includes(config.authBaseUrl)
+    !Array.isArray(issuers) ||
+    issuers.length !== 1 ||
+    issuers[0] !== config.mcpAuthorizationServer
   ) {
-    throw new Error("MCP metadata omitted the configured authorization server");
-  }
-
-  const authorizationMetadataResponse = await fetch(
-    `${config.authBaseUrl}/.well-known/oauth-authorization-server`,
-  );
-  if (!authorizationMetadataResponse.ok) {
     throw new Error(
-      `OAuth authorization-server metadata failed with HTTP ${authorizationMetadataResponse.status}`,
+      `MCP metadata must advertise only the configured authorization server ${config.mcpAuthorizationServer}`,
     );
   }
-  const authorizationMetadata = await authorizationMetadataResponse.json();
-  const expectedTokenEndpoint = `${config.authBaseUrl}/oauth2/token`;
-  if (authorizationMetadata.token_endpoint !== expectedTokenEndpoint) {
-    throw new Error(`OAuth metadata token endpoint mismatch: expected ${expectedTokenEndpoint}`);
-  }
+  return {
+    challengeStatus: challenge.status,
+    protectedResourceUrl,
+    resource,
+    authorizationServer: config.mcpAuthorizationServer,
+  };
+}
 
-  const token = await exactResourceToken(config, expectedResource, expectedTokenEndpoint);
+/** One raw request, for proofs that need the transport status rather than a result. */
+export function postMcp(config, token, body) {
+  return fetch(`${config.mcpBaseUrl}/mcp`, {
+    method: "POST",
+    headers: {
+      accept: "application/json, text/event-stream",
+      "content-type": "application/json",
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+}
+
+export function createMcpClient(config, token) {
   let requestNumber = 0;
 
   async function request(method, params) {
     requestNumber += 1;
-    const response = await fetch(`${config.mcpBaseUrl}/mcp`, {
-      method: "POST",
-      headers: {
-        accept: "application/json, text/event-stream",
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", id: `spl-148-${requestNumber}`, method, params }),
+    const response = await postMcp(config, token, {
+      jsonrpc: "2.0",
+      id: `dark-launch-${requestNumber}`,
+      method,
+      params,
     });
     if (!response.ok) throw new Error(`MCP ${method} failed with HTTP ${response.status}`);
     const envelope = await response.json();
@@ -92,34 +104,5 @@ export async function createMcpClient(config) {
       const result = await request("tools/list");
       return result?.structuredContent?.tools ?? result?.tools ?? [];
     },
-    discovery: {
-      challengeStatus: challenge.status,
-      protectedResourceUrl,
-      resource: metadata.resource,
-      authorizationServer: config.authBaseUrl,
-      tokenEndpoint: authorizationMetadata.token_endpoint,
-      exactResourceTokenGranted: token.length > 0,
-    },
   };
-}
-
-async function exactResourceToken(config, resource, tokenEndpoint) {
-  const response = await fetch(tokenEndpoint, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "client_credentials",
-      client_id: config.smokeClientId,
-      client_secret: config.smokeClientSecret,
-      resource,
-    }),
-  });
-  if (!response.ok) {
-    throw new Error(`exact-resource smoke token failed with HTTP ${response.status}`);
-  }
-  const body = await response.json();
-  if (typeof body.access_token !== "string") {
-    throw new Error("exact-resource token response omitted access_token");
-  }
-  return body.access_token;
 }

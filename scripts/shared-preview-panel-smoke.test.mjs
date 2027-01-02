@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { SlugSchema } from "../packages/contracts/src/slug.ts";
 import { ensurePanelSmokeUser, PANEL_SMOKE_EMAIL } from "./lib/shared-preview-panel-user.mjs";
 import {
   buildCleanupSql,
@@ -177,6 +178,20 @@ test("the panel spec only creates Apps under a cleaned-up prefix", () => {
   );
   // The App slug must come from that constant, not a second hardcoded literal.
   assert.match(actions, /uniqueKey\(config, PANEL_APP_KEY_PREFIX\)/);
+});
+
+test("seeded Organization slugs satisfy the product's own slug rule", () => {
+  for (const slug of [SMOKE_IDS.orgSlug, SMOKE_IDS.isolationOrgSlug]) {
+    assert.ok(SlugSchema.safeParse(slug).success, `${slug} breaks every read of its Organization`);
+  }
+});
+
+test("the panel login password stays out of Playwright reports and traces", () => {
+  const login = readFileSync("tests/shared-preview/panel-login.ts", "utf8");
+  const config = readFileSync("tests/shared-preview/playwright.config.ts", "utf8");
+  // `fill`, `type` and `insertText` put the value in the step title of an uploaded report.
+  assert.doesNotMatch(login, /(?:fill|type|pressSequentially|insertText)\(credentials\.password/u);
+  assert.deepEqual(config.match(/trace: "[^"]+"/gu), ['trace: "off"']);
 });
 
 test("panel access is granted to the real WorkOS user id, never a synthetic one", () => {

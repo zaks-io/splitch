@@ -9,7 +9,9 @@ import assert from "node:assert/strict";
 
 import {
   getFlagConfig,
+  patchFlagConfig,
   promoteFlagConfig,
+  requireOk,
   requireRefused,
   reviewApprovalRequest,
 } from "./control-plane.mjs";
@@ -25,6 +27,21 @@ function issueMessages(body) {
  * Approval Request, so a gated Environment never banks an unappliable proposal.
  */
 export async function proveDanglingVariantRejected(deps, ctx) {
+  // An empty available set means "never narrowed", which makes every Variant servable.
+  requireOk(
+    await patchFlagConfig(
+      deps,
+      ctx.appId,
+      ctx.prodEnvironmentId,
+      ctx.flagId,
+      {
+        availableVariantNames: ctx.prodVariants,
+        review: { action: "approve_and_apply" },
+      },
+      "dangling-narrow-prod",
+    ),
+    "prod availability flag_config_update",
+  );
   const before = await getFlagConfig(deps, ctx.appId, ctx.prodEnvironmentId, ctx.flagId);
   const result = await promoteFlagConfig(deps, {
     appId: ctx.appId,

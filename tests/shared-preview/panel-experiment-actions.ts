@@ -31,7 +31,7 @@ export async function createExperimentDraft(
 export async function startRunOne(page: Page, appSlug: string, metricName: string): Promise<void> {
   await page
     .getByRole("group", { name: "Goal Metrics", exact: true })
-    .getByLabel(metricName)
+    .getByRole("checkbox", { name: metricName })
     .check();
   await page.locator("#draft-conversion-window").fill("48");
   await saveAndContinue(page, "decision");

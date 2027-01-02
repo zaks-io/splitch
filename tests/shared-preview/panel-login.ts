@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { PanelCredentials, SmokeConfig } from "./smoke-config";
 
 /**
@@ -24,16 +24,7 @@ export async function signInThroughAuthKit(
     );
   }
   await assertAuthKitAccepted(page, config);
-
-  const email = page.locator('input[type="email"]').first();
-  await expect(email, authKitStepFailure(page, "email")).toBeVisible({ timeout: 20_000 });
-  await email.fill(credentials.email);
-  await advance(page);
-
-  const password = page.locator('input[type="password"]').first();
-  await expect(password, authKitStepFailure(page, "password")).toBeVisible({ timeout: 20_000 });
-  await password.fill(credentials.password);
-  await advance(page);
+  await submitAuthKitCredentials(page, credentials);
 
   // Back on the panel outside /auth/ means the callback code exchange minted a session;
   // a bounce back to /auth/login means it did not.
@@ -41,6 +32,33 @@ export async function signInThroughAuthKit(
     (url) => url.origin === config.panelBaseUrl && !url.pathname.startsWith("/auth/"),
     { timeout: 30_000 },
   );
+}
+
+/** Completes the hosted AuthKit email and password steps on whichever flow opened them. */
+export async function submitAuthKitCredentials(
+  page: Page,
+  credentials: PanelCredentials,
+): Promise<void> {
+  const email = page.locator('input[type="email"]').first();
+  await expect(email, authKitStepFailure(page, "email")).toBeVisible({ timeout: 20_000 });
+  await email.fill(credentials.email);
+  await advance(page);
+
+  const password = page.locator('input[type="password"]').first();
+  await expect(password, authKitStepFailure(page, "password")).toBeVisible({ timeout: 20_000 });
+  await fillSecret(password, credentials.password);
+  await advance(page);
+}
+
+/** `fill` puts the typed value in the step title, and failed runs publish that report. */
+async function fillSecret(field: Locator, secret: string): Promise<void> {
+  await field.evaluate((element, value) => {
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (!setValue) throw new Error("the browser exposes no input value setter");
+    setValue.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+  }, secret);
 }
 
 async function advance(page: Page): Promise<void> {

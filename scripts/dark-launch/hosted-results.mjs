@@ -56,6 +56,7 @@ export async function pollResults(mcpClient, scope, expectedDeduped = 0) {
 }
 
 export function assertExposureHealth(results, expectedDeduped) {
+  if (expectedDeduped === 0) return assertNoExposures(results);
   const health = results?.stats?.health;
   if (!health || typeof health !== "object") {
     throw new Error(`experiment_results_get omitted stats.health: ${JSON.stringify(results)}`);
@@ -74,6 +75,13 @@ export function assertExposureHealth(results, expectedDeduped) {
     Object.hasOwn(health.deduped_counts ?? {}, "__multiple__")
   ) {
     throw new Error("experiment_results_get included __multiple__ quarantine counts");
+  }
+}
+
+/** A Run without Exposures reports `no_data` naming them; `stats` would mean one was written. */
+function assertNoExposures(results) {
+  if (results?.state !== "no_data" || results.missing !== "exposures" || results.stats) {
+    throw new Error(`expected a Run with no Exposures, got ${JSON.stringify(results)}`);
   }
 }
 

@@ -242,8 +242,19 @@ Token with that Control Plane token, then revokes it in teardown even after a fa
 verifies WorkOS AuthKit JWTs on its OAuth door and does not accept the Splitch-issued smoke JWT.
 The PAT grants admin access only to the seeded smoke Organization and its Apps, with
 `permissions: ["write", "delete", "credentials", "members", "privacy"]`, covering App creation,
-Flag mutations, and teardown. API traces are disabled to keep PAT secrets out of artifacts.
+Flag mutations, and teardown. Playwright traces are disabled to keep PAT secrets, bearer headers and
+the panel login out of artifacts.
 See [the shared-preview smoke grant](../control-plane/auth-doors.md#shared-preview-smoke-grant-client_credentials).
+
+### Hosted journeys
+
+After the API smoke passes, the deploy runs three journeys: dark-launch, the Safe-delivery tracer and
+the Control Panel golden path. None depends on another, so one failure does not hide the rest. They
+stay non-blocking, and the job summary names every phase that failed or did not run.
+
+The summary reports credentials separately from outcomes: whether the dark-launch PAT was revoked, and
+whether exact-resource OAuth onboarding was proven. The deploy never runs the OAuth proof. It is opt-in
+through `pnpm shared-preview:smoke:oauth`, and a PAT pass cannot stand in for it.
 
 ### Control Panel golden path
 
@@ -251,7 +262,10 @@ The API smoke proves the machine surfaces; it cannot prove a human can use the p
 golden path closes that gap by signing in through real WorkOS AuthKit as a seeded smoke account and
 walking Organization shell, App create, Flag create and edit, Experiment draft, Run Start, and
 Results. It runs as the `panel` Playwright project against the deployed preview, so it is the only
-smoke phase that needs a browser, and its Chromium install stays gated behind the earlier phases.
+smoke phase that needs a browser, and its Chromium install stays gated behind the API smoke.
+
+Two steps the panel cannot do yet are written straight to the preview database: the Metric's Event
+Definition (SPL-460) and the Flag's available Variants (SPL-201). The summary says so on every pass.
 
 The login account is provisioned per run by `shared-preview:seed-panel-user` using the
 `WORKOS_API_KEY` the deploy already holds. The password is minted fresh each run, masked in the log
