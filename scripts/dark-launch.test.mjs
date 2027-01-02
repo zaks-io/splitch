@@ -104,7 +104,7 @@ for (const [name, options] of [
         async () => "ok",
         (state) => states.push(state),
       ),
-      /passed but its PAT was not revoked/,
+      /passed but its PAT cleanup did not finish/,
     );
     assert.deepEqual(states.at(-1), { status: "revocation_failed", tokenId: TOKEN_ID });
   });
@@ -118,6 +118,23 @@ test("a failed run with failed revocation keeps both failures", async (t) => {
   assert.match(failure.errors[1].message, /revoke pat_a+ failed/);
   assert.equal(states.at(-1).status, "revocation_failed");
 });
+
+for (const failing of ["revocation_pending", "revoked"]) {
+  test(`the PAT is revoked even when recording ${failing} fails`, async (t) => {
+    const preview = await startPreview(t);
+    await assert.rejects(
+      withPersonalAccessToken(
+        preview.config,
+        async () => "ok",
+        ({ status }) => {
+          if (status === failing) throw new Error("disk full");
+        },
+      ),
+      (error) => /disk full/.test(error.message + (error.errors?.[0]?.message ?? "")),
+    );
+    assert.equal(preview.revoked, 1);
+  });
+}
 
 test("a malformed secret is still revoked and a failed mint runs nothing", async (t) => {
   const malformed = await startPreview(t, { secret: "not-a-pat" });

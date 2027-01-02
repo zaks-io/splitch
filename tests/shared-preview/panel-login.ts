@@ -27,11 +27,17 @@ export async function signInThroughAuthKit(
   await submitAuthKitCredentials(page, credentials);
 
   // Back on the panel outside /auth/ means the callback code exchange minted a session;
-  // a bounce back to /auth/login means it did not.
-  await page.waitForURL(
-    (url) => url.origin === config.panelBaseUrl && !url.pathname.startsWith("/auth/"),
-    { timeout: 30_000 },
-  );
+  // a bounce back to /auth/login means it did not. `waitForURL` would log the callback
+  // address, and with it the sign-in code, if this timed out.
+  await expect
+    .poll(
+      () => {
+        const url = new URL(page.url());
+        return url.origin === config.panelBaseUrl && !url.pathname.startsWith("/auth/");
+      },
+      { message: "AuthKit sign-in never returned to the Control Panel", timeout: 30_000 },
+    )
+    .toBe(true);
 }
 
 /** Completes the hosted AuthKit email and password steps on whichever flow opened them. */
@@ -46,12 +52,19 @@ export async function submitAuthKitCredentials(
 
   const password = page.locator('input[type="password"]').first();
   await expect(password, authKitStepFailure(page, "password")).toBeVisible({ timeout: 20_000 });
-  await fillSecret(password, credentials.password);
-  await advance(page);
+  await setFieldValue(password, credentials.password);
+  try {
+    await advance(page);
+    await password.waitFor({ state: "hidden", timeout: 30_000 });
+  } catch {
+    // Playwright saves the contents of every field on a page whose test failed.
+    if (await password.count()) await setFieldValue(password, "");
+    throw new Error(`AuthKit did not accept the password step (at ${addressOf(page)})`);
+  }
 }
 
 /** `fill` puts the typed value in the step title, and failed runs publish that report. */
-async function fillSecret(field: Locator, secret: string): Promise<void> {
+async function setFieldValue(field: Locator, secret: string): Promise<void> {
   await field.evaluate((element, value) => {
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     if (!setValue) throw new Error("the browser exposes no input value setter");
@@ -93,9 +106,15 @@ async function assertAuthKitAccepted(page: Page, config: SmokeConfig): Promise<v
   );
 }
 
+/** Without the query, which can hold sign-in state or a code. */
+function addressOf(page: Page): string {
+  const { origin, pathname } = new URL(page.url());
+  return `${origin}${pathname}`;
+}
+
 function authKitStepFailure(page: Page, step: string): string {
   return [
-    `AuthKit ${step} step never rendered (currently at ${page.url()}).`,
+    `AuthKit ${step} step never rendered (currently at ${addressOf(page)}).`,
     "Either the deploy is not serving the Control Panel login at the configured",
     "SPLITCH_SMOKE_PANEL_BASE_URL, or AuthKit refused the sign-in before this step.",
   ].join(" ");

@@ -95,7 +95,7 @@ async function registerClient(provider, redirectUri) {
   return { id: registered.client_id, source: "dynamically_registered" };
 }
 
-/** One authorization code exchange: `{ token }`, or `{ refusedBy }` when the provider declines. */
+/** One code exchange: `{ token }`, or `{ refusedBy, rejectsRequest }` when the provider declines. */
 async function exchange({ provider, client, redirectUri, authorize }, resource) {
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(32).toString("base64url");
@@ -113,9 +113,19 @@ async function exchange({ provider, client, redirectUri, authorize }, resource) 
   }
 
   const outcome = await authorize(url.toString());
-  if (outcome.refusedStatus) return { refusedBy: `authorization HTTP ${outcome.refusedStatus}` };
+  if (outcome.refusedStatus) {
+    return {
+      refusedBy: `authorization HTTP ${outcome.refusedStatus}`,
+      rejectsRequest: outcome.refusedStatus === 400,
+    };
+  }
   const callback = readCallback(outcome.callbackUrl, { provider, redirectUri, state });
-  if (callback.error) return { refusedBy: `authorization ${callback.error}` };
+  if (callback.error) {
+    return {
+      refusedBy: `authorization ${callback.error}`,
+      rejectsRequest: callback.error === "invalid_target",
+    };
+  }
 
   const response = await fetch(provider.token_endpoint, {
     method: "POST",
@@ -130,7 +140,11 @@ async function exchange({ provider, client, redirectUri, authorize }, resource) 
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (response.status >= 400 && response.status < 500) {
-    return { refusedBy: `token endpoint HTTP ${response.status}` };
+    const { error } = await response.json().catch(() => ({}));
+    return {
+      refusedBy: `token endpoint HTTP ${response.status}`,
+      rejectsRequest: error === "invalid_target",
+    };
   }
   if (!response.ok) throw new Error(`token endpoint failed with HTTP ${response.status}`);
   const body = await response.json();
@@ -180,10 +194,20 @@ function decodeClaims(token) {
   }
 }
 
-/** Asks for another resource. Either the provider declines, or MCP must refuse the token. */
+/**
+ * Asks for another resource. Either the provider declines, or MCP must refuse the token.
+ *
+ * The same request just succeeded for the right resource, so only HTTP 400 or `invalid_target`
+ * (RFC 8707) shows the resource was the reason. A rate limit or an outage proves nothing.
+ */
 async function proveWrongResourceRefused(config, flow, resource) {
   const attempt = await exchange(flow, `${resource}-not-this-one`);
-  if (!attempt.token) return { refusedBy: "provider", detail: attempt.refusedBy };
+  if (!attempt.token) {
+    if (!attempt.rejectsRequest) {
+      throw new Error(`the wrong-resource check was inconclusive: ${attempt.refusedBy}`);
+    }
+    return { refusedBy: "provider", detail: attempt.refusedBy };
+  }
   if (decodeClaims(attempt.token).aud === resource) {
     throw new Error("the provider ignored the requested resource and issued an MCP token");
   }

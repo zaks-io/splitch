@@ -41,6 +41,13 @@ test("MCP refuses a wrong-resource token when the provider issues one", async (t
   assert.deepEqual(proof.wrongResource, { refusedBy: "mcp", httpStatus: 401 });
 });
 
+for (const status of [403, 429, 500]) {
+  test(`HTTP ${status} on the wrong-resource request proves nothing`, async (t) => {
+    const world = await startWorld(t, { unknownResourceStatus: status });
+    await assert.rejects(prove(world), /wrong-resource check was inconclusive/);
+  });
+}
+
 for (const [name, options, expected] of [
   [
     "a token for another audience",
@@ -194,7 +201,7 @@ async function startWorld(t, options = {}) {
   function authorize(params) {
     const resource = params.get("resource");
     const known = resource === world.resource || options.issueAnyResource || options.ignoreResource;
-    if (!known) return { status: 400 };
+    if (!known) return { status: options.unknownResourceStatus ?? 400 };
     assert.equal(params.get("code_challenge_method"), "S256");
     const code = randomBytes(16).toString("hex");
     world.issued.push(code);

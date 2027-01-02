@@ -33,7 +33,7 @@ import { withPersonalAccessToken } from "./personal-access-token.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const reportRoot = resolve(repoRoot, "test-results/shared-preview");
-const runs = Math.max(1, Number(process.env.SPLITCH_SMOKE_RUNS ?? "2"));
+const runs = Number(process.env.SPLITCH_SMOKE_RUNS ?? "2");
 const evidencePath =
   process.env.SPLITCH_DARK_LAUNCH_EVIDENCE ?? resolve(reportRoot, "dark-launch-evidence.json");
 
@@ -48,6 +48,10 @@ try {
 }
 
 async function main() {
+  // Zero or NaN would skip every journey and still pass the checks around them.
+  if (!Number.isInteger(runs) || runs < 1) {
+    throw new Error("SPLITCH_SMOKE_RUNS must be a whole number of at least 1");
+  }
   const config = readConfig();
   assertSharedPreviewOrigins({
     auth: config.authBaseUrl,

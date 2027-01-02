@@ -19,11 +19,12 @@ export async function withPersonalAccessToken(config, use, record) {
   if (typeof tokenId !== "string" || !/^pat_[0-9a-f]{32}$/.test(tokenId)) {
     throw new Error("PAT mint response omitted a valid token id, so revocation is unproven");
   }
-  record({ status: "revocation_pending", tokenId });
 
+  // From here the token exists, so nothing may run outside the cleanup below.
   let result;
   let failure;
   try {
+    record({ status: "revocation_pending", tokenId });
     if (!/^spl_pat_[0-9a-f]{64}$/.test(minted.secret)) {
       throw new Error("PAT mint response omitted a valid secret");
     }
@@ -33,19 +34,24 @@ export async function withPersonalAccessToken(config, use, record) {
   }
 
   const cleanupFailures = [];
+  let status = "revocation_failed";
   await captureCleanupFailure(
     cleanupFailures,
     `revoke ${tokenId}`,
     () => revoke(config, accessToken, tokenId),
-    () => record({ status: "revoked", tokenId }),
+    () => {
+      status = "revoked";
+    },
   );
-  if (cleanupFailures.length > 0) record({ status: "revocation_failed", tokenId });
+  await captureCleanupFailure(cleanupFailures, `record ${tokenId} as ${status}`, () =>
+    record({ status, tokenId }),
+  );
   throwPrimaryWithCleanup(
     failure,
     cleanupFailures,
     failure
-      ? "the journey failed and its PAT was not revoked"
-      : "the journey passed but its PAT was not revoked",
+      ? "the journey failed and its PAT cleanup did not finish"
+      : "the journey passed but its PAT cleanup did not finish",
   );
   return result;
 }
