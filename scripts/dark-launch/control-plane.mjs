@@ -40,7 +40,6 @@ async function operation(deps, name, args, httpCall, label = name) {
 
 export async function createDarkLaunchApp(deps, keys) {
   const body = {
-    organizationId: deps.orgId,
     name: keys.appName,
     key: keys.appKey,
     description: "Transient hosted onboarding proof App (SPL-148).",

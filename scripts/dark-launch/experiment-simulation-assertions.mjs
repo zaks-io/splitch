@@ -47,18 +47,22 @@ export function assertBalancedExperimentResults(results, metricId) {
     );
   }
 
+  // Results carries one row per Variant; Control is the baseline, so its row has no comparison.
   const metricResults = results.stats.arm_results.filter((row) => row.metric_id === metricId);
-  const expectedTreatments = SIMULATION_VARIANTS.filter((variant) => variant !== "control");
-  if (metricResults.length !== expectedTreatments.length) {
+  if (metricResults.length !== SIMULATION_VARIANTS.length) {
     throw new Error(
-      `expected ${expectedTreatments.length} Metric results, got ${metricResults.length}`,
+      `expected ${SIMULATION_VARIANTS.length} Metric results, got ${metricResults.length}`,
     );
   }
-  for (const variant of expectedTreatments) {
+  for (const variant of SIMULATION_VARIANTS) {
     const row = metricResults.find((result) => result.variant === variant);
     if (!row || row.sample_size_n !== SIMULATION_ENTITIES_PER_VARIANT || row.point_estimate !== 1) {
       throw new Error(`unexpected Metric result for ${variant}: ${JSON.stringify(row)}`);
     }
+  }
+  const control = metricResults.find((row) => row.variant === "control");
+  if (control.relative_lift_pct !== null) {
+    throw new Error(`Control was compared with itself: ${JSON.stringify(control)}`);
   }
 }
 

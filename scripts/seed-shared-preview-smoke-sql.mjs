@@ -17,8 +17,10 @@ export const SMOKE_IDS = {
   envProd: "env_shared_preview_smoke_prod",
   flag: "flag_shared_preview_smoke",
   org: "org_shared_preview_smoke",
+  orgSlug: "shared-preview-smoke",
   isolationApp: "app_shared_preview_isolation",
   isolationOrg: "org_shared_preview_isolation",
+  isolationOrgSlug: "shared-preview-isolation",
   isolationUser: "user_shared_preview_isolation_owner",
   user: "user_shared_preview_smoke",
   variantControl: "var_shared_preview_smoke_control",
@@ -148,7 +150,7 @@ export function buildSeedSql(now, ids = SMOKE_IDS, configVersion = 0) {
   return `
 INSERT INTO organizations (id, name, slug, plan, created_at, updated_at)
 VALUES (
-  '${ids.isolationOrg}', 'Shared Preview Isolation', '${ids.isolationOrg}',
+  '${ids.isolationOrg}', 'Shared Preview Isolation', '${ids.isolationOrgSlug}',
   'free', '${now}', '${now}'
 )
 ON CONFLICT(id) DO UPDATE SET name = excluded.name, slug = excluded.slug, updated_at = excluded.updated_at;
@@ -166,7 +168,7 @@ VALUES (
 ON CONFLICT(id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at;
 
 INSERT INTO organizations (id, name, slug, plan, created_at, updated_at)
-VALUES ('${ids.org}', 'Shared Preview Smoke', '${ids.org}', 'free', '${now}', '${now}')
+VALUES ('${ids.org}', 'Shared Preview Smoke', '${ids.orgSlug}', 'free', '${now}', '${now}')
 ON CONFLICT(id) DO UPDATE SET name = excluded.name, slug = excluded.slug, updated_at = excluded.updated_at;
 
 INSERT INTO org_memberships (org_id, user_id, role, created_at)

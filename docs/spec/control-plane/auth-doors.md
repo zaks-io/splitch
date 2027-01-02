@@ -339,7 +339,11 @@ The grant is advertised in OAuth discovery only while enabled.
    `role: admin` and `permissions: ["write", "delete", "credentials", "members", "privacy"]`.
    App creation and Flag mutations require admin. The Organization grant covers the seeded App,
    so no additional App or `all` grant is needed. Its finite one-hour expiry and matching configured
-   Organization owner scope keep issuance within the smoke access token's authority.
+   Organization owner scope keep issuance within the smoke access token's authority. The dark-launch
+   journey mints its own PAT the same way with two grants on that Organization: `role: admin` with
+   `["write", "credentials"]`, and `role: owner` with only `["delete"]`, because deleting the App it
+   creates requires owner. That second grant also authorizes Organization deletion, which has no
+   implementation today; narrow the grant before adding one.
 8. Call MCP with the PAT. Hosted MCP verifies WorkOS AuthKit JWTs on its OAuth door, so a
    Splitch-issued `client_credentials` JWT, even with an MCP audience, is not an MCP credential.
    The PAT door delegates to the Control Plane with `authDoor: personal_access_token`, where live
@@ -348,9 +352,17 @@ The grant is advertised in OAuth discovery only while enabled.
    `context` and `apps list --org <smoke org>` commands with `SPLITCH_TOKEN` and a temporary HOME,
    without a login file. Capture child output privately and refuse secret-bearing output before
    it can enter a report.
-10. Revoke each PAT with the Control Plane token in fixture teardown, including after test failures.
-    Failed revocation fails the test. API traces are disabled because they capture the PAT secret
-    and bearer headers.
+10. Revoke each PAT with the Control Plane token in teardown, including after failures. Failed
+    revocation fails the test or the dark-launch phase. If a run is stopped before revocation, the
+    summary reports cleanup as unproven with the PAT's non-secret id; expiry does not count as
+    cleanup. Playwright traces are disabled because they capture PAT secrets, bearer headers and the
+    panel login.
+
+A PAT pass does not prove browser OAuth onboarding. `pnpm shared-preview:smoke:oauth` is the separate,
+opt-in proof of the [remote MCP browser flow](#remote-mcp-browser-oauth): discovery, authorization code
+with S256 PKCE for the exact MCP resource, an MCP call with the issued token, and refusal of an
+altered or wrong-resource token. It reports `not_run` with the reason, and the proof stays pending,
+while shared preview advertises the same AuthKit issuer as production.
 
 This grant is not a production user or agent auth path. It exists to validate the hosted
 Auth API to Control Plane trust contract, PAT-authenticated MCP delegation, and headless CLI access

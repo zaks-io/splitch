@@ -681,6 +681,7 @@ model {
         "apps/control-plane-api/test/panel-segments.test.ts",
         "apps/control-plane-api/test/panel-settings.test.ts",
         "apps/control-plane-api/test/persisted-variant-value-bounds.test.ts",
+        "apps/control-plane-api/test/personal-access-token-app-deletion.test.ts",
         "apps/control-plane-api/test/personal-access-token-approval.test.ts",
         "apps/control-plane-api/test/personal-access-token-auth-doors.test.ts",
         "apps/control-plane-api/test/personal-access-token-bearer-analysis.test.ts",

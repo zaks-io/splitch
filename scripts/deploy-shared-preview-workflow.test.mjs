@@ -113,6 +113,15 @@ test("shared-preview freshness fails open on malformed JSON or HTTP errors", () 
   assert.equal(badApiResult.shouldDeploy, "true");
 });
 
+test("no hosted journey depends on another, and none can block the deploy", () => {
+  for (const id of ["dark_launch", "safe_delivery", "browser"]) {
+    const step = workflow.split("      - name: ").find((text) => text.includes(`id: ${id}\n`));
+    assert.ok(step, `workflow has no ${id} step`);
+    assert.match(step, /if: steps\.smoke\.outcome == 'success'\n/u);
+    assert.match(step, /continue-on-error: true\n/u);
+  }
+});
+
 function healthJson(service, deployedCommitSha) {
   return {
     ok: true,

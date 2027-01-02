@@ -98,7 +98,6 @@ async function proveCrossOrganizationWriteRejected(deps, keys, probes) {
   const crossKey = `${keys.appKey}-cross-org`;
   const body = {
     orgId: foreignOrgId,
-    organizationId: foreignOrgId,
     name: "Should Fail",
     key: crossKey,
     description: "Unauthorized cross-Organization mutation probe.",

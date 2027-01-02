@@ -1,6 +1,6 @@
-import { fileURLToPath } from "node:url";
 import { requireFullCommitSha } from "../../scripts/lib/shared-preview-deployment-evidence.mjs";
-import { parseWranglerConfigFile } from "../../scripts/lib/wrangler-config.mjs";
+import { mcpAuthorizationServer } from "../../scripts/lib/shared-preview-mcp-issuer.mjs";
+import { SMOKE_IDS } from "../../scripts/seed-shared-preview-smoke-sql.mjs";
 
 export interface HealthRoute {
   readonly surface: string;
@@ -50,7 +50,7 @@ export function readSmokeConfig(): SmokeConfig {
     ),
     healthRoutes: healthRoutes(),
     mcpBaseUrl,
-    mcpAuthorizationServer: mcpAuthorizationServer(),
+    mcpAuthorizationServer: mcpAuthorizationServer("shared-preview"),
     mcpProtectedResource: `${mcpBaseUrl}/mcp`,
     panelBaseUrl: originUrl("SPLITCH_SMOKE_PANEL_BASE_URL", "https://app.preview.splitch.dev"),
     runId: runId(),
@@ -61,21 +61,8 @@ export function readSmokeConfig(): SmokeConfig {
     smokeFlagId: process.env.SPLITCH_SMOKE_FLAG_ID ?? "flag_shared_preview_smoke",
     smokeFlagKey: process.env.SPLITCH_SMOKE_FLAG_KEY ?? "shared-preview-smoke",
     smokeOrgId: process.env.SPLITCH_SMOKE_ORG_ID ?? "org_shared_preview_smoke",
-    smokeOrgSlug: process.env.SPLITCH_SMOKE_ORG_SLUG ?? "org_shared_preview_smoke",
+    smokeOrgSlug: process.env.SPLITCH_SMOKE_ORG_SLUG ?? SMOKE_IDS.orgSlug,
   };
-}
-
-function mcpAuthorizationServer(): string {
-  const config = parseWranglerConfigFile(
-    fileURLToPath(new URL("../../apps/mcp-server/wrangler.jsonc", import.meta.url)),
-  );
-  const issuer = config.env?.["shared-preview"]?.vars?.MCP_OAUTH_AUTHORIZATION_SERVER;
-  if (typeof issuer !== "string" || !issuer) {
-    throw new Error(
-      "shared-preview MCP_OAUTH_AUTHORIZATION_SERVER is required for smoke discovery",
-    );
-  }
-  return new URL(issuer).origin;
 }
 
 /**

@@ -67,7 +67,7 @@ export function prodVerify(deps, keys, targetingKey, cohort) {
  * so every write must land directly: a non-null approvalRequest here would mean
  * the Policy fixture drifted and the rest of the proof would be meaningless.
  */
-export async function tuneInDev(deps, flagId, variantId, ruleId, segmentId, extra) {
+export async function tuneInDev(deps, flagId, variantId, ruleId, segmentId) {
   const patch = requireOk(
     await patchFlagConfig(
       deps,
@@ -77,7 +77,6 @@ export async function tuneInDev(deps, flagId, variantId, ruleId, segmentId, extr
       {
         enabled: true,
         availableVariantNames: [DEFAULT_VARIANT, LAUNCH_VARIANT, DANGLING_VARIANT],
-        ...extra,
       },
       `dev-tune-${flagId}`,
     ),
@@ -107,6 +106,22 @@ export async function tuneInDev(deps, flagId, variantId, ruleId, segmentId, extr
     "dev flag_targeting_rules_replace",
   );
   assert.equal(rules.approvalRequest, null, "dev Targeting Rule write was gated");
+}
+
+/** A baseline rollout needs exactly one Variant besides the Default, so this drops the third. */
+export async function setDevRollout(deps, flagId, percentage) {
+  const patch = requireOk(
+    await patchFlagConfig(
+      deps,
+      deps.appId,
+      deps.devEnvironmentId,
+      flagId,
+      { availableVariantNames: [DEFAULT_VARIANT, LAUNCH_VARIANT], rollout: { percentage } },
+      `dev-rollout-${flagId}`,
+    ),
+    "dev rollout flag_config_update",
+  );
+  assert.equal(patch.approvalRequest, null, "dev rollout was gated: dev Policy should be allow");
 }
 
 /**

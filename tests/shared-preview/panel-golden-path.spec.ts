@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { createApp, createFlag, createMetric, editFlag, openApp } from "./panel-actions";
+import {
+  createApp,
+  createFlag,
+  createMetric,
+  editFlag,
+  openApp,
+  supplyPanelGaps,
+} from "./panel-actions";
 import {
   createExperimentDraft,
   expectResultsRendered,
@@ -28,6 +35,7 @@ test.describe("shared-preview Control Panel golden path", () => {
 
     const flagKey = await createFlag(page, config, appSlug);
     await editFlag(page, config, appSlug, flagKey);
+    supplyPanelGaps(appSlug);
 
     const metricName = await createMetric(page, config, appSlug);
     await createExperimentDraft(page, config, appSlug, flagKey);

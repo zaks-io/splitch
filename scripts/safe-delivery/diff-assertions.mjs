@@ -57,7 +57,7 @@ export function assertDiffMatchesPreviewAndApplied(input) {
 
   assertConfigsEqual(promoteResponse.diff.before, baseline, `${label}: promote diff.before`);
   assertConfigsEqual(promoteResponse.diff.after, appliedConfig, `${label}: promote diff.after`);
-  assertConfigsEqual(promoteResponse.config, appliedConfig, `${label}: promote response config`);
+  assertConfigsEqual(promoteResponse, appliedConfig, `${label}: promote response`);
 
   assert.ok(approvalRequest, `${label}: gated Promotion returned no Approval Request`);
   assert.equal(approvalRequest.status, "applied", `${label}: Approval Request was not applied`);

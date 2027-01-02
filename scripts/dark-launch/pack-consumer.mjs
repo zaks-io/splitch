@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -145,8 +145,4 @@ function parseLastJsonLine(text) {
   } catch {
     return null;
   }
-}
-
-export function writeEvidence(path, evidence) {
-  writeFileSync(path, `${JSON.stringify(evidence, null, 2)}\n`);
 }

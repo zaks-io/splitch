@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { readdirSync, readFileSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { requireFullCommitSha } from "./lib/shared-preview-deployment-evidence.mjs";
+import { readProofStatus } from "./lib/shared-preview-proof-status.mjs";
 
 const repoRoot = resolve(import.meta.dirname, "..");
 const mode = process.argv[2];
@@ -16,21 +17,28 @@ try {
       `::error title=Shared preview smoke failed::${phase} failed; deployment outcome: ${input.deployOutcome}. See the job summary and smoke report.`,
     );
   }
+  const notRun = phasesNotRun(input);
+  if (notRun.length) {
+    console.error(
+      `::warning title=Shared preview smoke incomplete::Did not run: ${notRun.join(", ")}.`,
+    );
+  }
   process.stdout.write(renderSummary(input));
+  for (const error of input.proofStatus.errors) {
+    console.error(`::error title=Credential proof rejected::${error}`);
+    process.exitCode = 1;
+  }
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));
 }
 
 export function renderSummary(input) {
   const failures = failedPhases(input);
-  const lines = [`## Shared preview ${input.mode}${failures.length ? " failed" : ""}`, ""];
-  if (failures.length) {
-    lines.push(`Failed phases: ${failures.join(", ")}.`, "");
-    const skipped = smokePhases(input)
-      .filter(([, outcome]) => outcome === "skipped")
-      .map(([phase]) => phase);
-    if (skipped.length) lines.push(`Skipped phases: ${skipped.join(", ")}.`, "");
-  }
+  const notRun = phasesNotRun(input);
+  const verdict = failures.length ? " failed" : notRun.length ? " incomplete" : "";
+  const lines = [`## Shared preview ${input.mode}${verdict}`, ""];
+  if (failures.length) lines.push(`Failed phases: ${failures.join(", ")}.`, "");
+  if (notRun.length) lines.push(`Phases that did not run: ${notRun.join(", ")}.`, "");
   lines.push(`- Workflow ref: \`${input.ref}\``);
   if (input.mode === "smoke") {
     lines.push(`- Deployment outcome: \`${input.deployOutcome}\``);
@@ -50,6 +58,7 @@ export function renderSummary(input) {
   lines.push(`- Cleanup outcome: \`${input.cleanupOutcome}\``);
   if (input.mode === "smoke") {
     lines.push(`- Failure artifact outcome: \`${input.artifactOutcome}\``);
+    lines.push("", "### Credential proofs", "", ...input.proofStatus.lines);
   }
 
   if (input.evidence) {
@@ -66,6 +75,7 @@ export function renderSummary(input) {
       ...(input.panelSmokeOutcome === "success"
         ? [
             "- Exercised Control Panel golden path: AuthKit login, Organization shell, App create, Flag create and edit, Experiment draft, Run Start, and Results",
+            "- Written straight to the preview database, because the panel cannot do it yet: the Metric's Event Definition (SPL-460) and the Flag's available Variants (SPL-201)",
           ]
         : []),
       "- Applied D1 migrations:",
@@ -96,6 +106,14 @@ function failedPhases(input) {
     .map(([phase]) => phase);
 }
 
+/** The failure artifact is left out because a clean run has nothing to upload. */
+function phasesNotRun(input) {
+  return smokePhases(input)
+    .filter(([phase]) => phase !== "Failure artifact")
+    .filter(([, outcome]) => outcome !== "success" && outcome !== "failure")
+    .map(([phase]) => phase);
+}
+
 function summaryInput(summaryMode) {
   const ref = requireFullCommitSha(
     process.env.SPLITCH_WORKFLOW_REF ?? process.env.SPLITCH_DEPLOYED_COMMIT_SHA,
@@ -108,6 +126,7 @@ function summaryInput(summaryMode) {
       `deployed commit ${evidence.deployedCommitSha} differs from deploy workflow ref ${ref}`,
     );
   }
+  const darkLaunchOutcome = stepOutcome("DARK_LAUNCH");
   return {
     mode: summaryMode,
     ref,
@@ -115,7 +134,7 @@ function summaryInput(summaryMode) {
     resetOutcome: stepOutcome("RESET"),
     seedOutcome: stepOutcome("SEED"),
     smokeOutcome,
-    darkLaunchOutcome: stepOutcome("DARK_LAUNCH"),
+    darkLaunchOutcome,
     safeDeliveryOutcome: stepOutcome("SAFE_DELIVERY"),
     panelBrowserOutcome: stepOutcome("PANEL_BROWSER"),
     panelSeedOutcome: stepOutcome("PANEL_SEED"),
@@ -123,6 +142,13 @@ function summaryInput(summaryMode) {
     cleanupOutcome: stepOutcome("CLEANUP"),
     artifactOutcome: stepOutcome("ARTIFACT"),
     evidence,
+    proofStatus:
+      summaryMode === "smoke"
+        ? readProofStatus(dirname(evidencePath()), {
+            darkLaunchOutcome,
+            deployedCommitSha: evidence?.deployedCommitSha,
+          })
+        : { lines: [], errors: [] },
     tinybirdBranch: "shared_preview",
     migrations: migrationNames(),
   };
@@ -133,12 +159,15 @@ function stepOutcome(step) {
   return process.env[`SPLITCH_${step}_OUTCOME`] ?? "unknown";
 }
 
-function readEvidence() {
-  const path = resolve(
+function evidencePath() {
+  return resolve(
     process.env.SPLITCH_SMOKE_EVIDENCE_FILE ??
       resolve(repoRoot, "test-results/shared-preview/deployment-evidence.json"),
   );
-  const evidence = JSON.parse(readFileSync(path, "utf8"));
+}
+
+function readEvidence() {
+  const evidence = JSON.parse(readFileSync(evidencePath(), "utf8"));
   requireFullCommitSha(evidence.deployedCommitSha, "verified deployed commit SHA");
   if (evidence.platformTarget !== "shared-preview") {
     throw new Error(`smoke evidence has platformTarget ${String(evidence.platformTarget)}`);
