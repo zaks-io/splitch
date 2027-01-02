@@ -9,6 +9,10 @@ export function buildPrivacyJobsReconciliationPredicate(input: {
              OR (status = 'running' AND lease_expires_at <= ${input.now}))`;
 }
 
+export function buildUnfinishedAppDeletionsPredicate(updatedBefore: string) {
+  return sql`phase = 'd1_deleted' AND updated_at <= ${updatedBefore}`;
+}
+
 export function buildExpiredPrivacyArtifactsPredicate(now: string) {
   return sql`artifact_key IS NOT NULL AND artifact_expires_at <= ${now}`;
 }

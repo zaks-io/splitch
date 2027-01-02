@@ -23,6 +23,7 @@ const repo = () => createRepository(env.DB);
 
 export async function setupPatMcpFixture(overrides: Partial<ControlPlaneApiEnv> = {}) {
   testEnv = { ...(await setupMcpDoorTestEnv()), ...overrides };
+  return testEnv;
 }
 
 export async function resetPatMcpToken() {

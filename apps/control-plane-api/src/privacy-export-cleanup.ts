@@ -2,6 +2,13 @@ import type { Repository } from "@splitch/db";
 
 const DELETE_BATCH_SIZE = 1_000;
 
+export class AppPrivacyExportCleanupError extends Error {
+  constructor(cause: unknown) {
+    super("Privacy export cleanup is unavailable", { cause });
+    this.name = "AppPrivacyExportCleanupError";
+  }
+}
+
 export async function deleteAppPrivacyExports(bucket: R2Bucket, appId: string): Promise<number> {
   const prefix = `privacy-exports/${appId}/`;
   let cursor: string | undefined;

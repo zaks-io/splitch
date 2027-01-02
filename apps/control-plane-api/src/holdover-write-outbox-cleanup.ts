@@ -1,4 +1,4 @@
-import { getRoute } from "@splitch/contracts";
+import { ErrorResponseSchema, getRoute } from "@splitch/contracts";
 import { delegatedRequest } from "@splitch/worker-runtime";
 
 function registeredCleanupRoute() {
@@ -44,6 +44,14 @@ export class HoldoverWriteOutboxCleanupError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "HoldoverWriteOutboxCleanupError";
+  }
+}
+
+/** Evaluation recorded the deletion and is still draining it; nothing has failed. */
+export class HoldoverWriteOutboxDrainingError extends HoldoverWriteOutboxCleanupError {
+  constructor() {
+    super("control-plane-api: holdover write outbox is still draining");
+    this.name = "HoldoverWriteOutboxDrainingError";
   }
 }
 
@@ -108,15 +116,33 @@ async function sendCleanupRequest(
       },
     ),
   );
-  if (!response.ok) {
-    throw new HoldoverWriteOutboxCleanupError(
-      `control-plane-api: holdover write outbox cleanup failed with HTTP ${response.status}`,
-    );
-  }
+  if (!response.ok) throw await cleanupRefusal(response, input.phase);
   const body = (await response.json()) as Record<string, unknown>;
   if (body.deleted !== true || Object.keys(body).length !== 1) {
     throw new HoldoverWriteOutboxCleanupError(
       "control-plane-api: holdover write outbox cleanup returned an invalid response",
     );
   }
+}
+
+async function cleanupRefusal(
+  response: Response,
+  phase: HoldoverWriteAppDeletionPhase | undefined,
+): Promise<HoldoverWriteOutboxCleanupError> {
+  if (phase === "finalize" && (await isStillDraining(response))) {
+    return new HoldoverWriteOutboxDrainingError();
+  }
+  return new HoldoverWriteOutboxCleanupError(
+    `control-plane-api: holdover write outbox cleanup failed with HTTP ${response.status}`,
+  );
+}
+
+async function isStillDraining(response: Response): Promise<boolean> {
+  if (response.status !== 503) return false;
+  const body = ErrorResponseSchema.safeParse(await response.json().catch(() => null));
+  return (
+    body.success &&
+    body.data.code === "SERVICE_UNAVAILABLE" &&
+    body.data.details.mutationCommitted === true
+  );
 }

@@ -215,6 +215,19 @@ Approval Requests / Reviews, archived Experiments (and their Runs), memberships,
 inside one atomic D1 batch — so a late FK failure cannot remove memberships or credential rows while
 leaving the App stranded. A failed delete must leave App membership and credential management intact
 (no partial cascade). Auth: App `owner`.
+
+Cleanup outside D1 follows the batch. One request drains stored Assignments for up to 10 seconds; if
+any cleanup is left, it returns `503 SERVICE_UNAVAILABLE` with `details.mutationCommitted: true`. The
+App is already gone, and cleanup finishes either way:
+
+- The actor who started the deletion may retry it with the same kind of credential. The deletion
+  record stands in for the App membership the batch removed, for this route and App only. They still
+  need live membership in the App's Organization, and a Personal Access Token still needs a grant
+  covering `delete` at `owner`. Everyone else gets `FORBIDDEN`.
+- The minute cron finishes deletions quiet for a minute, at most five per tick. It reports
+  `app_deletion_completion_failed` when a step fails, or when Assignments are still draining an hour
+  after the deletion began.
+
 Account-closure privacy deletion is intended but not exposed by this route; see
 [endpoints-privacy-data.md](endpoints-privacy-data.md).
 

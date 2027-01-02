@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     personalAccessTokenRetention: vi.fn(),
     temporaryEnvironmentTeardown: vi.fn(),
     environmentSnapshotDeletion: vi.fn(),
+    appDeletionCompletion: vi.fn(),
     environmentSnapshotPublication: vi.fn(),
     auditEventForwarding: vi.fn(),
     runSnapshotDelivery: vi.fn(),
@@ -49,6 +50,10 @@ vi.mock("./personal-access-token-rotation", () => ({
 vi.mock("./temporary-environment-teardown-scheduled", () => ({
   runTemporaryEnvironmentTeardown: mocks.jobs.temporaryEnvironmentTeardown,
 }));
+vi.mock("./app-deletion-completion-scheduled", () => ({
+  APP_DELETION_COMPLETION_DELAY_MS: 60_000,
+  runAppDeletionCompletion: mocks.jobs.appDeletionCompletion,
+}));
 vi.mock("./environment-snapshot-cleanup", () => ({
   runEnvironmentSnapshotDeletion: mocks.jobs.environmentSnapshotDeletion,
 }));
@@ -80,6 +85,7 @@ const keys: Array<keyof ScheduledDueWork> = [
   "auditEventForwarding",
   "runSnapshotDelivery",
   "sentryWebhookDispatch",
+  "appDeletionCompletion",
 ];
 const daily = [
   "deploymentReprobes",

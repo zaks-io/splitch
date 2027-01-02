@@ -285,7 +285,9 @@ A user-bound credential for machines that cannot finish browser sign-in. The CLI
 checks SESSION_STORE, then delegates with the `personal_access_token` door, token id, and secret
 hash. Both paths share the Control Plane's authoritative D1 check and clamp the user's live
 membership by the token's grants on every call. Revocation, expiry, rotation, and narrowing take
-effect on the next call even if KV still holds an active entry. Auth API `/oauth2/token` and
+effect on the next call even if KV still holds an active entry. One exception to live App membership
+lets an actor finish an App deletion they started; see
+[endpoints-org-app.md](endpoints-org-app.md). Auth API `/oauth2/token` and
 data-plane Workers refuse a PAT; it is never exchanged for a JWT.
 
 The CLI uses no credential store or session fallback while `SPLITCH_TOKEN` is set. Its `context`

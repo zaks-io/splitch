@@ -19,6 +19,7 @@ let env: ControlPlaneApiEnv;
 const event = { cron: "* * * * *", scheduledTime: Date.parse(NOW) } as ScheduledController;
 const idle = {
   privacyReconciliation: false,
+  appDeletionCompletion: false,
   privacyArtifactPurge: false,
   personalAccessTokenRetention: false,
   temporaryEnvironmentTeardown: false,
@@ -55,8 +56,8 @@ it("uses one D1 batch on an idle minute tick", async () => {
   const prepare = vi.spyOn(local.d1, "prepare");
   await tick();
   expect(batch).toHaveBeenCalledTimes(1);
-  expect(prepare).toHaveBeenCalledTimes(14);
-  expect(batch.mock.calls[0]?.[0]).toHaveLength(13);
+  expect(prepare).toHaveBeenCalledTimes(15);
+  expect(batch.mock.calls[0]?.[0]).toHaveLength(14);
 });
 it.each(["convex", "cloudflare"] as const)(
   "sweep sees due %s retries and expired leases",
