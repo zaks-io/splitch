@@ -18,10 +18,10 @@ concurrency:
 jobs:
   verify:
     name: Verify
-    # Public repository: standard GitHub-hosted ubuntu-24.04 provides 4 vCPU and
+    # Public repository: standard GitHub-hosted ubuntu-26.04 provides 4 vCPU and
     # 16 GB RAM at $0 for both same-repo and fork runs. Fork PRs still receive no
     # repository secrets and fall back to uncached verification.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Allow a cold full verification followed by the serial D1 and Tinybird validators.
     timeout-minutes: 95
     env:
@@ -50,12 +50,12 @@ jobs:
       - name: Setup pnpm
         run: |
           corepack enable
-          corepack prepare pnpm@11.8.0 --activate
+          corepack prepare --activate
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.17.0
+          node-version: 26.15.1
           cache: pnpm
 
       - name: Install

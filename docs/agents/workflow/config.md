@@ -3,7 +3,7 @@
 Last updated: 2026-12-11
 
 The repo is a pnpm/Turborepo workspace with
-package scripts, Lefthook local gates, GitHub Actions config (standard `ubuntu-24.04` public-repo runners),
+package scripts, Lefthook local gates, GitHub Actions config (standard `ubuntu-26.04` public-repo runners),
 and Worker-shaped deploy units. The code host now exists: `main` is pushed to
 `github.com/zaks-io/splitch` (public) and the `ci` workflow (secret scanning
 included) runs on every push. Shared-preview and production deploy workflows are wired through
@@ -60,7 +60,7 @@ in this config; refresh them from Linear during each workflow run.
 - Default branch: `main`
 - Branch prefix: `codex/` for Codex-created branches unless the user asks for
   another prefix
-- Package manager: pnpm@11.8.0 (`packageManager` in root `package.json`)
+- Package manager: pnpm@12.31.0 (`packageManager` in root `package.json`)
 - pnpm supply-chain install gates: `minimumReleaseAge: 4320`, strict age
   enforcement, missing publish-time rejection, and `blockExoticSubdeps` are
   active. `allowBuilds` is active for `@sentry/cli`, `esbuild`, `lefthook`,
@@ -117,12 +117,12 @@ in this config; refresh them from Linear during each workflow run.
 - Generated artifacts: package-local `dist/**`, `.output/**`, `build/**`,
   coverage, `.turbo/`, and `.wrangler/` are ignored.
 - PR CI: `.github/workflows/ci.yml`, running `pnpm verify:ci` plus a range-scoped Gitleaks secret
-  scan on standard GitHub-hosted `ubuntu-24.04` (4 vCPU / 16 GB, free on public repositories);
+  scan on standard GitHub-hosted `ubuntu-26.04` (4 vCPU / 16 GB, free on public repositories);
   fork PRs receive no repository secrets or hosted infrastructure access.
 - npm package publish: the OIDC `.github/workflows/sdk-publish.yml`,
   `.github/workflows/cli-publish.yml`, `.github/workflows/cloudflare-publish.yml`, and
   `.github/workflows/convex-publish.yml` workflows run only after their namespaced GitHub Release is published,
-  on GitHub-hosted `ubuntu-24.04` for npm trusted publishing, and
+  on GitHub-hosted `ubuntu-26.04` for npm trusted publishing, and
   carry no long-lived npm token. Package publish workflows do not create Linear Releases. CLI
   bootstrap, trusted-publisher configuration, and provider-side verification remain human-owned and
   unverified.
@@ -410,7 +410,7 @@ real package API boundary.
 - Git hooks: wired with Lefthook. `pre-commit` runs `pnpm verify:commit`;
   `pre-push` runs `pnpm verify:push`.
 - PR CI: wired in `.github/workflows/ci.yml`, running affected `pnpm verify:ci` on standard GitHub-hosted
-  `ubuntu-24.04` for all PRs and `main`; `spec:lint` runs inside its
+  `ubuntu-26.04` for all PRs and `main`; `spec:lint` runs inside its
   graph, while Tinybird Local and D1 local validators run conditionally from the same exact
   changed-path plan. Fork runs receive no repository secrets and never deploy shared preview.
   `Control Panel E2E` runs weekly in the `e2e` workflow and on manual dispatch as a signal-only

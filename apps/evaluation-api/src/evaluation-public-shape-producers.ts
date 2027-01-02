@@ -26,7 +26,7 @@ import {
   UNSCOPED_API_KEY,
 } from "./sdk-route-test-fixtures";
 
-export const EVALUATION_CLIENT_KEY_ROUTES = routeRegistry.filter(
+export const EVALUATION_CLIENT_KEY_ROUTES: (typeof routeRegistry)[number][] = routeRegistry.filter(
   (route) =>
     route.owner === "evaluation-api" &&
     (route.auth === "client-key" || route.auth === "data-plane-key"),

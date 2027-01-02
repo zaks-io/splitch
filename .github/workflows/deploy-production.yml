@@ -61,7 +61,7 @@ env:
 jobs:
   validate:
     name: Validate Production Deploy
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     outputs:
       base_sha: ${{ steps.plan.outputs.base_sha }}
@@ -218,7 +218,7 @@ jobs:
 
   deploy:
     name: Deploy Production
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     needs: validate
     if: needs.validate.outputs.should_deploy == 'true'
@@ -289,13 +289,13 @@ jobs:
       - name: Setup pnpm
         run: |
           corepack enable
-          corepack prepare pnpm@11.8.0 --activate
+          corepack prepare --activate
 
       - name: Setup Node
         if: needs.validate.outputs.tinybird == 'true' || needs.validate.outputs.d1 == 'true' || needs.validate.outputs.workers == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.17.0
+          node-version: 26.15.1
           cache: pnpm
 
       - name: Install
@@ -418,7 +418,7 @@ jobs:
 
   release:
     name: Track Linear Release
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     needs: deploy
     if: needs.deploy.outputs.superseded != 'true'

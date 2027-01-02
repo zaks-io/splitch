@@ -19,7 +19,7 @@ jobs:
   publish:
     name: Publish @splitch/convex
     if: startsWith(github.event.release.tag_name, 'convex-v')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment: production
     timeout-minutes: 30
     outputs:
@@ -40,12 +40,12 @@ jobs:
       - name: Setup pnpm
         run: |
           corepack enable
-          corepack prepare pnpm@11.8.0 --activate
+          corepack prepare --activate
 
       - name: Setup Node for npm trusted publishing
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.17.0
+          node-version: 26.15.1
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
 
@@ -157,7 +157,7 @@ jobs:
             echo "- Release tag: $RELEASE_TAG"
             echo "- Release target commit: $RELEASE_TARGET_COMMITISH"
             echo "- Commit: $GITHUB_SHA"
-            echo '- Runner: ubuntu-24.04 (GitHub-hosted)'
+            echo '- Runner: ubuntu-26.04 (GitHub-hosted)'
             echo '- Provenance: npm trusted publishing/OIDC with npm publish --provenance'
             echo '- npm dist-tag: latest'
             echo "- Decision: $decision"

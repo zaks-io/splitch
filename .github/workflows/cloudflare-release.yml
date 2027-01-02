@@ -16,7 +16,7 @@ env:
 jobs:
   authorize:
     name: Authorize CLOUDFLARE Release Ref
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: Require the default branch
@@ -35,7 +35,7 @@ jobs:
   validate:
     name: Validate CLOUDFLARE Candidate
     needs: authorize
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     outputs:
       cloudflare_version: ${{ steps.resolve.outputs.cloudflare_version }}
@@ -67,12 +67,12 @@ jobs:
       - name: Setup pnpm
         run: |
           corepack enable
-          corepack prepare pnpm@11.8.0 --activate
+          corepack prepare --activate
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.17.0
+          node-version: 26.15.1
           cache: pnpm
 
       - name: Install
@@ -155,7 +155,7 @@ jobs:
 
   prepare:
     name: Prepare CLOUDFLARE Release Artifacts
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     needs: validate
     if: needs.validate.outputs.already_released != 'true'
@@ -183,12 +183,12 @@ jobs:
       - name: Setup pnpm
         run: |
           corepack enable
-          corepack prepare pnpm@11.8.0 --activate
+          corepack prepare --activate
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.17.0
+          node-version: 26.15.1
           cache: pnpm
 
       - name: Install
@@ -225,7 +225,7 @@ jobs:
 
   draft-release:
     name: Create Or Update Draft Release
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     needs: [validate, prepare]
     if: needs.validate.outputs.already_released != 'true'

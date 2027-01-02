@@ -59,10 +59,21 @@ interface ImportOptions {
   seed?: boolean;
 }
 
+type Bucket = Awaited<ReturnType<Miniflare["getR2Bucket"]>>;
+
+interface ImportHarness {
+  dispose: () => Promise<void>;
+  inventory: DurableHoldoverWriteAppInventoryClient;
+  bucket: Bucket;
+  kv: Awaited<ReturnType<Miniflare["getKVNamespace"]>>;
+  advance: () => Promise<{ imported: number; state: string | null }>;
+  exportWinner: (appId: string, index: number) => Promise<unknown>;
+}
+
 export async function startImport(
   snapshot: ReturnType<typeof makeSnapshot>,
   options: ImportOptions = {},
-) {
+): Promise<ImportHarness> {
   const bundle = (await script).outputFiles[0];
   if (bundle === undefined) throw new Error("Missing snapshot import Workerd fixture");
   const workerd = new Miniflare(
@@ -118,10 +129,7 @@ export async function startImport(
   };
 }
 
-async function seedSnapshot(
-  bucket: Awaited<ReturnType<Miniflare["getR2Bucket"]>>,
-  snapshot: ReturnType<typeof makeSnapshot>,
-) {
+async function seedSnapshot(bucket: Bucket, snapshot: ReturnType<typeof makeSnapshot>) {
   await bucket.put(`${snapshot.prefix}/manifest.json`, JSON.stringify(snapshot.manifest));
   for (const [index, chunk] of snapshot.chunks.entries()) {
     await bucket.put(`${snapshot.prefix}/chunks/${index}.json`, chunk);

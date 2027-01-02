@@ -120,7 +120,7 @@ export default {
     }),
   );
 
-  execFileSync(process.execPath, [require.resolve("typescript/bin/tsc"), "-p", "tsconfig.json"], {
+  execFileSync(process.execPath, [require.resolve("typescript/bin/tsc6"), "-p", "tsconfig.json"], {
     cwd: consumer,
     stdio: "inherit",
   });

@@ -69,7 +69,7 @@ third-party Action ref that is not a full SHA with a version comment, and the re
 policy requires SHA pinning at run time; `pinact -check` runs only on demand via `pnpm pins:check`.
 The pnpm install quarantine is on, and the same script test fails if it is loosened. Harden-Runner
 covers every job that checks out code, including production deploy jobs on GitHub-hosted
-`ubuntu-24.04`; see `docs/spec/platform/deployment-pipeline.md`.)_
+`ubuntu-26.04`; see `docs/spec/platform/deployment-pipeline.md`.)_
 
 ### 5. Local gates mirror CI
 

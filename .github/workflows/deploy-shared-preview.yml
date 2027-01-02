@@ -23,7 +23,7 @@ env:
 jobs:
   authorize:
     name: Authorize Shared Preview Ref
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       should_deploy: ${{ steps.freshness.outputs.should_deploy }}
@@ -171,7 +171,7 @@ jobs:
     name: Deploy Shared Preview
     needs: authorize
     if: needs.authorize.outputs.should_deploy == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: preview
     env:
@@ -236,12 +236,12 @@ jobs:
       - name: Setup pnpm
         run: |
           corepack enable
-          corepack prepare pnpm@11.8.0 --activate
+          corepack prepare --activate
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.17.0
+          node-version: 26.15.1
           cache: pnpm
 
       - name: Install

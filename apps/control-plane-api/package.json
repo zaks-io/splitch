@@ -15,7 +15,7 @@
     "wrangler:types": "wrangler types src/worker-configuration.d.ts --include-runtime=false"
   },
   "dependencies": {
-    "@noble/hashes": "2.4.0",
+    "@noble/hashes": "2.5.1",
     "@splitch/contracts": "workspace:*",
     "@splitch/control-plane-sdk": "workspace:*",
     "@splitch/db": "workspace:*",

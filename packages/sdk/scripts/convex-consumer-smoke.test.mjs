@@ -10,8 +10,8 @@ const VALID_DEV_DEPS = {
   "@types/node": "26.1.1",
   convex: "1.43.0",
   "convex-test": "0.0.55",
-  typescript: "6.0.3",
-  vitest: "4.1.12",
+  typescript: "7.1.2",
+  vitest: "5.1.2",
 };
 
 function withTempManifest(manifest, fn) {
