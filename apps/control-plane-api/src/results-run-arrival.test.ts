@@ -6,6 +6,11 @@ import { RUN_ARRIVAL_WINDOW_MS } from "./results-run-arrival";
 import { makeTestApp as createApp } from "./test-app-fixture";
 
 const startedAgo = (ms: number) => new Date(Date.now() - ms).toISOString();
+/** Named unlike every default, so a hardcoded Control name cannot pass. */
+const variantSet = JSON.stringify([
+  { id: "variant_control", name: "checkout-v1", value: false },
+  { id: "variant_treatment", name: "checkout-v2", value: true },
+]);
 const refusal = (code: string, status = 404) =>
   Response.json({ code, message: "refused", details: {} }, { status });
 
@@ -16,7 +21,7 @@ async function panelResults(startedAt: string, response: Response) {
   return results(
     vi.fn(async () => response),
     {},
-    repository({ runs: [{ ...latest, startedAt }] }),
+    repository({ runs: [{ ...latest, startedAt, variantSet }] }),
   ).catch(panelAnalysisFailureResponse);
 }
 
@@ -27,7 +32,7 @@ function publicResults(startedAt: string, response: Response) {
       experiments: {
         getExperiment: vi.fn(async () => ({ id: "exp_1", status: "running" })),
         listRunsForExperiment: vi.fn(async () => [{ id: "run_1", runNumber: 1 }]),
-        getRun: vi.fn(async () => ({ ...stubRun("run_1", 1), startedAt })),
+        getRun: vi.fn(async () => ({ ...stubRun("run_1", 1), startedAt, variantSet })),
       },
     }),
   ).request(RESULTS_PATH, { headers: { authorization: "Bearer stub" } });
@@ -43,7 +48,7 @@ describe.each([
     expect(await response.json()).toMatchObject({
       state: "no_data",
       missing: "exposures",
-      control: { state: "frozen", variant: "control" },
+      control: { state: "frozen", variant: "checkout-v1" },
     });
   });
 
@@ -53,8 +58,12 @@ describe.each([
     expect(await response.json()).toMatchObject({ code: "RUN_NOT_FOUND" });
   });
 
-  it("does not hide any other refusal", async () => {
-    const response = await read(startedAgo(5_000), refusal("SERVICE_UNAVAILABLE", 503));
-    expect(response.status).toBe(503);
+  it.each([
+    ["EXPERIMENT_NOT_FOUND", 404],
+    ["SERVICE_UNAVAILABLE", 503],
+  ])("does not hide %s", async (code, status) => {
+    const response = await read(startedAgo(5_000), refusal(code, status));
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ code });
   });
 });
