@@ -114,6 +114,23 @@ describe("HoldoverWriteAppInventoryDurableObject finalize alarm recovery", () =>
     ).toMatchObject({ alarm: null });
   });
 
+  it("drains every registered Entity in one finalize call", async () => {
+    const { inventory } = await startFinalizeTest({});
+    for (let entity = 1; entity <= 12; entity += 1) {
+      await inventory.registerEntity(PUT.appId, {
+        idType: PUT.idType,
+        targetingKeyHash: `v1:hash-entity-${entity}`,
+      });
+    }
+    await inventory.beginDeletion(PUT.appId, GENERATION_ID, 9_000);
+    await inventory.markD1Deleted(PUT.appId, GENERATION_ID, 9_000);
+    await inventory.finalizeDeletion(PUT.appId, GENERATION_ID, 9_000);
+    expect(await inventory.status(PUT.appId)).toMatchObject({
+      sagaPhase: "completed",
+      entities: [],
+    });
+  });
+
   it("keeps a post-cutoff poisoned Entity inventoried until App finalize purges it", async () => {
     const { coordinator, inventory, outboxStub } = await startFinalizeTest({
       writerPutFailsRemaining: HOLDOVER_WRITE_MAX_ATTEMPTS,

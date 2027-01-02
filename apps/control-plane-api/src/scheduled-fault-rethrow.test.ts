@@ -15,6 +15,7 @@ const jobs = vi.hoisted(() => ({
   auditRetention: vi.fn(),
   snapshotDeletion: vi.fn(),
   snapshotPublication: vi.fn(),
+  appDeletion: vi.fn(),
 }));
 
 vi.mock("@splitch/db", () => ({
@@ -24,6 +25,7 @@ vi.mock("@splitch/db", () => ({
     identity: {
       reapExpiredProvisionalOrganizations: async () => ({ candidates: 0, reaped: 0 }),
       listExpiredTemporaryEnvironments: async () => [],
+      claimUnfinishedAppDeletionSagas: jobs.appDeletion,
     },
     claim: { purgeExpiredClaimArtifacts: async () => 0 },
     sentry: { minUndeliveredSeq: async () => null },
@@ -56,6 +58,7 @@ beforeEach(() => {
   jobs.snapshotDeletion.mockResolvedValue([]);
   jobs.snapshotPublication.mockResolvedValue([]);
   jobs.runSnapshotDelivery.mockResolvedValue([]);
+  jobs.appDeletion.mockResolvedValue([]);
 });
 afterEach(() => {
   __setSentryModuleForTests(undefined);
@@ -71,6 +74,7 @@ it.each([
   ["snapshotDeletion", "* * * * *", "environment_snapshot_deletion_failed"],
   ["snapshotPublication", "* * * * *", "environment_snapshot_publication_sweep_failed"],
   ["runSnapshotDelivery", "* * * * *", "run_snapshot_retry_failed"],
+  ["appDeletion", "* * * * *", "app_deletion_completion_failed"],
   ["auditRetention", "0 8 * * *", "audit_event_retention_failed"],
 ] as const)(
   "reports %s failure and rejects waitUntil with only its fault code",

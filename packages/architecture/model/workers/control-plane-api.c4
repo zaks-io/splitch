@@ -188,7 +188,7 @@ model {
       description """
         Both crons run privacy reconciliation, privacy export expiry, and Personal Access Token
         retention when due. The minute cron also monitors delivery lag, tears down Temporary
-        Environments, retries Environment snapshot publication and deletion, retries Run Snapshots, forwards audit events,
+        Environments, finishes interrupted App deletions, retries Environment snapshot publication and deletion, retries Run Snapshots, forwards audit events,
         and dispatches Sentry webhooks. It sweeps due Environment coordinators so they can recover missed wakes.
 
         The daily cron runs at 08:00 UTC. It reprobes dormant Convex deployments, reaps expired
@@ -205,6 +205,7 @@ model {
           "runEnvironmentSnapshotPublicationSweep",
           "runIntegrationDeliveryLag",
           "runTemporaryEnvironmentTeardown",
+          "runAppDeletionCompletion",
           "runAuditEventForwarding",
           "runScheduledRunSnapshotDelivery",
           "runIntegrationDeliverySweep",

@@ -1,5 +1,5 @@
-import { DeliveryResetLock } from "@splitch/privacy";
 import { DurableObject } from "cloudflare:workers";
+import { DeliveryResetLock } from "@splitch/privacy";
 import { importLegacyAssignmentEntity } from "./assignment-legacy-inventory";
 import { type AssignmentSnapshotEnv, assignmentSnapshotReady } from "./assignment-legacy-snapshot";
 import type { AssignmentKv } from "./assignment-store";
@@ -43,6 +43,8 @@ export interface HoldoverWriteAppInventoryEnv
 }
 
 const SAGA_RETRY_DELAY_MS = 1_000;
+/** Bounds one drain so the caller's request returns; the alarm continues a larger App. */
+const FINALIZE_DRAIN_BUDGET_MS = 10_000;
 
 /**
  * One Durable Object per App: indexes Entity holdover-write outboxes and owns
@@ -110,7 +112,7 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
       return;
     }
     if (saga.phase === "d1_deleted" || saga.phase === "finalizing") {
-      await this.advanceFinalize(saga.appId, saga.generationId);
+      await this.drainFinalize(saga.appId, saga.generationId);
       return;
     }
     await this.clearInertAlarm(saga);
@@ -218,7 +220,7 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
     const parsed = await parseMarkD1Body(request);
     if (!parsed.ok) return parsed.response;
     try {
-      const result = await this.advanceFinalize(
+      const result = await this.drainFinalize(
         parsed.appId,
         parsed.generationId,
         parsed.deleteBeforeTsMs,
@@ -266,6 +268,19 @@ export class HoldoverWriteAppInventoryDurableObject extends DurableObject<Holdov
         sagaPhase: saga?.phase ?? null,
       };
     });
+  }
+
+  private async drainFinalize(
+    appId: string,
+    generationId: string | null,
+    deleteBeforeTsMs?: number,
+  ): Promise<{ readonly done: boolean }> {
+    const deadline = Date.now() + FINALIZE_DRAIN_BUDGET_MS;
+    let result: { readonly done: boolean };
+    do {
+      result = await this.advanceFinalize(appId, generationId, deleteBeforeTsMs);
+    } while (!result.done && Date.now() < deadline);
+    return result;
   }
 
   private async advanceFinalize(

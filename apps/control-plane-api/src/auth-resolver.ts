@@ -12,6 +12,7 @@ import {
   type PerformanceSpanRecorder,
 } from "@splitch/observability/performance-spans";
 import type { AuthResolver } from "@splitch/worker-runtime";
+import { appDeletionTarget } from "./app-deletion-resume";
 import { parseControlPanelBindingOperation } from "./control-panel-operation";
 import type { JwksVerifier } from "./jwks-verify";
 import type { PanelDelegationReplayStore } from "./panel-identity-replay";
@@ -194,6 +195,7 @@ async function resolveBearerPrincipal(
     requireTokenMembershipAccess(deps.membershipAccess),
     verified.sub,
     verified.scopes,
+    appDeletionTarget(request),
   );
   if (membership) return membership;
 

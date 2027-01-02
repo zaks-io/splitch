@@ -22,12 +22,14 @@ import {
   buildExpiredPrivacyArtifactsPredicate,
   buildPendingPersonalAccessTokenRotationsPredicate,
   buildPrivacyJobsReconciliationPredicate,
+  buildUnfinishedAppDeletionsPredicate,
   personalAccessTokenRetentionCutoff,
 } from "./scheduled-due-predicates";
 import { buildExpiredTemporaryEnvironmentsPredicate } from "./temporary-environments";
 
 export interface ScheduledDueWork {
   privacyReconciliation: boolean;
+  appDeletionCompletion: boolean;
   privacyArtifactPurge: boolean;
   personalAccessTokenRetention: boolean;
   temporaryEnvironmentTeardown: boolean;
@@ -42,6 +44,7 @@ export interface ScheduledDueWorkInput {
   now: string;
   privacyUpdatedBefore: string;
   rotationUpdatedBefore: string;
+  appDeletionUpdatedBefore: string;
   includeMinuteReads?: boolean;
 }
 
@@ -106,6 +109,12 @@ export async function probeScheduledDueWork(
     db.select({ due: sql`1` }).from(sql`sentry_installations`).where(sentry).limit(1),
     snapshotWork,
   ] as const;
+  const unfinishedAppDeletions = () =>
+    db
+      .select({ due: sql`1` })
+      .from(sql`app_deletion_sagas`)
+      .where(buildUnfinishedAppDeletionsPredicate(input.appDeletionUpdatedBefore))
+      .limit(1);
   const runSnapshots = () =>
     db
       .select({ due: sql`1` })
@@ -115,6 +124,7 @@ export async function probeScheduledDueWork(
   let results: readonly unknown[][];
   let delivery: ScheduledDueWorkResult["delivery"];
   let runSnapshotDelivery = false;
+  let appDeletionCompletion = false;
   let snapshots: Awaited<typeof snapshotWork>[number] | undefined;
   if (input.includeMinuteReads) {
     const rows = await db.batch([
@@ -123,11 +133,13 @@ export async function probeScheduledDueWork(
       buildIntegrationDeliveryLagQuery(db, "convex", now),
       buildIntegrationDeliveryLagQuery(db, "cloudflare", now),
       runSnapshots(),
+      unfinishedAppDeletions(),
     ]);
-    assertCompleteBatch(rows, 13);
+    assertCompleteBatch(rows, 14);
     results = rows;
     delivery = { scopes: rows[9], lag: { convex: rows[10], cloudflare: rows[11] } };
     runSnapshotDelivery = rows[12].length > 0;
+    appDeletionCompletion = rows[13].length > 0;
     snapshots = rows[8][0];
   } else {
     const rows = await db.batch(statements);
@@ -144,6 +156,7 @@ export async function probeScheduledDueWork(
   return {
     ...(delivery ? { delivery } : {}),
     privacyReconciliation: due(0),
+    appDeletionCompletion,
     privacyArtifactPurge: due(1),
     personalAccessTokenRetention: due(2) || due(3) || due(4),
     temporaryEnvironmentTeardown: due(5),

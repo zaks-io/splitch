@@ -18,7 +18,11 @@ export type { AuditEventRow } from "./repo/audit-events";
  */
 
 // biome-ignore lint/performance/noBarrelFile: package public-API entry (exports "." → index.js); the seam + schema surface is intentionally aggregated here
-export { appDeletionRetryActorHash } from "./repo/app-deletion-sagas";
+export {
+  type AppDeletionSagaRow,
+  appDeletionOrganizationScopeHash,
+  appDeletionRetryActorHash,
+} from "./repo/app-deletion-sagas";
 export type {
   CloudflareInstallationRow,
   CloudflareInstallationWrite,

@@ -18,6 +18,14 @@ class HoldoverWriteAppInventoryError extends Error {
   }
 }
 
+/** The deletion is recorded and its alarm keeps draining; nothing has failed. */
+export class HoldoverWriteAppDeletionDrainingError extends HoldoverWriteAppInventoryError {
+  constructor() {
+    super("finalize-deletion is incomplete");
+    this.name = "HoldoverWriteAppDeletionDrainingError";
+  }
+}
+
 export interface HoldoverWriteAppInventoryCancelResult {
   readonly cancelled: boolean;
   readonly done: boolean;
@@ -165,7 +173,7 @@ export class DurableHoldoverWriteAppInventoryClient implements HoldoverWriteAppI
       throw new HoldoverWriteAppInventoryError("finalize-deletion returned an invalid payload");
     }
     if (!body.done) {
-      throw new HoldoverWriteAppInventoryError("finalize-deletion is incomplete");
+      throw new HoldoverWriteAppDeletionDrainingError();
     }
   }
 

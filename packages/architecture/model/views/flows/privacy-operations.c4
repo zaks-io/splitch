@@ -184,7 +184,7 @@ views "5 Flows / Privacy and operations" {
     title "App deletion"
     order 7
     description """
-      The Control Plane checks for child resources before deleting an App. App teardown uses a durable checkpoint for holdover cleanup and removes private export artifacts after the D1 deletion boundary. The checkpoint completes only after Analysis clears the App's Exposure status.
+      The Control Plane checks for child resources before deleting an App. App teardown uses a durable checkpoint for holdover cleanup and removes private export artifacts after the D1 deletion boundary. The checkpoint completes only after Analysis clears the App's Exposure status. The minute cron finishes a deletion whose cleanup stopped after the D1 boundary.
     """
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/control-plane/endpoints-org-app.md "App and Organization deletion"
     link https://github.com/zaks-io/splitch/blob/main/docs/spec/platform/privacy-data-lifecycle.md "Data lifecycle"
@@ -204,6 +204,9 @@ views "5 Flows / Privacy and operations" {
       splitch.analysis-api.exposure-status -> splitch.tinybird.environment_exposure_status_deletions "Append status tombstone"
       splitch.analysis-api.exposure-status -> splitch.tinybird.environment_exposure_status_state "Delete the scoped status rows and wait"
       splitch.control-plane-api.organization-apps -> splitch.d1.identity.app_deletion_sagas "Complete the checkpoint"
+    }
+    opt "Cleanup stopped after the D1 boundary" {
+      splitch.control-plane-api.scheduled-jobs -> splitch.d1.identity.app_deletion_sagas "runAppDeletionCompletion(): claim quiet deletions, then repeat the cleanup"
     }
   }
 
