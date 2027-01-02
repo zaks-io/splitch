@@ -20,7 +20,7 @@
     "@splitch/privacy": "workspace:*",
     "@splitch/stats": "workspace:*",
     "@splitch/worker-runtime": "workspace:*",
-    "hono": "^4.13.27"
+    "hono": "^5.0.6"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.0",
