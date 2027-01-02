@@ -1,4 +1,5 @@
-import { appDeletionRetryActorHash, appScope, type Repository } from "@splitch/db";
+import { appScope, type Repository } from "@splitch/db";
+import { findStartedAppDeletion } from "./app-deletion-resume";
 
 type MembershipRole = "owner" | "admin" | "member";
 
@@ -66,14 +67,8 @@ export function makePanelSessionAccess(repo: Pick<Repository, "identity">): Pane
      * A saga that has not crossed that boundary grants nothing.
      */
     async authorizeAppDeletionResume(actorId, appId) {
-      const saga = await repo.identity.getAppDeletionSaga(appId);
-      if (!saga || saga.phase === "started") return null;
-      const actorMatches =
-        saga.phase === "complete"
-          ? saga.retryActorHash !== null &&
-            saga.retryActorHash === (await appDeletionRetryActorHash(appId, actorId))
-          : saga.actorId === actorId;
-      return actorMatches ? { appId, appRole: "owner" } : null;
+      const deletion = await findStartedAppDeletion(repo, actorId, appId);
+      return deletion ? { appId, appRole: "owner" } : null;
     },
 
     /**

@@ -118,18 +118,26 @@ export const apps = sqliteTable(
  * Durable recovery record for App deletion. It deliberately has no App foreign
  * key: the record is the authenticated continuation after the App row is gone.
  */
-export const appDeletionSagas = sqliteTable("app_deletion_sagas", {
-  appId: text("app_id").primaryKey(),
-  generationId: text("generation_id").notNull(),
-  organizationId: text("organization_id"),
-  actorId: text("actor_id"),
-  deleteBeforeTs: text("delete_before_ts"),
-  retryActorHash: text("retry_actor_hash"),
-  organizationScopeHash: text("organization_scope_hash"),
-  phase: text("phase").notNull(),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+export const appDeletionSagas = sqliteTable(
+  "app_deletion_sagas",
+  {
+    appId: text("app_id").primaryKey(),
+    generationId: text("generation_id").notNull(),
+    organizationId: text("organization_id"),
+    actorId: text("actor_id"),
+    deleteBeforeTs: text("delete_before_ts"),
+    retryActorHash: text("retry_actor_hash"),
+    organizationScopeHash: text("organization_scope_hash"),
+    phase: text("phase").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("app_deletion_sagas_unfinished_idx")
+      .on(t.updatedAt)
+      .where(sql`${t.phase} = 'd1_deleted'`),
+  ],
+);
 
 export const appMemberships = sqliteTable(
   "app_memberships",

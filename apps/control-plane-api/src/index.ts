@@ -16,6 +16,7 @@ import {
   makeMcpDelegationAuthResolver,
   notDelegatedResponse,
 } from "@splitch/worker-runtime";
+import { withAppDeletionResume } from "./app-deletion-resume";
 import { authJwksUri } from "./auth-jwks-config";
 import { makeControlPlaneAuthResolver } from "./auth-resolver";
 import { ConfigStoreDurableObject } from "./config-store-do";
@@ -208,7 +209,7 @@ async function handleRequest(
       env.CONTROL_PLANE_ACTOR_RATE_LIMITER,
     ),
   });
-  const rawAuthResolver =
+  const doorAuthResolver =
     typeof authMode === "object"
       ? delegatedAuthResolver(authMode.identity)
       : authMode === "mcp"
@@ -227,6 +228,7 @@ async function handleRequest(
         : authMode === "none"
           ? publicAuthResolver
           : panelAuthResolver;
+  const rawAuthResolver = withAppDeletionResume(doorAuthResolver, repo);
   const authResolver: typeof rawAuthResolver = (authRequest) =>
     createPerformanceSpanRecorder(env).record(
       { name: "Control Plane authorization", op: "auth" },

@@ -268,11 +268,11 @@ Failed background refetch is a low-severity breadcrumb, not a page break.
 Scheduled jobs run on the Worker that owns the capability. Do not create cron-only app workspaces just
 because the trigger is a timer.
 
-| Owner Worker             | Cadence             | What it does                                                                                                                                                                  |
-| ------------------------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Control Plane API Worker | Every minute        | Due-work-gated privacy recovery, PAT recovery/retention, Temporary Environment teardown, audit forwarding, integration coordinator wakes and lag reports, and Sentry dispatch |
-| Control Plane API Worker | Daily, 08:00 UTC    | Demo cleanup, dormant Convex re-probes, Metric claim-retention adoption, Approval Request archival, and change-log, audit, and delivery retention                             |
-| Analysis Worker          | Hourly, on the hour | Triggers the first-touch snapshot Copy Pipe; shared preview disables this cron                                                                                                |
+| Owner Worker             | Cadence             | What it does                                                                                                                                                                                                   |
+| ------------------------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Control Plane API Worker | Every minute        | Due-work-gated privacy recovery, PAT recovery/retention, Temporary Environment teardown, unfinished App deletion cleanup, audit forwarding, integration coordinator wakes and lag reports, and Sentry dispatch |
+| Control Plane API Worker | Daily, 08:00 UTC    | Demo cleanup, dormant Convex re-probes, Metric claim-retention adoption, Approval Request archival, and change-log, audit, and delivery retention                                                              |
+| Analysis Worker          | Hourly, on the hour | Triggers the first-touch snapshot Copy Pipe; shared preview disables this cron                                                                                                                                 |
 
 Both are Cloudflare Cron Triggers declared in the owning Worker's Wrangler config, not separate
 cron-only deploy units.

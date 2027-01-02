@@ -27,10 +27,7 @@ export function makeAppDeletionSagaRepo(d1: D1Database) {
     async beginAppDeletionSaga(input: AppDeletionSagaInput): Promise<AppDeletionSagaRow> {
       requireInput(input);
       const retryActorHash = await appDeletionRetryActorHash(input.appId, input.actorId);
-      const organizationScopeHash = await hashDeletionIdentity(
-        "organization-scope",
-        input.organizationId,
-      );
+      const organizationScopeHash = await appDeletionOrganizationScopeHash(input.organizationId);
       const result = await d1
         .prepare(
           `INSERT INTO app_deletion_sagas (
@@ -76,6 +73,32 @@ export function makeAppDeletionSagaRepo(d1: D1Database) {
         .bind(appId)
         .first<AppDeletionSagaDbRow>();
       return result ? appDeletionSagaRow(result) : null;
+    },
+
+    /**
+     * System sweep over deletions whose App is gone but whose cleanup is unfinished.
+     * Moving `updated_at` leases each record against overlapping ticks and sends a
+     * failing one to the back of the queue.
+     */
+    async claimUnfinishedAppDeletionSagas(input: {
+      updatedBefore: string;
+      now: string;
+      limit: number;
+    }): Promise<AppDeletionSagaRow[]> {
+      const { results } = await d1
+        .prepare(
+          `UPDATE app_deletion_sagas SET updated_at = ?
+           WHERE phase = 'd1_deleted' AND app_id IN (
+             SELECT app_id FROM app_deletion_sagas
+             WHERE phase = 'd1_deleted' AND updated_at <= ?
+             ORDER BY updated_at LIMIT ?
+           )
+           RETURNING app_id, generation_id, organization_id, actor_id, delete_before_ts,
+             retry_actor_hash, organization_scope_hash, phase, created_at, updated_at`,
+        )
+        .bind(input.now, input.updatedBefore, input.limit)
+        .all<AppDeletionSagaDbRow>();
+      return results.map(appDeletionSagaRow);
     },
 
     async cancelAppDeletionSaga(input: {
@@ -154,7 +177,7 @@ async function completionHashes(saga: AppDeletionSagaRow): Promise<{
     saga.organizationScopeHash ??
     (saga.organizationId === null
       ? null
-      : await hashDeletionIdentity("organization-scope", saga.organizationId));
+      : await appDeletionOrganizationScopeHash(saga.organizationId));
   if (retryActorHash === null || organizationScopeHash === null) {
     throw new Error("App deletion completion authorization is incomplete");
   }
@@ -192,6 +215,10 @@ function appDeletionSagaRow(row: AppDeletionSagaDbRow): AppDeletionSagaRow {
 
 export async function appDeletionRetryActorHash(appId: string, actorId: string): Promise<string> {
   return hashDeletionIdentity("retry-actor", `${appId}:${actorId}`);
+}
+
+export async function appDeletionOrganizationScopeHash(organizationId: string): Promise<string> {
+  return hashDeletionIdentity("organization-scope", organizationId);
 }
 
 async function hashDeletionIdentity(domain: string, value: string): Promise<string> {

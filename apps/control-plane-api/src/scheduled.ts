@@ -5,6 +5,7 @@ import {
   workerEmitter,
   workerObservabilityWithWaitUntil,
 } from "@splitch/observability/worker";
+import { runAppDeletionCompletion } from "./app-deletion-completion-scheduled";
 import { runApprovalRequestArchival } from "./approval-archive";
 import { ApprovalArchiveFailure } from "./approval-archive-failure";
 import { approvalArchiveStoreFromEnv } from "./approval-archive-tinybird";
@@ -42,6 +43,7 @@ export function runControlPlaneScheduled(
   runIfDue("personalAccessTokenRetention", () => runPersonalAccessTokenRetentionJob(env, event));
   // At 08:00 both crons fire; Sentry has no lease against overlapping dispatch.
   if (event.cron !== "0 8 * * *") {
+    runIfDue("appDeletionCompletion", () => runAppDeletionCompletion(env, event, ctx));
     runIfDue("environmentSnapshotPublication", () =>
       runEnvironmentSnapshotPublicationSweep(env, event, ctx),
     );

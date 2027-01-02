@@ -6,6 +6,12 @@
 
 import { appDeletionRetryActorHash, appScope } from "@splitch/db";
 import { type HandlerArgs, renderError } from "@splitch/worker-runtime";
+import {
+  type ActiveAppDeletion,
+  completeAppDeletion,
+  purgeAppDeletionStores,
+  requireActiveAppDeletion,
+} from "./app-deletion-completion";
 import { revokeEnvironmentCredentialsForAppDelete } from "./app-environment-credentials";
 import {
   type AppEnvironmentDeps,
@@ -19,7 +25,6 @@ import {
   type HoldoverWriteOutboxCleanup,
   HoldoverWriteOutboxCleanupError,
 } from "./holdover-write-outbox-cleanup";
-import { deleteAppPrivacyExports } from "./privacy-export-cleanup";
 
 export function renderAppDeleteCleanupError(
   cause: unknown,
@@ -67,7 +72,6 @@ export async function deleteAppRowsWithHoldoverSaga(
   actorId: string,
   requestId: string,
 ): Promise<void> {
-  const privacyExports = deps.privacyExports;
   const holdoverCleanup = deps.holdoverWriteOutboxCleanup;
   if (!holdoverCleanup) throw new Error("App delete requires holdover write outbox cleanup");
   const now = nowIso(deps);
@@ -79,7 +83,7 @@ export async function deleteAppRowsWithHoldoverSaga(
     deleteBeforeTs: now,
     now,
   });
-  const activeSaga = requireActiveSaga(saga);
+  const activeSaga = requireActiveAppDeletion(saga);
   const holdoverInput = {
     appId,
     actorId,
@@ -96,30 +100,14 @@ export async function deleteAppRowsWithHoldoverSaga(
     holdoverCleanup,
     holdoverInput,
   );
-  await deps.configStore?.purgeDeletedEnvironmentSnapshots?.({ appId });
-  await deletePrivacyExportsIfBound(privacyExports, appId);
-  await holdoverCleanup.markD1Deleted(holdoverInput);
-  await holdoverCleanup.finalize(holdoverInput);
-  const cleanup = deps.exposureStatusCleanup;
-  if (!cleanup) throw new Error("App delete requires Exposure status cleanup");
-  await cleanup.delete({
-    appId,
-    actorId,
-    orgId: organizationId,
-    requestId,
-  });
-  await deps.repo.identity.completeAppDeletionSaga({
-    appId,
-    generationId: activeSaga.generationId,
-    updatedAt: nowIso(deps),
-  });
+  await completeAppDeletion(deps, appId, activeSaga, { actorId, requestId });
 }
 
 async function prepareAndCrossAppDeletionBoundary(
   deps: AppEnvironmentDeps,
   appId: string,
   environments: readonly EnvironmentRow[],
-  saga: ReturnType<typeof requireActiveSaga>,
+  saga: ActiveAppDeletion,
   cleanup: HoldoverWriteOutboxCleanup,
   input: Parameters<HoldoverWriteOutboxCleanup["prepare"]>[0],
 ): Promise<void> {
@@ -140,7 +128,7 @@ async function prepareAndCrossAppDeletionBoundary(
 async function recoverFailedAppDeletionBoundary(
   deps: AppEnvironmentDeps,
   appId: string,
-  saga: ReturnType<typeof requireActiveSaga>,
+  saga: ActiveAppDeletion,
   cleanup: HoldoverWriteOutboxCleanup,
   input: Parameters<HoldoverWriteOutboxCleanup["cancel"]>[0],
   cause: unknown,
@@ -237,8 +225,7 @@ export async function resumeHoldoverFinalizeAfterAppGone(
     );
   }
   if (saga.phase === "complete") {
-    await deps.configStore?.purgeDeletedEnvironmentSnapshots?.({ appId });
-    await deletePrivacyExportsIfBound(deps.privacyExports, appId);
+    await purgeAppDeletionStores(deps, appId);
     await deps.repo.identity.completeAppDeletionSaga({
       appId,
       generationId: saga.generationId,
@@ -246,59 +233,9 @@ export async function resumeHoldoverFinalizeAfterAppGone(
     });
     return Response.json({ deleted: true });
   }
-  const activeSaga = requireActiveSaga(saga);
-  await deps.configStore?.purgeDeletedEnvironmentSnapshots?.({ appId });
-  const privacyExports = deps.privacyExports;
-
-  const holdoverCleanup = deps.holdoverWriteOutboxCleanup;
-  if (!holdoverCleanup) throw new Error("App delete requires holdover write outbox cleanup");
-  const holdoverInput = {
-    appId,
+  await completeAppDeletion(deps, appId, requireActiveAppDeletion(saga), {
     actorId: principal.id,
-    orgId: activeSaga.organizationId,
     requestId,
-    generationId: activeSaga.generationId,
-  };
-  await holdoverCleanup.markD1Deleted(holdoverInput);
-  await holdoverCleanup.finalize(holdoverInput);
-  await deletePrivacyExportsIfBound(privacyExports, appId);
-  const cleanup = deps.exposureStatusCleanup;
-  if (!cleanup) throw new Error("App delete requires Exposure status cleanup");
-  await cleanup.delete(holdoverInput);
-  await deps.repo.identity.completeAppDeletionSaga({
-    appId,
-    generationId: activeSaga.generationId,
-    updatedAt: nowIso(deps),
   });
   return Response.json({ deleted: true });
-}
-
-async function deletePrivacyExportsIfBound(
-  bucket: R2Bucket | undefined,
-  appId: string,
-): Promise<void> {
-  if (bucket) await deleteAppPrivacyExports(bucket, appId);
-}
-
-function requireActiveSaga(saga: {
-  readonly phase: string;
-  readonly organizationId: string | null;
-  readonly actorId: string | null;
-  readonly deleteBeforeTs: string | null;
-  readonly generationId: string;
-}) {
-  if (
-    saga.phase === "complete" ||
-    saga.organizationId === null ||
-    saga.actorId === null ||
-    saga.deleteBeforeTs === null
-  ) {
-    throw new Error("App deletion active recovery record is incomplete");
-  }
-  return {
-    organizationId: saga.organizationId,
-    actorId: saga.actorId,
-    deleteBeforeTs: saga.deleteBeforeTs,
-    generationId: saga.generationId,
-  };
 }

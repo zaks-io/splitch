@@ -135,6 +135,7 @@ it("runs minute and daily scheduled probes with zero full-table scans", async ()
       now: NOW,
       privacyUpdatedBefore: NOW,
       rotationUpdatedBefore: NOW,
+      appDeletionUpdatedBefore: NOW,
       includeMinuteReads,
     });
     const plans = await Promise.all(
@@ -157,6 +158,7 @@ it("runs minute and daily scheduled probes with zero full-table scans", async ()
     expect(plans[5]).toContain("environments_expires_at_idx");
     expect(plans[6]).toContain("control_plane_audit_events_pending_idx");
     expect(plans[7]).toContain("sentry_installations_due_idx");
+    if (includeMinuteReads) expect(plans.join("\n")).toContain("app_deletion_sagas_unfinished_idx");
   }
 });
 
@@ -167,6 +169,7 @@ it("keeps probeScheduledDueWork reads flat as completed and non-partial history 
       now: NOW,
       privacyUpdatedBefore: NOW,
       rotationUpdatedBefore: NOW,
+      appDeletionUpdatedBefore: NOW,
       includeMinuteReads: true,
     });
     return observed.batchRowsRead[0];
@@ -194,6 +197,11 @@ it("keeps probeScheduledDueWork reads flat as completed and non-partial history 
           "INSERT INTO privacy_jobs (job_id, request_id, kind, status, store_status_json, identity_version, created_at, updated_at) VALUES (?, ?, 'export', 'completed', '{}', 'v1', ?, ?)",
         )
         .bind(`job_done_${i}`, `req_done_${i}`, PAST, NOW),
+      local.d1
+        .prepare(
+          "INSERT INTO app_deletion_sagas (app_id, generation_id, phase, created_at, updated_at) VALUES (?, 'generation', 'complete', ?, ?)",
+        )
+        .bind(`app_done_${i}`, PAST, PAST),
     ]);
   }
   expect(await measure()).toEqual(before);

@@ -297,7 +297,7 @@ model {
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.experiments.metrics "deletes rows for expired provisional Organizations" {
     metadata { binding "DB" }
   }
-  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.app_deletion_sagas "deletes rows for expired provisional Organizations" {
+  splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.identity.app_deletion_sagas "finishes App deletions and deletes rows for expired provisional Organizations" {
     metadata { binding "DB" }
   }
   splitch.control-plane-api.scheduled-jobs -[writes]-> splitch.d1.flags.variants "deletes rows for expired provisional Organizations" {
