@@ -82,7 +82,7 @@
   },
   "devDependencies": {
     "@openfeature/server-sdk": "^1.23.0",
-    "@sentry/core": "^11.28.0",
+    "@sentry/core": "^11.30.0",
     "@sentry/core-v10": "npm:@sentry/core@10.78.3",
     "@splitch/contracts": "workspace:*",
     "@splitch/control-plane-sdk": "workspace:*",

@@ -11,20 +11,19 @@ export function uploadSentrySourceMaps({ releaseName, missingEnv, outDir }) {
   }
 
   if (!ensureSentryRelease(releaseName)) return;
+  // The Worker is already live, so debug IDs injected here would not match the deployed JavaScript.
   const uploadExitCode = runForStatus("pnpm", [
     "exec",
     "sentry-cli",
-    "sourcemaps",
+    "sourcemap",
     "upload",
-    "--org",
-    process.env.SENTRY_ORG,
-    "--project",
-    process.env.SENTRY_PROJECT,
+    `${process.env.SENTRY_ORG}/${process.env.SENTRY_PROJECT}`,
+    outDir,
     "--release",
     releaseName,
     "--strip-common-prefix",
-    "--validate",
-    outDir,
+    "--no-rewrite",
+    "--no-wait",
   ]);
   if (uploadExitCode !== 0) {
     warnSentryFailure("source map upload", uploadExitCode);
@@ -32,14 +31,10 @@ export function uploadSentrySourceMaps({ releaseName, missingEnv, outDir }) {
 }
 
 function ensureSentryRelease(releaseName) {
-  const projectArgs = ["--org", process.env.SENTRY_ORG, "--project", process.env.SENTRY_PROJECT];
-  const existingRelease = spawnSync(
-    "pnpm",
-    ["exec", "sentry-cli", "releases", "info", ...projectArgs, "--quiet", releaseName],
-    {
-      stdio: "ignore",
-    },
-  );
+  const orgRelease = `${process.env.SENTRY_ORG}/${releaseName}`;
+  const existingRelease = spawnSync("pnpm", ["exec", "sentry-cli", "release", "view", orgRelease], {
+    stdio: "ignore",
+  });
 
   if (existingRelease.status === 0) {
     return true;
@@ -48,10 +43,11 @@ function ensureSentryRelease(releaseName) {
   const createExitCode = runForStatus("pnpm", [
     "exec",
     "sentry-cli",
-    "releases",
-    "new",
-    ...projectArgs,
-    releaseName,
+    "release",
+    "create",
+    orgRelease,
+    "--project",
+    process.env.SENTRY_PROJECT,
   ]);
   if (createExitCode !== 0) {
     warnSentryFailure("release creation", createExitCode);

@@ -18,6 +18,8 @@ const rejectedCredentialCodes = new Set([
   "ERR_JWS_SIGNATURE_VERIFICATION_FAILED",
 ]);
 
+type RemoteJwksKeyResolver = (...args: Parameters<RemoteJWKSet>) => ReturnType<RemoteJWKSet>;
+
 export interface RemoteJwksSignatureVerifier {
   verify(compactJws: string): Promise<boolean>;
 }
@@ -72,10 +74,18 @@ export function remoteJwksSignatureVerifier(
   if (algorithms.length === 0) throw new Error("remote JWKS verifier requires an algorithm");
   return {
     async verify(compactJws) {
+      let keyRequested = false;
+      const getKey: RemoteJwksKeyResolver = (header, jws) => {
+        keyRequested = true;
+        return resolver(header, jws);
+      };
       try {
-        await compactVerify(compactJws, resolver, { algorithms: [...algorithms] });
+        await compactVerify(compactJws, getKey, { algorithms: [...algorithms] });
         return true;
       } catch (cause) {
+        // jose copies the token's header before it asks for a key, and a header nested thousands
+        // of levels deep overflows the stack there. Later RangeErrors are not the token's fault.
+        if (!keyRequested && cause instanceof RangeError) return false;
         if (cause instanceof errors.JOSEError && rejectedCredentialCodes.has(cause.code)) {
           return false;
         }
