@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 
 import {
   getFlagConfig,
+  getWrittenFlagConfig,
   patchFlagConfig,
   promoteFlagConfig,
   requireOk,
@@ -28,7 +29,7 @@ function issueMessages(body) {
  */
 export async function proveDanglingVariantRejected(deps, ctx) {
   // An empty available set means "never narrowed", which makes every Variant servable.
-  requireOk(
+  const narrowed = requireOk(
     await patchFlagConfig(
       deps,
       ctx.appId,
@@ -42,7 +43,13 @@ export async function proveDanglingVariantRejected(deps, ctx) {
     ),
     "prod availability flag_config_update",
   );
-  const before = await getFlagConfig(deps, ctx.appId, ctx.prodEnvironmentId, ctx.flagId);
+  const before = await getWrittenFlagConfig(
+    deps,
+    ctx.appId,
+    ctx.prodEnvironmentId,
+    ctx.flagId,
+    narrowed,
+  );
   const result = await promoteFlagConfig(deps, {
     appId: ctx.appId,
     targetEnvironmentId: ctx.prodEnvironmentId,
@@ -175,7 +182,13 @@ export async function proveStaleReviewRejected(deps, ctx) {
 
   // Baseline taken AFTER the intervening change: the stale Review must not move
   // the target off the state the intervening Promotion legitimately left it in.
-  const before = await getFlagConfig(deps, ctx.appId, ctx.prodEnvironmentId, ctx.flagId);
+  const before = await getWrittenFlagConfig(
+    deps,
+    ctx.appId,
+    ctx.prodEnvironmentId,
+    ctx.flagId,
+    intervening.body,
+  );
 
   const staleReview = requireRefused(
     await reviewApprovalRequest(deps, ctx.appId, staleId, "approve_and_apply", "stale"),

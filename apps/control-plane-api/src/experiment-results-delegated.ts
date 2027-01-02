@@ -17,6 +17,7 @@ import {
   produceNoRunResults,
   resultsViewFromParts,
 } from "./experiment-results-enrich";
+import { awaitingRunArrival } from "./results-run-arrival";
 import { controlPlaneRoute } from "./routes";
 
 /**
@@ -123,11 +124,15 @@ async function hopAndEnrich(args: {
 
   const route = controlPlaneRoute(args.operationId);
   const pinned = pinRunId(args.parts, route.method, run.id);
-  const analysisResponse = await args.binding.fetch(
-    delegatedRequest(route, delegatedIdentityFrom(route, args.principal, args.parts.params ?? {}), {
-      ...analysisHopParts(pinned),
-      requestId: args.requestId,
-    }),
+  const analysisResponse = await awaitingRunArrival(
+    await args.binding.fetch(
+      delegatedRequest(
+        route,
+        delegatedIdentityFrom(route, args.principal, args.parts.params ?? {}),
+        { ...analysisHopParts(pinned), requestId: args.requestId },
+      ),
+    ),
+    run,
   );
   if (!analysisResponse.ok) {
     return { kind: "response", response: analysisResponse };

@@ -104,7 +104,9 @@ a draft Experiment with no Run answers `200` with `state: "no_run"` and
 injects App/Environment from the validated control-plane token and path context,
 then calls the app-scoped Tinybird pipes and `StatsEngine.analyze`. A locked Run
 still missing Exposures or Metric Events answers `200` with `state: "no_data"`
-naming `missing` (SPL-302). MCP tools use the same Control Plane delegation path and D1 gate.
+naming `missing` (SPL-302). A Run that Started less than five minutes ago and that Analysis
+cannot read yet also answers `no_data` with `missing: "exposures"`, because Tinybird acknowledges
+the Run Snapshot seconds before a pipe can read it. After five minutes it is `RUN_NOT_FOUND`. MCP tools use the same Control Plane delegation path and D1 gate.
 
 The conclusion-capable Results read adds the server `data_watermark` and deterministic `result_token`
 defined in [result-contracts.md](../stats/result-contracts.md#analysis-results-envelope-analysis-worker) to a

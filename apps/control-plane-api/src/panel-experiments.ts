@@ -17,6 +17,7 @@ import {
 import { metricResponse } from "./metric-segment-shared";
 import { panelFromProducer } from "./panel-experiment-results-map";
 import { panelScopeAccessError } from "./panel-scope-access";
+import { awaitingRunArrival } from "./results-run-arrival";
 
 interface PanelExperimentsDeps {
   repo: Repository;
@@ -237,23 +238,21 @@ export async function panelExperimentResults(
     return Response.json(panelFromProducer(produceNoRunResults("detailed")));
   }
 
-  const analysis = await parseAnalysisResults(
-    await fetchAnalysis(
-      deps.analysis,
-      analysisResultsRequest(
-        {
-          appId: input.appId,
-          environmentId: input.environmentId,
-          experimentId: input.experimentId,
-          runId: run.id,
-        },
-        input.actorId,
-      ),
-      "results_read",
-      deps.spans,
+  const response = await fetchAnalysis(
+    deps.analysis,
+    analysisResultsRequest(
+      {
+        appId: input.appId,
+        environmentId: input.environmentId,
+        experimentId: input.experimentId,
+        runId: run.id,
+      },
+      input.actorId,
     ),
-    run.id,
+    "results_read",
+    deps.spans,
   );
+  const analysis = await parseAnalysisResults(await awaitingRunArrival(response, run), run.id);
 
   const produced = await enrichAnalysisResultsResponse(deps.repo, analysis, run, {
     view: "detailed",

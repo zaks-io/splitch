@@ -3,6 +3,8 @@
  * Only normal product operations: no direct D1/KV/Tinybird writes.
  */
 
+import { CONFIG_READ_INTERVAL_MS, CONFIG_READ_WINDOW_MS } from "./constants.mjs";
+
 async function controlPlaneCall(deps, method, path, body, idempotencyKey) {
   const headers = {
     authorization: `Bearer ${deps.accessToken}`,
@@ -89,6 +91,29 @@ export async function getFlagConfig(deps, appId, environmentId, flagId) {
     ),
     "flag_config_get",
   );
+}
+
+/**
+ * Read a Flag Configuration back after a write, once the read has caught up with it.
+ * `written` is the write's own response. Only the version is awaited, so the caller
+ * still has to prove that the contents are right.
+ */
+export async function getWrittenFlagConfig(deps, appId, environmentId, flagId, written) {
+  if (!Number.isInteger(written?.version)) {
+    throw new Error("Flag Configuration write returned no version to read back");
+  }
+  const sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  let config = await getFlagConfig(deps, appId, environmentId, flagId);
+  for (let waited = 0; config.version < written.version; waited += CONFIG_READ_INTERVAL_MS) {
+    if (waited >= CONFIG_READ_WINDOW_MS) {
+      throw new Error(
+        `flag_config_get still returned version ${config.version} ${CONFIG_READ_WINDOW_MS}ms after version ${written.version} was written`,
+      );
+    }
+    await sleep(CONFIG_READ_INTERVAL_MS);
+    config = await getFlagConfig(deps, appId, environmentId, flagId);
+  }
+  return config;
 }
 
 /**
