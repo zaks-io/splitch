@@ -24,6 +24,10 @@ try {
     );
   }
   process.stdout.write(renderSummary(input));
+  for (const error of input.proofStatus.errors) {
+    console.error(`::error title=Credential proof rejected::${error}`);
+    process.exitCode = 1;
+  }
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));
 }
@@ -54,7 +58,7 @@ export function renderSummary(input) {
   lines.push(`- Cleanup outcome: \`${input.cleanupOutcome}\``);
   if (input.mode === "smoke") {
     lines.push(`- Failure artifact outcome: \`${input.artifactOutcome}\``);
-    lines.push("", "### Credential proofs", "", ...input.proofStatus);
+    lines.push("", "### Credential proofs", "", ...input.proofStatus.lines);
   }
 
   if (input.evidence) {
@@ -144,7 +148,7 @@ function summaryInput(summaryMode) {
             darkLaunchOutcome,
             deployedCommitSha: evidence?.deployedCommitSha,
           })
-        : [],
+        : { lines: [], errors: [] },
     tinybirdBranch: "shared_preview",
     migrations: migrationNames(),
   };

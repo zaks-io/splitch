@@ -10,23 +10,37 @@ import { oauthNotRun, oauthPrerequisiteGap } from "../dark-launch/oauth-onboardi
 import { mcpAuthorizationServer } from "./shared-preview-mcp-issuer.mjs";
 
 const TOKEN_ID = /^pat_[0-9a-f]{32}$/;
+const TOKEN_NAME = /^dark-launch-[\w-]+$/;
 
+/** A rejected report is named in `errors` and on its own line, and never hides the other proof. */
 export function readProofStatus(reportRoot, { darkLaunchOutcome, deployedCommitSha }) {
-  return [
-    `- Dark-launch access token: ${describeToken(
-      readJson(resolve(reportRoot, "dark-launch-credential.json")),
-      darkLaunchOutcome,
-    )}`,
-    `- OAuth onboarding: ${describeOAuth(
-      readJson(resolve(reportRoot, "oauth-onboarding.json")),
-      deployedCommitSha,
-    )}`,
+  const errors = [];
+  const line = (label, file, describe) => {
+    try {
+      return `- ${label}: ${describe(readJson(resolve(reportRoot, file)))}`;
+    } catch (error) {
+      errors.push(`${label}: ${error.message}`);
+      return `- ${label}: **report rejected, proof missing**. The summary step's log says why`;
+    }
+  };
+  const lines = [
+    line("Dark-launch access token", "dark-launch-credential.json", (credential) =>
+      describeToken(credential, darkLaunchOutcome),
+    ),
+    line("OAuth onboarding", "oauth-onboarding.json", (report) =>
+      describeOAuth(report, deployedCommitSha),
+    ),
   ];
+  return { lines, errors };
 }
 
 function describeToken(credential, darkLaunchOutcome) {
   if (!credential) {
-    return darkLaunchOutcome === "success" || darkLaunchOutcome === "failure"
+    // A pass always mints a token, so a missing report then means its cleanup went unreported.
+    if (darkLaunchOutcome === "success") {
+      return "**cleanup unproven**: dark-launch passed but left no token report";
+    }
+    return darkLaunchOutcome === "failure"
       ? "none requested before the phase ended"
       : "none, because dark-launch did not run";
   }
@@ -42,7 +56,10 @@ function describeToken(credential, darkLaunchOutcome) {
     case "revocation_pending":
       return `**cleanup unproven**: the run stopped before revoking ${token}, so revoke it by hand`;
     case "mint_requested":
-      return "**cleanup unproven**: one was requested, but no token id came back";
+      if (!TOKEN_NAME.test(credential.name)) {
+        throw new Error("dark-launch credential report has an invalid token name");
+      }
+      return `**cleanup unproven**: no token id came back, so revoke \`${credential.name}\` by hand if it exists`;
     default:
       throw new Error("dark-launch credential report has an unknown status");
   }

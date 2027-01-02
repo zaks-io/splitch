@@ -9,12 +9,14 @@ const LIFETIME_MS = 60 * 60 * 1000;
  * Mints one PAT, runs `use(secret)`, then revokes the PAT however `use` ended.
  *
  * `record` receives each non-secret state change. The last state recorded before a forced stop is
- * `revocation_pending`, so an interrupted run never reads as cleaned up.
+ * `revocation_pending`, so an interrupted run never reads as cleaned up. Until an id comes back, the
+ * name is the only way to find a PAT whose mint response was lost.
  */
 export async function withPersonalAccessToken(config, use, record) {
   const accessToken = await mintControlPlaneToken(config);
-  record({ status: "mint_requested" });
-  const minted = await mintPersonalAccessToken(config, accessToken);
+  const name = `dark-launch-${config.runId}`;
+  record({ status: "mint_requested", name });
+  const minted = await mintPersonalAccessToken(config, accessToken, name);
   const tokenId = minted?.token?.id;
   if (typeof tokenId !== "string" || !/^pat_[0-9a-f]{32}$/.test(tokenId)) {
     throw new Error("PAT mint response omitted a valid token id, so revocation is unproven");
@@ -71,12 +73,12 @@ async function mintControlPlaneToken(config) {
   return body.access_token;
 }
 
-function mintPersonalAccessToken(config, accessToken) {
+function mintPersonalAccessToken(config, accessToken, name) {
   return requestJson("PAT mint", config.controlPlaneBaseUrl, {
     path: "/personal-access-tokens",
     accessToken,
     body: JSON.stringify({
-      name: `dark-launch-${config.runId}`,
+      name,
       // App creation needs Organization admin; this also covers Flag admin in its Apps.
       grants: [
         {

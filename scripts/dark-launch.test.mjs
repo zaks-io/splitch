@@ -60,11 +60,12 @@ test("a completed run mints one bounded admin PAT and revokes it", async (t) => 
   assert.equal(result, 1);
   assert.equal(preview.revoked, 1);
   assert.deepEqual(states, [
-    { status: "mint_requested" },
+    { status: "mint_requested", name: "dark-launch-fixture" },
     { status: "revocation_pending", tokenId: TOKEN_ID },
     { status: "revoked", tokenId: TOKEN_ID },
   ]);
-  const [{ expiresAt, grants }] = preview.minted;
+  const [{ expiresAt, grants, name }] = preview.minted;
+  assert.equal(name, "dark-launch-fixture");
   assert.deepEqual(grants, [
     {
       target: "org:org_fixture",
@@ -157,6 +158,20 @@ test("a malformed secret is still revoked and a failed mint runs nothing", async
     ),
     /PAT mint failed with HTTP 403/,
   );
+});
+
+test("a lost mint response leaves the name of the PAT that may exist", async (t) => {
+  const preview = await startPreview(t, { mintDrops: true });
+  const states = [];
+  await assert.rejects(
+    withPersonalAccessToken(
+      preview.config,
+      () => assert.fail("must not run"),
+      (state) => states.push(state),
+    ),
+    /PAT mint got no response/,
+  );
+  assert.deepEqual(states, [{ status: "mint_requested", name: preview.minted[0].name }]);
 });
 
 test("a run stopped mid-journey leaves cleanup recorded as unproven", async (t) => {
@@ -280,6 +295,7 @@ async function startPreview(t, options = {}) {
   function handleMint(body, response) {
     if (options.mintStatus) return send(response, options.mintStatus, { echoed: SMOKE_JWT });
     preview.minted.push(JSON.parse(body));
+    if (options.mintDrops) return response.destroy();
     return send(response, 201, { token: { id: TOKEN_ID }, secret: options.secret ?? PAT });
   }
 

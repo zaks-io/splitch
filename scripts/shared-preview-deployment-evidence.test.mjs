@@ -127,8 +127,12 @@ for (const [name, credential, expected] of [
   ["revoked", { status: "revoked", tokenId: TOKEN_ID }, /access token: revoked \(`pat_/],
   ["interrupted", { status: "revocation_pending", tokenId: TOKEN_ID }, /cleanup unproven.*pat_/],
   ["failed to revoke", { status: "revocation_failed", tokenId: TOKEN_ID }, /not revoked.*pat_/],
-  ["unconfirmed", { status: "mint_requested" }, /cleanup unproven.*no token id/],
-  ["absent", undefined, /access token: none requested/],
+  [
+    "unconfirmed",
+    { status: "mint_requested", name: "dark-launch-42" },
+    /cleanup unproven.*no token id.*`dark-launch-42`/,
+  ],
+  ["unreported after a pass", undefined, /cleanup unproven.*left no token report/],
 ]) {
   test(`the summary reports a token that is ${name}, and never as an OAuth pass`, () => {
     const { directory, evidencePath } = evidenceFixture();
@@ -160,10 +164,31 @@ test("the summary accepts an OAuth pass only for the deployed commit", () => {
     summary("smoke", evidencePath, sha).stdout,
     /OAuth onboarding: passed for `https:\/\/mcp\.example\/mcp`/,
   );
-  write({ ...passed, deployedCommitSha: staleSha });
-  assert.match(summary("smoke", evidencePath, sha).stderr, /belongs to another deployed commit/);
-  write({ ...passed, kind: "personal_access_token" });
-  assert.match(summary("smoke", evidencePath, sha).stderr, /unknown status or proof kind/);
+
+  // A rejected proof fails the step, but the phases and the token's cleanup still show.
+  writeFileSync(
+    join(directory, "dark-launch-credential.json"),
+    JSON.stringify({ status: "revocation_failed", tokenId: TOKEN_ID }),
+  );
+  for (const [change, reason] of [
+    [{ deployedCommitSha: staleSha }, /belongs to another deployed commit/],
+    [{ kind: "personal_access_token" }, /unknown status or proof kind/],
+  ]) {
+    write({ ...passed, ...change });
+    const rejected = summary("smoke", evidencePath, sha);
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, reason);
+    assert.match(rejected.stdout, /OAuth onboarding: \*\*report rejected, proof missing\*\*/);
+    assert.match(rejected.stdout, /Dark-launch outcome: `success`/);
+    assert.match(rejected.stdout, /access token: \*\*not revoked\*\*/);
+  }
+});
+
+test("the summary says no token was requested when dark-launch failed without a report", () => {
+  const { stdout } = summary("smoke", evidenceFixture().evidencePath, sha, {
+    SPLITCH_DARK_LAUNCH_OUTCOME: "failure",
+  });
+  assert.match(stdout, /access token: none requested/);
 });
 
 function evidenceFixture() {
